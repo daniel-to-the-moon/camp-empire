@@ -16,9 +16,45 @@
 
 CC0 不要求署名；仍建议在游戏「致谢」里写 Kenney、Quaternius。
 
+## 已核实的候选来源（2026-11-28，音效师读取官方页面）
+
+第一批音效。下表来源页 HTTP 均为 200。「已核实」只指引用的页面文字。
+
+| 来源 | 许可证 | 页面原文（摘录） | 是否允许随源码分发 | 状态 |
+|---|---|---|---|---|
+| [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | 「License Creative Commons CC0」 | 是 | 选用（界面轻点 `select_001.ogg`、收取停车费 `confirmation_002.ogg`） |
+| Freesound 6 条（作品页见下） | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 各页标「Creative Commons 0」：「You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author.」 | 是（CC0 明确允许 distribute） | 选用。本次是官方 HQ 预览 MP3（原文件需登录，待补） |
+| [OpenGameArt / PWL / Bell dings/chimes](https://opengameart.org/content/bell-dingschimes) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 「License(s): CC0」；作者写「Releasing as public domain。」作品页提供 `bell_ding3.wav`（327.7 Kb，与入库文件 327748 字节一致） | 是 | 选用（购买成功） |
+| [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | CC0 | 放弃版权；可复制、修改、分发，含商用，不必署名。不放弃专利或商标权。 | 是（版权层面）；商标另论 | 上列各条的许可证依据 |
+
+Freesound 作品页（2026-11-28 再读，均为 Creative Commons 0）：
+
+- GammaGool / Birds in the Slovenian Forest：https://freesound.org/people/GammaGool/sounds/850505/
+- Nox_Sound / Night Cricket Calm Loop：https://freesound.org/people/Nox_Sound/sounds/637083/
+- AndrewAlexander / car_idle_loop：https://freesound.org/people/AndrewAlexander/sounds/369053/
+- KikeVilaplana / Car Engine Start Gravel Idle：https://freesound.org/people/KikeVilaplana/sounds/510828/
+- Qvantor / UI Modal Open Chime：https://freesound.org/people/Qvantor/sounds/878249/
+- MieckevanHoek / Car Stop：https://freesound.org/people/MieckevanHoek/sounds/765141/
+
+CC0 不要求署名；本批致谢建议另写 Kenney、PWL，以及 Freesound 各条作者（GammaGool、Nox_Sound、AndrewAlexander、KikeVilaplana、Qvantor、MieckevanHoek）。
+
 ## 已入库资产
 
-（暂无。入库时逐件补一行：文件路径、来源包与版本、改动说明、入库 PR。）
+音效第一批（2026-11-28）。核实日期：2026-11-28（音效师读取官方页面 / 文件哈希）。「已核实」只指下表引用的页面文字。接入放到下一版本，本批无播放代码；规格见 [docs/AUDIO_M1_INTEGRATION_TODO.md](../docs/AUDIO_M1_INTEGRATION_TODO.md)。入库 PR：INGEST_PR_NUMBER。
+
+| 文件路径 | 触发 / 用途 | 来源包与版本 | 许可证 | 改动说明 | 时长 / 体积 / SHA256 | 风险与备注 | 入库 PR |
+|---|---|---|---|---|---|---|---|
+| `assets/audio/sfx-amb-day-gammagool-slovenian-forest.mp3` | 白天营地环境底（循环） | GammaGool / Birds in the Slovenian Forest，[Freesound 850505](https://freesound.org/people/GammaGool/sounds/850505/)，官方 HQ 预览 MP3 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 未裁切。维护者试听指定。 | 约 63.53 s，1.4 MB，`cec0999fe4d153388f87cfd476cc24f0533673130fc2812ff3d7143e7e6d275d` | 听感可能偏鸟鸣。原文件需登录，本次用官方 HQ 预览，待替换。 | INGEST_PR_NUMBER |
+| `assets/audio/sfx-amb-night-nox-cricket-calm.mp3` | 夜晚环境底（循环） | Nox_Sound / Night Cricket Calm Loop，[Freesound 637083](https://freesound.org/people/Nox_Sound/sounds/637083/)，官方 HQ 预览 MP3 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 未裁切。维护者试听指定。 | 约 59.83 s，1.4 MB，`4ee4af53ef2d1c3315eb3adf4271404779e76d259b46014b62a7a0951849f5b0` | 预览待替换为原文件。 | INGEST_PR_NUMBER |
+| `assets/audio/sfx-veh-idle-andrewalexander-loop.mp3` | 行驶中 / 怠速循环 | AndrewAlexander / car_idle_loop，[Freesound 369053](https://freesound.org/people/AndrewAlexander/sounds/369053/)，官方 HQ 预览 MP3 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 未裁切。维护者试听指定。 | 约 15.18 s，333 KB，`0f6efe6683afc87a16555d01a5034104b4d817a2a06e9cbb8caa7e00818b7ede` | **商标风险（已告知，维护者仍选定）**：CC0 不放弃商标权；作者其它车辆录音曾涉及 Honda 实拍可能，本条是否同属该车型未在页面写明，待核实。预览待替换为原文件。 | INGEST_PR_NUMBER |
+| `assets/audio/sfx-veh-start-kikevilaplana-gravel.mp3` | 车辆启动（一次性） | KikeVilaplana / Car Engine Start Gravel Idle，[Freesound 510828](https://freesound.org/people/KikeVilaplana/sounds/510828/)，官方 HQ 预览 MP3 再裁切 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 源条约 11.69 s；按维护者要求只保留前半段，ffmpeg 裁至约 5.88 s 并重编码 MP3。 | 约 5.88 s，122 KB，`14acdab85333b80b08a3999806c03dc442eb9c50836ebb80f253f8f2ccc3eea8` | 砂石表层可能偏噪。待原文件后再按前半段重裁。 | INGEST_PR_NUMBER |
+| `assets/audio/sfx-rwd-purchase-pwl-bell-ding3.wav` | 支付 / 购买成功（一次性） | PWL / Bell dings/chimes / `bell_ding3.wav`，[OpenGameArt](https://opengameart.org/content/bell-dingschimes) 作品页原文件 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 未裁切。维护者原选 Mixkit Achievement bell，因该许可不允许随源码再分发，2026-11-28 改选本条（试听包中的购买成功 CC0 首推）。 | 约 1.86 s，321 KB，`99b9cdb7b9536c97c6738f1e0762cc40a3e7ef81bc774b0b6e0322aa70c96434` | 作者声明 public domain。CC0 允许随源码分发。 | INGEST_PR_NUMBER |
+| `assets/audio/sfx-ui-click-kenney-select-001.ogg` | 界面轻点（一次性） | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds)，`select_001.ogg`，官方原文件 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | 未裁切。维护者试听指定。 | 约 0.04 s，5.4 KB，`aec0c31ea934a35936ae0d2ab8fac8123c93aa5647f935853a58dbaf90278b7a` | 极短。致谢建议写 Kenney。 | INGEST_PR_NUMBER |
+| `assets/audio/sfx-rwd-gift-qvantor-modal-chime.mp3` | 每日礼物到账（一次性） | Qvantor / UI Modal Open Chime，[Freesound 878249](https://freesound.org/people/Qvantor/sounds/878249/)，官方 HQ 预览 MP3 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 未裁切。维护者试听指定。 | 约 1.03 s，25 KB，`c77cc5b681fa5ce2dbc5eb4c56294aeec2e039b1deef101c8867a11bb9b58d11` | 预览待替换为原文件。 | INGEST_PR_NUMBER |
+| `assets/audio/sfx-veh-pass-mieckevanhoek-first5s.mp3` | 会车（一次性） | MieckevanHoek / Car Stop，[Freesound 765141](https://freesound.org/people/MieckevanHoek/sounds/765141/)，官方 HQ 预览 MP3 再裁切 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 源条约 8.30 s；按维护者要求只保留前 5 秒，ffmpeg 裁至约 5.04 s 并重编码 MP3。 | 约 5.04 s，108 KB，`30e19c0830268a45bb8d6a2532411f07f0d16e690b160603f607112d2e3b6157` | 作者描述为 “Car being turned off” / Car Stop。维护者指定为「会车」，不要当作泊入或熄火音。待原文件后再按前 5 秒重裁。 | INGEST_PR_NUMBER |
+| `assets/audio/sfx-rwd-collect-kenney-confirmation-002.ogg` | 收取停车费成功（一次性） | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds)，`confirmation_002.ogg`，官方原文件 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | 未裁切。维护者试听指定。 | 约 0.54 s，14 KB，`33b17a9a9a2397c62b285c52c33a907fdffb476909c99e42dde603f6a7a8b12c` | 致谢建议写 Kenney。 | INGEST_PR_NUMBER |
+
+Mixkit Achievement bell（[目录](https://mixkit.co/free-sound-effects/bell/)，[SFX Free License](https://mixkit.co/license/modal/sfxFree/)）曾被维护者选定为购买成功音。许可允许用于商业游戏等 End Product，但写明不得把该素材单独、作为素材库、或随源码再分发（「You can’t redistribute the Item on its own, as stock, in a tool or template, or with source files.」）。因仓库为公开源码仓库，2026-11-28 维护者改选 CC0 的 PWL `bell_ding3`（本表 `assets/audio/sfx-rwd-purchase-pwl-bell-ding3.wav`）。该 Mixkit 原始文件**不入库**。它曾出现在未合并的 [PR #118](https://github.com/daniel-to-the-moon/camp-empire/pull/118) 历史中；请不要合并该 PR。已公开副本无法保证从 GitHub 彻底消除。本分支历史中从未包含该文件。
 
 ## 参考图（不是资产）
 
