@@ -1,6 +1,6 @@
 /**
- * Host Q wip14 预览：入库字节、网格约束、家位站位。
- * 不渲染 WebGL；贴图色彩空间用一个内存贴图核对。
+ * Host Q 预览：游戏加载的是 Tripo P2.0 原生 2K 贴图中模。
+ * wip14 文件仍在仓库里，但不是进局看到的那一个。
  */
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
@@ -9,11 +9,14 @@ import { findVariant, ALL_VARIANTS } from '../src/data/models';
 import { computeLayout } from '../src/geometry/layout';
 import {
   applyHostBaseColor,
+  HOST_CAP_HEIGHT,
   HOST_FEET_Y,
   HOST_GLB_PATH,
   HOST_PREVIEW_NAME,
   HOST_STAND_OFFSET,
+  HOST_WIP14_GLB_PATH,
   hostStandPose,
+  hostUniformScale,
   placeHostPreview,
 } from '../src/client/hostPreview';
 import { stallById, stallRect, staticShapes } from '../src/shared/camp';
@@ -23,7 +26,8 @@ import { bodyCenter, footprint, specOf } from '../src/shared/kinematics';
 import { parkedPose } from '../src/shared/parking';
 import { DEFAULT_VARIANT } from '../src/shared/state';
 
-const EXPECTED_SHA256 = '16ddaeefe4d08b719f24908d2229a982953d06d13e163290c982bb50d801c920';
+const P20_SHA256 = 'b4e75e00e018b86956e291849c4721e269221314d74afad9a2538e59febbdde0';
+const WIP14_SHA256 = '16ddaeefe4d08b719f24908d2229a982953d06d13e163290c982bb50d801c920';
 
 interface GltfJson {
   nodes?: Array<{ name?: string; mesh?: number; matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[] }>;
@@ -115,41 +119,42 @@ function project(pos: [number, number, number], look: [number, number, number], 
 const glb = asBytes(readFileSync(HOST_GLB_PATH));
 const doc = parseGlb(glb);
 
-describe('Host Q wip14 文件', () => {
+describe('游戏预览加载的 Tripo P2.0 2K 文件', () => {
   it('字节与官方 SHA256 一致', async () => {
-    expect(glb.byteLength).toBe(2137392);
-    expect(await sha256Hex(glb)).toBe(EXPECTED_SHA256);
+    expect(HOST_GLB_PATH).toBe('assets/characters/p20_r3_textured_2k.glb');
+    expect(glb.byteLength).toBe(1753532);
+    expect(await sha256Hex(glb)).toBe(P20_SHA256);
   });
 
-  it('三块独立网格、帽子节点是单位变换、无骨架无动画、2966 三角', () => {
-    const names = (doc.nodes ?? []).map((n) => n.name);
-    expect(names).toHaveLength(3);
-    expect(new Set(names)).toEqual(new Set(['HostBody', 'HostHair', 'HostCap']));
-    const cap = (doc.nodes ?? []).find((n) => n.name === 'HostCap');
-    expect(cap?.mesh).toBeTypeOf('number');
-    expect(cap?.matrix).toBeUndefined();
-    expect(cap?.translation).toBeUndefined();
-    expect(cap?.rotation).toBeUndefined();
-    expect(cap?.scale).toBeUndefined();
+  it('单网格、约 17661 三角、脚底 y=0、导入高度 1 m、无骨架无动画', () => {
+    expect(doc.meshes).toHaveLength(1);
     expect(doc.skins).toBeUndefined();
     expect(doc.animations ?? []).toHaveLength(0);
-    // 索引三角。包内说明写 2966（1966+560+440）；本文件 body 为 1966，hair 558、cap 432，合计 2956。字节未改。
-    expect(triangleCount(doc)).toBe(2956);
-    for (const mesh of doc.meshes ?? []) {
-      for (const prim of mesh.primitives) {
-        expect(prim.attributes.COLOR_0).toBeUndefined();
-        expect(prim.attributes.JOINTS_0).toBeUndefined();
-        expect(prim.attributes.TEXCOORD_0).toBeTypeOf('number');
-      }
-    }
+    expect(triangleCount(doc)).toBe(17661);
     const positions = (doc.meshes ?? []).flatMap((mesh) =>
       mesh.primitives.map((prim) => doc.accessors?.[prim.attributes.POSITION] as { min: number[]; max: number[] }),
     );
-    const feet = Math.min(...positions.map((a) => a.min[1]));
-    const capTop = Math.max(...positions.map((a) => a.max[1]));
+    expect(positions).toHaveLength(1);
+    const feet = positions[0].min[1];
+    const capTop = positions[0].max[1];
     expect(feet).toBe(0);
-    expect(capTop).toBeGreaterThan(1.3);
-    expect(capTop).toBeLessThan(1.34);
+    expect(capTop).toBe(1);
+    expect(hostUniformScale(capTop - feet)).toBeCloseTo(HOST_CAP_HEIGHT, 6);
+    for (const mesh of doc.meshes ?? []) {
+      for (const prim of mesh.primitives) {
+        expect(prim.attributes.TEXCOORD_0).toBeTypeOf('number');
+        expect(prim.attributes.JOINTS_0).toBeUndefined();
+      }
+    }
+  });
+});
+
+describe('保留的 wip14 文件不再作为游戏默认模型', () => {
+  it('字节仍是原来的 SHA256', async () => {
+    const kept = asBytes(readFileSync(HOST_WIP14_GLB_PATH));
+    expect(kept.byteLength).toBe(2137392);
+    expect(await sha256Hex(kept)).toBe(WIP14_SHA256);
+    expect(HOST_WIP14_GLB_PATH).not.toBe(HOST_GLB_PATH);
   });
 });
 
@@ -158,9 +163,10 @@ describe('家位站位', () => {
   const spec = specOf(variant);
   const home = stallById('home');
   const pose = hostStandPose(spec, home);
-  const radius = horizontalRadius(doc);
+  const modelHeight = 1;
+  const radius = horizontalRadius(doc) * hostUniformScale(modelHeight);
 
-  it('站在家位垫地上，离开车身、岛、围栏和树，脚不离地也不缩放', () => {
+  it('站在家位垫地上，离开车身、岛、围栏和树，均匀缩放到帽顶 1.32 m', () => {
     const center: Pt = [pose.x, pose.y];
     expect(pointInPoly(center, stallRect(home))).toBe(true);
     expect(radius).toBeGreaterThan(0.2);
@@ -179,10 +185,12 @@ describe('家位站位', () => {
     expect(Math.abs(HOST_STAND_OFFSET.left) - spec.widthM / 2).toBeGreaterThan(radius);
 
     const group = new THREE.Group();
-    placeHostPreview(group, spec, home);
+    placeHostPreview(group, spec, home, modelHeight, 0);
     expect(group.name).toBe(HOST_PREVIEW_NAME);
     expect(group.position.y).toBeCloseTo(HOST_FEET_Y, 6);
-    expect(group.scale.toArray()).toEqual([1, 1, 1]);
+    expect(group.scale.x).toBeCloseTo(HOST_CAP_HEIGHT, 6);
+    expect(group.scale.y).toBe(group.scale.x);
+    expect(group.scale.z).toBe(group.scale.x);
     expect(group.rotation.x).toBe(0);
     expect(group.rotation.z).toBe(0);
     expect(group.rotation.y).toBeCloseTo(pose.facing + Math.PI / 2, 6);
@@ -227,7 +235,7 @@ it('basecolor 贴图标成 sRGB，不改材质参数', () => {
   expect(mat.roughness).toBeCloseTo(0.58, 5);
   expect(mat.metalness).toBe(0);
   expect(mat.map).toBe(tex);
-  expect(mesh.castShadow).toBe(true);
+  expect(mesh.castShadow).toBe(false);
   tex.dispose();
   mat.dispose();
 });

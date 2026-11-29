@@ -311,7 +311,7 @@ export function createCampScene(container: HTMLElement): CampScene {
 
   const labels = buildWorld(scene);
   const flame = scene.getObjectByName('flame');
-  // 营主预览（Host Q wip14）：站在家位垫地上，不跟车走。加载失败只记日志，营地照常可玩。
+  // 营主预览（Tripo P2.0 原生 2K）：站在家位垫地上，不跟车走。加载失败只记日志，营地照常可玩。
   let disposed = false;
   let host: THREE.Object3D | null = null;
   void loadHostPreview()
