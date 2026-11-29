@@ -22,7 +22,7 @@ CC0 不要求署名；仍建议在游戏「致谢」里写 Kenney、Quaternius�
 
 | 文件 | 来源 | 许可/条款 | 说明 | 入库 |
 |---|---|---|---|---|
-| [assets/characters/Host-Q-B-r3s2-wip14.glb](characters/Host-Q-B-r3s2-wip14.glb) | 官方 Host Q 预览包 wip14，文件名 `Host-Q-B-r3s2-wip14.glb`。SHA256 `16ddaeefe4d08b719f24908d2229a982953d06d13e163290c982bb50d801c920`（2137392 字节）。随本次游戏内预览接入提供。生成工具、账号套餐与条款页面本次没有查到。不是 MXGARAGE 旧 GLB，也不是 r2s1 / r2s2 / r3s1 / wip10–wip13。 | 未核实 | **预览候选**，不是造型过关，未开绑。静态休息姿势：网格 HostBody + HostHair + HostCap（帽子独立，HostCap 节点无平移/旋转/缩放），无骨架、无 morph、无动画。包内说明写三角 1966+560+440=2966；本文件索引三角为 body 1966、hair 558、cap 432，合计 2956（≤3000）。basecolor 打在 GLB 内。入库字节未改，游戏只整组摆到家位垫地（见 `src/client/hostPreview.ts`），不缩放、不烘焙、不减面。 | 本预览 PR |
+| [assets/characters/Host-Q-B-r3s2-wip14.glb](characters/Host-Q-B-r3s2-wip14.glb) | 官方 Host Q 预览包 wip14，文件名 `Host-Q-B-r3s2-wip14.glb`。SHA256 `16ddaeefe4d08b719f24908d2229a982953d06d13e163290c982bb50d801c920`（2137392 字节）。随本次游戏内预览接入提供。生成工具、账号套餐与条款页面本次没有查到。不是 MXGARAGE 旧 GLB，也不是 r2s1 / r2s2 / r3s1 / wip10–wip13。 | 未核实 | **预览候选**，不是造型过关，未开绑。静态休息姿势：网格 HostBody + HostHair + HostCap（帽子独立，HostCap 节点无平移/旋转/缩放），无骨架、无 morph、无动画。包内说明写三角 1966+560+440=2966；本文件索引三角为 body 1966、hair 558、cap 432，合计 2956（≤3000）。basecolor 打在 GLB 内。入库字节未改，游戏只整组摆到家位垫地（见 `src/client/hostPreview.ts`），不缩放、不烘焙、不减面。 | [预览 PR #121](https://github.com/daniel-to-the-moon/camp-empire/pull/121)（请不要合并） |
 
 ## 参考图（不是资产）
 
