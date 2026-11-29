@@ -1223,6 +1223,54 @@ if (DEV) {
       });
       return n;
     },
+    /** Host Q 预览是否已进场景（贴图色彩空间、站位）。没有载入时返回 null。 */
+    hostPreview() {
+      const o = view.scene.getObjectByName('host-q-preview');
+      if (!o) return null;
+      let meshes = 0;
+      let maps = 0;
+      let srgb = 0;
+      const meshNames: string[] = [];
+      o.traverse((n) => {
+        const mesh = n as {
+          isMesh?: boolean;
+          name: string;
+          material?: { map?: { colorSpace?: string } } | Array<{ map?: { colorSpace?: string } }>;
+        };
+        if (!mesh.isMesh) return;
+        meshes += 1;
+        if (mesh.name) meshNames.push(mesh.name);
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) {
+          if (!mat?.map) continue;
+          maps += 1;
+          if (mat.map.colorSpace === 'srgb') srgb += 1;
+        }
+      });
+      return {
+        x: o.position.x,
+        y: o.position.y,
+        z: o.position.z,
+        scale: [o.scale.x, o.scale.y, o.scale.z],
+        meshes,
+        maps,
+        srgb,
+        meshNames,
+      };
+    },
+    /** 用游戏里的灯光和色调，在人物正前方近处截一张，方便看贴图。 */
+    hostShot(): string | null {
+      const o = view.scene.getObjectByName('host-q-preview');
+      if (!o) return null;
+      const yaw = o.rotation.y;
+      const fx = Math.sin(yaw);
+      const fz = Math.cos(yaw);
+      const cam = toThree(0, 0);
+      cam.set(o.position.x + fx * 3.2, 1.2, o.position.z + fz * 3.2);
+      const look = toThree(0, 0);
+      look.set(o.position.x, 0.85, o.position.z);
+      return view.snapshot(cam, look, 960, 720, { fog: false, labels: false }).toDataURL('image/png');
+    },
     impact(strength: number, tag = 'island', at: 'front' | 'rear' = 'front') {
       const p = drive.pose;
       const sign = at === 'front' ? 1 : -1;

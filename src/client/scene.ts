@@ -9,8 +9,9 @@ import { GATE, ROAD, STALLS, TREES, WORLD, type Stall } from '../shared/camp';
 import { applyShake, type CamWant, type V3 } from '../shared/camview';
 import { SNAPSHOT_FOV_DEG } from '../shared/cardcam';
 import { addDuskLandscape, createDuskYard } from './duskLandscape';
+import { loadHostPreview } from './hostPreview';
 import { takeSnapshot } from './snapshot';
-import { toThree } from './vehicleView';
+import { disposeTree, toThree } from './vehicleView';
 export { disposeTree, makeVehicle, placeVehicle, toThree, type VehicleView } from './vehicleView';
 
 const flat = (color: number) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9 });
@@ -310,6 +311,21 @@ export function createCampScene(container: HTMLElement): CampScene {
 
   const labels = buildWorld(scene);
   const flame = scene.getObjectByName('flame');
+  // 营主预览（Host Q wip14）：站在家位垫地上，不跟车走。加载失败只记日志，营地照常可玩。
+  let disposed = false;
+  let host: THREE.Object3D | null = null;
+  void loadHostPreview()
+    .then((obj) => {
+      if (disposed) {
+        disposeTree(obj);
+        return;
+      }
+      host = obj;
+      scene.add(obj);
+    })
+    .catch((err: unknown) => {
+      console.error('Host Q 预览模型没有载入', err);
+    });
 
   const camPos = new THREE.Vector3(0, 60, 40);
   const camLook = new THREE.Vector3(0, 0, 0);
@@ -381,6 +397,8 @@ export function createCampScene(container: HTMLElement): CampScene {
       );
     },
     dispose() {
+      disposed = true;
+      if (host) disposeTree(host);
       ro.disconnect();
       renderer.dispose();
     },
