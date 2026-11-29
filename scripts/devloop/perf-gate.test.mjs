@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checkBudgets, perfTable, summarize } from '../e2e/gates-lib.mjs';
+import { applyPreviewTriangleAllowance, checkBudgets, perfTable, summarize } from '../e2e/gates-lib.mjs';
 
 const frames = (n, calls, tris = 100) => Array.from({ length: n }, (_, i) => ({ calls, tris, ms: i ? 16 : 0 }));
 
@@ -35,4 +35,20 @@ test('checkBudgets：超预算、缺场景、帧数不足、0 draw call 都失�
 test('budgets.json：两个固定场景都有预算，且不低于记录的基线', () => {
   const b = JSON.parse(readFileSync(new URL('../e2e/budgets.json', import.meta.url), 'utf8'));
   assert.ok(b.scenes.camp.callsMedian >= 97 && b.scenes.driving.callsMedian >= 51);
+  assert.equal(b.scenes.camp.trisMedian, 30000);
+  assert.equal(b.scenes.driving.trisMedian, 30000);
+});
+
+test('预览对照只在加载 p20 时放宽三角形中位，draw call 不动', () => {
+  const b = JSON.parse(readFileSync(new URL('../e2e/budgets.json', import.meta.url), 'utf8'));
+  const overlay = JSON.parse(readFileSync(new URL('../e2e/budgets.host-preview.json', import.meta.url), 'utf8'));
+  const open = applyPreviewTriangleAllowance(b, overlay, true);
+  assert.equal(open.scenes.camp.trisMedian, 33000);
+  assert.equal(open.scenes.driving.trisMedian, 33000);
+  assert.equal(open.scenes.camp.callsMedian, b.scenes.camp.callsMedian);
+  assert.equal(open.scenes.camp.callsMax, b.scenes.camp.callsMax);
+  const shut = applyPreviewTriangleAllowance(b, overlay, false);
+  assert.equal(shut.scenes.camp.trisMedian, 30000);
+  assert.equal(shut.scenes.driving.trisMedian, 30000);
+  assert.equal(b.scenes.camp.trisMedian, 30000);
 });

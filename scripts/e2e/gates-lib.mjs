@@ -35,6 +35,20 @@ export function perfTable(scenes) {
 }
 
 /**
+ * 正式预算不动。只有游戏正在加载预览 GLB 时，才用对照文件里的三角形中位替换对应场景。
+ * 对照文件只能放宽 trisMedian。预览加载去掉之后，即使对照文件还在，也回到正式预算。
+ */
+export function applyPreviewTriangleAllowance(budgets, overlay, loadsPreview) {
+  const next = structuredClone(budgets);
+  if (!loadsPreview) return next;
+  for (const [name, scene] of Object.entries(overlay?.scenes ?? {})) {
+    if (!next.scenes?.[name] || typeof scene?.trisMedian !== 'number') continue;
+    next.scenes[name] = { ...next.scenes[name], trisMedian: scene.trisMedian };
+  }
+  return next;
+}
+
+/**
  * 按预算判定。budgets.scenes[name] = { callsMedian?, callsMax?, trisMedian?, trisMax?, minFrames? }
  * 预算里列出的场景必须采到；采到的帧数不足 minFrames（默认 30）也算失败（防止“没渲染所以 0 draw call”蒙混过关）。
  */

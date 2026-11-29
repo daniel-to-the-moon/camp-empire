@@ -8,16 +8,27 @@
 //   3. 固定机位截图：桌面营地俯瞰（隐藏界面层，只留画布）、手机竖屏整页（Playwright 设备模拟，非真机），供视觉验收使用。
 // 帧时间只记录不判定：CI 用 SwiftShader 软件渲染，帧时间与真机无关（待核实目标设备实测，#55）。
 import { chromium, devices } from 'playwright';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkBudgets, perfTable, summarize } from './gates-lib.mjs';
+import { applyPreviewTriangleAllowance, checkBudgets, perfTable, summarize } from './gates-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const base = process.argv[2] || 'http://127.0.0.1:4173/';
 const outDir = process.env.E2E_ARTIFACTS || 'e2e-artifacts';
 mkdirSync(outDir, { recursive: true });
-const budgets = JSON.parse(readFileSync(join(HERE, 'budgets.json'), 'utf8'));
+const baseBudgets = JSON.parse(readFileSync(join(HERE, 'budgets.json'), 'utf8'));
+const overlayPath = join(HERE, 'budgets.host-preview.json');
+const overlay = existsSync(overlayPath) ? JSON.parse(readFileSync(overlayPath, 'utf8')) : null;
+/** 预览加载写在源码字面量里。去掉这句，三角形闸门回到 budgets.json 的正式值。 */
+const loadsPreview = (() => {
+  try {
+    return readFileSync(join(HERE, '../../src/client/hostPreview.ts'), 'utf8').includes('assets/characters/p20_r3_textured_2k.glb');
+  } catch {
+    return false;
+  }
+})();
+const budgets = applyPreviewTriangleAllowance(baseBudgets, overlay, loadsPreview);
 
 /** 注入到页面：分帧统计 draw call / 三角形 */
 function hookGl() {

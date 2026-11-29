@@ -1,0 +1,7 @@
+{
+  "_说明": "只给预览 PR #121 的 Tripo P2.0 对照网格（17661 三角，不是交付低模）。游戏正在加载 assets/characters/p20_r3_textured_2k.glb 时，gates.mjs 才用这里的三角形中位；正式预算仍是 budgets.json 的 30000。去掉该加载后，本文件留着也不放宽闸门。请不要把这当成新的交付标准，也不要合并。",
+  "scenes": {
+    "camp": { "trisMedian": 33000 },
+    "driving": { "trisMedian": 33000 }
+  }
+}
