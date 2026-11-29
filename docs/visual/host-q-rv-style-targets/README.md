@@ -1,6 +1,6 @@
 # Host Q 与 SH5043｜建模交接和逐版审图
 
-[四页分镜 PDF](host-q-imagegen-storyboard.pdf) · [实物与目标对照页](model-review.jpg) · [Host Q 表情特写与建模对照（八页）](expressions/)
+[四页分镜 PDF](host-q-imagegen-storyboard.pdf) · [实物与目标对照页](model-review.jpg) · [Host Q 表情特写与建模对照（八页）](expressions/) · [SH5043 空车内饰与一体式车窗的长期对照](sh5043-empty-interior/)
 
 本套 ImageGen 图以本轮用户提供的 Host Q 单人图和 SH5043XLJH9DB-C 四视图定色、定轮廓，沿用上一版 Blender 分镜的 12 个玩法镜头和 9 个关键姿势。图给出游戏镜头中的观感目标；车身尺寸看车型表，坐姿坐标看 #120，具体手部接触看网格和动画回放。B 方案保留可信的车架、轻度 Q 化的表面和暖侧光。项目基线与用户确认可追溯至 [车辆风格 B](../STYLE_DIRECTION.md)、[营地用光](../STYLE.md)、[Host Q 的 B 方向](https://github.com/daniel-to-the-moon/camp-empire/issues/117#issuecomment-7250212898)。
 
