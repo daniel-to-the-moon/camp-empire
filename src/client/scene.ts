@@ -303,7 +303,7 @@ export function createCampScene(container: HTMLElement): CampScene {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  addDuskLandscape(scene, renderer);
+  const landscape = addDuskLandscape(scene, renderer);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
   camera.position.set(0, 60, 40);
@@ -363,6 +363,7 @@ export function createCampScene(container: HTMLElement): CampScene {
       camera.position.set(...shaken.pos);
       camera.lookAt(...shaken.look);
       dust.update(dt);
+      landscape.tick(t);
       if (flame) {
         flame.scale.set(1 + Math.sin(t * 9) * 0.06, 1 + Math.sin(t * 13) * 0.12, 1 + Math.cos(t * 7) * 0.06);
       }

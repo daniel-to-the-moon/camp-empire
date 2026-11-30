@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { addDuskLandscape, createDuskYard } from '../src/client/duskLandscape';
+import { addDuskLandscape, createDuskYard, inLake, LAKE, LAKE_RIPPLE_PERIOD } from '../src/client/duskLandscape';
 import { GATE, ROAD, STALLS, WORLD } from '../src/shared/camp';
 import { followCam, overviewCam } from '../src/shared/camview';
 
@@ -9,11 +9,12 @@ const scene = new THREE.Scene();
 const renderer: Pick<THREE.WebGLRenderer, 'toneMapping' | 'toneMappingExposure'> = {
   toneMapping: THREE.NoToneMapping, toneMappingExposure: 1,
 };
-addDuskLandscape(scene, renderer);
+const landscape = addDuskLandscape(scene, renderer);
 scene.updateMatrixWorld(true);
 const earth = scene.getObjectByName('field-earth-and-ridges') as THREE.Mesh;
 const wheat = scene.getObjectByName('wheat-rows') as THREE.Mesh;
 const clouds = scene.getObjectByName('pink-cloud-banks') as THREE.InstancedMesh;
+const lake = scene.getObjectByName('lake-water') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 const down = new THREE.Vector3(0, -1, 0);
 const earthHit = (x: number, z: number) =>
   new THREE.Raycaster(new THREE.Vector3(x, 100, z), down).intersectObject(earth, false)[0];
@@ -160,10 +161,10 @@ describe('黄昏麦田', () => {
     expect(seen).toBe(true);
   });
 
-  it('天空、坡地、麦田、云各一批，不重复投影；云面数按实例倍数计', () => {
+  it('天空、坡地、麦田、云、湖各一批，不重复投影；云面数按实例倍数计', () => {
     const meshes: THREE.Mesh[] = [];
     scene.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
-    expect(meshes).toHaveLength(4);
+    expect(meshes).toHaveLength(5);
     let total = 0;
     for (const mesh of meshes) {
       expect(Array.isArray(mesh.material)).toBe(false);
@@ -171,7 +172,77 @@ describe('黄昏麦田', () => {
       const g = mesh.geometry;
       total += (g.index?.count ?? g.getAttribute('position').count) / 3 * (mesh instanceof THREE.InstancedMesh ? mesh.count : 1);
     }
-    // 110 垄 ×（穗面 5 × 6 − 首尾收尖 4 + 单株 6）+ 11 云 × 80 + 坡地 328 + 天空 12 = 4740。
-    expect(total).toBeLessThanOrEqual(4800);
+    // 至多 110 垄 ×（穗面 5 × 6 − 首尾收尖 4 + 单株 6）+ 11 云 × 80 + 坡地 328 + 天空 12 = 4740；
+    // 湖 30 段 ×（2 圈环带 × 2 + 中心扇 1）= 150，湖边少种的垄只会让总数更小。
+    expect(total).toBeLessThanOrEqual(4740 + 150);
+  });
+
+  it('湖面：一个网格一种着色器材质，无贴图、不投影，略高于地表不共面', () => {
+    expect(lake).toBeDefined();
+    expect(lake.material).toBeInstanceOf(THREE.ShaderMaterial);
+    expect(lake.castShadow).toBe(false);
+    expect(lake.material.transparent).toBe(false);
+    for (const u of Object.values(lake.material.uniforms)) expect(u.value).not.toBeInstanceOf(THREE.Texture);
+    expect(lake.material.fog).toBe(true);
+    const pos = lake.geometry.getAttribute('position');
+    const deep = lake.geometry.getAttribute('deep');
+    let rim = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const ground = groundAt(x, z);
+      expect(ground).toBeDefined();
+      expect(y - ground!).toBeGreaterThanOrEqual(0.05); // 远处深度精度仍分得开，不闪烁
+      expect(Math.abs(x) > WORLD.maxX || -z > WORLD.maxY).toBe(true); // 整片在围栏外
+      if (deep.getX(i) === 0) rim++;
+    }
+    expect(rim).toBe(LAKE.rim);
+    // 面朝上：所有三角形法线 y > 0，从上方看得见
+    for (const tri of triangles(lake)) expect(tri.getNormal(new THREE.Vector3()).y).toBeGreaterThan(0.99);
+  });
+
+  it('岸线由浅到深：湖心深度属性最大，岸上为 0', () => {
+    const deep = lake.geometry.getAttribute('deep');
+    const values = Array.from({ length: deep.count }, (_, i) => deep.getX(i));
+    expect(Math.max(...values)).toBe(1);
+    expect(Math.min(...values)).toBe(0);
+    expect(new Set(values).size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('麦垄绕开湖岸，西北角仍有麦田接到湖边', () => {
+    const p = wheat.geometry.getAttribute('position');
+    let nearShore = 0;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      expect(inLake(x, z, 1), `${x},${z}`).toBe(false);
+      if (inLake(x, z, 4)) nearShore++;
+    }
+    expect(nearShore).toBeGreaterThan(0);
+  });
+
+  it('波纹随时间推进，按周期取模不跳变', () => {
+    landscape.tick(12.5);
+    expect(lake.material.uniforms.time.value).toBeCloseTo(12.5);
+    landscape.tick(LAKE_RIPPLE_PERIOD * 3 + 12.5);
+    expect(lake.material.uniforms.time.value).toBeCloseTo(12.5);
+    // 每列波的角频率乘周期都是 2π 的整数倍，取模前后相位一致
+    for (const name of ['waveA', 'waveB']) {
+      const turns = lake.material.uniforms[name].value.z * LAKE_RIPPLE_PERIOD / (2 * Math.PI);
+      expect(turns).toBeCloseTo(Math.round(turns), 6);
+    }
+  });
+
+  it('向西行驶在北直道上看得到湖', () => {
+    const w = followCam({ x: 0, y: ROAD.centerR, h: 1.5, yaw: Math.PI });
+    const cam = new THREE.PerspectiveCamera(w.fov, 1280 / 800, w.near, 400);
+    cam.position.set(...w.pos);
+    cam.lookAt(...w.look);
+    cam.updateMatrixWorld();
+    const pos = lake.geometry.getAttribute('position');
+    let inView = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const ndc = new THREE.Vector3().fromBufferAttribute(pos, i).project(cam);
+      if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) <= 1) inView++;
+    }
+    expect(inView).toBeGreaterThan(pos.count / 4);
   });
 });

@@ -12,6 +12,22 @@ const HORIZON = 0xf3cfa0;
 const SUN = new THREE.Vector3(-58, 27, -34);
 type Point = [number, number, number];
 
+/** #93 湖：放在西北角田里，朝向夕阳一侧，行驶在北直道向西时能看到水面高光。
+ * 位置、半径、水面高度均为美术提案 / 待核实；岸线是按角度起伏的低多边形，不是正圆。 */
+export const LAKE = { x: -52, z: -50, rx: 15, rz: 12, y: 0.08, rim: 30 } as const;
+/** 岸线半径倍数：几个低频正弦叠加，建场时固定。 */
+function lakeRadius(a: number) {
+  return 1 + 0.09 * Math.sin(3 * a + 0.7) + 0.06 * Math.cos(5 * a + 1.9);
+}
+/** 点 (x, z) 是否落在湖岸外扩 margin 米以内（麦垄避让用）。 */
+export function inLake(x: number, z: number, margin = 0) {
+  const dx = (x - LAKE.x) / LAKE.rx, dz = (z - LAKE.z) / LAKE.rz;
+  const a = Math.atan2(dz, dx);
+  const r = lakeRadius(a);
+  const reach = Math.hypot(Math.cos(a) * r * LAKE.rx, Math.sin(a) * r * LAKE.rz) + margin;
+  return Math.hypot(x - LAKE.x, z - LAKE.z) < reach;
+}
+
 /** 不同色的三角面/凸多边形烘在同一张不透明网格，不按田块、穗或山坡切材质组。 */
 class Facets {
   private positions: number[] = [];
@@ -113,7 +129,7 @@ function wheat() {
   function plot(start: number, end: number, boundary: number, outward: number, alongX: boolean) {
     const rows = Math.floor((end - start) / 4);
     const pitch = (end - start) / rows;
-    const depth = PLAIN - Math.abs(boundary) - 4;
+    const fullDepth = PLAIN - Math.abs(boundary) - 4;
     for (let row = 0; row < rows; row++) {
       const mid = start + (row + 0.5) * pitch;
       const phase = mid * 0.83 + boundary;
@@ -121,6 +137,15 @@ function wheat() {
         const v = boundary + outward * (2 + d);
         return alongX ? [mid + u, h, v] : [v, h, mid + u];
       };
+      // 垄伸到湖岸前 1.5 m 即止；剩不到 4 m 的垄整垄不种，岸边留一条田土。
+      let depth = fullDepth;
+      for (let d = -1; d <= fullDepth; d += 0.5) {
+        if ([-0.5, 0, 0.5].some((u) => { const [x, , z] = point(u * pitch, 0, d); return inLake(x, z, 1.5); })) {
+          depth = d - 0.5;
+          break;
+        }
+      }
+      if (depth < 4) continue;
       // 脊线依次经过「窄颈—偏向一侧的穗尖—窄颈」，两翼直接落地，不留木板状的平顶与端墙。
       // 近围栏的一端穗簇较密；各垄错开簇距、起点、宽度和高低，仍限制在自己的田垄宽内。
       const lobes = 5, lead = 0.72 * Math.sin(phase), vigor = 1 + 0.14 * Math.cos(phase);
@@ -241,7 +266,106 @@ function sunsetSky() {
   return sky;
 }
 
-export function addDuskLandscape(scene: THREE.Scene, renderer: Pick<THREE.WebGLRenderer, 'toneMapping' | 'toneMappingExposure'>): void {
+/** 波纹周期（秒）。各波的角频率都是 2π·整数 / 周期，时间按周期取模后无跳变，也避免长时间运行后 float 精度变差。 */
+export const LAKE_RIPPLE_PERIOD = 60;
+
+/** #93 湖面：单网格、单 ShaderMaterial，无贴图、无渲染目标、不投影，一个 draw call。
+ * 岸线到湖心的深浅由顶点属性 `deep`（岸 0 → 心 1）插值；波纹在片元里按 2.6 m 的三角格取格心法线，
+ * 得到随时间变化的切面闪光。配色取 STYLE.md 第 1 节天色；水色、波长、振幅为美术提案 / 待核实。 */
+export function createLake() {
+  const positions: number[] = [];
+  const deep: number[] = [];
+  const index: number[] = [];
+  // 湖心 1 个点 + 3 圈（岸、浅滩、深水），按角度起伏的同一条岸线缩放。
+  const rings = [[1, 0], [0.78, 0.38], [0.44, 0.8]] as const;
+  positions.push(LAKE.x, LAKE.y, LAKE.z);
+  deep.push(1);
+  for (const [scale, depth] of rings) {
+    for (let i = 0; i < LAKE.rim; i++) {
+      const a = (i / LAKE.rim) * 2 * Math.PI;
+      const r = lakeRadius(a) * scale;
+      positions.push(LAKE.x + Math.cos(a) * r * LAKE.rx, LAKE.y, LAKE.z + Math.sin(a) * r * LAKE.rz);
+      deep.push(depth);
+    }
+  }
+  const at = (ring: number, i: number) => 1 + ring * LAKE.rim + (i % LAKE.rim);
+  for (let i = 0; i < LAKE.rim; i++) {
+    for (let ring = 0; ring < rings.length - 1; ring++) {
+      // 逆时针（从上往下看）绕序，法线朝 +y
+      index.push(at(ring, i), at(ring + 1, i), at(ring + 1, i + 1));
+      index.push(at(ring, i), at(ring + 1, i + 1), at(ring, i + 1));
+    }
+    index.push(at(rings.length - 1, i), 0, at(rings.length - 1, i + 1));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('deep', new THREE.Float32BufferAttribute(deep, 1));
+  g.setIndex(index);
+  g.computeBoundingSphere();
+
+  const tau = 2 * Math.PI / LAKE_RIPPLE_PERIOD;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      time: { value: 0 },
+      shore: { value: new THREE.Color(0x9e7841) }, // 湿岸土：经色调映射后比受光田土（CI 截图约 #b58b48）略深，接缝处不出亮边
+      shallow: { value: new THREE.Color(0x8fa79c) },
+      deepWater: { value: new THREE.Color(0x58709a) }, // 靠近 STYLE 雾蓝，压暗
+      horizon: { value: new THREE.Color(HORIZON) }, zenith: { value: new THREE.Color(0x7f93c4) },
+      sunDir: { value: SUN.clone().normalize() }, sunlight: { value: new THREE.Color(0xffe6bc) },
+      // 两列低频波：(kx, kz 弧度/米, 角频率, 振幅 米)。波长 2π/|k| ≈ 10.6 m、11.1 m，约 3 个波长横跨湖面；
+      // 最大坡度 A·|k| ≈ 0.15、0.13，法线最多偏约 8°，够让格面明暗有别又不碎成噪点。角频率 = 2π·n / 周期（n = 3、5）。
+      waveA: { value: new THREE.Vector4(0.55, 0.22, 3 * tau, 0.25) },
+      waveB: { value: new THREE.Vector4(-0.26, 0.5, 5 * tau, 0.23) },
+    }]),
+    vertexShader: `attribute float deep;
+      varying float vDeep;
+      varying vec3 vWorld;
+      #include <fog_pars_vertex>
+      void main() {
+        vDeep = deep;
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorld = world.xyz;
+        vec4 mvPosition = viewMatrix * world;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `uniform float time;
+      uniform vec3 shore, shallow, deepWater, horizon, zenith, sunDir, sunlight;
+      uniform vec4 waveA, waveB;
+      varying float vDeep;
+      varying vec3 vWorld;
+      #include <fog_pars_fragment>
+      // h = A·sin(k·p + ωt) 的梯度；只用于法线，不位移顶点。
+      vec2 slope(vec4 w, vec2 p) { return w.w * w.xy * cos(dot(w.xy, p) + w.z * time); }
+      void main() {
+        // 2.6 m 方格沿对角线切成两块三角，每块取格心算一次法线：同一块里颜色不变，看得出切面。
+        vec2 q = vWorld.xz / 2.6;
+        vec2 f = fract(q);
+        vec2 c = (floor(q) + (f.x > f.y ? vec2(0.667, 0.333) : vec2(0.333, 0.667))) * 2.6;
+        vec2 g = slope(waveA, c) + slope(waveB, c);
+        vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+        vec3 v = normalize(cameraPosition - vWorld);
+        vec3 r = reflect(-v, n);
+        vec3 sky = mix(horizon, zenith, smoothstep(0.05, 0.6, r.y));
+        vec3 water = mix(shallow, deepWater, smoothstep(0.3, 0.85, vDeep));
+        float fresnel = 0.1 + 0.5 * pow(1.0 - max(dot(v, n), 0.0), 4.0);
+        vec3 col = mix(water, sky, fresnel);
+        col += sunlight * 0.9 * pow(max(dot(r, sunDir), 0.0), 48.0);
+        col = mix(shore, col, smoothstep(0.0, 0.3, vDeep)); // 岸线由湿土过渡到浅水
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+    fog: true,
+  });
+  const lake = new THREE.Mesh(g, mat);
+  lake.name = 'lake-water';
+  return lake;
+}
+
+/** 返回每帧更新：t 为场景累计秒数，只推进湖面波纹。 */
+export function addDuskLandscape(scene: THREE.Scene, renderer: Pick<THREE.WebGLRenderer, 'toneMapping' | 'toneMappingExposure'>): { tick(t: number): void } {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.12;
   scene.background = new THREE.Color(HORIZON);
@@ -255,5 +379,7 @@ export function addDuskLandscape(scene: THREE.Scene, renderer: Pick<THREE.WebGLR
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.radius = 2;
   sun.shadow.intensity = 0.84;
-  scene.add(fill, sun, sunsetSky(), terrain(), wheat(), cloudBanks());
+  const lake = createLake();
+  scene.add(fill, sun, sunsetSky(), terrain(), wheat(), cloudBanks(), lake);
+  return { tick: (t) => { lake.material.uniforms.time.value = t % LAKE_RIPPLE_PERIOD; } };
 }
