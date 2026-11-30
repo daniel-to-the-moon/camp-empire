@@ -1,0 +1,427 @@
+/* 慢慢开 · 山谷：昼夜环境、地形、道路、营地、旧镇、湖、山坡、麦田 */
+'use strict';
+(function () {
+  const M = G.M, hex = G.hex, clamp = G.clamp, lerp = G.lerp, smooth = G.smooth;
+
+  /* ---------- 昼夜 ---------- */
+  const K = (h, zen, hor, sun, si, sky, gnd, fog, den, night, cloud) => ({ h, zen: hex(zen), hor: hex(hor), sun: G.mul3(hex(sun), si * 0.92), sky: G.mul3(hex(sky), 0.6), gnd: G.mul3(hex(gnd), 0.6), fog: hex(fog), den, night, cloud: hex(cloud) });
+  const KEYS = [
+    K(0, '#111a3c', '#2b3562', '#9fb4ee', 0.5, '#5c6aa6', '#39446e', '#252e56', 0.0058, 1, '#3d4874'),
+    K(4.6, '#18224e', '#3c3a6a', '#9fb4ee', 0.46, '#5c6aa6', '#39446e', '#2b3258', 0.0058, 1, '#4a4f7c'),
+    K(5.6, '#3a4a86', '#e59a84', '#ffb690', 0.45, '#6a6a96', '#4a4258', '#8a6f8a', 0.0068, 0.5, '#f0a79a'),
+    K(6.8, '#6f8fc8', '#ffcfa6', '#ffd2a2', 0.95, '#a3a6c6', '#8c7a70', '#eebfa6', 0.0064, 0.04, '#ffd9c4'),
+    K(9.5, '#62a3dc', '#cfe7ee', '#fff0d2', 0.9, '#b4c8dc', '#9c937a', '#cfe1e6', 0.0048, 0, '#ffffff'),
+    K(14.5, '#5f9ede', '#d8eaee', '#fff2d8', 0.92, '#b8cbde', '#a0957a', '#d4e3e6', 0.0048, 0, '#ffffff'),
+    K(16.8, '#7f93c4', '#f3cfa0', '#ffcd8c', 1.06, '#aaa2bc', '#a68a6e', '#eccaa4', 0.0056, 0, '#fbe3dc'),
+    K(18.6, '#5d6aa8', '#f6a878', '#ff9a5c', 0.86, '#8d86aa', '#8a7064', '#dda088', 0.0062, 0.12, '#f2b3a8'),
+    K(19.6, '#333f78', '#a8708c', '#c58aa8', 0.34, '#5a5c8c', '#3e3a56', '#5c5078', 0.0066, 0.62, '#a8809c'),
+    K(20.6, '#151f48', '#313868', '#9fb4ee', 0.48, '#5c6aa6', '#39446e', '#272f58', 0.0058, 1, '#434c78'),
+    K(24, '#111a3c', '#2b3562', '#9fb4ee', 0.5, '#5c6aa6', '#39446e', '#252e56', 0.0058, 1, '#3d4874')
+  ];
+  G.Env = {
+    compute(hour) {
+      let i = 0; while (i < KEYS.length - 2 && hour >= KEYS[i + 1].h) i++;
+      const a = KEYS[i], b = KEYS[i + 1], t = clamp((hour - a.h) / (b.h - a.h), 0, 1);
+      const e = {};
+      for (const k of ['zen', 'hor', 'sun', 'sky', 'gnd', 'fog', 'cloud']) e[k] = G.mix3(a[k], b[k], t);
+      e.fogDen = lerp(a.den, b.den, t); e.night = lerp(a.night, b.night, t); e.hour = hour;
+      // 太阳：5.4 时升、19.4 时落
+      const u = (hour - 5.4) / 14, el = Math.sin(Math.PI * clamp(u, 0, 1)) * 1.02, az = Math.PI * (1.08 - u * 1.16) + 0.5;
+      const elS = Math.max(el, -0.2);
+      e.sunDir = [Math.cos(elS) * Math.cos(az), Math.sin(elS), Math.cos(elS) * Math.sin(az)];
+      if (u < 0 || u > 1) e.sunDir = [Math.cos(az), -0.25, Math.sin(az)];
+      const mu = ((hour + 5) % 24) / 12; const mel = 0.55 + 0.35 * Math.sin(Math.PI * clamp(mu, 0, 1));
+      e.moonDir = [Math.cos(mel) * Math.cos(2.2 - mu), Math.sin(mel), Math.cos(mel) * Math.sin(2.2 - mu)];
+      const day = (u > 0.02 && u < 0.98);
+      let ld = day ? e.sunDir.slice() : e.moonDir.slice();
+      if (ld[1] < 0.26) { ld[1] = 0.26; const l = Math.hypot(ld[0], ld[1], ld[2]); ld = [ld[0] / l, ld[1] / l, ld[2] / l]; }
+      e.lightDir = ld; e.shadowK = 1;
+      e.sunGlow = G.mul3(e.sun, day ? 0.9 : 0);
+      const pl = 0.35 + 0.65 * (1 - e.night); e.partLight = [pl, pl, pl * (1 + e.night * 0.15)];
+      e.spotPos = [0, -100, 0]; e.spotDir = [0, 0, 1]; e.spotCol = [1, 0.9, 0.7]; e.spotOn = 0; e.spotWide = 0.8; e.fire = [0, -100, 0, 0];
+      return e;
+    },
+    label(h) { return h < 4.8 ? '深夜' : h < 6.8 ? '清晨' : h < 11 ? '上午' : h < 13.5 ? '中午' : h < 16.5 ? '午后' : h < 19.2 ? '黄昏' : h < 21 ? '入夜' : '深夜'; }
+  };
+
+  /* ---------- 地形 ---------- */
+  const W = G.W = { SIZE: 132, N: 120, CELL: 2.2, WATER: -1.2, LIMIT: 110 };
+  const CAMP = W.CAMP = { x: 0, z: 2 }, TOWN = W.TOWN = { x: 76, z: -62 }, LAKE = W.LAKE = { x: -70, z: 38 }, HILL = W.HILL = { x: -80, z: -70 }, MILL = W.MILL = { x: 84, z: 76 }, WOODS = W.WOODS = { x: -12, z: 86 }, FORD = W.FORD = { x: 68, z: 37 };
+  const gauss = (dx, dz, s) => Math.exp(-(dx * dx + dz * dz) / (2 * s * s));
+
+  function catmull(pts, step) {
+    const out = [], P = (i) => pts[clamp(i, 0, pts.length - 1)];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+      const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), n = Math.max(2, Math.ceil(len / step));
+      for (let k = 0; k < n; k++) {
+        const t = k / n, t2 = t * t, t3 = t2 * t;
+        out.push([
+          0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+          0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]);
+      }
+    }
+    out.push(pts[pts.length - 1].slice());
+    return out;
+  }
+  const RIVER = catmull([[16, 132], [30, 92], [46, 60], [68, 37], [98, 29], [132, 24]], 3);
+  function distPoly(poly, x, z) {
+    let best = 1e9;
+    for (let i = 0; i < poly.length - 1; i++) {
+      const ax = poly[i][0], az = poly[i][1], bx = poly[i + 1][0], bz = poly[i + 1][1];
+      const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+      const d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < best) best = d;
+    }
+    return best;
+  }
+  W.riverDist = (x, z) => (x < 0 || z < 0) ? 99 : distPoly(RIVER, x, z);
+  W.across = (x, z) => {
+    if (x < 16) return false;
+    for (let i = 0; i < RIVER.length - 1; i++) { const a = RIVER[i], b = RIVER[i + 1]; if (x >= a[0] && x <= b[0]) { const t = (x - a[0]) / (b[0] - a[0] || 1); return z > a[1] + (b[1] - a[1]) * t; } }
+    return false;
+  };
+  const flat = (h, cx, cz, r0, r1, target, x, z) => lerp(h, target, smooth(r1, r0, Math.hypot(x - cx, z - cz)));
+  function rawH(x, z) {
+    let h = G.fbm(x * 0.013 + 3.1, z * 0.013 - 1.7) * 2.6 - 0.75;
+    h += 5.6 * gauss(x - HILL.x, z - HILL.z, 14);
+    h = flat(h, HILL.x, HILL.z, 5, 11, 5.6, x, z);
+    h = flat(h, CAMP.x, CAMP.z + 6, 22, 34, 0.25, x, z);
+    h = flat(h, TOWN.x + 4, TOWN.z - 6, 16, 26, 0.3, x, z);
+    h = flat(h, MILL.x, MILL.z, 9, 18, 0.5, x, z);
+    h = flat(h, WOODS.x, WOODS.z, 6, 14, 0.4, x, z);
+    h -= 4.9 * gauss(x - LAKE.x, z - LAKE.z, 14.5);
+    const dr = W.riverDist(x, z);
+    if (dr < 16) {
+      const fk = smooth(18, 5, Math.hypot(x - FORD.x, z - FORD.z));
+      const bed = lerp(-2.2, -1.62, fk), k = smooth(lerp(10, 15, fk), 3, dr);
+      h = Math.min(h, lerp(h, bed, k));
+    }
+    const d = Math.max(Math.abs(x), Math.abs(z));
+    if (d > 104) h += Math.pow((d - 104) / 14, 2) * 10 * smooth(5, 14, dr);
+    return h;
+  }
+  const N = W.N, CELL = W.CELL, SIZE = W.SIZE, HG = new Float32Array((N + 1) * (N + 1));
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) HG[j * (N + 1) + i] = rawH(-SIZE + i * CELL, -SIZE + j * CELL);
+  W.h = (x, z) => {
+    const fx = clamp((x + SIZE) / CELL, 0, N - 0.001), fz = clamp((z + SIZE) / CELL, 0, N - 0.001);
+    const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * (N + 1) + i;
+    return HG[o] * (1 - u) * (1 - v) + HG[o + 1] * u * (1 - v) + HG[o + N + 1] * (1 - u) * v + HG[o + N + 2] * u * v;
+  };
+  W.normal = (x, z) => { const e = 0.8, dx = W.h(x + e, z) - W.h(x - e, z), dz = W.h(x, z + e) - W.h(x, z - e); const l = Math.hypot(dx, 2 * e, dz); return [-dx / l, 2 * e / l, -dz / l]; };
+
+  /* ---------- 道路 ---------- */
+  const ROADS = [
+    [[0, 18], [0, 0], [0, -26], [0, -44]],
+    [[-66, -50], [-46, -57], [-22, -51], [0, -44], [22, -51], [46, -58], [70, -58]],
+    [[-66, -50], [-72, -56], [-77, -64], [-80, -70]],
+    [[70, -58], [80, -36], [78, -6], [60, 24], [68, 37], [77, 51], [82, 72]],
+    [[-66, -50], [-74, -24], [-60, 0], [-44, 16], [-41, 40], [-32, 62], [-12, 84]],
+    [[-12, 84], [10, 72], [26, 46], [40, 29], [60, 24]],
+    [[0, -26], [-20, -21], [-36, -4], [-44, 16]]
+  ].map(r => catmull(r, 1.4));
+  W.roads = ROADS; W.ROADHW = 2.9;
+  const DFN = 266, DF = new Float32Array(DFN * DFN).fill(99);
+  for (const r of ROADS) for (const p of r) {
+    const ci = Math.round(p[0] + 133), cj = Math.round(p[1] + 133);
+    for (let j = cj - 10; j <= cj + 10; j++) for (let i = ci - 10; i <= ci + 10; i++) {
+      if (i < 0 || j < 0 || i >= DFN || j >= DFN) continue;
+      const d = Math.hypot(i - 133 - p[0], j - 133 - p[1]); if (d < DF[j * DFN + i]) DF[j * DFN + i] = d;
+    }
+  }
+  W.roadDist = (x, z) => {
+    const fx = clamp(x + 133, 0, DFN - 1.001), fz = clamp(z + 133, 0, DFN - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * DFN + i;
+    return DF[o] * (1 - u) * (1 - v) + DF[o + 1] * u * (1 - v) + DF[o + DFN] * (1 - u) * v + DF[o + DFN + 1] * u * v;
+  };
+  W.inWheat = (x, z) => W.across(x, z) && W.riverDist(x, z) > 8 && Math.max(Math.abs(x), Math.abs(z)) < 112 && Math.hypot(x - MILL.x, z - MILL.z) > 13;
+  W.inCamp = (x, z) => Math.hypot(x - CAMP.x, z - CAMP.z - 6) < 27;
+  W.inTown = (x, z) => Math.hypot(x - TOWN.x - 4, z - TOWN.z + 6) < 21;
+  // 路面类型：决定扬尘、颠簸与速度
+  W.surface = (x, z) => {
+    const depth = W.WATER - W.h(x, z);
+    if (depth > 0.04) return { type: 'water', depth };
+    if (W.roadDist(x, z) < W.ROADHW) return { type: 'road', depth };
+    if (W.inCamp(x, z) || W.inTown(x, z)) return { type: 'dirt', depth };
+    if (depth > -0.4) return { type: 'sand', depth };
+    if (W.inWheat(x, z)) return { type: 'wheat', depth };
+    return { type: 'grass', depth };
+  };
+
+  /* ---------- 碰撞体 ---------- */
+  const CG = new Map(), boxes = W.boxes = [];
+  const ckey = (x, z) => (Math.floor(x / 10) + 50) * 100 + Math.floor(z / 10) + 50;
+  W.addCircle = (x, z, r) => { const k = ckey(x, z); if (!CG.has(k)) CG.set(k, []); CG.get(k).push({ x, z, r }); };
+  W.addBox = (x, z, hw, hd, rot) => boxes.push({ x, z, hw, hd, rot: rot || 0 });
+  // 圆对静态碰撞体的推出；返回 [dx, dz] 推出量
+  W.push = (px, pz, pr) => {
+    let ox = 0, oz = 0;
+    for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) {
+      const list = CG.get(ckey(px + gx * 10, pz + gz * 10)); if (!list) continue;
+      for (const c of list) { const dx = px + ox - c.x, dz = pz + oz - c.z, d = Math.hypot(dx, dz), m = pr + c.r; if (d < m && d > 1e-4) { ox += dx / d * (m - d); oz += dz / d * (m - d); } }
+    }
+    for (const b of boxes) {
+      const dx = px + ox - b.x, dz = pz + oz - b.z; if (Math.abs(dx) + Math.abs(dz) > b.hw + b.hd + pr + 2) continue;
+      const c = Math.cos(b.rot), s = Math.sin(b.rot), lx = dx * c - dz * s, lz = dx * s + dz * c;
+      const qx = clamp(lx, -b.hw, b.hw), qz = clamp(lz, -b.hd, b.hd); let ex = lx - qx, ez = lz - qz; let d = Math.hypot(ex, ez);
+      if (d < pr) {
+        if (d < 1e-4) { const px1 = b.hw - Math.abs(lx), pz1 = b.hd - Math.abs(lz); if (px1 < pz1) { ex = Math.sign(lx) || 1; ez = 0; d = -px1; } else { ex = 0; ez = Math.sign(lz) || 1; d = -pz1; } const pu = pr - d; ox += (ex * c + ez * s) * pu; oz += (-ex * s + ez * c) * pu; }
+        else { const pu = (pr - d) / d; ox += (ex * c + ez * s) * pu; oz += (-ex * s + ez * c) * pu; }
+      }
+    }
+    return [ox, oz];
+  };
+
+  /* ---------- 调色 ---------- */
+  const C = {
+    grassA: hex('#a8c468'), grassB: hex('#c3cf72'), grassC: hex('#8fb65e'), dry: hex('#cfc47a'), earth: hex('#e2c58c'), town: hex('#dcc89c'), sand: hex('#ecdcae'), bed: hex('#7fae9e'), bedDeep: hex('#5d9494'),
+    wheatG: hex('#dcb65a'), forest: hex('#7fa860'), rock: hex('#b6ad9f'), rock2: hex('#a39b90'), road: hex('#cfa87a'), roadE: hex('#bd946a'), pad: hex('#efdcae'),
+    trunk: hex('#8a6248'), pine1: hex('#3f7f5c'), pine2: hex('#4d9066'), pine3: hex('#62a474'), leafs: ['#7fb069', '#9cc36b', '#6aa35f', '#b5cf6e', '#e9a03b', '#dd7c3c', '#f0c24d'].map(hex),
+    wood: hex('#b98556'), woodD: hex('#96694a'), woodL: hex('#d6a877'), cream: hex('#f4e6c8'), brick: hex('#c9694a'), brickL: hex('#dc8b68'), concrete: hex('#bdb6a8'), teal: hex('#5f9c9c'), tealD: hex('#4a7f84'),
+    orange: hex('#ea7a3c'), red: hex('#d2523c'), blue: hex('#5b7fc0'), blueD: hex('#46669e'), green: hex('#6fae5a'), dark: hex('#3a3540'), glassLit: hex('#ffd98a'), white: hex('#f7f1e4'), pink: hex('#f2a0a8'), yellow: hex('#f3cf5a'), stone: hex('#c9c2b4')
+  };
+  W.C = C;
+  const rng = G.rng(20261130), rr = (a, b) => a + (b - a) * rng();
+  const jc = (c, a) => { const k = 1 + (rng() - 0.5) * 2 * a; return [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)]; };
+
+  W.build = function () {
+    const g = new Geo(), gw = new Geo();
+    const at = (x, z, rot, yOff) => { g.m = M.chain(M.trans(x, W.h(x, z) + (yOff || 0), z), M.rotY(rot || 0)); };
+    const end = () => { g.m = null; };
+
+    /* 地面 */
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x0 = -SIZE + i * CELL, z0 = -SIZE + j * CELL, x1 = x0 + CELL, z1 = z0 + CELL, o = j * (N + 1) + i;
+      const p00 = [x0, HG[o], z0], p10 = [x1, HG[o + 1], z0], p01 = [x0, HG[o + N + 1], z1], p11 = [x1, HG[o + N + 2], z1];
+      const col = (cx, cz) => {
+        const h = W.h(cx, cz), depth = W.WATER - h, n1 = G.vnoise(cx * 0.06 + 9, cz * 0.06 - 4), n2 = G.vnoise(cx * 0.21, cz * 0.21);
+        let c;
+        if (depth > 0.05) c = G.mix3(C.bed, C.bedDeep, clamp(depth / 1.6, 0, 1));
+        else if (depth > -0.42) c = C.sand;
+        else {
+          c = G.mix3(C.grassA, C.grassB, n1); if (n2 > 0.62) c = G.mix3(c, C.grassC, 0.6);
+          const wd = Math.hypot(cx - WOODS.x, cz - WOODS.z); if (wd < 46) c = G.mix3(c, C.forest, smooth(46, 22, wd) * 0.8);
+          const hd = Math.hypot(cx - HILL.x, cz - HILL.z); if (hd < 20) c = G.mix3(c, C.dry, smooth(20, 6, hd));
+          if (W.inWheat(cx, cz)) c = G.mix3(C.wheatG, C.dry, n2 * 0.4);
+          const cd = Math.hypot(cx - CAMP.x, cz - CAMP.z - 6); if (cd < 30) c = G.mix3(c, C.earth, smooth(29 + n2 * 4, 21, cd));
+          const td = Math.hypot(cx - TOWN.x - 4, cz - TOWN.z + 6); if (td < 26) c = G.mix3(c, C.town, smooth(24 + n2 * 4, 16, td));
+          const md = Math.hypot(cx - MILL.x, cz - MILL.z); if (md < 15) c = G.mix3(c, C.earth, smooth(14, 8, md));
+          const rd = W.roadDist(cx, cz); if (rd < 6) c = G.mix3(c, C.roadE, smooth(6, 3, rd) * 0.5);
+          if (h > 3 && Math.max(Math.abs(cx), Math.abs(cz)) > 104) c = G.mix3(c, hex('#93ab7a'), clamp((h - 3) / 8, 0, 1));
+        }
+        return jc(c, 0.035);
+      };
+      if ((i + j) & 1) { g.tri(p00, p01, p11, col((x0 * 2 + x1) / 3, (z0 + z1 * 2) / 3)); g.tri(p00, p11, p10, col((x0 + x1 * 2) / 3, (z0 * 2 + z1) / 3)); }
+      else { g.tri(p00, p01, p10, col((x0 * 2 + x1) / 3, (z0 * 2 + z1) / 3)); g.tri(p10, p01, p11, col((x0 + x1 * 2) / 3, (z0 + z1 * 2) / 3)); }
+    }
+    /* 路面缎带 */
+    ROADS.forEach((r, ri) => {
+      const off = 0.07 + ri * 0.012, hw = W.ROADHW;
+      for (let i = 0; i < r.length - 1; i++) {
+        const a = r[i], b = r[i + 1], pa = r[Math.max(0, i - 1)], nb = r[Math.min(r.length - 1, i + 2)];
+        const ta = [b[0] - pa[0], b[1] - pa[1]], tb = [nb[0] - a[0], nb[1] - a[1]];
+        const la = Math.hypot(ta[0], ta[1]) || 1, lb = Math.hypot(tb[0], tb[1]) || 1;
+        const na = [-ta[1] / la, ta[0] / la], nbn = [-tb[1] / lb, tb[0] / lb];
+        const P = (p, n, s) => { const x = p[0] + n[0] * s, z = p[1] + n[1] * s; return [x, Math.max(W.h(x, z), W.WATER - 0.5) + off, z]; };
+        const cols = [jc(C.roadE, 0.03), jc(C.road, 0.03), jc(C.road, 0.03), jc(C.roadE, 0.03)], cuts = [-hw, -hw * 0.5, 0, hw * 0.5, hw];
+        for (let k = 0; k < 4; k++) g.quad(P(a, na, cuts[k]), P(a, na, cuts[k + 1]), P(b, nbn, cuts[k + 1]), P(b, nbn, cuts[k]), cols[k]);
+      }
+    });
+    /* 水面 */
+    const wc = hex('#6fb7c4');
+    for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) {
+      const x0 = -SIZE + i * 22, z0 = -SIZE + j * 22; let wet = false;
+      for (let a = 0; a <= 4 && !wet; a++) for (let b = 0; b <= 4; b++) if (W.h(x0 + a * 5.5, z0 + b * 5.5) < W.WATER) { wet = true; break; }
+      if (wet) gw.quad([x0, W.WATER, z0], [x0, W.WATER, z0 + 22], [x0 + 22, W.WATER, z0 + 22], [x0 + 22, W.WATER, z0], wc);
+    }
+
+    /* 道具 */
+    const pine = (x, z, s) => { at(x, z, rr(0, 6.28)); g.cyl(0, 0.6 * s, 0, 0.24 * s, 0.17 * s, 1.3 * s, 5, C.trunk); let y = 1.0 * s; const cols = [C.pine1, C.pine2, C.pine3]; for (let k = 0; k < 3; k++) { const r = (1.95 - 0.45 * k) * s, hh = 2.1 * s; g.cyl(0, y + hh / 2, 0, r, 0, hh, 6, jc(cols[k], 0.06), { phase: k * 0.5 }); y += 1.15 * s; } end(); };
+    const tree = (x, z, s, ci) => {
+      at(x, z, rr(0, 6.28)); g.cyl(0, 0.9 * s, 0, 0.28 * s, 0.2 * s, 1.9 * s, 5, C.trunk);
+      const c = C.leafs[ci == null ? (rng() < 0.72 ? (rng() * 4 | 0) : 4 + (rng() * 3 | 0)) : ci];
+      const blob = (x, y, z, w, h, col) => { const m = M.rotY(rr(0, 1.5)); g.box(x, y - h * 0.3, z, w, h * 0.4, w, G.mul3(col, 0.9), { bx: 0.62, bz: 0.62, m }); g.box(x, y + h * 0.2, z, w, h * 0.6, w, col, { tx: 0.5, tz: 0.5, m }); };
+      blob(0, 3.1 * s, 0, 2.9 * s, 2.6 * s, jc(c, 0.05));
+      blob(rr(-1.1, 1.1) * s, 2.5 * s, rr(-1.1, 1.1) * s, 1.9 * s, 1.7 * s, jc(G.mul3(c, 0.94), 0.05));
+      blob(rr(-0.7, 0.7) * s, 4.2 * s, rr(-0.7, 0.7) * s, 1.7 * s, 1.5 * s, jc(G.mul3(c, 1.06), 0.05));
+      end();
+    };
+    const rock = (x, z, s) => { at(x, z, rr(0, 6.28), -0.15 * s); g.box(0, 0.45 * s, 0, 1.3 * s, 0.95 * s, 1.0 * s, jc(C.rock, 0.06), { tx: 0.7, tz: 0.75, m: M.rotY(rr(0, 1)) }); if (rng() < 0.6) g.box(0.7 * s, 0.25 * s, 0.3 * s, 0.7 * s, 0.55 * s, 0.6 * s, jc(C.rock2, 0.06), { tx: 0.7, tz: 0.7, m: M.rotY(rr(0, 1)) }); end(); };
+    const bush = (x, z, s) => { at(x, z, rr(0, 6.28)); g.box(0, 0.42 * s, 0, 1.4 * s, 0.85 * s, 1.2 * s, jc(C.leafs[rng() * 3 | 0], 0.07), { tx: 0.55, tz: 0.55, bx: 0.8, bz: 0.8 }); end(); };
+    const post = (x, y, z, h, c, w) => g.box(x, y + h / 2, z, w || 0.16, h, w || 0.16, c);
+    const lamp = (x, z, h) => { at(x, z, 0); post(0, 0, 0, h, C.dark, 0.14); g.box(0, h + 0.18, 0, 0.42, 0.36, 0.42, C.glassLit, { e: 1 }); g.box(0, h + 0.42, 0, 0.6, 0.1, 0.6, C.dark); end(); W.addCircle(x, z, 0.3); };
+    const crate = (x, z, s, c, yy) => { at(x, z, rr(0, 1.5), yy || 0); g.box(0, s / 2, 0, s, s, s, jc(c, 0.05)); g.box(0, s / 2, 0, s * 1.03, s * 0.12, s * 1.03, G.mul3(c, 0.8)); g.box(0, s / 2, 0, s * 0.12, s * 1.03, s * 1.03, G.mul3(c, 0.8)); end(); if (!yy) W.addCircle(x, z, s * 0.62); };
+    const barrel = (x, z, c) => { at(x, z, 0); g.cyl(0, 0.55, 0, 0.42, 0.42, 1.1, 8, jc(c, 0.05)); g.cyl(0, 0.55, 0, 0.45, 0.45, 0.12, 8, G.mul3(c, 0.75)); end(); W.addCircle(x, z, 0.5); };
+    const stampPost = (x, z, rot) => { at(x, z, rot); post(0, 0, 0, 1.25, C.wood, 0.2); g.box(0, 1.5, 0, 0.8, 0.55, 0.5, C.cream); g.box(0, 1.86, 0, 1.05, 0.14, 0.75, C.red, { m: M.rotZ(0.0) }); g.box(0, 1.5, 0.26, 0.4, 0.3, 0.04, C.orange, { e: 0.6 }); end(); W.addCircle(x, z, 0.35); };
+    const bench = (x, z, rot) => { at(x, z, rot); g.box(0, 0.45, 0, 1.9, 0.12, 0.55, C.woodL); g.box(0, 0.85, -0.25, 1.9, 0.5, 0.1, C.woodL, { m: M.rotX(-0.15) }); g.box(-0.8, 0.22, 0, 0.12, 0.45, 0.5, C.woodD); g.box(0.8, 0.22, 0, 0.12, 0.45, 0.5, C.woodD); end(); W.addCircle(x, z, 0.7); };
+    const logSeat = (x, z, rot) => { at(x, z, rot); g.cyl(0, 0.3, 0, 0.3, 0.3, 1.8, 7, C.wood, { axis: 'x', cap: C.woodL }); end(); W.addCircle(x, z, 0.55); };
+    const fence = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 2.4)); for (let i = 0; i <= n; i++) { const x = lerp(x0, x1, i / n), z = lerp(z0, z1, i / n); at(x, z, 0); post(0, 0, 0, 1.05, C.wood, 0.18); end(); W.addCircle(x, z, 0.22); if (i < n) { const xb = lerp(x0, x1, (i + 1) / n), zb = lerp(z0, z1, (i + 1) / n); for (const hh of [0.45, 0.85]) { g.m = M.seg([x, W.h(x, z) + hh, z], [xb, W.h(xb, zb) + hh, zb], 0.09, 0.12); g.box(0, 0, 0, 1, 1, 1, C.woodL); g.m = null; } } } };
+    const flowers = (x, z) => { const cs = [C.white, C.yellow, C.pink, hex('#f08a5a')]; const c = cs[rng() * 4 | 0]; for (let k = 0; k < 4; k++) { const fx = x + rr(-0.7, 0.7), fz = z + rr(-0.7, 0.7); g.box(fx, W.h(fx, fz) + 0.14, fz, 0.16, 0.16, 0.16, c); g.box(fx, W.h(fx, fz) + 0.05, fz, 0.05, 0.12, 0.05, C.grassC); } };
+    const tuft = (x, z) => { g.box(x, W.h(x, z) + 0.16, z, 0.34, 0.36, 0.34, jc(C.grassC, 0.1), { tx: 0.15, tz: 0.15 }); };
+
+    /* 散布植被 */
+    const clearOf = (x, z, r) => Math.hypot(x - CAMP.x, z - CAMP.z - 6) > 29 + r && Math.hypot(x - TOWN.x - 4, z - TOWN.z + 6) > 23 + r && Math.hypot(x - MILL.x, z - MILL.z) > 15 + r && Math.hypot(x - WOODS.x, z - WOODS.z) > 9 && Math.hypot(x - HILL.x, z - HILL.z) > 9;
+    let placed = 0;
+    for (let k = 0; k < 5200 && placed < 430; k++) {
+      const x = rr(-128, 128), z = rr(-128, 128), d = Math.max(Math.abs(x), Math.abs(z));
+      if (W.roadDist(x, z) < 6.2 || W.riverDist(x, z) < 9 || W.WATER - W.h(x, z) > -0.5 || !clearOf(x, z, 0) || W.inWheat(x, z)) continue;
+      const wd = Math.hypot(x - WOODS.x, z - WOODS.z), dens = G.vnoise(x * 0.035 + 20, z * 0.035 + 7);
+      const inWoods = wd < 44, outer = d > 106;
+      if (!inWoods && !outer && dens < 0.56) continue;
+      if (inWoods && rng() > 0.75) continue;
+      if (W.across(x, z) && !outer) continue;
+      if (inWoods || outer || rng() < 0.3) pine(x, z, rr(0.85, 1.45)); else tree(x, z, rr(0.8, 1.25));
+      if (!outer) W.addCircle(x, z, 0.55);
+      placed++;
+    }
+    for (let k = 0; k < 260; k++) { const x = rr(-112, 112), z = rr(-112, 112); if (W.roadDist(x, z) < 4.6 || W.WATER - W.h(x, z) > -0.3 || !clearOf(x, z, -3) || W.inWheat(x, z)) continue; if (rng() < 0.35) { const s = rr(0.6, 1.3); rock(x, z, s); W.addCircle(x, z, 0.6 * s); } else bush(x, z, rr(0.7, 1.2)); }
+    for (let k = 0; k < 520; k++) { const x = rr(-110, 110), z = rr(-110, 110); if (W.roadDist(x, z) < 3.2 || W.WATER - W.h(x, z) > -0.45 || W.inWheat(x, z) || W.inTown(x, z)) continue; if (rng() < 0.45) flowers(x, z); else tuft(x, z); }
+    for (const r of ROADS) for (let i = 4; i < r.length; i += 5) { const p = r[i], s = rng() < 0.5 ? 1 : -1, q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1; const x = p[0] - tz / l * s * rr(3.3, 4.3), z = p[1] + tx / l * s * rr(3.3, 4.3); if (W.WATER - W.h(x, z) > -0.3 || W.inCamp(x, z)) continue; if (rng() < 0.5) tuft(x, z); else if (rng() < 0.3) flowers(x, z); }
+    /* 麦田 */
+    const wheatCols = ['#e4b656', '#eec466', '#d9a648', '#e9bd5c'].map(hex);
+    for (let x = 34; x < 114; x += 2.6) for (let z = 26; z < 114; z += 1.3) {
+      if (!W.inWheat(x, z) || W.roadDist(x, z) < 4.2 || W.riverDist(x, z) < 10) continue;
+      const hh = rr(0.4, 0.66); g.box(x + rr(-0.1, 0.1), W.h(x, z) + hh / 2, z, 2.25, hh, 0.72, wheatCols[rng() * 4 | 0], { tx: 0.96, tz: 0.55 });
+    }
+    /* 芦苇 */
+    for (let k = 0; k < 420; k++) { const a = rr(0, 6.28), r = rr(14, 30), x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r, dp = W.WATER - W.h(x, z); if (dp < -0.25 || dp > 0.3 || W.roadDist(x, z) < 4) continue; g.box(x, W.h(x, z) + 0.55, z, 0.08, 1.1, 0.08, C.grassC); g.box(x, W.h(x, z) + 1.15, z, 0.13, 0.3, 0.13, C.woodD); }
+
+    /* —— 营地 —— */
+    W.pitches = [
+      { id: 'home', x: 9.5, z: 6, yaw: -Math.PI / 2, side: 1 }, { id: 'g1', x: -9.5, z: -10, yaw: -Math.PI / 2, side: -1 },
+      { id: 'g2', x: -9.5, z: -1, yaw: -Math.PI / 2, side: -1 }, { id: 'g3', x: -9.5, z: 8, yaw: -Math.PI / 2, side: -1 }, { id: 'love', x: 9.5, z: -6, yaw: Math.PI / 2, side: 1 }
+    ];
+    for (const p of W.pitches) {
+      const y = W.h(p.x, p.z) + 0.1, c = p.id === 'home' ? hex('#f3dfae') : p.id === 'love' ? hex('#f3d2c4') : C.pad;
+      g.quad([p.x - 3.7, y, p.z - 1.75], [p.x - 3.7, y, p.z + 1.75], [p.x + 3.7, y, p.z + 1.75], [p.x + 3.7, y, p.z - 1.75], c);
+      for (const s of [-1, 1]) { g.m = M.trans(p.x, y, p.z + s * 1.95); g.cyl(0, 0.1, 0, 0.14, 0.14, 7.2, 6, C.wood, { axis: 'x', cap: C.woodL }); g.m = null; }
+      const ex = p.x + p.side * 4.3; at(ex, p.z + 1.6, 0); post(0, 0, 0, 1.3, C.wood, 0.14);
+      g.box(0, 1.45, 0, 0.7, 0.5, 0.1, p.id === 'home' ? C.orange : p.id === 'love' ? C.pink : C.cream); end(); W.addCircle(ex, p.z + 1.6, 0.25);
+    }
+    // 入口门架
+    at(0, -31, 0); for (const s of [-1, 1]) { post(s * 4.4, 0, 0, 4.4, C.wood, 0.34); g.box(s * 4.4, 4.55, 0, 0.5, 0.3, 0.5, C.dark); g.box(s * 4.4, 4.2, 0.3, 0.3, 0.36, 0.3, C.glassLit, { e: 1 }); }
+    g.box(0, 4.0, 0, 9.4, 0.3, 0.3, C.woodD); g.box(0, 3.35, 0, 5.2, 1.0, 0.16, C.cream); g.box(0, 3.35, 0.09, 4.6, 0.16, 0.04, C.orange); g.box(-1.5, 3.6, 0.09, 1.2, 0.14, 0.04, C.tealD); g.box(0.6, 3.6, 0.09, 2.2, 0.14, 0.04, C.tealD); g.box(0, 3.08, 0.09, 3.0, 0.12, 0.04, C.tealD); end();
+    W.addCircle(-4.4, -31, 0.4); W.addCircle(4.4, -31, 0.4);
+    fence(-5.5, -31, -17, -27); fence(5.5, -31, 17, -27); fence(15.5, -12, 15.5, 12); fence(-15.5, 14, -15.5, 22);
+    // 火塘
+    const FIRE = W.FIRE = { x: 0, z: 25 }; W.FIRE.y = W.h(FIRE.x, FIRE.z);
+    at(FIRE.x, FIRE.z, 0); for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28; g.box(Math.cos(a) * 1.0, 0.16, Math.sin(a) * 1.0, 0.5, 0.36, 0.42, jc(C.stone, 0.08), { m: M.rotY(-a), tx: 0.8, tz: 0.8 }); }
+    g.cyl(0, 0.05, 0, 0.85, 0.85, 0.1, 9, hex('#5a4a44')); end(); W.addCircle(FIRE.x, FIRE.z, 1.25);
+    logSeat(FIRE.x - 2.9, FIRE.z + 0.6, 1.45); logSeat(FIRE.x + 2.9, FIRE.z + 0.6, -1.45); logSeat(FIRE.x, FIRE.z + 3.1, 0);
+    W.SEAT = { x: FIRE.x - 2.75, z: FIRE.z + 0.6, yaw: Math.PI / 2, h: 0.27 };
+    // 串灯
+    const poles = [[-6, 19], [6, 19], [6.5, 31], [-6.5, 31]];
+    for (const p of poles) { at(p[0], p[1], 0); post(0, 0, 0, 3.4, C.woodD, 0.16); end(); W.addCircle(p[0], p[1], 0.25); }
+    const bulbs = ['#ffd98a', '#ffb37a', '#ffe9b0', '#f7a6a0'].map(hex);
+    W.bulbs = [];
+    for (let k = 0; k < 4; k++) { const a = poles[k], b = poles[(k + 1) % 4]; for (let i = 1; i < 8; i++) { const t = i / 8, x = lerp(a[0], b[0], t), z = lerp(a[1], b[1], t), y = lerp(W.h(a[0], a[1]), W.h(b[0], b[1]), t) + 3.3 - Math.sin(t * 3.14) * 0.6; g.box(x, y, z, 0.2, 0.22, 0.2, bulbs[(i + k) % 4], { e: 1 }); g.box(x, y + 0.16, z, 0.06, 0.12, 0.06, C.dark); W.bulbs.push([x, y, z]); } }
+    // 收款罐、野餐桌、柴堆
+    const JAR = W.JAR = { x: 4.6, z: 15 }; at(JAR.x, JAR.z, 0); post(0, 0, 0, 1.1, C.wood, 0.2); g.box(0, 1.14, 0, 0.6, 0.08, 0.6, C.woodL); g.cyl(0, 1.42, 0, 0.24, 0.24, 0.5, 8, hex('#9fb6b8'), { cap: hex('#c9d6d6') }); g.box(0, 1.5, 0.25, 0.3, 0.2, 0.02, C.orange); end(); W.addCircle(JAR.x, JAR.z, 0.4);
+    at(15, 15, 0.3); g.box(0, 0.78, 0, 2.2, 0.1, 1.0, C.woodL); for (const s of [-1, 1]) { g.box(0, 0.45, s * 0.85, 2.2, 0.08, 0.35, C.woodL); g.box(s * 0.8, 0.4, 0, 0.1, 0.8, 1.9, C.woodD); } g.box(0.4, 0.92, 0.1, 0.22, 0.2, 0.22, C.red); g.box(-0.3, 0.88, -0.1, 0.4, 0.08, 0.3, C.cream); end(); W.addCircle(15, 15, 1.3);
+    at(-7.5, 27, 0.6); for (let k = 0; k < 5; k++) g.cyl((k % 3) * 0.36 - 0.36, 0.18 + (k > 2 ? 0.32 : 0), 0, 0.17, 0.17, 1.1, 6, jc(C.wood, 0.08), { axis: 'z', cap: C.woodL }); end(); W.addCircle(-7.5, 27, 0.8);
+    tree(-18, 30, 1.25, 4); W.addCircle(-18, 30, 0.6); tree(19, 27, 1.1, 1); W.addCircle(19, 27, 0.6); pine(21, -18, 1.2); W.addCircle(21, -18, 0.6); pine(-21, -16, 1.3); W.addCircle(-21, -16, 0.6); tree(22, 4, 1.0, 5); W.addCircle(22, 4, 0.6);
+
+    /* —— 旧镇补给站 —— */
+    const SHOP = W.SHOP = { x: 78, z: -71.2 };
+    // 砖房
+    at(78, -78, 0); g.box(0, 2.5, 0, 12, 5, 8, C.brick); g.box(0, 5.15, 0, 12.5, 0.3, 8.5, C.concrete); g.box(0, 4.3, 4.02, 12, 0.5, 0.06, C.brickL); g.box(0, 0.25, 4.05, 12.2, 0.5, 0.2, C.concrete);
+    g.box(-1, 1.7, 4.03, 3.2, 3.4, 0.1, hex('#4a3a3a')); g.box(-1, 3.5, 4.5, 4.2, 0.14, 1.2, C.orange, { m: M.rotX(0.22) }); for (let k = -1; k <= 1; k++) g.box(-1 + k * 1.4, 3.52, 4.52, 0.7, 0.15, 1.2, C.cream, { m: M.rotX(0.22) });
+    for (const wx of [-4.4, 3.2]) { g.box(wx, 2.4, 4.03, 1.8, 1.5, 0.08, C.glassLit, { e: 1 }); g.box(wx, 2.4, 4.08, 2.0, 0.16, 0.06, C.woodD); g.box(wx, 1.6, 4.08, 2.0, 0.16, 0.06, C.woodD); g.box(wx, 3.2, 4.08, 2.0, 0.16, 0.06, C.woodD); g.box(wx - 0.3, 2.4, 4.1, 0.3, 1.9, 0.05, C.woodL, { m: M.rotZ(0.5) }); }
+    g.box(4.9, 2.6, 4.03, 0.9, 1.1, 0.08, C.glassLit, { e: 1 });
+    g.box(0, 6.4, 3.6, 8.4, 1.8, 0.3, C.cream); g.box(0, 6.4, 3.78, 7.6, 0.2, 0.06, C.orange); for (let k = 0; k < 5; k++) g.box(-2.8 + k * 1.4, 6.85, 3.78, 0.9, 0.5, 0.06, k % 2 ? C.tealD : C.dark); g.box(0, 5.95, 3.78, 5.2, 0.16, 0.06, C.tealD);
+    for (const sx of [-3.6, 3.6]) g.box(sx, 5.7, 3.6, 0.18, 1.0, 0.18, C.dark);
+    g.box(4.2, 5.7, -1.5, 1.6, 0.9, 1.3, C.concrete); g.box(-4, 5.5, -2, 0.5, 1.4, 0.5, C.dark);
+    end(); W.addBox(78, -78, 6.1, 4.2, 0);
+    // 改装铺
+    at(95, -64, -Math.PI / 2); g.box(0, 2.3, 0, 9, 4.6, 7, C.teal); for (let k = 0; k < 9; k++) g.box(-4 + k, 2.3, 3.52, 0.12, 4.6, 0.05, C.tealD); g.box(0, 4.75, 0, 9.6, 0.3, 7.6, hex('#8a8f92'), { m: M.rotZ(0.04) });
+    g.box(-1.2, 1.8, 3.53, 4.2, 3.6, 0.08, hex('#3d3a44')); for (let k = 0; k < 5; k++) g.box(-1.2, 3.3 - k * 0.3, 3.58, 4.2, 0.08, 0.04, hex('#5a5762'));
+    g.box(3, 2.6, 3.53, 1.3, 1.1, 0.08, C.glassLit, { e: 1 }); g.box(0, 5.4, 3.3, 4.6, 1.0, 0.2, C.cream); g.box(0, 5.4, 3.42, 3.8, 0.18, 0.05, C.red); g.box(0, 5.12, 3.42, 2.4, 0.12, 0.05, C.dark);
+    for (let k = 0; k < 3; k++) g.cyl(3.6, 0.2 + k * 0.4, 4.4, 0.55, 0.55, 0.38, 9, C.dark, { cap: hex('#5a5762') });
+    end(); W.addBox(95, -64, 3.7, 4.7, 0); W.addCircle(90.6, -67.6, 0.7);
+    // 皮卡
+    at(64, -72, 0.5); const pk = C.orange; g.box(0, 0.75, 0, 1.9, 0.7, 4.8, pk); g.box(0, 1.45, 0.5, 1.8, 0.75, 1.6, pk, { tx: 0.92, tz: 0.82 }); g.box(0, 1.5, 0.5, 1.84, 0.5, 1.2, hex('#3f4a5c'), { tx: 0.92, tz: 0.8 }); g.box(0, 1.2, -1.5, 1.9, 0.3, 1.8, G.mul3(pk, 0.9)); g.box(0, 1.25, -1.5, 1.6, 0.34, 1.5, hex('#5a4a44'));
+    g.box(0, 0.7, 2.42, 1.7, 0.3, 0.1, C.concrete); for (const s of [-1, 1]) { g.box(s * 0.7, 0.95, 2.41, 0.3, 0.2, 0.06, C.glassLit, { e: 0.6 }); for (const zz of [1.5, -1.5]) g.cyl(s * 0.95, 0.4, zz, 0.4, 0.4, 0.28, 9, C.dark, { axis: 'x', cap: hex('#8a8f92') }); }
+    end(); W.addBox(64, -72, 1.1, 2.5, 0.5);
+    crate(70, -73.2, 1.1, C.green); crate(71.3, -73, 1.0, C.wood); crate(70.5, -73.1, 0.9, C.green, 1.1); crate(86.2, -72.8, 1.0, C.wood); barrel(87.6, -72.6, C.blue); barrel(88.5, -71.8, C.blueD); barrel(60.5, -66, C.blue);
+    at(85, -70.8, 0); g.cyl(0, 0.38, 0, 0.26, 0.06, 0.7, 7, C.orange); g.cyl(0, 0.42, 0, 0.2, 0.15, 0.16, 7, C.white); g.box(0, 0.04, 0, 0.6, 0.08, 0.6, C.orange); end(); W.addCircle(85, -70.8, 0.3);
+    at(90, -55, 0.4); for (const s of [-1, 1]) { g.box(s * 0.9, 0.5, 0, 0.1, 1.0, 0.5, C.orange, { tx: 1, tz: 0.2 }); } g.box(0, 0.8, 0, 2.2, 0.22, 0.08, C.orange); g.box(-0.5, 0.8, 0.01, 0.4, 0.23, 0.08, C.white); g.box(0.5, 0.8, 0.01, 0.4, 0.23, 0.08, C.white); g.box(0, 0.45, 0, 2.2, 0.14, 0.08, C.orange); end(); W.addCircle(90, -55, 1.0);
+    at(67, -79, 0); g.box(0, 0.45, 0, 2.6, 0.9, 1.8, C.blueD, { tx: 0.7, tz: 0.7 }); g.box(0.3, 0.95, 0, 1.4, 0.3, 1.1, C.blue, { tx: 0.6, tz: 0.6 }); end(); W.addCircle(67, -79, 1.3);
+    at(62, -80, 0); post(0, 0, 0, 7, C.woodD, 0.3); g.box(0, 6.2, 0, 2.4, 0.16, 0.16, C.woodD); g.box(0, 5.4, 0, 1.2, 0.5, 0.5, C.dark); for (const s of [-1, 0, 1]) g.box(s * 0.5, 5.1, 0.3, 0.34, 0.34, 0.34, C.glassLit, { e: 1 }); end(); W.addCircle(62, -80, 0.4);
+    lamp(86, -56, 4.2); lamp(68, -64, 4.2); lamp(92, -72, 4.2);
+    for (let k = 0; k < 6; k++) { at(72 + k * 2.6, -84.5, 0); post(0, 0, 0, 2.2, hex('#8a8f92'), 0.1); g.box(1.3, 1.2, 0, 2.6, 1.9, 0.04, hex('#9aa3a6')); for (let q = 0; q < 4; q++) g.box(1.3, 0.5 + q * 0.5, 0.03, 2.6, 0.05, 0.03, hex('#7c8588')); end(); }
+    W.addBox(79.8, -84.5, 8.2, 0.2, 0);
+    for (let k = 0; k < 5; k++) { const x = rr(58, 96), z = rr(-86, -52); if (W.roadDist(x, z) < 5 || Math.hypot(x - 78, z + 66) < 9) continue; at(x, z, rr(0, 3), -0.05); g.box(0, 0.12, 0, rr(1, 2), 0.22, rr(0.8, 1.4), jc(C.concrete, 0.05), { m: M.rotZ(rr(-0.08, 0.08)) }); end(); }
+    tree(60, -84, 1.2, 4); W.addCircle(60, -84, 0.6); tree(99, -76, 1.1, 5); W.addCircle(99, -76, 0.6); pine(100, -54, 1.2); W.addCircle(100, -54, 0.6);
+
+    /* —— 镜湖 —— */
+    let sx = LAKE.x, sz = LAKE.z; const ldx = 0.94, ldz = -0.34; for (let t = 0; t < 40; t += 0.5) { sx = LAKE.x + ldx * t; sz = LAKE.z + ldz * t; if (W.h(sx, sz) > W.WATER + 0.25) break; }
+    const pierRot = Math.atan2(-ldx, -ldz); W.PIER = { x: sx - ldx * 6.5, z: sz - ldz * 6.5, hw: 1.0, hd: 7.5, rot: pierRot, y: W.WATER + 0.62 };
+    g.m = M.chain(M.trans(W.PIER.x, W.PIER.y, W.PIER.z), M.rotY(pierRot));
+    for (let k = 0; k < 15; k++) g.box(0, -0.06, -7 + k, 2.0, 0.12, 0.88, jc(C.woodL, 0.07)); for (let k = 0; k < 4; k++) for (const s of [-1, 1]) g.box(s * 0.95, -0.9, -6.5 + k * 4.2, 0.2, 2.2, 0.2, C.woodD);
+    g.box(0.75, 0.45, 6.8, 0.14, 0.9, 0.14, C.woodD); g.box(0.75, 1.0, 6.8, 0.3, 0.3, 0.3, C.glassLit, { e: 1 });
+    g.m = null;
+    W.PIER_END = { x: W.PIER.x - ldx * 6.3, z: W.PIER.z - ldz * 6.3 };
+    W.STAMPS = [];
+    const addStamp = (id, name, x, z, rot, line) => { stampPost(x, z, rot); W.STAMPS.push({ id, name, x, z, line }); };
+    addStamp('lake', '镜湖', sx + ldx * 4, sz + ldz * 4 + 3, 2.4, '水面把晚霞又放了一遍。坐一会儿再走也不迟。');
+    bench(sx + ldx * 3 - 3, sz + ldz * 3 - 4, pierRot + 3.14);
+    // 小船
+    g.m = M.chain(M.trans(W.PIER.x - ldx * 3 + 2.6, W.WATER + 0.12, W.PIER.z - ldz * 3 + 2.2), M.rotY(pierRot + 0.3)); g.box(0, 0.1, 0, 1.3, 0.5, 3.2, C.red, { tx: 1.15, tz: 1.1 }); g.box(0, 0.26, 0, 1.1, 0.24, 2.8, C.cream); g.box(0, 0.3, 0.3, 1.2, 0.08, 0.3, C.woodL); g.m = null;
+    W.DUCKS = [[LAKE.x - 4, LAKE.z + 5], [LAKE.x + 3, LAKE.z - 6], [LAKE.x + 8, LAKE.z + 4]];
+    /* —— 日出坡 —— */
+    addStamp('hill', '日出坡', HILL.x + 3.5, HILL.z + 3, 0.8, '风从山谷底下一层一层吹上来。这里看得见整条来路。');
+    bench(HILL.x - 3.5, HILL.z - 1.5, 2.2); tree(HILL.x - 1, HILL.z - 6, 1.45, 4); W.addCircle(HILL.x - 1, HILL.z - 6, 0.6);
+    at(HILL.x + 4.5, HILL.z - 4, 0); for (let k = 0; k < 4; k++) g.box(0, 0.2 + k * 0.36, 0, 0.9 - k * 0.18, 0.36, 0.8 - k * 0.15, jc(C.stone, 0.08), { m: M.rotY(k * 0.7) }); end(); W.addCircle(HILL.x + 4.5, HILL.z - 4, 0.6);
+    /* —— 松林 —— */
+    addStamp('woods', '松林空地', WOODS.x + 4, WOODS.z + 3, -0.6, '松针踩上去是软的。天黑以后，这里会有萤火虫。');
+    at(WOODS.x - 4, WOODS.z + 2, 0); post(0, 0, 0, 2.6, C.woodD, 0.16); g.box(0.4, 2.5, 0, 0.9, 0.1, 0.1, C.woodD); g.box(0.75, 2.15, 0, 0.36, 0.46, 0.36, C.glassLit, { e: 1 }); g.box(0.75, 2.42, 0, 0.46, 0.08, 0.46, C.dark); end(); W.addCircle(WOODS.x - 4, WOODS.z + 2, 0.3);
+    for (let k = 0; k < 5; k++) { const x = WOODS.x + rr(-9, 9), z = WOODS.z + rr(-9, 9); if (W.roadDist(x, z) < 4) continue; at(x, z, 0); g.cyl(0, 0.25, 0, 0.42, 0.36, 0.5, 7, C.wood, { cap: C.woodL }); end(); W.addCircle(x, z, 0.5); for (let q = 0; q < 2; q++) { const mx = x + rr(-1.2, 1.2), mz = z + rr(-1.2, 1.2); g.box(mx, W.h(mx, mz) + 0.1, mz, 0.08, 0.2, 0.08, C.cream); g.box(mx, W.h(mx, mz) + 0.24, mz, 0.26, 0.12, 0.26, C.red, { tx: 0.6, tz: 0.6 }); } }
+    /* —— 麦田风车 —— */
+    const WM = W.WINDMILL = { x: MILL.x + 5, z: MILL.z + 6 }; WM.y = W.h(WM.x, WM.z);
+    at(WM.x, WM.z, 0); g.cyl(0, 3.6, 0, 2.0, 1.25, 7.2, 8, C.cream); g.cyl(0, 7.9, 0, 1.55, 0.2, 1.6, 8, C.red); g.box(0, 1.1, 2.0, 1.0, 2.0, 0.2, C.woodD); g.box(0, 4.6, 1.62, 0.7, 0.8, 0.12, C.glassLit, { e: 1 }); end(); W.addCircle(WM.x, WM.z, 2.3);
+    WM.hub = [WM.x, WM.y + 6.6, WM.z - 1.7];
+    at(MILL.x + 9, MILL.z - 8, 0.5); g.box(0, 1.6, 0, 5, 3.2, 4, C.red); g.box(0, 3.9, 0, 5.4, 1.5, 4.4, hex('#7a5a52'), { tx: 1, tz: 0.12 }); g.box(0, 1.2, 2.02, 1.8, 2.4, 0.08, C.cream); g.box(0, 1.2, 2.06, 0.12, 2.4, 0.05, C.red); end(); W.addBox(MILL.x + 9, MILL.z - 8, 2.6, 2.1, 0.5);
+    for (const p of [[-5, 7], [-7, 4.5], [-3.6, 9.4]]) { at(MILL.x + p[0], MILL.z + p[1], rr(0, 3)); g.cyl(0, 0.6, 0, 0.6, 0.6, 1.3, 9, hex('#e6c468'), { axis: 'x', cap: hex('#d4ae52') }); end(); W.addCircle(MILL.x + p[0], MILL.z + p[1], 0.8); }
+    at(MILL.x - 9, MILL.z - 4, 0.4); post(0, 0, 0, 2.0, C.woodD, 0.12); g.box(0, 1.45, 0, 1.7, 0.12, 0.12, C.woodD); g.box(0, 1.35, 0, 0.7, 0.8, 0.3, C.blue); g.box(0, 2.05, 0, 0.5, 0.5, 0.5, hex('#e8cf9a')); g.box(0, 2.38, 0, 0.9, 0.1, 0.9, hex('#d4ae52')); g.box(0, 2.5, 0, 0.5, 0.2, 0.5, hex('#d4ae52')); end(); W.addCircle(MILL.x - 9, MILL.z - 4, 0.4);
+    addStamp('mill', '麦田风车', MILL.x - 2, MILL.z + 1, 0.3, '风车转得很慢。麦子被风按下去，又自己站起来。');
+    addStamp('town', '旧镇补给站', 71.5, -66.5, 0.9, '旧招牌还亮着。老板说，慢慢挑，不着急。');
+    addStamp('camp', '暮色营地', -4.2, 16, -0.4, '这是你的家位。出门多远，都有地方回来。');
+    // 浅滩路标
+    for (const s of [-1, 1]) { const x = FORD.x - 0.55 * 12 * s + 3.4, z = FORD.z - 0.84 * 12 * s - 2.2; at(x, z, 0); post(0, 0, 0, 1.6, C.wood, 0.16); g.box(0, 1.5, 0, 0.9, 0.5, 0.08, C.cream); g.box(0, 1.5, 0.05, 0.6, 0.12, 0.03, C.blue); g.box(0, 1.34, 0.05, 0.4, 0.08, 0.03, C.blue); end(); W.addCircle(x, z, 0.25); }
+    /* 远山 */
+    for (let k = 0; k < 26; k++) { const a = k / 26 * 6.28 + rr(-0.05, 0.05), r = rr(190, 240), x = Math.cos(a) * r, z = Math.sin(a) * r, w = rr(60, 110), hh = rr(28, 60); g.box(x, hh / 2 - 6, z, w, hh, w * 0.8, jc(hex('#8fa58a'), 0.06), { tx: rr(0.15, 0.4), tz: rr(0.15, 0.4), m: M.rotY(rr(0, 3)) }); }
+
+    W.mesh = g.build(); W.waterMesh = gw.build(); W.tris = g.d.length / 30;
+
+    /* 柴火点：沿路均匀撒在路肩内侧 */
+    W.woodSpots = [];
+    ROADS.forEach((r, ri) => { for (let i = 12 + (ri * 7) % 9; i < r.length - 6; i += 22) { const p = r[i], q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1, s = (i / 22 | 0) % 2 ? 1 : -1; const x = p[0] - tz / l * s * 1.7, z = p[1] + tx / l * s * 1.7; if (W.inCamp(x, z) && Math.abs(x) < 6) continue; if (W.WATER - W.h(x, z) > -0.3) continue; W.woodSpots.push({ x, z }); } });
+  };
+
+  /* ---------- 动态小物件网格 ---------- */
+  W.buildDynamic = function () {
+    const D = W.dyn = {}; let g;
+    // 风车叶片（绕 Z 轴转）
+    g = new Geo(); for (let k = 0; k < 4; k++) { const m = M.rotZ(k * Math.PI / 2); g.box(0, 2.6, 0, 0.16, 5.0, 0.12, C.woodD, { m }); g.box(0.55, 3.0, 0, 0.9, 3.6, 0.06, C.cream, { m }); } g.cyl(0, 0, 0, 0.35, 0.35, 0.5, 8, C.red, { axis: 'z' }); D.blades = g.build();
+    // 火焰
+    g = new Geo(); g.cyl(0, 0.5, 0, 0.42, 0, 1.0, 5, hex('#ff9a3c'), { e: 1 }); g.cyl(0.12, 0.38, 0.1, 0.26, 0, 0.75, 5, hex('#ffd25a'), { e: 1 }); g.cyl(-0.15, 0.3, -0.1, 0.22, 0, 0.6, 5, hex('#ff6a3c'), { e: 1 }); D.flame = g.build();
+    g = new Geo(); for (let k = 0; k < 3; k++) g.cyl(0, 0.16, 0, 0.11, 0.11, 1.1, 6, C.wood, { axis: 'x', cap: C.woodL, phase: k }), g.m = M.chain(M.rotY((k + 1) * 1.05), M.trans(0, 0.06 * (k + 1), 0)); g.m = null; D.fireLogs = g.build();
+    // 柴火捆
+    g = new Geo(); for (let k = 0; k < 3; k++) g.cyl((k - 1) * 0.2, 0.14 + (k === 1 ? 0.17 : 0), 0, 0.11, 0.11, 0.7, 6, k === 1 ? C.woodL : C.wood, { axis: 'z', cap: hex('#e8c08a') }); g.box(0, 0.2, 0, 0.66, 0.44, 0.07, C.red); D.wood = g.build();
+    // 云
+    g = new Geo(); const cr = G.rng(7);
+    for (let k = 0; k < 16; k++) { const x = (cr() - 0.5) * 520, z = (cr() - 0.5) * 520, y = 62 + cr() * 30, w = 22 + cr() * 26; g.box(x, y, z, w, 4.5, w * 0.55, [1, 1, 1], { tx: 0.7, tz: 0.6 }); g.box(x + w * 0.2, y + 3.2, z, w * 0.5, 4, w * 0.36, [1, 1, 1], { tx: 0.6, tz: 0.6 }); g.box(x - w * 0.3, y + 1.4, z + 2, w * 0.4, 3, w * 0.3, [0.96, 0.96, 0.98], { tx: 0.6, tz: 0.6 }); }
+    D.clouds = g.build();
+    // 任务光柱 + 印章光点
+    g = new Geo(); g.cyl(0, 6, 0, 0.5, 0.9, 12, 8, [1, 1, 1], { noCap: true }); for (let i = 0; i < g.d.length; i += 10) { g.d[i + 9] = clamp(1 - g.d[i + 1] / 12, 0, 1) * 0.55; } D.beacon = g.build();
+    // 鸟
+    g = new Geo(); g.box(0, 0, 0, 0.16, 0.14, 0.42, C.dark); D.birdBody = g.build();
+    g = new Geo(); g.box(0.3, 0, 0, 0.6, 0.04, 0.26, C.dark); D.birdWing = g.build();
+    // 鸭子
+    g = new Geo(); g.box(0, 0.16, 0, 0.36, 0.3, 0.6, C.white, { tx: 0.8, tz: 0.8 }); g.box(0, 0.44, 0.24, 0.26, 0.28, 0.26, C.white); g.box(0, 0.42, 0.42, 0.14, 0.08, 0.16, C.orange); g.box(0.13, 0.5, 0.3, 0.02, 0.05, 0.05, C.dark); g.box(-0.13, 0.5, 0.3, 0.02, 0.05, 0.05, C.dark); D.duck = g.build();
+    // 罐子里的金币
+    g = new Geo(); g.cyl(0, 0, 0, 0.16, 0.16, 0.05, 8, hex('#f4c542'), { axis: 'z', e: 0.8 }); D.coin = g.build();
+    // 公益花坛、旗杆
+    g = new Geo(); for (let k = 0; k < 2; k++) { const zz = k ? -14 : -22; g.box(5.2, 0.5, zz, 1.0, 0.5, 3.2, C.woodL); g.box(5.2, 0.72, zz, 0.8, 0.14, 3.0, hex('#6a4a3a')); for (let q = 0; q < 6; q++) { g.box(5.0 + (q % 2) * 0.4, 0.92, zz - 1.2 + q * 0.48, 0.2, 0.2, 0.2, [C.pink, C.yellow, C.white][q % 3]); g.box(5.0 + (q % 2) * 0.4, 0.82, zz - 1.2 + q * 0.48, 0.06, 0.16, 0.06, C.grassC); } } D.planters = g.build();
+    g = new Geo(); g.box(-5.6, 3.2, -24, 0.14, 6, 0.14, C.cream); g.box(-5.6, 6.3, -24, 0.26, 0.26, 0.26, C.yellow); D.flagPole = g.build();
+    g = new Geo(); g.box(0.75, 0, 0, 1.5, 0.9, 0.05, C.orange); g.box(0.75, 0, 0.01, 1.5, 0.28, 0.05, C.cream); D.flag = g.build();
+  };
+})();
