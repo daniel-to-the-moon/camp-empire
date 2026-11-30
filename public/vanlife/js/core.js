@@ -214,6 +214,12 @@ void main(){ vec3 p = iPS.xyz + (uCamR*aCorner.x + uCamU*aCorner.y)*iPS.w; vUV=a
 const FS_PART = `#version 300 es
 precision mediump float; in vec2 vUV; in vec4 vC; out vec4 o; uniform vec3 uLight;
 void main(){ float r = length(vUV); float a = smoothstep(1.0,0.25,r); o = vec4(vC.rgb*uLight, vC.a*a); }`;
+const VS_TEX = `#version 300 es
+layout(location=0) in vec2 aP; uniform mat4 uVP,uModel; out vec2 vUV;
+void main(){ vUV = vec2(0.5 + aP.x, 0.5 - aP.y); gl_Position = uVP*uModel*vec4(aP,0.0,1.0); }`;
+const FS_TEX = `#version 300 es
+precision mediump float; in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uBright;
+void main(){ vec4 c = texture(uTex, vUV); o = vec4(c.rgb*uBright, 1.0); }`;
 const VS_UNLIT = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=2) in vec4 aCol; uniform mat4 uVP,uModel; out vec4 vC;
 void main(){ vC=aCol; gl_Position=uVP*uModel*vec4(aPos,1.0); }`;
@@ -236,7 +242,9 @@ G.R = {
       return { p, u };
     };
     this.pMain = prog(VS_MAIN, FS_MAIN); this.pDepth = prog(VS_DEPTH, FS_DEPTH); this.pSky = prog(VS_SKY, FS_SKY);
-    this.pPart = prog(VS_PART, FS_PART); this.pUnlit = prog(VS_UNLIT, FS_UNLIT);
+    this.pPart = prog(VS_PART, FS_PART); this.pUnlit = prog(VS_UNLIT, FS_UNLIT); this.pTex = prog(VS_TEX, FS_TEX); this.texList = [];
+    this.quadVao = gl.createVertexArray(); gl.bindVertexArray(this.quadVao); const qv = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qv);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
     // 阴影贴图
     this.shadowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, this.SHADOW, this.SHADOW, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
@@ -264,6 +272,15 @@ G.R = {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     return true;
   },
+  // 2D 画布 → 贴图
+  canvasTex(cv) {
+    const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); return t;
+  },
+  updateTex(t, cv) { const gl = this.gl; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.activeTexture(gl.TEXTURE0); },
+  drawTex(tex, model, bright) { this.texList.push({ tex, model, bright: bright == null ? 1 : bright }); },
   mesh(data) {
     const gl = this.gl, vao = gl.createVertexArray(), vbo = gl.createBuffer();
     gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
@@ -342,6 +359,11 @@ G.R = {
       }
     };
     drawList(this.opaque);
+    if (this.texList.length) {
+      const T = this.pTex; gl.useProgram(T.p); gl.uniformMatrix4fv(T.u.uVP, false, VP); gl.activeTexture(gl.TEXTURE1); gl.uniform1i(T.u.uTex, 1); gl.bindVertexArray(this.quadVao);
+      for (const it of this.texList) { gl.bindTexture(gl.TEXTURE_2D, it.tex); gl.uniformMatrix4fv(T.u.uModel, false, it.model); gl.uniform1f(T.u.uBright, it.bright); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      this.texList.length = 0; gl.useProgram(P.p); gl.activeTexture(gl.TEXTURE0);
+    }
     // 半透明（玻璃、水）
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     const cp = cam.pos;

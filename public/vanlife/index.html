@@ -171,6 +171,7 @@ button.chip:hover{transform:translateY(-1px)}
 .ladder span{text-align:center;padding:6px 0;border-radius:8px;background:var(--paper-2);font-size:12px;line-height:1.3}
 .ladder span.on{background:var(--amber);font-weight:700}
 body.pre #quest,body.pre #dash,body.pre #mini,body.pre #keys,body.pre #touch,body.pre #btns,body.pre #stats .chip{display:none}
+body.cock #dash{left:auto;right:12px;transform:none;bottom:160px}
 #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;background:#2a2530;color:#fff3da;text-align:center;line-height:1.8;z-index:9}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}.go,button.chip{transition:none}}
 </style>
@@ -203,7 +204,7 @@ body.pre #quest,body.pre #dash,body.pre #mini,body.pre #keys,body.pre #touch,bod
     <i class="sig" id="sigL"></i>
     <div id="speed"><b id="vSpeed">0</b><small>km/h</small></div>
     <i class="sig" id="sigR"></i>
-    <div class="ind"><span id="iLamp">大灯 自动</span><span id="iBrake" class="red">刹车</span></div>
+    <div class="ind"><span id="iLamp">大灯 自动</span><span id="iBrake" class="red">刹车</span><span id="iBoost">加速</span></div>
     <div id="gear">P</div>
   </div>
   <div id="keys"></div>
@@ -211,7 +212,7 @@ body.pre #quest,body.pre #dash,body.pre #mini,body.pre #keys,body.pre #touch,bod
     <div id="stick"><i></i></div>
     <div id="tbtns">
       <button id="tE" class="big">E</button><button id="tF">招手</button>
-      <button id="tT">帐子</button><button id="tL">大灯</button>
+      <button id="tT">帐子</button><button id="tB">加速</button>
     </div>
   </div>
 </div>
@@ -224,6 +225,7 @@ body.pre #quest,body.pre #dash,body.pre #mini,body.pre #keys,body.pre #touch,bod
 <script src="js/drive.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/dash.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

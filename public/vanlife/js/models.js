@@ -61,10 +61,11 @@
     }
     // —— 内饰（都低于窗槛，天窗里看得见）——
     F.box(0, 1.2, 1.74, 1.96, 0.42, 0.44, dash); F.box(0, 1.43, 1.78, 1.96, 0.05, 0.4, hex('#6b6672'));
-    F.box(0.45, 1.5, 1.66, 0.5, 0.14, 0.2, dash); F.box(0.45, 1.5, 1.555, 0.4, 0.09, 0.02, hex('#ffe7a8'), { e: 0.9 });   // 仪表罩 + 亮表盘
-    F.box(-0.08, 1.52, 1.6, 0.34, 0.2, 0.04, hex('#8fd3c8'), { e: 0.7 }); F.box(-0.08, 1.33, 1.5, 0.34, 0.3, 0.06, hex('#6b6672')); // 中控屏
-    for (const s of [-1, 1]) F.box(s * 0.62 - 0.1, 1.33, 1.51, 0.2, 0.08, 0.03, dark);
-    F.m = M.seg([0.45, 1.38, 1.42], [0.45, 1.2, 1.74], 0.07, 0.07); F.box(0, 0, 0, 1, 1, 1, dark); F.m = null; // 转向柱接仪表台
+    F.box(0.45, 1.49, 1.72, 0.6, 0.2, 0.12, dash); F.box(0.45, 1.605, 1.72, 0.64, 0.03, 0.16, hex('#4a4650'));                 // 矮仪表罩，屏幕贴在后脸
+    F.box(0.02, 1.58, 1.66, 0.5, 0.33, 0.05, hex('#3a3640'), { m: M.rotY(0.42) });                                        // 中控大屏边框（朝向司机）
+    F.box(0.02, 1.4, 1.74, 0.16, 0.14, 0.08, hex('#3a3640'));
+    for (const s of [-1, 1]) F.box(s * 0.7 - 0.05, 1.33, 1.53, 0.18, 0.07, 0.03, dark);
+    F.m = M.seg([0.45, 1.32, 1.38], [0.45, 1.14, 1.7], 0.07, 0.07); F.box(0, 0, 0, 1, 1, 1, dark); F.m = null; // 转向柱接仪表台
     for (const sx of [0.45, -0.45]) {
       F.box(sx, 0.66, 0.85, 0.42, 0.2, 0.42, dark); F.box(sx, 0.84, 0.86, 0.52, 0.16, 0.5, seat);
       F.box(sx, 1.2, 0.58, 0.46, 0.6, 0.12, seat, { m: M.rotX(-0.1) }); F.box(sx, 1.58, 0.53, 0.26, 0.15, 0.09, G.mul3(seat, 0.9));
@@ -119,6 +120,7 @@
     g = new Geo(); g.box(0, 0.06, 0, 0.13, 0.12, 0.13, hex('#f3cf5a')); g.box(0, 0.05, 0.08, 0.07, 0.035, 0.06, orange); g.box(0.045, 0.085, 0.066, 0.02, 0.03, 0.01, dark); g.box(-0.045, 0.085, 0.066, 0.02, 0.03, 0.01, dark); MD.bobHead = g.build();
     // 单位盒（手臂、眼皮等，靠 uTint 上色）
     g = new Geo(); g.box(0, 0, 0, 1, 1, 1, [1, 1, 1]); MD.unit = g.build();
+    g = new Geo(); g.box(0, 0.04, -0.004, 0.012, 0.085, 0.006, hex('#e5483c')); g.box(0, 0, -0.006, 0.022, 0.022, 0.008, dark); MD.needle = g.build();
     // 地面软影（夜里关掉阴影贴图时兜底）
     /* —— 升级件（按低顶 2.5 m 建，高顶用平移抬高）—— */
     const U = MD.up = {}, RT = 2.5;
@@ -177,8 +179,8 @@
     const body = M.chain(base, M.trans(0, hipY, 0), M.rotZ(pose.lean || 0), M.rotX(pose.pitch || 0));
     R.draw(ch.torso, body, o);
     const head = M.chain(body, M.trans(0, 0.44, 0), M.rotY(pose.headYaw || 0), M.rotX(pose.headPitch || 0), M.rotZ(pose.headRoll || 0));
-    R.draw(ch.head, head, o);
-    if (pose.blink) { for (const s of [-1, 1]) R.draw(MD.unit, M.chain(head, M.trans(s * 0.13, 0.275, 0.268), M.scale(0.09, 0.12, 0.02)), { tint: ch.skin, emitAdd: glow || 0 }); }
+    if (!pose.noHead) R.draw(ch.head, head, o);
+    if (pose.blink && !pose.noHead) { for (const s of [-1, 1]) R.draw(MD.unit, M.chain(head, M.trans(s * 0.13, 0.275, 0.268), M.scale(0.09, 0.12, 0.02)), { tint: ch.skin, emitAdd: glow || 0 }); }
     for (const s of [-1, 1]) {
       const ang = s > 0 ? (pose.legL || 0) : (pose.legR || 0);
       R.draw(ch.leg, M.chain(base, M.trans(s * 0.115, hipY, 0), M.rotX(ang)), o);

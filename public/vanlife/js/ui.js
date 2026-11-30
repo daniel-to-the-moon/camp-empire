@@ -10,7 +10,7 @@
       $('bMute').onclick = () => { G.A.init(); G.A.setMute(!G.S.mute); this.toast(G.S.mute ? '声音已关' : '声音已开'); };
       $('bHome').onclick = () => G.goHome(); $('cJar').onclick = () => { if (G.W.inCamp(G.Car.x, G.Car.z) || (G.Me.mode !== 'drive' && G.W.inCamp(G.Me.x, G.Me.z))) G.collect(); else this.toast('罐子在营地。人或车回到营地才能收。'); };
       $('modal').addEventListener('pointerdown', (e) => { if (e.target.id === 'modal' && this.modal && this.modal !== 'start' && this.modal !== 'return') this.close(); });
-      $('keys').innerHTML = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 开车 / 走路　<kbd>空格</kbd> 刹车<br><kbd>E</kbd> 上下车、互动　<kbd>H</kbd> 喇叭　<kbd>F</kbd> 招手<br><kbd>L</kbd> 大灯　<kbd>T</kbd> 侧边帐　<kbd>V</kbd> 视角　拖动画面环绕';
+      $('keys').innerHTML = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 开车 / 走路　<kbd>空格</kbd> 刹车　<kbd>Shift</kbd> 加速<br><kbd>E</kbd> 上下车、互动　<kbd>H</kbd> 喇叭　<kbd>F</kbd> 招手<br><kbd>L</kbd> 大灯　<kbd>T</kbd> 侧边帐　<kbd>V</kbd> 视角　拖动画面环绕';
       this.buildMini();
       // 世界里的小标签
       const W = G.W, mk = (text, fn, r) => { const el = document.createElement('div'); el.className = 'tag'; el.textContent = text; el.style.display = 'none'; $('bubbles').appendChild(el); this.tags.push({ el, fn, r: r || 30 }); };
@@ -84,12 +84,13 @@
       for (const t of this.tags) { const p = this.modal ? null : t.fn(); let show = false; if (p && Math.hypot(p[0] - P.x, p[2] - P.z) < t.r) { const s = R.project(p[0], p[1], p[2]); if (s && s[0] > 0 && s[1] > 40) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; show = true; } } t.el.style.display = show ? '' : 'none'; }
       // 仪表：转向灯每帧跟
       const cl = (id, on) => { const e = $(id); if (e._on !== on) { e._on = on; e.classList.toggle('on', on); } };
-      cl('sigL', driving && C.sigL && C.blinkOn); cl('sigR', driving && C.sigR && C.blinkOn); cl('iBrake', driving && C.braking); cl('iLamp', C.headOn);
+      cl('sigL', driving && C.sigL && C.blinkOn); cl('sigR', driving && C.sigR && C.blinkOn); cl('iBrake', driving && C.braking); cl('iLamp', C.headOn); cl('iBoost', driving && C.boost > 0.3);
       this.hudT -= dt; this.miniT -= dt;
       if (this.miniT <= 0) { this.miniT = 0.12; this.drawMini(); }
       if (this.hudT <= 0) {
         this.hudT = 0.15;
         $('vSpeed').textContent = driving ? Math.round(Math.abs(C.v) * 3.6) : Math.round(G.Me.sp * 3.6);
+        document.body.classList.toggle('cock', driving && G.Cam.mode === 1);
         $('gear').textContent = !driving ? '步' : C.v < -0.05 ? 'R' : Math.abs(C.v) < 0.05 ? 'P' : 'D';
         $('iLamp').textContent = '大灯 ' + ({ auto: '自动', on: '常开', off: '关' })[C.lightMode];
         $('vGold').textContent = S.gold; $('vJar').textContent = S.pending; $('vWood').textContent = S.wood;
@@ -134,15 +135,18 @@
     },
     openShop() {
       const S = G.S; G.ev('shop');
-      let h = '<div class="head"><h2>旧镇补给站</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><p>老板说：慢慢挑，不着急。装上的东西都看得见，也都有用。你有 <b>' + S.gold + ' 金</b>。</p><div class="list">';
+      if (S.fuel == null) S.fuel = 100; const need = Math.ceil(100 - S.fuel);
+      let h = '<div class="head"><h2>旧镇补给站</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><p>老板说：慢慢挑，不着急。装上的东西都看得见，也都有用。你有 <b>' + S.gold + ' 金</b>。</p>' +
+        '<div class="item"><h4>加油<span class="tagline">油量 ' + Math.round(S.fuel) + '%</span></h4><p>每 1% 油 0.5 金。钱不够，老板也会先给你加到 30%。</p><div class="act"><button class="sub" id="fuelBtn"' + (need < 1 ? ' disabled' : '') + '>' + (need < 1 ? '已加满' : '加满 ' + Math.ceil(need * 0.5) + ' 金') + '</button></div></div><div class="list" style="margin-top:8px">';
       for (const u of G.UPGRADES) { const own = S.up[u.id]; h += '<div class="item ' + (own ? 'owned' : '') + '"><h4>' + u.name + '<span class="tagline">装在' + u.at + '</span></h4><p>' + u.desc + '</p><div class="act">' + (own ? '<span class="note">已装上</span>' : '<button class="sub" data-buy="' + u.id + '"' + (S.gold < u.cost ? ' disabled' : '') + '>' + u.cost + ' 金</button>') + '</div></div>'; }
       h += '</div><p class="note" style="margin-top:8px">下一版货架：升顶帐篷、背包箱、摩托车架。</p><h2 style="margin-top:14px">改装铺（免费）</h2><p>换顶高、换车漆不花钱。朋友是靠这些认出你的车的。</p>' + this.pickers();
       this.open('shop', h); $('xClose').onclick = () => this.close(); this.bindPickers(() => this.openShop());
+      const fb = $('fuelBtn'); if (fb) fb.onclick = () => { const need = Math.ceil(100 - S.fuel), cost = Math.ceil(need * 0.5); if (S.gold < cost && S.gold > 0) { const got = S.gold * 2; S.fuel = Math.min(100, S.fuel + got); S.gold = 0; } else if (S.gold >= cost) { S.gold -= cost; S.fuel = 100; } else { S.fuel = Math.max(S.fuel, 30); this.toast('老板说：先拿去开，下回再给。'); } G.A.play('coin'); this.openShop(); };
       document.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { G.buy(b.dataset.buy); this.openShop(); });
     },
     openHelp() {
       const h = '<div class="head"><h2>怎么玩</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>' +
-        '<dl class="kv"><dt>开车</dt><dd>W / S 油门与倒车，A / D 转向，空格刹车。手机用左下角摇杆。</dd><dt>下车</dt><dd>停稳按 E。走路还是 W A S D，按住 Shift 小跑，走回车旁按 E 上车。</dd><dt>互动</dt><dd>画面下方会出现能做的事：生火、坐下、收取、进补给站（B）。印章亭走近或开近就会盖上。</dd><dt>招手与喇叭</dt><dd>F 招手，H 喇叭。只是打招呼，不影响收入。</dd><dt>灯</dt><dd>大灯天黑自动亮，L 切换。转向灯打方向时自己闪，刹车灯、倒车灯也都是自动的。</dd><dt>视角</dt><dd>V 在跟随、座舱、远眺之间换。拖动画面环绕，滚轮或双指缩放，C 复位。</dd><dt>营地</dt><dd>露营者自己来、自己走，离开时把停车费放进铁皮罐，上限 ' + G.PENDING_CAP + ' 金，满了就先不涨。没有倒计时，也不会扣钱。</dd><dt>卡住了</dt><dd>右上角「回营地」把车送回家位。</dd></dl>';
+        '<dl class="kv"><dt>开车</dt><dd>W / S 油门与倒车，A / D 转向，空格刹车，按住 Shift 加速挡。手机用左下角摇杆，「加速」按钮按住即可。</dd><dt>下车</dt><dd>停稳按 E。走路还是 W A S D，按住 Shift（手机按「加速」）奔跑，走回车旁按 E 上车。</dd><dt>互动</dt><dd>画面下方会出现能做的事：生火、坐下、收取、进补给站（B）。印章亭走近或开近就会盖上。</dd><dt>招手与喇叭</dt><dd>F 招手，H 喇叭。只是打招呼，不影响收入。</dd><dt>灯</dt><dd>大灯天黑自动亮，L 切换。转向灯打方向时自己闪，刹车灯、倒车灯也都是自动的。</dd><dt>视角</dt><dd>V 在跟随、座舱、远眺之间换。拖动画面环绕，滚轮或双指缩放，C 复位。</dd><dt>营地</dt><dd>露营者自己来、自己走，离开时把停车费放进铁皮罐，上限 ' + G.PENDING_CAP + ' 金，满了就先不涨。没有倒计时，也不会扣钱。</dd><dt>卡住了</dt><dd>右上角「回营地」把车送回家位。</dd></dl>';
       this.open('help', h); $('xClose').onclick = () => this.close();
     },
     openBook(tab) {

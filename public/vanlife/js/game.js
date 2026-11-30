@@ -29,7 +29,7 @@
   const fresh = () => ({
     v: 1, started: false, gold: 1000, pending: 0, lastSeen: Date.now(), clock: 16.4, day: 1, variant: 1, paint: 'mist',
     up: {}, wood: 0, fireUntil: 0, quest: 0, qp: {}, stamps: {}, cards: { coffee: true }, equip: ['coffee'], dex: {}, receipts: [], love: 0,
-    gift: { last: '', streak: 0 }, stats: { dist: 0, guests: 0, earned: 0, greets: 0 }, pitches: {}, pos: null, mute: false, woodGone: {}, total: 0
+    gift: { last: '', streak: 0 }, fuel: 100, stats: { dist: 0, guests: 0, earned: 0, greets: 0 }, pitches: {}, pos: null, mute: false, woodGone: {}, total: 0
   });
   G.S = fresh();
   G.load = function () {

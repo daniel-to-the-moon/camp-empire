@@ -19,7 +19,7 @@
     G.Cam.yaw = G.Car.yaw;
     if (had) comeBackSum = G.comeBack();
     G.env = G.Env.compute(S.clock);
-    G.UI.init(); bindInput(cv);
+    G.UI.init(); G.Dash.init(); bindInput(cv);
     document.body.classList.add('pre'); G.UI.openStart(had);
     requestAnimationFrame(loop);
   }
@@ -80,7 +80,7 @@
     st.addEventListener('pointerup', su); st.addEventListener('pointercancel', su);
     $('tE').onclick = () => { G.A.init(); const p = G.UI.prompts[0]; if (p) p.fn(); };
     $('tF').onclick = () => { G.A.init(); if (G.Me.mode === 'drive') G.Car.horn(); else G.Me.doWave(); };
-    $('tT').onclick = () => G.Car.toggleAwning(); $('tL').onclick = () => G.Car.cycleLights();
+    $('tT').onclick = () => G.Car.toggleAwning(); const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
     document.addEventListener('visibilitychange', () => { if (document.hidden) G.save(); else last = 0; });
     window.addEventListener('pagehide', () => G.save());
   }
@@ -88,7 +88,7 @@
     if (G.UI.modal || !G.playing) { inp.th = inp.st = 0; inp.brake = false; inp.run = false; return; }
     let th = (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0), st = (keys.a || keys.ArrowLeft ? 1 : 0) - (keys.d || keys.ArrowRight ? 1 : 0);
     if (stick.on) { const dz = (v) => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82; th = -dz(stick.y); st = -dz(stick.x); }
-    inp.th = th; inp.st = st; inp.brake = !!keys[' ']; inp.run = !!keys.Shift;
+    inp.th = th; inp.st = st; inp.brake = !!keys[' ']; inp.run = !!keys.Shift || !!stick.boost;
   }
 
   /* ---------- 互动 ---------- */
@@ -174,9 +174,16 @@
     const env = G.env = G.Env.compute(S.clock);
     readInput();
     const driving = Me.mode === 'drive';
-    C.update(dt, inp, driving && G.playing && !G.UI.modal);
+    // 高速时拆成小步，防止穿过细柱子
+    { const act = driving && G.playing && !G.UI.modal, n = Math.max(1, Math.ceil(Math.abs(C.v) * dt / 0.45)); for (let i = 0; i < n; i++) C.update(dt / n, inp, act); }
+    // 速度线：越快越密，从车两侧往后掠过
+    if (!driving && Me.sp > 6) { const f = Math.sin(Me.yaw), g = Math.cos(Me.yaw); if (Math.random() < dt * 14) { const side = (Math.random() - 0.5) * 2, ahead = 6 + Math.random() * 6, x = Me.x + f * ahead + g * side * (1.5 + Math.random() * 3), z = Me.z + g * ahead - f * side * (1.5 + Math.random() * 3); G.P.spawn({ x, y: Me.y + 0.3 + Math.random() * 1.8, z, vx: -f * 14, vz: -g * 14, life: 0.35, s0: 0.04, s1: 0.02, col: [1, 1, 0.96], a: 0.45, add: true }); } }
+    if (driving && Math.abs(C.v) > 11) { const k = (Math.abs(C.v) - 11) / 10 + (C.boost || 0); const cp = G.Cam.pos, f = Math.sin(C.yaw), g = Math.cos(C.yaw);
+      for (let i = 0, nn = Math.floor(k * 3 + Math.random()); i < nn; i++) { const side = (Math.random() - 0.5) * 2, up = Math.random() * 3.2, ahead = 14 + Math.random() * 10; const x = C.x + f * ahead + g * side * (3 + Math.random() * 5), z = C.z + g * ahead - f * side * (3 + Math.random() * 5);
+        G.P.spawn({ x, y: C.rootY + 0.3 + up, z, vx: -f * C.v * 1.6, vy: 0, vz: -g * C.v * 1.6, life: 0.45, s0: 0.05, s1: 0.03, col: [1, 1, 0.96], a: 0.5 * Math.min(1, k), add: true }); } }
     if (!driving) Me.update(dt, inp);
     if (G.playing) { G.Guests.update(dt); G.encounters(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
+    G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
     drawWorld(env, dt); C.draw(env, driving); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
     let cam = G.Cam.update(dt);
