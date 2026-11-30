@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { addDuskLandscape, createDuskYard, inLake, LAKE, LAKE_RIPPLE_PERIOD } from '../src/client/duskLandscape';
+import { addDuskLandscape, createDuskYard, LAKE, LAKE_RIPPLE_PERIOD, LAKE_SHORE, polygonGap, SHORE_CLEARANCE } from '../src/client/duskLandscape';
 import { GATE, ROAD, STALLS, WORLD } from '../src/shared/camp';
 import { followCam, overviewCam } from '../src/shared/camview';
 
@@ -191,7 +191,8 @@ describe('黄昏麦田', () => {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
       const ground = groundAt(x, z);
       expect(ground).toBeDefined();
-      expect(y - ground!).toBeGreaterThanOrEqual(0.05); // 远处深度精度仍分得开，不闪烁
+      // 只证明几何上不与地面共面；远处是否闪烁取决于深度缓冲格式与机位，未推演，待核实（浏览器探针截图可人工看）。
+      expect(y - ground!).toBeGreaterThanOrEqual(0.05);
       expect(Math.abs(x) > WORLD.maxX || -z > WORLD.maxY).toBe(true); // 整片在围栏外
       if (deep.getX(i) === 0) rim++;
     }
@@ -208,13 +209,27 @@ describe('黄昏麦田', () => {
     expect(new Set(values).size).toBeGreaterThanOrEqual(3);
   });
 
-  it('麦垄绕开湖岸，西北角仍有麦田接到湖边', () => {
-    const p = wheat.geometry.getAttribute('position');
+  it('岸线净距按 30 段折线的最短距离算，不按径向半径', () => {
+    // GPT 审核 #128 第 2 条的反例：第 5 个岸线顶点沿径向外移 1.55 m，径向判定在 1.5 m 缓冲外，
+    // 但它到相邻岸线边（第 4 段）的最短距离不到 1.5 m。
+    const [x, z] = LAKE_SHORE[5];
+    const r = Math.hypot(x - LAKE.x, z - LAKE.z);
+    const p: [number, number] = [x + (x - LAKE.x) / r * 1.55, z + (z - LAKE.z) / r * 1.55];
+    const [ax, az] = LAKE_SHORE[4];
+    const ex = x - ax, ez = z - az;
+    const t = Math.min(1, Math.max(0, ((p[0] - ax) * ex + (p[1] - az) * ez) / (ex * ex + ez * ez)));
+    const toEdge = Math.hypot(p[0] - ax - t * ex, p[1] - az - t * ez);
+    expect(toEdge).toBeLessThan(1.5);
+    expect(polygonGap([p], LAKE_SHORE)).toBeLessThanOrEqual(toEdge + 1e-9);
+    expect(polygonGap([[LAKE.x, LAKE.z]], LAKE_SHORE)).toBe(0); // 湖心在岸线内
+  });
+
+  it('麦垄每个三角面（含边与内部）离实际岸线都不少于 1.5 m，西面仍有麦田接到湖边', () => {
     let nearShore = 0;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i);
-      expect(inLake(x, z, 1), `${x},${z}`).toBe(false);
-      if (inLake(x, z, 4)) nearShore++;
+    for (const tri of triangles(wheat)) {
+      const gap = polygonGap([[tri.a.x, tri.a.z], [tri.b.x, tri.b.z], [tri.c.x, tri.c.z]], LAKE_SHORE);
+      expect(gap, `${tri.a.toArray()}`).toBeGreaterThanOrEqual(SHORE_CLEARANCE - 1e-9);
+      if (gap < 4) nearShore++;
     }
     expect(nearShore).toBeGreaterThan(0);
   });
@@ -231,18 +246,36 @@ describe('黄昏麦田', () => {
     }
   });
 
-  it('向西行驶在北直道上看得到湖', () => {
-    const w = followCam({ x: 0, y: ROAD.centerR, h: 1.5, yaw: Math.PI });
-    const cam = new THREE.PerspectiveCamera(w.fov, 1280 / 800, w.near, 400);
+  // 湖面按 1 m 网格取样（落在岸线内的点），逐点看是否在视锥内、视线是否被坡地或麦垄挡住。
+  // 只算本文件的布景遮挡；营地里的车与帐篷由浏览器探针截图（scripts/e2e/smoke.mjs）补看。
+  const lakeSamples: THREE.Vector3[] = [];
+  for (let x = Math.floor(LAKE.x - 20); x <= LAKE.x + 20; x++) for (let z = Math.floor(LAKE.z - 16); z <= LAKE.z + 16; z++) {
+    if (polygonGap([[x, z]], LAKE_SHORE) === 0) lakeSamples.push(new THREE.Vector3(x, LAKE.y, z));
+  }
+  function visibleShare(carX: number, width: number, height: number) {
+    const w = followCam({ x: carX, y: ROAD.centerR, h: 1.5, yaw: Math.PI });
+    const cam = new THREE.PerspectiveCamera(w.fov, width / height, w.near, 400);
     cam.position.set(...w.pos);
     cam.lookAt(...w.look);
     cam.updateMatrixWorld();
-    const pos = lake.geometry.getAttribute('position');
-    let inView = 0;
-    for (let i = 0; i < pos.count; i++) {
-      const ndc = new THREE.Vector3().fromBufferAttribute(pos, i).project(cam);
-      if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) <= 1) inView++;
+    let seen = 0;
+    for (const p of lakeSamples) {
+      const ndc = p.clone().project(cam);
+      if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z)) > 1) continue;
+      const dist = cam.position.distanceTo(p);
+      const ray = new THREE.Raycaster(cam.position, p.clone().sub(cam.position).normalize(), 0, dist - 0.05);
+      if (ray.intersectObjects([earth, wheat], false).length === 0) seen++;
     }
-    expect(inView).toBeGreaterThan(pos.count / 4);
+    return seen / lakeSamples.length;
+  }
+
+  it('向西行驶在北直道上，横屏与手机竖屏的跟随镜头都看得到大部分湖面', () => {
+    expect(lakeSamples.length).toBeGreaterThan(400);
+    // 车从直道东端开到西端（x = 15 → −15）；横屏 1280×800，竖屏 390×844（iPhone 13 视口）。
+    // 本机实测各点 95%–99%，门槛取 90%，对应「大部分湖面」。
+    for (const carX of [15, 5, -5, -15]) {
+      expect(visibleShare(carX, 1280, 800), `横屏 x=${carX}`).toBeGreaterThan(0.9);
+      expect(visibleShare(carX, 390, 844), `竖屏 x=${carX}`).toBeGreaterThan(0.9);
+    }
   });
 });

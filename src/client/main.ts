@@ -1211,6 +1211,10 @@ if (DEV) {
         player.setLights(playerLights);
       }
     },
+    /** 湖面探针截图（PNG data URL），见 CampScene.lakeShot */
+    lakeShot(time: number, show = true, at: 'lakeside' | 'northPortrait' = 'lakeside'): string {
+      return view.lakeShot(time, show, at).toDataURL('image/png');
+    },
     setTimeScale(v: number) {
       timeScale = v;
     },

@@ -12,21 +12,60 @@ const HORIZON = 0xf3cfa0;
 const SUN = new THREE.Vector3(-58, 27, -34);
 type Point = [number, number, number];
 
-/** #93 湖：放在西北角田里，朝向夕阳一侧，行驶在北直道向西时能看到水面高光。
+/** #93 湖：放在营地正西的田里，朝向夕阳一侧，中心与北直道（three z = −9）同一条线，
+ * 向西行驶时跟随镜头的视轴正对湖面，竖屏窄视场也能入镜（见 tests/duskLandscape.test.ts 的竖屏用例）。
  * 位置、半径、水面高度均为美术提案 / 待核实；岸线是按角度起伏的低多边形，不是正圆。 */
-export const LAKE = { x: -52, z: -50, rx: 15, rz: 12, y: 0.08, rim: 30 } as const;
+export const LAKE = { x: -58, z: -9, rx: 15, rz: 12, y: 0.08, rim: 30 } as const;
+type XZ = [number, number];
 /** 岸线半径倍数：几个低频正弦叠加，建场时固定。 */
 function lakeRadius(a: number) {
   return 1 + 0.09 * Math.sin(3 * a + 0.7) + 0.06 * Math.cos(5 * a + 1.9);
 }
-/** 点 (x, z) 是否落在湖岸外扩 margin 米以内（麦垄避让用）。 */
-export function inLake(x: number, z: number, margin = 0) {
-  const dx = (x - LAKE.x) / LAKE.rx, dz = (z - LAKE.z) / LAKE.rz;
-  const a = Math.atan2(dz, dx);
-  const r = lakeRadius(a);
-  const reach = Math.hypot(Math.cos(a) * r * LAKE.rx, Math.sin(a) * r * LAKE.rz) + margin;
-  return Math.hypot(x - LAKE.x, z - LAKE.z) < reach;
+/** 同一圈岸线按 scale 缩放后的 rim 个顶点 (x, z)；水面网格与麦垄避让共用，岸线以这串折线为准。 */
+function shoreRing(scale: number): XZ[] {
+  return Array.from({ length: LAKE.rim }, (_, i) => {
+    const a = (i / LAKE.rim) * 2 * Math.PI;
+    const r = lakeRadius(a) * scale;
+    return [LAKE.x + Math.cos(a) * r * LAKE.rx, LAKE.z + Math.sin(a) * r * LAKE.rz];
+  });
 }
+/** 实际岸线：水面网格最外圈的 30 段折线。 */
+export const LAKE_SHORE: readonly XZ[] = shoreRing(1);
+
+function segmentDistance(p: XZ, a: XZ, b: XZ) {
+  const ex = b[0] - a[0], ez = b[1] - a[1];
+  const t = THREE.MathUtils.clamp(((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1);
+  return Math.hypot(p[0] - a[0] - t * ex, p[1] - a[1] - t * ez);
+}
+function segmentsCross(a: XZ, b: XZ, c: XZ, d: XZ) {
+  const side = (p: XZ, q: XZ, r: XZ) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+function insidePolygon(p: XZ, poly: readonly XZ[]) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > p[1]) !== (zj > p[1]) && p[0] < xi + ((p[1] - zi) / (zj - zi)) * (xj - xi)) inside = !inside;
+  }
+  return inside;
+}
+/** 两个闭合多边形（含边与内部）在水平面上的最短距离，相交或包含时为 0。
+ * 不相交时最短距离必在某一顶点与对方某一边之间取到，故只比顶点—边距离。 */
+export function polygonGap(a: readonly XZ[], b: readonly XZ[]) {
+  if (insidePolygon(a[0], b) || insidePolygon(b[0], a)) return 0;
+  let gap = Infinity;
+  for (let i = 0; i < a.length; i++) {
+    const a0 = a[i], a1 = a[(i + 1) % a.length];
+    for (let j = 0; j < b.length; j++) {
+      const b0 = b[j], b1 = b[(j + 1) % b.length];
+      if (segmentsCross(a0, a1, b0, b1)) return 0;
+      gap = Math.min(gap, segmentDistance(a0, b0, b1), segmentDistance(b0, a0, a1));
+    }
+  }
+  return gap;
+}
+/** 麦垄离实际岸线（30 段折线）的最小净距 m：提案 / 待核实，留一条田土让岸线读得出来。 */
+export const SHORE_CLEARANCE = 1.5;
 
 /** 不同色的三角面/凸多边形烘在同一张不透明网格，不按田块、穗或山坡切材质组。 */
 class Facets {
@@ -122,6 +161,10 @@ function terrain() {
   return mesh;
 }
 
+/** 一垄在纵深 d 上最靠围栏的一点：穗面起点 d = lead ≥ −0.72，近端单株 d = lead − 0.42 − 0.09 ≥ −1.23，取 −1.3 留余量。
+ * 横向：穗面 |u| ≤ 0.08p + 0.39p，单株 |u| ≤ 0.08p + 0.32 m，p ≥ 4 m 时都不超过 ±p/2。 */
+const ROW_NEAR = -1.3;
+
 function wheat() {
   const crop = new Facets();
   // 色温留给斜阳；根部掺草黄，迎光穗尖用浅麦秆色，不把整垄刷成橙金色。
@@ -137,13 +180,14 @@ function wheat() {
         const v = boundary + outward * (2 + d);
         return alongX ? [mid + u, h, v] : [v, h, mid + u];
       };
-      // 垄伸到湖岸前 1.5 m 即止；剩不到 4 m 的垄整垄不种，岸边留一条田土。
+      // 垄伸到离实际岸线 SHORE_CLEARANCE 即止；剩不到 4 m 的垄整垄不种，岸边留一条田土。
+      // 整垄（含近端单株）落在 u ∈ ±pitch/2、d ∈ [ROW_NEAR, depth] 的矩形里（推演见 ROW_NEAR），按矩形量净距。
+      const footprint = (far: number): XZ[] => [[-0.5, ROW_NEAR], [0.5, ROW_NEAR], [0.5, far], [-0.5, far]]
+        .map(([u, d]) => { const [x, , z] = point(u * pitch, 0, d); return [x, z]; });
       let depth = fullDepth;
-      for (let d = -1; d <= fullDepth; d += 0.5) {
-        if ([-0.5, 0, 0.5].some((u) => { const [x, , z] = point(u * pitch, 0, d); return inLake(x, z, 1.5); })) {
-          depth = d - 0.5;
-          break;
-        }
+      if (polygonGap(footprint(depth), LAKE_SHORE) < SHORE_CLEARANCE) {
+        depth = ROW_NEAR;
+        while (depth + 0.25 <= fullDepth && polygonGap(footprint(depth + 0.25), LAKE_SHORE) >= SHORE_CLEARANCE) depth += 0.25;
       }
       if (depth < 4) continue;
       // 脊线依次经过「窄颈—偏向一侧的穗尖—窄颈」，两翼直接落地，不留木板状的平顶与端墙。
@@ -270,7 +314,7 @@ function sunsetSky() {
 export const LAKE_RIPPLE_PERIOD = 60;
 
 /** #93 湖面：单网格、单 ShaderMaterial，无贴图、无渲染目标、不投影，一个 draw call。
- * 岸线到湖心的深浅由顶点属性 `deep`（岸 0 → 心 1）插值；波纹在片元里按 2.6 m 的三角格取格心法线，
+ * 岸线到湖心的深浅由顶点属性 `deep`（岸 0 → 心 1）插值；波纹在片元里按 2.6 m 的三角格取格心波纹法线，
  * 得到随时间变化的切面闪光。配色取 STYLE.md 第 1 节天色；水色、波长、振幅为美术提案 / 待核实。 */
 export function createLake() {
   const positions: number[] = [];
@@ -281,10 +325,8 @@ export function createLake() {
   positions.push(LAKE.x, LAKE.y, LAKE.z);
   deep.push(1);
   for (const [scale, depth] of rings) {
-    for (let i = 0; i < LAKE.rim; i++) {
-      const a = (i / LAKE.rim) * 2 * Math.PI;
-      const r = lakeRadius(a) * scale;
-      positions.push(LAKE.x + Math.cos(a) * r * LAKE.rx, LAKE.y, LAKE.z + Math.sin(a) * r * LAKE.rz);
+    for (const [x, z] of scale === 1 ? LAKE_SHORE : shoreRing(scale)) {
+      positions.push(x, LAKE.y, z);
       deep.push(depth);
     }
   }
@@ -307,13 +349,16 @@ export function createLake() {
   const mat = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       time: { value: 0 },
-      shore: { value: new THREE.Color(0x9e7841) }, // 湿岸土：经色调映射后比受光田土（CI 截图约 #b58b48）略深，接缝处不出亮边
+      // 湿岸土：取田土 EARTH #c3a66b 压暗约 20% 并偏暖，意在接缝处不出亮边；色调映射后的实际明暗差待核实（提案）
+      shore: { value: new THREE.Color(0x9e7841) },
       shallow: { value: new THREE.Color(0x8fa79c) },
       deepWater: { value: new THREE.Color(0x58709a) }, // 靠近 STYLE 雾蓝，压暗
       horizon: { value: new THREE.Color(HORIZON) }, zenith: { value: new THREE.Color(0x7f93c4) },
       sunDir: { value: SUN.clone().normalize() }, sunlight: { value: new THREE.Color(0xffe6bc) },
       // 两列低频波：(kx, kz 弧度/米, 角频率, 振幅 米)。波长 2π/|k| ≈ 10.6 m、11.1 m，约 3 个波长横跨湖面；
-      // 最大坡度 A·|k| ≈ 0.15、0.13，法线最多偏约 8°，够让格面明暗有别又不碎成噪点。角频率 = 2π·n / 周期（n = 3、5）。
+      // 单列波最大坡度 A·|k| ≈ 0.148、0.130（法线偏约 8.4°、7.4°）。两列梯度相加：k̂A·k̂B ≈ −0.099，
+      // 两个余弦取 +1 与 −1 时合成坡度最大 √(0.148² + 0.130² + 2·0.148·0.130·0.099) ≈ 0.206，法线最多偏约 11.7°；
+      // 够让格面明暗有别又不碎成噪点（提案 / 待核实）。角频率 = 2π·n / 周期（n = 3、5）。
       waveA: { value: new THREE.Vector4(0.55, 0.22, 3 * tau, 0.25) },
       waveB: { value: new THREE.Vector4(-0.26, 0.5, 5 * tau, 0.23) },
     }]),
@@ -338,7 +383,8 @@ export function createLake() {
       // h = A·sin(k·p + ωt) 的梯度；只用于法线，不位移顶点。
       vec2 slope(vec4 w, vec2 p) { return w.w * w.xy * cos(dot(w.xy, p) + w.z * time); }
       void main() {
-        // 2.6 m 方格沿对角线切成两块三角，每块取格心算一次法线：同一块里颜色不变，看得出切面。
+        // 2.6 m 方格沿对角线切成两块三角，每块取格心算一次波纹法线：同一块共用一条法线，块与块之间明暗跳变，看得出切面；
+        // 岸线深浅、逐片元视线方向与雾仍在块内连续变化。
         vec2 q = vWorld.xz / 2.6;
         vec2 f = fract(q);
         vec2 c = (floor(q) + (f.x > f.y ? vec2(0.667, 0.333) : vec2(0.333, 0.667))) * 2.6;

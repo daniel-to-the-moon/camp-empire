@@ -203,6 +203,54 @@ try {
     await saveShot('front34', 'vehicle-no-brow-front34.png');
   });
 
+  // #93 湖面渲染回归：着色器编译错误会走 console.error 进 errors；各张图在同一个同步调用里连拍，其他动画不前进。
+  await step('湖面：确实被绘制、波纹随相位变化、着色器自身 60 s 周期一致；竖屏北直道跟随镜头看得到湖', async () => {
+    const r = await page.evaluate(async () => {
+      const d = window.__campDebug;
+      const urls = {
+        a: d.lakeShot(5), b: d.lakeShot(20), period: d.lakeShot(65), none: d.lakeShot(5, false),
+        portrait: d.lakeShot(5, true, 'northPortrait'), portraitNone: d.lakeShot(5, false, 'northPortrait'),
+      };
+      const pixels = async (url) => {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, c.width, c.height).data;
+      };
+      /** 两张图里任一通道差超过 thr/255 的像素占比 */
+      const changed = async (u, v, thr) => {
+        const p = await pixels(u), q = await pixels(v);
+        let n = 0;
+        for (let i = 0; i < p.length; i += 4) {
+          if (Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > thr) n++;
+        }
+        return n / (p.length / 4);
+      };
+      return {
+        urls,
+        drawn: await changed(urls.a, urls.none, 12),
+        ripple: await changed(urls.a, urls.b, 6),
+        period: await changed(urls.a, urls.period, 6),
+        portrait: await changed(urls.portrait, urls.portraitNone, 12),
+      };
+    });
+    savePng(r.urls.a, 'lake-t5.png');
+    savePng(r.urls.b, 'lake-t20.png');
+    savePng(r.urls.portrait, 'lake-north-portrait.png');
+    const pct = (v) => `${(v * 100).toFixed(2)}%`;
+    steps.push(`  湖面像素占比：绘制 ${pct(r.drawn)}，相位差 ${pct(r.ripple)}，跨周期差 ${pct(r.period)}，竖屏北直道 ${pct(r.portrait)}`);
+    // 门槛为提案：湖岸机位里湖约占画面一半；竖屏北直道湖在远处，占画面比例小
+    if (!(r.drawn > 0.2)) throw new Error(`湖岸机位隐藏湖面前后几乎没有差别（${pct(r.drawn)}），湖面没有画出来`);
+    if (!(r.ripple > 0.02)) throw new Error(`t = 5 s 与 20 s 的水面几乎相同（${pct(r.ripple)}），波纹没有随时间变化`);
+    if (!(r.period < 0.002)) throw new Error(`t = 5 s 与 65 s 的水面不一致（${pct(r.period)}），着色器波纹不是 60 s 周期`);
+    if (!(r.portrait > 0.01)) throw new Error(`竖屏北直道跟随镜头里几乎看不到湖（${pct(r.portrait)}）`);
+  });
+
   await step('圆形菜单：点菜单钮展开，全部功能平均分在外圈、视图在内圈；点中心 / 遮罩 / Esc / 再点菜单钮都能收起', async () => {
     await page.keyboard.press('Escape');
     const radial = page.locator('#radial');
