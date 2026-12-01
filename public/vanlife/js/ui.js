@@ -1,4 +1,4 @@
-/* 慢慢开 · 界面：浮层、任务条、提示、气泡、小地图、路书、补给站 */
+/* Vanilo · 界面：浮层、任务条、提示、气泡、小地图、路书、补给站 */
 'use strict';
 (function () {
   const $ = (id) => document.getElementById(id), M = G.M;
@@ -119,7 +119,7 @@
       document.querySelectorAll('#rowPaint button').forEach(b => b.onclick = () => { G.S.paint = b.dataset.id; G.A.play('pop'); redo(); });
     },
     openStart(hasSave) {
-      const html = '<h1>慢慢开</h1><p class="lead">开一辆自己的小房车，在暮色山谷里安一个家位。有人来停车，你就招招手。出门多远，都有地方回来。</p>' + this.pickers() +
+      const html = '<h1>Vanilo</h1><p class="lead">开一辆自己的小房车，在暮色山谷里安一个家位。有人来停车，你就招招手。出门多远，都有地方回来。</p>' + this.pickers() +
         '<p class="note" style="margin-top:14px">人高 1.4 米，车长 5.6 米，车高 ' + G.VAN.VARIANTS[G.S.variant].H + ' 米。车顶是一整块全景天窗，开车时看得见司机打方向。</p>' +
         '<div class="row" style="margin-top:16px"><button class="go" id="goStart">' + (hasSave ? '继续旅程' : '出发') + '</button>' + (hasSave ? '<button class="sub" id="goNew">重新开始</button>' : '') + '</div>';
       this.open('start', html, true); this.bindPickers(() => this.openStart(hasSave));
@@ -189,7 +189,7 @@
       x.drawImage(src, (sw - cw) / 2, (sh - chh) / 2, cw, chh, 20, 20, 680, 520);
       x.strokeStyle = '#2a2530'; x.lineWidth = 4; x.strokeRect(20, 20, 680, 520); x.strokeRect(8, 8, 704, 944);
       const disp = '"ZCOOL KuaiLe","PingFang SC","Microsoft YaHei",sans-serif', body = '"PingFang SC","Microsoft YaHei",sans-serif';
-      x.fillStyle = '#2a2530'; x.font = '46px ' + disp; x.fillText('慢慢开 · 露营卡片', 36, 612);
+      x.fillStyle = '#2a2530'; x.font = '46px ' + disp; x.fillText('Vanilo · 露营卡片', 36, 612);
       const d = new Date(); x.font = '20px ' + body; x.fillStyle = '#5b5262';
       x.fillText(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日　山谷第 ' + S.day + ' 天　' + G.Env.label(S.clock), 36, 650);
       x.fillStyle = '#3f8f8b'; x.font = 'bold 22px ' + body; x.fillText(G.vanName({ paint: S.paint, variant: S.variant }) + '　已装 ' + Object.keys(S.up).length + ' 件装备', 36, 700);

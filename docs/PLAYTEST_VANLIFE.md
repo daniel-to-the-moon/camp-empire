@@ -1,4 +1,4 @@
-# 体验版：慢慢开 · 房车营地（vanlife v0.1，2026-12-01）
+# 体验版：Vanilo · 房车营地（vanlife v0.1，2026-12-01）
 
 **试玩地址**：Cloudflare Pages 正式地址后加 `/vanlife/`（与 M1 同一次发布）。本地：`npm run build && npx vite preview` 后打开 http://127.0.0.1:4173/vanlife/。
 临时预览（合并前）：https://claude.ai/artifact/Gpy4zBMF322VyWN4Eq9b5T（需用户点「分享」后他人才能打开；合并后以 Pages 为准）

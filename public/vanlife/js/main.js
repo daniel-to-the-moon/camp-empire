@@ -1,4 +1,4 @@
-/* 慢慢开 · 主循环：输入、互动、场景里会动的东西、自适应画质 */
+/* Vanilo · 主循环：输入、互动、场景里会动的东西、自适应画质 */
 'use strict';
 (function () {
   const $ = (id) => document.getElementById(id), M = G.M, clamp = G.clamp, rnd = Math.random;
