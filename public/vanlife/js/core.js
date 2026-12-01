@@ -214,6 +214,12 @@ void main(){ vec3 p = iPS.xyz + (uCamR*aCorner.x + uCamU*aCorner.y)*iPS.w; vUV=a
 const FS_PART = `#version 300 es
 precision mediump float; in vec2 vUV; in vec4 vC; out vec4 o; uniform vec3 uLight;
 void main(){ float r = length(vUV); float a = smoothstep(1.0,0.25,r); o = vec4(vC.rgb*uLight, vC.a*a); }`;
+const VS_TEX = `#version 300 es
+layout(location=0) in vec2 aP; uniform mat4 uVP,uModel; uniform vec4 uUV; out vec2 vUV;
+void main(){ vUV = uUV.xy + vec2(0.5 + aP.x, 0.5 - aP.y)*uUV.zw; gl_Position = uVP*uModel*vec4(aP,0.0,1.0); }`;
+const FS_TEX = `#version 300 es
+precision mediump float; in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uBright, uBlend;
+void main(){ vec4 c = texture(uTex, vUV); o = vec4(c.rgb*uBright, mix(1.0, c.a, uBlend)); }`;
 const VS_UNLIT = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=2) in vec4 aCol; uniform mat4 uVP,uModel; out vec4 vC;
 void main(){ vC=aCol; gl_Position=uVP*uModel*vec4(aPos,1.0); }`;
@@ -236,7 +242,9 @@ G.R = {
       return { p, u };
     };
     this.pMain = prog(VS_MAIN, FS_MAIN); this.pDepth = prog(VS_DEPTH, FS_DEPTH); this.pSky = prog(VS_SKY, FS_SKY);
-    this.pPart = prog(VS_PART, FS_PART); this.pUnlit = prog(VS_UNLIT, FS_UNLIT);
+    this.pPart = prog(VS_PART, FS_PART); this.pUnlit = prog(VS_UNLIT, FS_UNLIT); this.pTex = prog(VS_TEX, FS_TEX); this.texList = [];
+    this.quadVao = gl.createVertexArray(); gl.bindVertexArray(this.quadVao); const qv = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qv);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
     // 阴影贴图
     this.shadowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, this.SHADOW, this.SHADOW, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
@@ -264,6 +272,17 @@ G.R = {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     return true;
   },
+  // 2D 画布 → 贴图
+  canvasTex(cv) {
+    const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); return t;
+  },
+  updateTex(t, cv) { const gl = this.gl; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.activeTexture(gl.TEXTURE0); },
+  // uv：[u0, v0, su, sv]，默认整张；blend：按贴图 alpha 叠在前一层上（倒车影像的辅助线）
+  drawTex(tex, model, bright, uv, blend) { this.texList.push({ tex, model, bright: bright == null ? 1 : bright, uv: uv || this.UV1, blend: blend ? 1 : 0 }); },
+  UV1: [0, 0, 1, 1],
   mesh(data) {
     const gl = this.gl, vao = gl.createVertexArray(), vbo = gl.createBuffer();
     gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
@@ -271,7 +290,10 @@ G.R = {
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24);
     gl.bindVertexArray(null);
-    return { vao, count: data.length / 10 };
+    // 包围球（本地坐标）：后视画面只画相机后方半个世界时用来剔除
+    let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+    for (let i = 0; i < data.length; i += 10) { const x = data[i], y = data[i + 1], z = data[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    return { vao, count: data.length / 10, bc: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], br: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 };
   },
   resize() {
     const c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2) * this.scale;
@@ -285,35 +307,39 @@ G.R = {
     const pass = it.o.pass || 'o';
     (pass === 'o' ? this.opaque : pass === 'a' ? this.alpha : this.add).push(it);
   },
-  flush(cam, env, parts, time) {
-    const gl = this.gl, M = G.M;
-    this.resize();
-    const W = this.canvas.width, H = this.canvas.height;
-    const proj = M.persp(cam.fov, W / H, cam.near || 0.3, 520);
-    const view = M.lookAt(cam.pos, cam.target, [0, 1, 0]);
-    const VP = this.VP = M.mul(proj, view);
-    // 相机基
-    let f = [cam.target[0] - cam.pos[0], cam.target[1] - cam.pos[1], cam.target[2] - cam.pos[2]]; let l = Math.hypot(f[0], f[1], f[2]); f = [f[0] / l, f[1] / l, f[2] / l];
-    let r = [-f[2], 0, f[0]]; l = Math.hypot(r[0], r[2]) || 1; r = [r[0] / l, 0, r[2] / l];
-    // right = f × up
-    r = [f[1] * 0 - f[2] * 1, f[2] * 0 - f[0] * 0, f[0] * 1 - f[1] * 0]; l = Math.hypot(r[0], r[1], r[2]) || 1; r = [r[0] / l, r[1] / l, r[2] / l];
+  /* ---------- 后视画面（后视镜、流媒体内后视镜、倒车影像共用一张图） ----------
+     做法：一张低分辨率离屏贴图（桌面 384×192，触屏 256×128），从车尾往后看渲一遍；
+     复用本帧已经排好的绘制列表与阴影贴图，不画粒子和屏幕贴图，按包围球剔掉相机前方的东西；
+     不是每帧都渲：座舱/倒车时隔一帧，跟随视角隔三帧，卡顿时再减半，很卡就只留倒车影像。 */
+  rear: { ok: false, off: false, w: 0, h: 0, frame: 0, every: 2, cam: null, pip: null, fresh: false, renders: 0 },
+  initRear() {
+    const gl = this.gl, R = this.rear; if (R.fb || R.off) return R.ok;
+    const small = (window.matchMedia && matchMedia('(pointer:coarse)').matches) || Math.min(screen.width, screen.height) < 700;
+    R.w = small ? 256 : 384; R.h = R.w / 2;
+    R.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, R.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, R.w, R.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    R.rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, R.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, R.w, R.h);
+    R.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, R.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R.tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, R.rb);
+    R.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.clearColor(0.1, 0.1, 0.12, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null);
+    if (!R.ok) R.off = true;
+    return R.ok;
+  },
+  // 相机基：前、右、上
+  basis(pos, target) {
+    let f = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]]; let l = Math.hypot(f[0], f[1], f[2]); f = [f[0] / l, f[1] / l, f[2] / l];
+    let r = [-f[2], 0, f[0]]; l = Math.hypot(r[0], r[1], r[2]) || 1; r = [r[0] / l, r[1] / l, r[2] / l];
     const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
-    this.camR = r; this.camU = u; this.camF = f;
-    // 阴影矩阵（跟随焦点，按纹素对齐减少抖动）
-    const sd = env.lightDir, foc = cam.focus || cam.target, ext = cam.shadowExt || 46;
-    const lv = M.lookAt([sd[0] * 100, sd[1] * 100, sd[2] * 100], [0, 0, 0], [0, 1, 0]);
-    const fp = M.tp(lv, foc[0], foc[1], foc[2]); const tex = ext * 2 / this.SHADOW;
-    const fx = Math.round(fp[0] / tex) * tex, fy = Math.round(fp[1] / tex) * tex;
-    const lp = M.ortho(fx - ext, fx + ext, fy - ext, fy + ext, -fp[2] - 140, -fp[2] + 140);
-    const SVP = M.mul(lp, lv);
-    const useShadow = this.shadowOn && env.shadowK > 0.02;
-    if (useShadow) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFB); gl.viewport(0, 0, this.SHADOW, this.SHADOW);
-      gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(this.pDepth.p); gl.uniformMatrix4fv(this.pDepth.u.uShadowVP, false, SVP);
-      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2.0, 4.0); gl.disable(gl.BLEND); gl.depthMask(true);
-      for (const it of this.opaque) { if (it.o.shadow === false) continue; gl.uniformMatrix4fv(this.pDepth.u.uModel, false, it.model); gl.bindVertexArray(it.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count); }
-      gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    }
+    return { f, r, u };
+  },
+  // 画一遍场景到当前帧缓冲。o：{tex:是否画屏幕贴图, parts, cull:剔除相机后方}
+  scene(c, env, parts, time, SVP, useShadow, o) {
+    const gl = this.gl, { VP, f, r, u, W, H, cam } = c;
     gl.viewport(0, 0, W, H); gl.depthMask(true); gl.clearColor(env.fog[0], env.fog[1], env.fog[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // 天空
     gl.disable(gl.BLEND); gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
@@ -331,27 +357,43 @@ G.R = {
     gl.uniform3fv(U.uSpotPos, env.spotPos); gl.uniform3fv(U.uSpotDir, env.spotDir); gl.uniform3fv(U.uSpotCol, env.spotCol); gl.uniform1f(U.uSpotOn, env.spotOn); gl.uniform1f(U.uSpotWide, env.spotWide);
     gl.uniform4fv(U.uFire, env.fire); gl.uniform3fv(U.uFireCol, [1.0, 0.62, 0.3]);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.uniform1i(U.uShadow, 0);
-    const one = [1, 1, 1];
+    const one = [1, 1, 1], cp = cam.pos, cull = o.cull, far = o.far || 1e9;
+    // 包围球在相机后方、或比 far 还远，就不画
+    const vis = (it) => {
+      if (!cull) return true; const m = it.model, b = it.mesh.bc; if (!b) return true;
+      const sx = Math.hypot(m[0], m[1], m[2]), sy = Math.hypot(m[4], m[5], m[6]), sz = Math.hypot(m[8], m[9], m[10]), rr = it.mesh.br * Math.max(sx, sy, sz);
+      const wx = m[0] * b[0] + m[4] * b[1] + m[8] * b[2] + m[12] - cp[0], wy = m[1] * b[0] + m[5] * b[1] + m[9] * b[2] + m[13] - cp[1], wz = m[2] * b[0] + m[6] * b[1] + m[10] * b[2] + m[14] - cp[2];
+      return wx * f[0] + wy * f[1] + wz * f[2] > -rr && Math.hypot(wx, wy, wz) - rr < far;
+    };
+    let n = 0;
     const drawList = (list) => {
       for (const it of list) {
-        const o = it.o;
-        gl.uniformMatrix4fv(U.uModel, false, it.model); gl.uniform3fv(U.uTint, o.tint || one);
-        gl.uniform1f(U.uAlpha, o.alpha == null ? 1 : o.alpha); gl.uniform1f(U.uEmitMul, o.emitMul == null ? 0 : o.emitMul); gl.uniform1f(U.uEmitAdd, o.emitAdd || 0);
-        gl.uniform1f(U.uFogMul, o.fog == null ? 1 : o.fog);
+        if (!vis(it)) continue; n++;
+        const q = it.o;
+        gl.uniformMatrix4fv(U.uModel, false, it.model); gl.uniform3fv(U.uTint, q.tint || one);
+        gl.uniform1f(U.uAlpha, q.alpha == null ? 1 : q.alpha); gl.uniform1f(U.uEmitMul, q.emitMul == null ? 0 : q.emitMul); gl.uniform1f(U.uEmitAdd, q.emitAdd || 0);
+        gl.uniform1f(U.uFogMul, q.fog == null ? 1 : q.fog);
         gl.bindVertexArray(it.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count);
       }
     };
     drawList(this.opaque);
+    if (o.tex && this.texList.length) {
+      const T = this.pTex; gl.useProgram(T.p); gl.uniformMatrix4fv(T.u.uVP, false, VP); gl.activeTexture(gl.TEXTURE1); gl.uniform1i(T.u.uTex, 1); gl.bindVertexArray(this.quadVao);
+      for (const it of this.texList) {
+        if (it.blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
+        gl.bindTexture(gl.TEXTURE_2D, it.tex); gl.uniformMatrix4fv(T.u.uModel, false, it.model); gl.uniform1f(T.u.uBright, it.bright); gl.uniform4fv(T.u.uUV, it.uv); gl.uniform1f(T.u.uBlend, it.blend); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); n++;
+      }
+      gl.disable(gl.BLEND); gl.useProgram(P.p); gl.activeTexture(gl.TEXTURE0);
+    }
     // 半透明（玻璃、水）
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-    const cp = cam.pos;
     for (const it of this.alpha) { const m = it.model; it.dz = (it.o.order != null) ? it.o.order : -Math.hypot(m[12] - cp[0], m[13] - cp[1], m[14] - cp[2]); }
     this.alpha.sort((a, b) => a.dz - b.dz);
     drawList(this.alpha);
     // 加色（光锥）
     if (this.add.length) {
       P = this.pUnlit; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uVP, false, VP); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-      for (const it of this.add) { gl.uniformMatrix4fv(P.u.uModel, false, it.model); gl.uniform3fv(P.u.uTint, it.o.tint || one); gl.uniform1f(P.u.uAlpha, it.o.alpha == null ? 1 : it.o.alpha); gl.bindVertexArray(it.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count); }
+      for (const it of this.add) { if (!vis(it)) continue; n++; gl.uniformMatrix4fv(P.u.uModel, false, it.model); gl.uniform3fv(P.u.uTint, it.o.tint || one); gl.uniform1f(P.u.uAlpha, it.o.alpha == null ? 1 : it.o.alpha); gl.bindVertexArray(it.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count); }
     }
     // 粒子
     if (parts) {
@@ -363,9 +405,60 @@ G.R = {
       if (nB) { gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.pdata, 0, nB * 8); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.uniform3fv(P.u.uLight, one); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nB); }
     }
     gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
-    this.drawCalls = this.opaque.length + this.alpha.length + this.add.length;
+    return n;
+  },
+  flush(cam, env, parts, time) {
+    const gl = this.gl, M = G.M;
+    this.resize();
+    const W = this.canvas.width, H = this.canvas.height;
+    const proj = M.persp(cam.fov, W / H, cam.near || 0.3, 520);
+    const view = M.lookAt(cam.pos, cam.target, [0, 1, 0]);
+    const VP = this.VP = M.mul(proj, view);
+    const { f, r, u } = this.basis(cam.pos, cam.target);
+    this.camR = r; this.camU = u; this.camF = f;
+    // 阴影矩阵（跟随焦点，按纹素对齐减少抖动）
+    const sd = env.lightDir, foc = cam.focus || cam.target, ext = cam.shadowExt || 46;
+    const lv = M.lookAt([sd[0] * 100, sd[1] * 100, sd[2] * 100], [0, 0, 0], [0, 1, 0]);
+    const fp = M.tp(lv, foc[0], foc[1], foc[2]); const tex = ext * 2 / this.SHADOW;
+    const fx = Math.round(fp[0] / tex) * tex, fy = Math.round(fp[1] / tex) * tex;
+    const lp = M.ortho(fx - ext, fx + ext, fy - ext, fy + ext, -fp[2] - 140, -fp[2] + 140);
+    const SVP = M.mul(lp, lv);
+    const useShadow = this.shadowOn && env.shadowK > 0.02;
+    if (useShadow) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFB); gl.viewport(0, 0, this.SHADOW, this.SHADOW);
+      gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(this.pDepth.p); gl.uniformMatrix4fv(this.pDepth.u.uShadowVP, false, SVP);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2.0, 4.0); gl.disable(gl.BLEND); gl.depthMask(true);
+      for (const it of this.opaque) { if (it.o.shadow === false) continue; gl.uniformMatrix4fv(this.pDepth.u.uModel, false, it.model); gl.bindVertexArray(it.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count); }
+      gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    // 后视画面：先渲到离屏贴图，主画面里的镜子和车机再拿来贴
+    const RV = this.rear; RV.fresh = false; RV.drawCalls = 0;
+    if (RV.cam && !RV.off && this.initRear()) {
+      RV.frame++;
+      if (RV.frame % RV.every === 0 || RV.renders === 0) {
+        const rc = RV.cam, rp = M.persp(rc.fov, RV.w / RV.h, rc.near || 0.1, 260), rvp = M.mul(rp, M.lookAt(rc.pos, rc.target, [0, 1, 0])), b = this.basis(rc.pos, rc.target);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);   // 别让离屏贴图同时被采样
+        gl.bindFramebuffer(gl.FRAMEBUFFER, RV.fb);
+        RV.drawCalls = this.scene({ VP: rvp, f: b.f, r: b.r, u: b.u, W: RV.w, H: RV.h, cam: rc }, env, null, time, SVP, useShadow, { tex: false, cull: true, far: 200 });
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); RV.fresh = true; RV.renders++;
+      }
+    }
+    const n = this.scene({ VP, f, r, u, W, H, cam }, env, parts, time, SVP, useShadow, { tex: true });
+    // 倒车影像：直接画进主画面上的一个小窗（视口 + 裁剪），不额外开画布
+    if (RV.pip && RV.ok && RV.renders) {
+      const k = W / Math.max(1, this.canvas.clientWidth), p = RV.pip, x = Math.round(p.x * k), y = Math.round(H - (p.y + p.h) * k), w = Math.round(p.w * k), h = Math.round(p.h * k);
+      gl.viewport(x, y, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+      const T = this.pTex; gl.useProgram(T.p); gl.uniformMatrix4fv(T.u.uVP, false, M.ident()); gl.uniformMatrix4fv(T.u.uModel, false, M.scale(2, 2, 1));
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, RV.tex); gl.uniform1i(T.u.uTex, 1); gl.uniform1f(T.u.uBright, 1); gl.uniform1f(T.u.uBlend, 0); gl.uniform4fv(T.u.uUV, this.UV_MIRROR);
+      gl.bindVertexArray(this.quadVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(null);
+      gl.disable(gl.SCISSOR_TEST); gl.enable(gl.DEPTH_TEST); gl.activeTexture(gl.TEXTURE0); gl.viewport(0, 0, W, H);
+    }
+    this.texList.length = 0;
+    this.drawCalls = n + RV.drawCalls;
     this.opaque.length = 0; this.alpha.length = 0; this.add.length = 0;
   },
+  // 后视贴图是自下而上存的；镜子和倒车影像都要左右镜像（与真车一致）
+  UV_MIRROR: [1, 1, -1, -1],
   // 世界坐标 → 屏幕 CSS 像素；背后返回 null
   project(x, y, z) {
     const m = this.VP; if (!m) return null;

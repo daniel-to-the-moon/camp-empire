@@ -4,7 +4,8 @@
 'use strict';
 (function () {
   const M = G.M, hex = G.hex;
-  const VAN = G.VAN = { L: 5.6, W: 2.1, WB: 3.4, FA: 1.75, RA: -1.65, TRACK: 0.97, R: 0.38, SILL: 1.42, VARIANTS: [{ id: 'low', name: '低顶', H: 2.5 }, { id: 'high', name: '高顶', H: 2.8 }, { id: 'brow', name: '眉檐', H: 3.05 }] };
+  // NAV：中控屏中心与朝向（a<0 = 屏幕转向左侧驾驶位）；MIR：外后视镜镜面中心（x 取绝对值，左右对称）与尺寸
+  const VAN = G.VAN = { L: 5.6, W: 2.1, WB: 3.4, FA: 1.75, RA: -1.65, TRACK: 0.97, R: 0.38, SILL: 1.42, NAV: { x: 0.04, y: 1.58, z: 1.68, a: -0.2 }, MIR: { x: 1.35, y: 1.7, z: 1.81, w: 0.22, h: 0.31 }, VARIANTS: [{ id: 'low', name: '低顶', H: 2.5 }, { id: 'high', name: '高顶', H: 2.8 }, { id: 'brow', name: '眉檐', H: 3.05 }] };
   const PAINTS = G.PAINTS = [
     { id: 'mist', name: '雾蓝', c: '#6a98b8' }, { id: 'sage', name: '鼠尾草绿', c: '#8fb08a' }, { id: 'persimmon', name: '柿子橙', c: '#e58a4e' },
     { id: 'butter', name: '奶油黄', c: '#ecc866' }, { id: 'berry', name: '莓果红', c: '#cf6a6a' }, { id: 'lilac', name: '暮紫', c: '#9a8fc0' }, { id: 'teal', name: '湖青', c: '#5fa6a2' }, { id: 'sand', name: '沙米', c: '#d8c3a0' }
@@ -37,8 +38,8 @@
       F.box(s * (hw + 0.002), 0.64, VAN.RA, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 });
       F.box(s * (hw + 0.01), 1.0, 0.42, 0.02, 0.9, 0.025, dark); F.box(s * (hw + 0.01), 1.0, 1.9, 0.02, 0.9, 0.025, dark); // 门缝
       F.box(s * (hw + 0.02), 1.22, 0.62, 0.03, 0.05, 0.2, greyL);                // 门把
-      // 后视镜：镜臂接 A 柱底端
-      F.box(s * (hw + 0.14), S + 0.1, 1.86, 0.28, 0.05, 0.05, dark); F.box(s * (hw + 0.3), S + 0.2, 1.84, 0.08, 0.3, 0.2, dark); F.box(s * (hw + 0.3), S + 0.2, 1.735, 0.06, 0.24, 0.02, hex('#bcd6dc'));
+      // 后视镜：镜臂接 A 柱底端，镜壳竖长、镜面朝后（玩家车上镜面会换成实时后视画面）
+      const MR = VAN.MIR; F.box(s * (hw + 0.1), S + 0.12, 1.88, 0.2, 0.05, 0.05, dark); F.box(s * MR.x, MR.y, MR.z + 0.045, MR.w + 0.04, MR.h + 0.05, 0.08, dark); F.box(s * MR.x, MR.y, MR.z, MR.w, MR.h, 0.01, hex('#9fb9c0'));
       // 上车身：窗上梁 + 立柱
       F.box(s * (hw - 0.03), (2.22 + T) / 2, -0.675, 0.06, T - 2.22, 4.25, cream);
       for (const z of [-2.6, -0.75, 0.38]) F.box(s * (hw - 0.03), (S + 2.22) / 2, z, 0.06, 2.22 - S, z === -2.6 ? 0.4 : 0.22, cream);
@@ -61,10 +62,13 @@
     }
     // —— 内饰（都低于窗槛，天窗里看得见）——
     F.box(0, 1.2, 1.74, 1.96, 0.42, 0.44, dash); F.box(0, 1.43, 1.78, 1.96, 0.05, 0.4, hex('#6b6672'));
-    F.box(0.45, 1.5, 1.66, 0.5, 0.14, 0.2, dash); F.box(0.45, 1.5, 1.555, 0.4, 0.09, 0.02, hex('#ffe7a8'), { e: 0.9 });   // 仪表罩 + 亮表盘
-    F.box(-0.08, 1.52, 1.6, 0.34, 0.2, 0.04, hex('#8fd3c8'), { e: 0.7 }); F.box(-0.08, 1.33, 1.5, 0.34, 0.3, 0.06, hex('#6b6672')); // 中控屏
-    for (const s of [-1, 1]) F.box(s * 0.62 - 0.1, 1.33, 1.51, 0.2, 0.08, 0.03, dark);
-    F.m = M.seg([0.45, 1.38, 1.42], [0.45, 1.2, 1.74], 0.07, 0.07); F.box(0, 0, 0, 1, 1, 1, dark); F.m = null; // 转向柱接仪表台
+    F.box(0.45, 1.49, 1.72, 0.6, 0.2, 0.12, dash); F.box(0.45, 1.605, 1.72, 0.64, 0.03, 0.16, hex('#4a4650'));                 // 矮仪表罩，屏幕贴在后脸
+    const NV = VAN.NAV; F.box(NV.x, NV.y, NV.z, 0.5, 0.33, 0.05, hex('#3a3640'), { m: M.rotY(NV.a) });                    // 中控大屏边框：微微转向左侧驾驶位
+    F.box(NV.x, 1.43, 1.74, 0.16, 0.12, 0.1, hex('#3a3640'));                                                              // 屏幕底座，与屏同一中线
+    // 流媒体内后视镜：挂在风挡上横梁，高车顶用长一点的镜杆，镜面高度不超过 2.24 m，座舱里看得见
+    const MY = Math.min(T - 0.17, 2.24); F.box(0, (T + MY) / 2, 1.39, 0.04, T - MY, 0.04, dark); F.box(0, MY, 1.36, 0.38, 0.12, 0.05, dark); F.box(0, MY, 1.334, 0.34, 0.09, 0.005, hex('#2a3036'));
+    for (const s of [-1, 1]) F.box(s * 0.7 - 0.05, 1.33, 1.53, 0.18, 0.07, 0.03, dark);
+    F.m = M.seg([0.45, 1.32, 1.38], [0.45, 1.14, 1.7], 0.07, 0.07); F.box(0, 0, 0, 1, 1, 1, dark); F.m = null; // 转向柱接仪表台
     for (const sx of [0.45, -0.45]) {
       F.box(sx, 0.66, 0.85, 0.42, 0.2, 0.42, dark); F.box(sx, 0.84, 0.86, 0.52, 0.16, 0.5, seat);
       F.box(sx, 1.2, 0.58, 0.46, 0.6, 0.12, seat, { m: M.rotX(-0.1) }); F.box(sx, 1.58, 0.53, 0.26, 0.15, 0.09, G.mul3(seat, 0.9));
@@ -119,6 +123,7 @@
     g = new Geo(); g.box(0, 0.06, 0, 0.13, 0.12, 0.13, hex('#f3cf5a')); g.box(0, 0.05, 0.08, 0.07, 0.035, 0.06, orange); g.box(0.045, 0.085, 0.066, 0.02, 0.03, 0.01, dark); g.box(-0.045, 0.085, 0.066, 0.02, 0.03, 0.01, dark); MD.bobHead = g.build();
     // 单位盒（手臂、眼皮等，靠 uTint 上色）
     g = new Geo(); g.box(0, 0, 0, 1, 1, 1, [1, 1, 1]); MD.unit = g.build();
+    g = new Geo(); g.box(0, 0.04, -0.004, 0.012, 0.085, 0.006, hex('#e5483c')); g.box(0, 0, -0.006, 0.022, 0.022, 0.008, dark); MD.needle = g.build();
     // 地面软影（夜里关掉阴影贴图时兜底）
     /* —— 升级件（按低顶 2.5 m 建，高顶用平移抬高）—— */
     const U = MD.up = {}, RT = 2.5;
@@ -177,8 +182,8 @@
     const body = M.chain(base, M.trans(0, hipY, 0), M.rotZ(pose.lean || 0), M.rotX(pose.pitch || 0));
     R.draw(ch.torso, body, o);
     const head = M.chain(body, M.trans(0, 0.44, 0), M.rotY(pose.headYaw || 0), M.rotX(pose.headPitch || 0), M.rotZ(pose.headRoll || 0));
-    R.draw(ch.head, head, o);
-    if (pose.blink) { for (const s of [-1, 1]) R.draw(MD.unit, M.chain(head, M.trans(s * 0.13, 0.275, 0.268), M.scale(0.09, 0.12, 0.02)), { tint: ch.skin, emitAdd: glow || 0 }); }
+    if (!pose.noHead) R.draw(ch.head, head, o);
+    if (pose.blink && !pose.noHead) { for (const s of [-1, 1]) R.draw(MD.unit, M.chain(head, M.trans(s * 0.13, 0.275, 0.268), M.scale(0.09, 0.12, 0.02)), { tint: ch.skin, emitAdd: glow || 0 }); }
     for (const s of [-1, 1]) {
       const ang = s > 0 ? (pose.legL || 0) : (pose.legR || 0);
       R.draw(ch.leg, M.chain(base, M.trans(s * 0.115, hipY, 0), M.rotX(ang)), o);

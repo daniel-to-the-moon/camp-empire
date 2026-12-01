@@ -132,6 +132,15 @@
     const fx = clamp(x + 133, 0, DFN - 1.001), fz = clamp(z + 133, 0, DFN - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * DFN + i;
     return DF[o] * (1 - u) * (1 - v) + DF[o + 1] * u * (1 - v) + DF[o + DFN] * (1 - u) * v + DF[o + DFN + 1] * u * v;
   };
+  // 最近的路段：返回到路中心的距离、最近点和路的走向（车道保持用）
+  W.roadDir = (x, z) => {
+    if (W.roadDist(x, z) > 9) return null; let best = 1e9, out = null;
+    for (const r of ROADS) for (let i = 1; i < r.length; i++) {
+      const a = r[i - 1], b = r[i], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), px = a[0] + dx * t, pz = a[1] + dz * t, d = Math.hypot(x - px, z - pz);
+      if (d < best) { best = d; out = { d, cx: px, cz: pz, yaw: Math.atan2(dx, dz) }; }
+    }
+    return out;
+  };
   W.inWheat = (x, z) => W.across(x, z) && W.riverDist(x, z) > 8 && Math.max(Math.abs(x), Math.abs(z)) < 112 && Math.hypot(x - MILL.x, z - MILL.z) > 13;
   W.inCamp = (x, z) => Math.hypot(x - CAMP.x, z - CAMP.z - 6) < 27;
   W.inTown = (x, z) => Math.hypot(x - TOWN.x - 4, z - TOWN.z + 6) < 21;

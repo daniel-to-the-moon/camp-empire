@@ -57,11 +57,21 @@ button.chip:hover{transform:translateY(-1px)}
 #quest.min p,#quest.min .bar{display:none}
 
 /* 提示、对话气泡、飘字 */
-#toasts{position:absolute;left:50%;top:54px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;width:min(520px,calc(100% - 340px));pointer-events:none}
-.toast{background:var(--night);color:#fff3da;padding:8px 14px;border-radius:14px;font-size:13px;line-height:1.5;text-align:center;animation:pop .25s ease-out;backdrop-filter:blur(6px)}
-.toast.good{background:var(--teal);color:#fff}
-.toast.quest{background:var(--persimmon);color:#fff;font-family:var(--display);font-size:16px}
-.toast.story{background:var(--paper);color:var(--ink);border:2px solid var(--ink)}
+/* 通知（#147）：桌面是一部挂在右上角的「营地手机」，消息写在屏幕里；触屏是一条半透明通知栏，一次只显一条。
+   两种都不接收点击（pointer-events:none），不挡驾驶、视角和按钮。 */
+#toasts{position:absolute;right:14px;top:66px;width:252px;pointer-events:none;display:none}
+#toasts.has{display:block;animation:slidein .28s ease-out}
+#toasts .phone{position:relative;background:#1c1922;border:3px solid #3b3542;border-radius:26px;padding:10px 9px 14px;box-shadow:0 6px 0 rgba(42,37,48,.35),inset 0 0 0 1px rgba(255,255,255,.06)}
+#toasts .phone::before{content:"";position:absolute;left:50%;top:-22px;width:46px;height:24px;margin-left:-23px;border:3px solid var(--persimmon);border-bottom:0;border-radius:24px 24px 0 0}
+#toasts .phone::after{content:"";position:absolute;left:50%;bottom:5px;width:60px;height:4px;margin-left:-30px;border-radius:2px;background:rgba(255,243,218,.35)}
+#toasts .pbar{display:flex;justify-content:space-between;align-items:center;padding:0 8px 6px;color:#c9c1b0;font-size:11px}
+#toasts .pbar i{width:54px;height:14px;border-radius:7px;background:#0c0b0f;display:block}
+#toasts .plist{display:flex;flex-direction:column;gap:6px}
+.toast{background:#2c2833;color:#fff3da;padding:8px 10px 8px 12px;border-radius:14px;font-size:13.5px;line-height:1.5;border-left:4px solid #8a8296;animation:pop .25s ease-out;overflow-wrap:anywhere}
+.toast.good{border-left-color:#5fd0c0}
+.toast.quest{border-left-color:var(--persimmon);font-family:var(--display);font-size:15.5px}
+.toast.story{background:var(--paper);color:var(--ink);border-left-color:var(--amber)}
+@keyframes slidein{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
 @keyframes pop{from{transform:translateY(-6px) scale(.96);opacity:0}to{transform:none;opacity:1}}
 #bubbles{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .bubble{position:absolute;transform:translate(-50%,-100%);background:var(--paper);color:var(--ink);border:2px solid var(--ink);border-radius:12px;padding:3px 9px;font-family:var(--display);font-size:15px;white-space:nowrap}
@@ -71,6 +81,13 @@ button.chip:hover{transform:translateY(-1px)}
 .pr{pointer-events:auto;background:var(--paper);border:2px solid var(--ink);border-radius:14px;padding:6px 12px 6px 7px;font-size:14px;display:inline-flex;align-items:center;gap:7px;box-shadow:0 4px 0 rgba(42,37,48,.3)}
 .pr kbd{font:700 13px/1 var(--body);background:var(--ink);color:var(--paper);border-radius:8px;padding:5px 8px;min-width:26px;text-align:center}
 
+/* 倒车影像小窗：画面本身由 WebGL 画进 .cam 所在的视口，这里只画边框与读数 */
+#rearPip{position:absolute;left:50%;top:52px;transform:translateX(-50%);width:min(400px,34vw);pointer-events:none;border:3px solid var(--ink);border-radius:12px;background:transparent;box-shadow:0 5px 0 rgba(42,37,48,.28);overflow:hidden}
+#rearPip .cam{width:100%;aspect-ratio:2/1}
+#rearPip .bar{display:flex;justify-content:space-between;align-items:center;padding:3px 10px;background:var(--night);color:#fff3da;font-size:12px}
+#rearPip .dist{font-size:14px}
+#rearPip[data-zone="1"] .dist{color:#7be38c}#rearPip[data-zone="2"] .dist{color:#ffd25a}#rearPip[data-zone="3"] .dist{color:#ff6b55}
+#rearPip[hidden]{display:none}
 /* 仪表 */
 #dash{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;height:78px;padding:0 20px;border-radius:40px;background:var(--night);color:#fff3da;backdrop-filter:blur(6px)}
 #speed{text-align:center;min-width:70px}
@@ -96,9 +113,21 @@ button.chip:hover{transform:translateY(-1px)}
 #tbtns{position:absolute;right:12px;bottom:104px;display:grid;grid-template-columns:repeat(2,58px);gap:8px}
 #tbtns button{height:58px;border-radius:50%;background:var(--night);color:#fff3da;font-size:13px;border:2px solid rgba(255,243,218,.4);touch-action:none}
 #tbtns button.big{background:var(--persimmon);border-color:#fff3da;font-family:var(--display);font-size:16px}
+@media (pointer:coarse),(max-width:760px){
+  #toasts{left:12px;right:12px;top:212px;width:auto;display:block}
+  #toasts.has{animation:none}
+  #toasts .phone{background:none;border:0;box-shadow:none;padding:0;border-radius:0}
+  #toasts .phone::before,#toasts .phone::after,#toasts .pbar{display:none}
+  .toast{background:rgba(24,20,30,.42);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7);border-left-width:3px;border-radius:10px;padding:6px 10px;font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .toast.story{background:rgba(251,242,224,.62);color:var(--ink);text-shadow:none}
+  .toast.quest{font-size:14px}
+  .toast:not(:last-child){display:none}
+  #rearPip{left:12px;top:92px;transform:none;width:min(300px,calc(100% - 24px))}
+  body.rev #quest{visibility:hidden}
+  body.rev #toasts{top:calc(92px + min(300px,100vw - 24px)/2 + 40px)}
+}
 @media (pointer:coarse){#touch{display:block}#keys{display:none}#mini{width:104px;height:104px;bottom:60px}.tb kbd,.pr kbd{display:none}.pr{padding:8px 14px}}
 @media (max-width:760px){
-  #toasts{top:228px;width:calc(100% - 24px)}
   .seg button{padding:0 9px;font-size:12.5px;white-space:nowrap}
   .sheet{padding:16px 16px 18px}
   .sheet h1{font-size:30px}
@@ -171,8 +200,9 @@ button.chip:hover{transform:translateY(-1px)}
 .ladder span{text-align:center;padding:6px 0;border-radius:8px;background:var(--paper-2);font-size:12px;line-height:1.3}
 .ladder span.on{background:var(--amber);font-weight:700}
 body.pre #quest,body.pre #dash,body.pre #mini,body.pre #keys,body.pre #touch,body.pre #btns,body.pre #stats .chip{display:none}
+@media (pointer:fine){body.cock #dash{left:auto;right:12px;transform:none;bottom:160px}}
 #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;background:#2a2530;color:#fff3da;text-align:center;line-height:1.8;z-index:9}
-@media (prefers-reduced-motion:reduce){.toast{animation:none}.go,button.chip{transition:none}}
+@media (prefers-reduced-motion:reduce){.toast,#toasts.has{animation:none}.go,button.chip{transition:none}}
 </style>
 </head>
 <body>
@@ -195,23 +225,24 @@ body.pre #quest,body.pre #dash,body.pre #mini,body.pre #keys,body.pre #touch,bod
     </div>
   </div>
   <section id="quest" aria-live="polite"></section>
-  <div id="toasts" aria-live="polite"></div>
+  <div id="toasts" aria-live="polite"><div class="phone"><div class="pbar"><span id="pClock">16:20</span><i></i><span>营地 ▂▄▆</span></div><div class="plist" id="plist"></div></div></div>
   <div id="bubbles"></div>
+  <div id="rearPip" hidden aria-label="倒车影像"><div class="cam"></div><div class="bar"><span class="lbl">倒车影像</span><b class="dist"></b></div></div>
   <div id="prompt"></div>
   <canvas id="mini" width="300" height="300" aria-label="小地图"></canvas>
   <div id="dash">
     <i class="sig" id="sigL"></i>
     <div id="speed"><b id="vSpeed">0</b><small>km/h</small></div>
     <i class="sig" id="sigR"></i>
-    <div class="ind"><span id="iLamp">大灯 自动</span><span id="iBrake" class="red">刹车</span></div>
+    <div class="ind"><span id="iLamp">大灯 自动</span><span id="iBrake" class="red">刹车</span><span id="iBoost">加速</span></div>
     <div id="gear">P</div>
   </div>
   <div id="keys"></div>
   <div id="touch">
     <div id="stick"><i></i></div>
     <div id="tbtns">
-      <button id="tE" class="big">E</button><button id="tF">招手</button>
-      <button id="tT">帐子</button><button id="tL">大灯</button>
+      <button id="tE" class="big">E</button><button id="tF" aria-label="喇叭">喇叭</button>
+      <button id="tT">帐子</button><button id="tB">加速</button>
     </div>
   </div>
 </div>
@@ -224,6 +255,7 @@ body.pre #quest,body.pre #dash,body.pre #mini,body.pre #keys,body.pre #touch,bod
 <script src="js/drive.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/dash.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

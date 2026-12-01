@@ -2,7 +2,9 @@
 'use strict';
 (function () {
   const M = G.M, clamp = G.clamp, lerp = G.lerp, damp = G.damp, VAN = G.VAN, rnd = Math.random;
-  const VMAX = { road: 12.5, dirt: 10.5, grass: 8, sand: 7, wheat: 6.5, water: 3.6 };
+  const VMAX = G.VMAX = { road: 19, dirt: 14, grass: 10.5, sand: 9.5, wheat: 8.5, water: 4.2 };
+  G.SUSP_GRASS = 13;   // 升高悬挂后的草地限速（m/s），补给站说明从这里换算
+  const BOOST = 1.3;   // 加速挡：按住 Shift，最高速 ×1.3（路面约 89 km/h）
   const BUMP = { road: 0.022, dirt: 0.034, grass: 0.075, sand: 0.05, wheat: 0.085, water: 0.05 };
   const DUST = { road: [0.86, 0.74, 0.58], dirt: [0.88, 0.77, 0.6], sand: [0.93, 0.86, 0.68], grass: [0.72, 0.78, 0.5], wheat: [0.95, 0.8, 0.42], water: [0.88, 0.97, 0.98] };
   const DUSTK = { road: 1, dirt: 1.15, sand: 1.1, grass: 0.3, wheat: 0.7, water: 1.4 };
@@ -22,19 +24,36 @@
       const S = G.S, W = G.W; this.t += dt; this.bumpCool -= dt; this.toastCool -= dt; this.hornT -= dt;
       const surf = W.surface(this.x, this.z); this.surf = surf.type; this.depth = surf.depth;
       const th = active ? inp.th : 0, st = active ? inp.st : 0, hb = active ? inp.brake : true;
-      let vmax = VMAX[surf.type]; if (surf.type === 'grass' && S.up.susp) vmax = 10;
+      let vmax = VMAX[surf.type]; if (surf.type === 'grass' && S.up.susp) vmax = G.SUSP_GRASS;
+      const boost = active && inp.run && th > 0.05 && surf.type !== 'water'; this.boost = damp(this.boost || 0, boost ? 1 : 0, boost ? 5 : 2.5, dt); if (boost) vmax *= BOOST; if (S.fuel != null && S.fuel <= 0) vmax = Math.min(vmax, 3.5);
       let v = this.v, a = 0; const v0 = v; this.braking = false;
       if (hb) { a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 12); this.braking = active && inp.brake; }
-      else if (th > 0.05) { if (v < -0.3) { a = 9 * th; this.braking = true; } else a = 5.4 * th * (1 - Math.pow(clamp(v / vmax, 0, 1), 2) * 0.9); }
+      else if (th > 0.05) { if (v < -0.3) { a = 9 * th; this.braking = true; } else a = (boost ? 8.2 : 6.4) * th * (1 - Math.pow(clamp(v / vmax, 0, 1), 2) * 0.88); }
       else if (th < -0.05) { if (v > 0.3) { a = 9.5 * th; this.braking = true; } else a = 3.4 * th * (1 - clamp(-v / 4.4, 0, 1)); }
       else a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 1.5 + Math.abs(v) * 0.14);
-      if (v > vmax + 0.2) a = Math.min(a, -5);
+      if (v > vmax + 0.2) a = Math.min(a, -2.2 - (v - vmax) * 1.5);
       v += a * dt; if (Math.abs(th) < 0.05 && Math.abs(v) < 0.04) v = 0;
       // 转向：低速打得多，高速打得少
-      const maxSt = lerp(0.62, 0.2, clamp(Math.abs(v) / 12, 0, 1));
-      this.steer = damp(this.steer, st * maxSt, 8, dt);
+      // 车速越高，方向打得越慢（键盘是开关量，高速一点就甩出路面）
+      const maxSt = lerp(0.62, 0.13, clamp(Math.abs(v) / 22, 0, 1));
+      this.steer = damp(this.steer, st * maxSt, lerp(8, 3.2, clamp(Math.abs(v) / 18, 0, 1)), dt);
+      // 原地打方向也算教学里的「打一把方向」（#140）
+      if (active && Math.abs(st) > 0.1) { this.stHold = (this.stHold || 0) + dt; if (this.stHold > 0.3) G.ev(st > 0 ? 'l' : 'r'); } else this.stHold = 0;
       this.yawRate = v / VAN.WB * Math.tan(this.steer);
       let yaw = this.yaw + this.yawRate * dt;
+      // 车道保持：在路上、没在打方向、车头大致顺着路时，把车头轻轻带回路的走向，并往路中间靠（K 开关，默认开）
+      this.assisting = false;
+      if (active && S.assist !== false && Math.abs(st) < 0.1 && Math.abs(v) > 2.5) {
+        const rd = W.roadDir(this.x, this.z);
+        if (rd && rd.d < W.ROADHW + 2) {
+          const dir = Math.abs(G.angDiff(yaw, rd.yaw)) < Math.PI / 2 ? rd.yaw : rd.yaw + Math.PI, off = G.angDiff(yaw, dir);
+          if (Math.abs(off) < 0.7) {
+            const side = Math.sign(v) * (Math.sin(dir) * (rd.cz - this.z) - Math.cos(dir) * (rd.cx - this.x)) * -1;   // 路中心在左为正
+            const want = G.angDiff(yaw, dir + clamp(side * 0.06, -0.12, 0.12));
+            yaw += clamp(want, -1, 1) * Math.min(1, dt * 2.6); this.assisting = Math.abs(want) > 0.02;
+          }
+        }
+      }
       const sn = Math.sin(yaw), cs = Math.cos(yaw);
       let nx = this.x + sn * v * dt, nz = this.z + cs * v * dt;
       // 碰撞：车身三个圆
@@ -59,7 +78,7 @@
         if (this.toastCool <= 0) { this.toastCool = 5; const nearFord = Math.hypot(this.x - W.FORD.x, this.z - W.FORD.z) < 26; G.UI.toast(nearFord && !S.up.snorkel ? '水有点深。补给站有涉水喉，装上就能从路标这里过河。' : '这里水太深了，换条路吧。'); }
       }
       const moved = Math.hypot(nx - this.x, nz - this.z); this.moved = moved;
-      if (active && moved > 0) { S.stats.dist += moved; G.ev('dist', moved); }
+      if (active && moved > 0) { S.stats.dist += moved; G.ev('dist', moved); if (S.fuel == null) S.fuel = 100; const was = S.fuel; S.fuel = Math.max(0, S.fuel - moved * (0.016 + (this.boost || 0) * 0.012)); if (was >= 15 && S.fuel < 15) G.UI.toast('油不多了，旧镇补给站可以加油。'); if (was > 0 && S.fuel <= 0) G.UI.toast('油见底了。还能慢慢挪到补给站，路上不着急。'); }
       this.x = nx; this.z = nz; this.yaw = yaw; this.v = v;
       const aL = (v - v0) / dt; this.aLong = damp(this.aLong, clamp(aL, -12, 12), 12, dt); this.aLat = damp(this.aLat, v * this.yawRate, 10, dt);
       this.spin += v * dt / VAN.R; this.reversing = v < -0.05;
@@ -135,20 +154,22 @@
       const body = G.drawVan(v), R = G.R, MD = G.MD, T = MD.vans[S.variant].H - 0.08;
       // 方向盘：打多少，转多少
       const sv = clamp(this.steer / 0.62, -1, 1) * 1.45; this.steerVis = sv;
-      R.draw(MD.steer, M.chain(body, M.trans(0.45, 1.38, 1.42), M.rotX(0.435), M.rotZ(-sv)), { emitAdd: night * 0.15 });
+      R.draw(MD.steer, M.chain(body, M.trans(0.45, 1.32, 1.38), M.rotX(0.5), M.rotZ(-sv)), { emitAdd: night * 0.15 });
       // 挂饰、摇头鸭
-      R.draw(MD.charm, M.chain(body, M.trans(0, T - 0.04, 1.36), M.rotZ(this.charm.x * 0.5), M.rotX(this.charm.z * 0.5)), { emitAdd: night * 0.2 });
+      R.draw(MD.charm, M.chain(body, M.trans(0, Math.min(T - 0.17, 2.24) - 0.07, 1.37), M.rotZ(this.charm.x * 0.5), M.rotX(this.charm.z * 0.5)), { emitAdd: night * 0.2 });
       const bb = M.chain(body, M.trans(-0.5, 1.455, 1.74)); R.draw(MD.bobBody, bb, { emitAdd: night * 0.2 });
       R.draw(MD.bobHead, M.chain(bb, M.trans(0, 0.1, 0), M.rotZ(this.bob.x * 0.6), M.rotX(this.bob.z * 0.6)), { emitAdd: night * 0.2 });
       if (inside) {
         // 司机：手跟着方向盘，头跟着弯，身子被惯性带着晃
-        const cv = Math.cos(sv), snv = Math.sin(sv), r = 0.2, wc = [0, 0.8, 0.55];
-        let hl = [wc[0] + r * cv, wc[1] - r * snv * 0.907, wc[2] - r * snv * 0.421], hr = [wc[0] - r * cv, wc[1] + r * snv * 0.907, wc[2] + r * snv * 0.421];
-        if (this.hornT > 0.25) hr = [0, 0.8, 0.52];
+        const cv = Math.cos(sv), snv = Math.sin(sv), r = 0.2, wc = [0, 0.74, 0.53];
+        let hl = [wc[0] + r * cv, wc[1] - r * snv * 0.878, wc[2] - r * snv * 0.479], hr = [wc[0] - r * cv, wc[1] + r * snv * 0.878, wc[2] + r * snv * 0.479];
+        if (this.hornT > 0.25) hr = [0, 0.74, 0.5];
         const pose = { legL: -1.42, legR: -1.42, handL: hl, handR: hr, headYaw: this.headYaw, headPitch: clamp(-s.vy * 0.05, -0.15, 0.15), headRoll: clamp((s.r - this.rT) * 1.2, -0.2, 0.2),
           lean: clamp((s.r - this.rT) * 1.6, -0.2, 0.2), pitch: clamp(-(s.p - this.pT) * 1.8, -0.16, 0.2), blink: this.blinkEye > 0, bob: clamp(-s.vy * 0.012, -0.03, 0.03) };
         const base = M.chain(body, M.trans(0.45, 0.58, 0.85)); this.driverM = base;
+        pose.noHead = G.Cam.mode === 1 && !G.snapReq && G.playing;   // 拍卡片和开场展示用的是车外机位，要画头
         G.drawChar(MD.chars[0], base, pose, 0.14 + night * 0.3);
+        G.Dash.draw(body, night);
       }
       // 大灯打到地上
       if (this.headOn) {
@@ -178,10 +199,12 @@
     enterVan() { this.mode = 'drive'; this.sitAt = null; G.A.play('pop'); },
     sit(spot) { this.mode = 'sit'; this.sitAt = spot; this.x = spot.x; this.z = spot.z; this.yaw = spot.yaw; },
     stand() { this.mode = 'walk'; this.sitAt = null; },
+    // 招手（#141）：13 米内停着的露营者都会回应；每次成功都记进路书并给一句提示，没人时说清楚为什么不算
     doWave() {
-      this.wave = 1.6; let hit = false;
-      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) { e.wave = 2.2; if (!e.greeted) { e.greeted = true; G.S.stats.greets++; } hit = true; G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], ['你好呀', '嗨', '来啦', '晚上好'][rnd() * 4 | 0], 1.6); }
-      if (hit) { G.ev('greet'); G.A.play('chime'); }
+      if (this.wave > 0.4) return; this.wave = 1.6; const names = [];
+      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) { e.wave = 2.2; e.greeted = true; names.push(e.g.name); G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], ['你好呀', '嗨', '来啦', '晚上好'][rnd() * 4 | 0], 1.6); }
+      if (names.length) { G.S.stats.greets++; G.ev('greet'); G.A.play('chime'); G.UI.toast('向 ' + names.join('、') + ' 招了招手（路书里记了第 ' + G.S.stats.greets + ' 次）'); G.UI.dirty = true; }
+      else G.UI.toast('附近没有停好的露营者。走到 13 米内再招手。');
     },
     update(dt, inp) {
       this.t += dt; this.wave = Math.max(0, this.wave - dt); this.hop = Math.max(0, (this.hop || 0) - dt);
@@ -189,9 +212,13 @@
       if (this.mode === 'sit') { this.sp = 0; this.y = this.groundY(this.x, this.z); if (Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.stand(); return; }
       const cy = G.Cam.yaw, fx = Math.sin(cy), fz = Math.cos(cy), lx = Math.cos(cy), lz = -Math.sin(cy);
       let mx = fx * inp.th + lx * inp.st, mz = fz * inp.th + lz * inp.st; const ml = Math.hypot(mx, mz);
-      const run = inp.run ? 5.2 : 3.3; let sp = 0;
-      if (ml > 0.1) {
-        mx /= Math.max(1, ml); mz /= Math.max(1, ml); sp = run * Math.min(1, ml);
+      const want = ml > 0.1 ? (inp.run ? 7.2 : 3.4) * Math.min(1, ml) : 0, sp0 = this.vel || 0;
+      this.vel = damp(sp0, want, want > sp0 ? 5 : 9, dt); this.acc = damp(this.acc || 0, (this.vel - sp0) / dt, 10, dt);
+      this.running = damp(this.running || 0, inp.run && ml > 0.1 ? 1 : 0, 4, dt);
+      const run = this.vel; let sp = 0;
+      if (ml > 0.1 || run > 0.05) {
+        if (ml > 0.1) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); this.mdir = [mx, mz]; } else if (this.mdir) { mx = this.mdir[0]; mz = this.mdir[1]; }
+        sp = run;
         this.yaw += G.angDiff(this.yaw, Math.atan2(mx, mz)) * Math.min(1, dt * 12);
         let nx = this.x + mx * run * dt, nz = this.z + mz * run * dt;
         const p = G.W.push(nx, nz, 0.36); nx += p[0]; nz += p[1];
@@ -199,8 +226,11 @@
         const circ = G.dynCircles.concat([-1.75, 0, 1.75].map(o => ({ x: C.x + s * o, z: C.z + c * o, r: 1.05 })));
         for (const d of circ) { const dx = nx - d.x, dz = nz - d.z, dd = Math.hypot(dx, dz), m = 0.36 + d.r; if (dd < m && dd > 1e-4) { nx += dx / dd * (m - dd); nz += dz / dd * (m - dd); } }
         const gy = this.groundY(nx, nz); if (G.W.WATER - gy > 0.28 || Math.abs(nx) > G.W.LIMIT || Math.abs(nz) > G.W.LIMIT) { nx = this.x; nz = this.z; sp = 0; }
-        this.x = nx; this.z = nz; this.walkT += dt * (inp.run ? 13 : 9.5);
-        this.stepAcc += dt * sp; if (this.stepAcc > 1.1) { this.stepAcc = 0; const st = G.W.surface(this.x, this.z).type; if (st === 'water') G.P.spawn({ x: this.x, y: G.W.WATER + 0.05, z: this.z, vy: 1.5, grav: 6, life: 0.5, s0: 0.1, s1: 0.3, col: [0.9, 0.97, 1], a: 0.8 }); else if (st !== 'grass') G.P.spawn({ x: this.x, y: this.y + 0.08, z: this.z, vy: 0.4, life: 0.6, s0: 0.12, s1: 0.4, col: [0.86, 0.76, 0.6], a: 0.3 }); G.A.play('step'); }
+        this.x = nx; this.z = nz; this.walkT += dt * (5 + sp * 1.25);
+        // 起跑与急停：脚下扬一小团土
+        if (this.acc > 6 && rnd() < dt * 20 && G.W.surface(this.x, this.z).type !== 'water') G.P.spawn({ x: this.x - mx * 0.4, y: this.y + 0.08, z: this.z - mz * 0.4, vx: -mx * 1.5 + (rnd() - 0.5), vy: 0.6, vz: -mz * 1.5 + (rnd() - 0.5), life: 0.8, s0: 0.15, s1: 0.6, col: [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
+        if (this.acc < -8 && rnd() < dt * 25) G.P.spawn({ x: this.x + mx * 0.3, y: this.y + 0.08, z: this.z + mz * 0.3, vx: mx * 1.8 + (rnd() - 0.5), vy: 0.5, vz: mz * 1.8 + (rnd() - 0.5), life: 0.7, s0: 0.15, s1: 0.55, col: [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
+        this.stepAcc += dt * sp; if (this.stepAcc > (sp > 5 ? 1.5 : 1.1)) { this.stepAcc = 0; const st = G.W.surface(this.x, this.z).type; if (st === 'water') G.P.spawn({ x: this.x, y: G.W.WATER + 0.05, z: this.z, vy: 1.5, grav: 6, life: 0.5, s0: 0.1, s1: 0.3, col: [0.9, 0.97, 1], a: 0.8 }); else if (st !== 'grass') G.P.spawn({ x: this.x, y: this.y + 0.08, z: this.z, vy: 0.4, life: 0.6, s0: 0.12, s1: 0.4, col: [0.86, 0.76, 0.6], a: 0.3 }); G.A.play('step'); }
       }
       this.sp = sp; this.y = this.groundY(this.x, this.z);
     },
@@ -211,9 +241,9 @@
         pose = { legL: -1.35, legR: -1.35, headYaw: Math.sin(this.t * 0.5) * 0.35, headPitch: -0.12 + Math.sin(this.t * 0.8) * 0.05, bob: Math.sin(this.t * 1.6) * 0.008, blink: this.blink > 0, handL: [0.2, 0.42, 0.28], handR: [-0.2, 0.42, 0.28] };
         base = M.chain(M.trans(this.x, y + (this.sitAt.h || 0.3), this.z), M.rotY(this.yaw));
       } else {
-        const w = this.sp > 0.1 ? Math.sin(this.walkT) : 0, k = clamp(this.sp / 3.3, 0, 1.3);
-        pose = { legL: w * 0.75 * k, legR: -w * 0.75 * k, bob: Math.abs(Math.cos(this.walkT)) * 0.035 * k + Math.sin(this.t * 2) * 0.006, headYaw: 0, blink: this.blink > 0, pitch: 0.08 * k,
-          handL: [0.31, 0.38 - Math.abs(w) * 0.03, -w * 0.2 * k], handR: [-0.31, 0.38 - Math.abs(w) * 0.03, w * 0.2 * k] };
+        const w = this.sp > 0.1 ? Math.sin(this.walkT) : 0, k = clamp(this.sp / 3.4, 0, 2.1), r = this.running || 0, lean = clamp(0.05 * k + r * 0.12 + clamp(this.acc || 0, -12, 10) * 0.018, -0.25, 0.4);
+        pose = { legL: w * (0.7 + r * 0.35) * Math.min(k, 1.4), legR: -w * (0.7 + r * 0.35) * Math.min(k, 1.4), bob: Math.abs(Math.cos(this.walkT)) * (0.035 + r * 0.05) * Math.min(k, 1.4) + Math.sin(this.t * 2) * 0.006, headYaw: 0, headPitch: -lean * 0.5, blink: this.blink > 0, pitch: lean,
+          handL: [0.31 + r * 0.04, 0.4 + r * 0.08 - Math.abs(w) * 0.03, -w * (0.2 + r * 0.22) * Math.min(k, 1.4)], handR: [-0.31 - r * 0.04, 0.4 + r * 0.08 - Math.abs(w) * 0.03, w * (0.2 + r * 0.22) * Math.min(k, 1.4)] };
         if (this.wave > 0) pose.handR = [-0.46 + Math.sin(this.t * 15) * 0.12, 1.22, 0.06];
         base = M.chain(M.trans(this.x, y + Math.sin((this.hop || 0) * 12.5) * 0.25, this.z), M.rotY(this.yaw));
       }
@@ -236,7 +266,8 @@
       const driving = Me.mode === 'drive';
       let near = 0.3, fov, pos, tgt;
       if (this.mode === 1 && driving && C.rs && C.rs.bodyM) {
-        const b = C.rs.bodyM, hy = Math.min(2.14, G.MD.vans[G.S.variant].H - 0.3); pos = M.tp(b, -0.5, hy, -0.5); tgt = M.tp(b, 0.42 + C.steer * 1.3, 1.3, 2.9); fov = 1.25; near = 0.07;
+        const b = C.rs.bodyM, kick = clamp(C.aLong, -9, 9) * 0.012; this.ck = damp(this.ck || 0, kick, 7, dt);
+        pos = M.tp(b, 0.3, 2.02 - this.ck * 0.4, 0.22 - this.ck); tgt = M.tp(b, 0.36 + C.steer * 2.2, 1.12 + this.ck * 1.5, 9); fov = 1.02 + Math.abs(C.v) * 0.005 + (C.boost || 0) * 0.12; near = 0.05;
         this.pos = pos; this.target = tgt; this.focus = [C.x, C.rootY, C.z];
       } else {
         const iso = this.mode === 2;
@@ -245,10 +276,11 @@
         const la = iso ? 0 : 1.0 + Math.max(0, C.v) * 0.16; const P = driving ? [C.x + Math.sin(C.yaw) * la, C.rootY + 1.5, C.z + Math.cos(C.yaw) * la] : [Me.x, Me.y + 1.0, Me.z];
         const pitch = iso ? Math.max(this.pitch, 0.78) : this.pitch;
         const asp = G.R.canvas.clientWidth / Math.max(1, G.R.canvas.clientHeight), ak = G.clamp(1.2 / asp, 1, 1.8);
-        const dist = (iso ? this.dist * 2.2 : driving ? this.dist + Math.abs(C.v) * 0.14 : this.dist * 0.6) * ak;
-        fov = iso ? 0.5 : 0.92 + (driving ? Math.abs(C.v) * 0.006 : 0);
+        this.pull = damp(this.pull || 0, driving ? clamp(C.aLong, -10, 9) * 0.32 : clamp(Me.acc || 0, -12, 10) * 0.12 + Me.sp * 0.22, 4, dt);
+        const dist = (iso ? this.dist * 2.2 : driving ? this.dist + Math.abs(C.v) * 0.1 + this.pull : this.dist * 0.6 + this.pull) * ak;
+        fov = iso ? 0.5 : 0.9 + (driving ? Math.abs(C.v) * 0.011 + (C.boost || 0) * 0.14 : Me.sp * 0.012 + (Me.running || 0) * 0.08);
         const want = [P[0] - sn * Math.cos(pitch) * dist, P[1] + Math.sin(pitch) * dist, P[2] - cs * Math.cos(pitch) * dist];
-        const k = this.snap ? 1 : 1 - Math.exp(-9 * dt);
+        const k = this.snap ? 1 : 1 - Math.exp(-(driving ? 6 : 9) * dt);
         this.target = [lerp(this.target[0], P[0], k), lerp(this.target[1], P[1], k), lerp(this.target[2], P[2], k)];
         this.pos = [lerp(this.pos[0], want[0], k), lerp(this.pos[1], want[1], k), lerp(this.pos[2], want[2], k)];
         const gy = W.h(this.pos[0], this.pos[2]) + 1.2; if (this.pos[1] < gy) this.pos[1] = gy;
@@ -256,6 +288,8 @@
       }
       this.snap = false;
       if (this.shake > 0) { const a = this.shake * 0.25; if (this.mode === 1) { tgt[0] += Math.sin(this.t * 61) * a * 2; tgt[1] += Math.cos(this.t * 53) * a * 2; } else { pos[0] += Math.sin(this.t * 61) * a; pos[1] += Math.cos(this.t * 53) * a; } }
+      if (!driving && Me.sp > 4.5 && this.mode !== 2) { const b = Math.abs(Math.sin(Me.walkT)) * (Me.sp - 4.5) * 0.03; pos[1] += b; tgt[1] += b * 0.6; }
+      if (driving && Math.abs(C.v) > 9) { const r = (Math.abs(C.v) - 9) * 0.0016 * (C.surf === 'road' ? 0.5 : 1.3) + (C.boost || 0) * 0.006; pos[1] += Math.sin(this.t * 37) * r; pos[0] += Math.cos(this.t * 29) * r * 0.6; }
       this.fov = damp(this.fov, fov, 6, dt);
       return { pos, target: tgt, fov: this.fov, near, focus: this.focus, shadowExt: this.mode === 2 ? 70 : 46 };
     }
