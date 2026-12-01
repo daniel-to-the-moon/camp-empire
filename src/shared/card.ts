@@ -12,7 +12,7 @@
 import { dayKey, dayLabel, displayGold } from './ledger';
 import { awningOut, currentVariant, effectiveNow, giftStreakView, type GameState } from './state';
 
-export const CARD_GAME_NAME = 'camp·empire 房车营地';
+export const CARD_GAME_NAME = 'Vanilo 房车营地';
 
 /**
  * 连续登录达到几天才作为里程碑显示（提案值，待核实）：第 1 天就是“刚登录”，不算里程碑；
@@ -94,7 +94,7 @@ export function cardStats(d: CardData): Array<{ label: string; value: string }> 
 
 /** 下载文件名 */
 export function cardFileName(d: Pick<CardData, 'date'>): string {
-  return `camp-empire-${d.date}.png`;
+  return `vanilo-${d.date}.png`;
 }
 
 export type CopyResult = 'copied' | 'unsupported' | 'failed';
