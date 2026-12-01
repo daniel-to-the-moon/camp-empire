@@ -201,12 +201,38 @@ describe('黄昏麦田', () => {
     for (const tri of triangles(lake)) expect(tri.getNormal(new THREE.Vector3()).y).toBeGreaterThan(0.99);
   });
 
-  it('岸线由浅到深：湖心深度属性最大，岸上为 0', () => {
+  it('岸线由浅到深：按顶点位置逐点核对，湖心为 1、实际岸线全为 0，同一径向由岸到心严格递增', () => {
+    const pos = lake.geometry.getAttribute('position');
     const deep = lake.geometry.getAttribute('deep');
-    const values = Array.from({ length: deep.count }, (_, i) => deep.getX(i));
-    expect(Math.max(...values)).toBe(1);
-    expect(Math.min(...values)).toBe(0);
-    expect(new Set(values).size).toBeGreaterThanOrEqual(3);
+    const vs = Array.from({ length: pos.count }, (_, i) => ({ x: pos.getX(i), z: pos.getZ(i), d: deep.getX(i) }));
+    // 湖心：位置在 (LAKE.x, LAKE.z) 的顶点只有一个，深度 1
+    const centre = vs.filter((v) => Math.hypot(v.x - LAKE.x, v.z - LAKE.z) < 1e-4);
+    expect(centre).toHaveLength(1);
+    expect(centre[0].d).toBe(1);
+    // 实际岸线（LAKE_SHORE 30 个点）每个都在网格里，深度都是 0；不在岸线上的顶点深度都 > 0
+    const onShore = (v: { x: number; z: number }) => LAKE_SHORE.some(([x, z]) => Math.hypot(v.x - x, v.z - z) < 1e-4);
+    for (const [x, z] of LAKE_SHORE) {
+      const hit = vs.filter((v) => Math.hypot(v.x - x, v.z - z) < 1e-4);
+      expect(hit, `${x},${z}`).toHaveLength(1);
+      expect(hit[0].d).toBe(0);
+    }
+    for (const v of vs) if (!onShore(v)) expect(v.d, `${v.x},${v.z}`).toBeGreaterThan(0);
+    // 同一径向（按椭圆归一化后的方位角分组）：离湖心越近深度越大，严格递增
+    const rays = new Map<number, typeof vs>();
+    for (const v of vs) {
+      if (v === centre[0]) continue;
+      const a = Math.atan2((v.z - LAKE.z) / LAKE.rz, (v.x - LAKE.x) / LAKE.rx);
+      const k = (Math.round(a / (2 * Math.PI / LAKE.rim)) + LAKE.rim) % LAKE.rim; // 最近的岸线方位
+      expect(Math.abs(Math.sin((a - k * 2 * Math.PI / LAKE.rim) / 2))).toBeLessThan(1e-3); // 确实落在该方位上（按 2π 取模）
+      rays.set(k, [...(rays.get(k) ?? []), v]);
+    }
+    expect(rays.size).toBe(LAKE.rim);
+    for (const ray of rays.values()) {
+      expect(ray.length).toBeGreaterThanOrEqual(3);
+      const chain = [...ray.sort((p, q) => Math.hypot(q.x - LAKE.x, q.z - LAKE.z) - Math.hypot(p.x - LAKE.x, p.z - LAKE.z)), centre[0]];
+      expect(chain[0].d).toBe(0); // 最外点就是岸线
+      for (let i = 1; i < chain.length; i++) expect(chain[i].d).toBeGreaterThan(chain[i - 1].d);
+    }
   });
 
   it('岸线净距按 30 段折线的最短距离算，不按径向半径', () => {

@@ -251,6 +251,49 @@ try {
     if (!(r.portrait > 0.01)) throw new Error(`竖屏北直道跟随镜头里几乎看不到湖（${pct(r.portrait)}）`);
   });
 
+  // GPT 审核 #128 第 2 轮第 2 条：上一步直接写 uniform，删掉 scene.ts 里逐帧的 landscape.tick 也能过。
+  // 这一步不写 uniform（lakeShot(null)），只靠正常帧循环推进相位：隔一段真实时间前后各拍一张，只比湖面像素。
+  await step('湖面：正常帧循环推进波纹（不直接写 uniform），隔 2 s 前后湖面像素有变化', async () => {
+    const before = await page.evaluate(() => {
+      const d = window.__campDebug;
+      return { t: d.lakeTime(), shot: d.lakeShot(null), none: d.lakeShot(null, false) };
+    });
+    await page.waitForTimeout(2000);
+    const after = await page.evaluate(() => {
+      const d = window.__campDebug;
+      return { t: d.lakeTime(), shot: d.lakeShot(null) };
+    });
+    const r = await page.evaluate(async ({ shot0, none, shot1 }) => {
+      const pixels = async (url) => {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, c.width, c.height).data;
+      };
+      const [p, q, n] = await Promise.all([pixels(shot0), pixels(shot1), pixels(none)]);
+      const diff = (u, v, i, thr) => Math.max(Math.abs(u[i] - v[i]), Math.abs(u[i + 1] - v[i + 1]), Math.abs(u[i + 2] - v[i + 2])) > thr;
+      let lake = 0;
+      let changed = 0;
+      for (let i = 0; i < p.length; i += 4) {
+        if (!diff(p, n, i, 12)) continue; // 只看湖面像素：隐藏湖面前后有差别的位置
+        lake++;
+        if (diff(p, q, i, 6)) changed++;
+      }
+      return { lake, changed: lake ? changed / lake : 0 };
+    }, { shot0: before.shot, none: before.none, shot1: after.shot });
+    savePng(after.shot, 'lake-frame-loop.png');
+    const pct = (v) => `${(v * 100).toFixed(2)}%`;
+    steps.push(`  帧循环推进：uniform ${before.t.toFixed(2)} → ${after.t.toFixed(2)} s，湖面像素 ${r.lake}，其中变化 ${pct(r.changed)}`);
+    if (!(after.t !== before.t)) throw new Error(`2 s 内湖面波纹时间没有前进（${before.t} → ${after.t}），帧循环没有推进湖面`);
+    // 门槛为提案：2 s 内两列波相位各前进约 0.63、1.05 弧度，格面明暗应有明显变化
+    if (!(r.changed > 0.02)) throw new Error(`正常帧循环推进 2 s 后湖面几乎不变（${pct(r.changed)}），波纹没有动`);
+  });
+
   await step('圆形菜单：点菜单钮展开，全部功能平均分在外圈、视图在内圈；点中心 / 遮罩 / Esc / 再点菜单钮都能收起', async () => {
     await page.keyboard.press('Escape');
     const radial = page.locator('#radial');

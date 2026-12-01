@@ -211,11 +211,14 @@ export interface CampScene {
    */
   snapshot(pos: THREE.Vector3, look: THREE.Vector3, w: number, h: number, opts?: { fog?: boolean; labels?: boolean }): HTMLCanvasElement;
   /**
-   * 湖面探针（只给 ?dev 调试入口与 scripts/e2e/smoke.mjs 用）：把 time 原样写进波纹 uniform（不取模，用来验证着色器自身的周期），
-   * show = false 时隐藏湖面作对照；渲染一帧后恢复。机位 'lakeside' 为固定湖岸俯角 640×400，
+   * 湖面探针（只给 ?dev 调试入口与 scripts/e2e/smoke.mjs 用）：time 为数值时原样写进波纹 uniform（不取模，用来验证着色器自身的周期）；
+   * time = null 时不碰 uniform，拍的是正常帧循环（render → landscape.tick）推进到的相位。
+   * show = false 时隐藏湖面作对照；截图帧之后、主相机重绘之前恢复。机位 'lakeside' 为固定湖岸俯角 640×400，
    * 'northPortrait' 为北直道向西的跟随镜头按 iPhone 13 竖屏视口 390×844（含营地里的车、树与围栏遮挡）。
    */
-  lakeShot(time: number, show: boolean, view: 'lakeside' | 'northPortrait'): HTMLCanvasElement;
+  lakeShot(time: number | null, show: boolean, view: 'lakeside' | 'northPortrait'): HTMLCanvasElement;
+  /** 湖面波纹 uniform 当前值（只读，?dev 探针用） */
+  lakeTime(): number;
   dispose(): void;
 }
 
@@ -399,17 +402,22 @@ export function createCampScene(container: HTMLElement): CampScene {
       cam.lookAt(...want.look);
       const uniform = lake.material.uniforms.time;
       const kept = { time: uniform.value as number, visible: lake.visible };
-      uniform.value = time;
-      lake.visible = show;
-      try {
-        return takeSnapshot<THREE.Scene, THREE.Camera, HTMLCanvasElement>(
-          { renderer, scene, mainCamera: camera, labels: labels.values(), createCanvas: () => document.createElement('canvas') },
-          cam, w, h, { labels: false },
-        );
-      } finally {
+      const restore = () => {
         uniform.value = kept.time;
         lake.visible = kept.visible;
-      }
+      };
+      if (time !== null) uniform.value = time;
+      lake.visible = show;
+      // restore 在截图帧之后、主相机重绘之前执行：主画布不会留下探针的相位或隐藏状态（GPT 审核 #128 第 2 轮第 4 条）
+      return takeSnapshot<THREE.Scene, THREE.Camera, HTMLCanvasElement>(
+        { renderer, scene, mainCamera: camera, labels: labels.values(), createCanvas: () => document.createElement('canvas') },
+        cam, w, h, { labels: false, restore },
+      );
+    },
+    lakeTime() {
+      const lake = scene.getObjectByName('lake-water') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined;
+      if (!lake) throw new Error('场景里没有湖面');
+      return lake.material.uniforms.time.value as number;
     },
     dispose() {
       ro.disconnect();

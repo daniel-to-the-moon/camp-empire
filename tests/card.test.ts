@@ -323,6 +323,26 @@ describe('takeSnapshot：截图并恢复渲染状态', () => {
     expect(r.after()).toEqual(restored(r.fog));
   });
 
+  it('restore 在截图那一帧之后、主相机重绘之前调用（成功与渲染异常两条路径）', () => {
+    for (const failRender of [false, true]) {
+      const r = rig({ failRender });
+      const at: number[] = [];
+      const run = () => takeSnapshot(r.deps, r.shotCamera, 640, 380, { restore: () => at.push(r.seen.length) });
+      if (failRender) expect(run).toThrow('context lost');
+      else run();
+      expect(at).toEqual([1]); // 只调用一次：此时只渲染过截图那一帧
+      expect(r.seen.at(-1)!.cam).toBe(r.mainCamera);
+      expect(r.seen).toHaveLength(2);
+    }
+  });
+
+  it('restore 自己抛异常：仍恢复尺寸与像素比并用主相机重绘，异常继续抛出', () => {
+    const r = rig();
+    expect(() => takeSnapshot(r.deps, r.shotCamera, 640, 380, { restore: () => { throw new Error('restore failed'); } })).toThrow('restore failed');
+    expect(r.seen.at(-1)!.cam).toBe(r.mainCamera);
+    expect(r.after()).toEqual(restored(r.fog));
+  });
+
   it('2D 画布不可用：抛异常并恢复', () => {
     const r = rig({ failCtx: true });
     expect(() => takeSnapshot(r.deps, r.shotCamera, 640, 380, { fog: false, labels: false })).toThrow();
