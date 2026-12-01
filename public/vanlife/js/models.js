@@ -1,0 +1,237 @@
+/* 慢慢开 · 模型：房车（全景天窗座舱）、升级件、Q 版方块人
+   比例口径（提案值）：车长 5.6 m × 宽 2.1 m × 高 2.5/2.8/3.05 m；人高 1.4 m（头占 0.56 m）。
+   人高 : 车高 ≈ 1 : 1.8~2.2，人高 : 车长 = 1 : 4。骨架照真车关系，可爱只做在表面。 */
+'use strict';
+(function () {
+  const M = G.M, hex = G.hex;
+  const VAN = G.VAN = { L: 5.6, W: 2.1, WB: 3.4, FA: 1.75, RA: -1.65, TRACK: 0.97, R: 0.38, SILL: 1.42, VARIANTS: [{ id: 'low', name: '低顶', H: 2.5 }, { id: 'high', name: '高顶', H: 2.8 }, { id: 'brow', name: '眉檐', H: 3.05 }] };
+  const PAINTS = G.PAINTS = [
+    { id: 'mist', name: '雾蓝', c: '#6a98b8' }, { id: 'sage', name: '鼠尾草绿', c: '#8fb08a' }, { id: 'persimmon', name: '柿子橙', c: '#e58a4e' },
+    { id: 'butter', name: '奶油黄', c: '#ecc866' }, { id: 'berry', name: '莓果红', c: '#cf6a6a' }, { id: 'lilac', name: '暮紫', c: '#9a8fc0' }, { id: 'teal', name: '湖青', c: '#5fa6a2' }, { id: 'sand', name: '沙米', c: '#d8c3a0' }
+  ];
+  const cream = hex('#f6ead2'), creamD = hex('#e9dabd'), dark = hex('#35313a'), grey = hex('#8a8f96'), greyL = hex('#c5c8cc'), wood = hex('#c99a66'), woodD = hex('#a67c52'), orange = hex('#ea7a3c'), seat = hex('#7c9a92'), dash = hex('#5a5560');
+
+  function buildVan(H) {
+    const P = new Geo(), F = new Geo(), GL = new Geo();
+    const S = VAN.SILL, T = H - 0.08, hw = 1.05, pw = [0.94, 0.94, 0.94], pd = [0.84, 0.84, 0.84];
+    /* —— 车漆件（顶点为浅灰，靠 uTint 上色）—— */
+    for (const s of [-1, 1]) {
+      P.box(s * (hw - 0.03), (0.5 + S) / 2, -0.425, 0.06, S - 0.5, 4.75, pw);
+      // 前翼子板随机盖下斜
+      P.quad([s * hw, 0.5, 1.95], [s * hw, S, 1.95], [s * hw, 1.14, 2.76], [s * hw, 0.5, 2.76], pd);
+    }
+    P.box(0, (0.5 + S) / 2, -2.77, 2.1, S - 0.5, 0.06, pw);
+    P.quad([-hw, S, 1.95], [hw, S, 1.95], [hw, 1.14, 2.76], [-hw, 1.14, 2.76], [1, 1, 1]);          // 机盖
+    P.quad([-hw, 1.14, 2.76], [hw, 1.14, 2.76], [hw, 0.5, 2.8], [-hw, 0.5, 2.8], pd);                // 车鼻
+    P.quad([-0.02, S + 0.012, 1.95], [0.02, S + 0.012, 1.95], [0.02, 1.152, 2.76], [-0.02, 1.152, 2.76], pd); // 机盖中脊
+    /* —— 固定色件 —— */
+    F.box(0, 0.41, -0.02, 2.02, 0.22, 5.5, dark);                                // 底裙
+    F.box(0, 0.53, -0.4, 1.98, 0.06, 4.7, wood);                                 // 地板
+    F.box(0, 0.56, 2.86, 2.14, 0.3, 0.14, grey); F.box(0, 0.56, -2.86, 2.14, 0.3, 0.14, grey); // 前后杠
+    F.box(0, 0.86, 2.79, 1.0, 0.3, 0.05, dark); for (let k = 0; k < 3; k++) F.box(0, 0.78 + k * 0.08, 2.82, 0.92, 0.03, 0.03, greyL); // 进气格栅
+    F.box(0, 1.02, 2.8, 0.34, 0.1, 0.04, greyL);                                 // 通用空椭圆环位
+    F.box(0, 0.62, 2.94, 0.5, 0.16, 0.02, cream); F.box(0, 0.7, -2.94, 0.5, 0.16, 0.02, cream); // 牌照位（空白）
+    for (const s of [-1, 1]) {
+      F.box(s * hw, S - 0.05, -0.425, 0.03, 0.09, 4.75, orange);                 // 腰线
+      F.box(s * (hw + 0.002), 0.64, VAN.FA, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 }); // 轮拱
+      F.box(s * (hw + 0.002), 0.64, VAN.RA, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 });
+      F.box(s * (hw + 0.01), 1.0, 0.42, 0.02, 0.9, 0.025, dark); F.box(s * (hw + 0.01), 1.0, 1.9, 0.02, 0.9, 0.025, dark); // 门缝
+      F.box(s * (hw + 0.02), 1.22, 0.62, 0.03, 0.05, 0.2, greyL);                // 门把
+      // 后视镜：镜臂接 A 柱底端
+      F.box(s * (hw + 0.14), S + 0.1, 1.86, 0.28, 0.05, 0.05, dark); F.box(s * (hw + 0.3), S + 0.2, 1.84, 0.08, 0.3, 0.2, dark); F.box(s * (hw + 0.3), S + 0.2, 1.735, 0.06, 0.24, 0.02, hex('#bcd6dc'));
+      // 上车身：窗上梁 + 立柱
+      F.box(s * (hw - 0.03), (2.22 + T) / 2, -0.675, 0.06, T - 2.22, 4.25, cream);
+      for (const z of [-2.6, -0.75, 0.38]) F.box(s * (hw - 0.03), (S + 2.22) / 2, z, 0.06, 2.22 - S, z === -2.6 ? 0.4 : 0.22, cream);
+      // A 柱
+      F.m = M.seg([s * (hw - 0.05), S, 1.95], [s * (hw - 0.08), T, 1.45], 0.1, 0.1); F.box(0, 0, 0, 1, 1, 1, cream); F.m = null;
+      // 天窗边梁
+      F.box(s * 0.89, T, 0.05, 0.32, 0.08, 2.8, cream);
+    }
+    F.box(-(hw + 0.01), 1.0, -0.9, 0.02, 0.9, 0.025, dark); F.box(-(hw + 0.02), 1.22, 0.2, 0.03, 0.05, 0.2, greyL); F.box(-(hw + 0.015), 0.56, -0.3, 0.02, 0.04, 1.4, grey); // 右侧滑门
+    F.box(0, (2.22 + T) / 2, -2.77, 2.1, T - 2.22, 0.06, cream);                 // 后窗上梁
+    F.box(0, S + 0.04, -2.77, 2.1, 0.08, 0.06, cream);
+    for (const s of [-1, 1]) F.box(s * 0.87, (S + 2.22) / 2, -2.77, 0.36, 2.22 - S, 0.06, cream);
+    F.box(0, T, -2.075, 2.1, 0.08, 1.45, cream);                                 // 后段实顶
+    F.box(0, T, 1.375, 2.1, 0.08, 0.15, cream);                                  // 风挡上横梁
+    F.box(0, T + 0.05, -2.075, 1.7, 0.03, 1.2, creamD);
+    if (H > 3) {                                                                  // 眉檐：前伸厢体 + 两侧与顶部小窗
+      F.box(0, (2.5 + T) / 2 + 0.04, 1.85, 2.04, T - 2.5 + 0.08, 0.8, cream, { tz: 0.8 });
+      F.box(0, (2.5 + T) / 2 + 0.06, 2.2, 1.2, 0.26, 0.06, hex('#3f5564'));
+      for (const s of [-1, 1]) F.box(s * 1.0, (2.5 + T) / 2 + 0.05, 1.85, 0.05, 0.24, 0.5, hex('#3f5564'));
+    }
+    // —— 内饰（都低于窗槛，天窗里看得见）——
+    F.box(0, 1.2, 1.74, 1.96, 0.42, 0.44, dash); F.box(0, 1.43, 1.78, 1.96, 0.05, 0.4, hex('#6b6672'));
+    F.box(0.45, 1.5, 1.66, 0.5, 0.14, 0.2, dash); F.box(0.45, 1.5, 1.555, 0.4, 0.09, 0.02, hex('#ffe7a8'), { e: 0.9 });   // 仪表罩 + 亮表盘
+    F.box(-0.08, 1.52, 1.6, 0.34, 0.2, 0.04, hex('#8fd3c8'), { e: 0.7 }); F.box(-0.08, 1.33, 1.5, 0.34, 0.3, 0.06, hex('#6b6672')); // 中控屏
+    for (const s of [-1, 1]) F.box(s * 0.62 - 0.1, 1.33, 1.51, 0.2, 0.08, 0.03, dark);
+    F.m = M.seg([0.45, 1.38, 1.42], [0.45, 1.2, 1.74], 0.07, 0.07); F.box(0, 0, 0, 1, 1, 1, dark); F.m = null; // 转向柱接仪表台
+    for (const sx of [0.45, -0.45]) {
+      F.box(sx, 0.66, 0.85, 0.42, 0.2, 0.42, dark); F.box(sx, 0.84, 0.86, 0.52, 0.16, 0.5, seat);
+      F.box(sx, 1.2, 0.58, 0.46, 0.6, 0.12, seat, { m: M.rotX(-0.1) }); F.box(sx, 1.58, 0.53, 0.26, 0.15, 0.09, G.mul3(seat, 0.9));
+    }
+    F.box(-0.72, 0.95, -0.2, 0.56, 0.78, 0.9, cream); F.box(-0.72, 1.36, -0.2, 0.6, 0.05, 0.94, wood);                     // 小厨台
+    F.box(-0.74, 1.46, -0.42, 0.16, 0.16, 0.16, hex('#d2523c')); F.box(-0.72, 1.44, 0.05, 0.12, 0.12, 0.12, hex('#7fb069')); F.box(-0.72, 1.53, 0.05, 0.2, 0.1, 0.2, hex('#9cc36b'));
+    F.box(0, 0.8, -2.0, 1.9, 0.48, 1.44, creamD); F.box(0, 1.07, -2.0, 1.86, 0.1, 1.4, hex('#e9a35f')); F.box(0.55, 1.17, -2.5, 0.6, 0.14, 0.34, cream); F.box(-0.5, 1.17, -2.5, 0.6, 0.14, 0.34, cream);
+    F.box(0, 1.14, -1.6, 1.86, 0.06, 0.5, hex('#d9764a'));
+    /* —— 玻璃 —— */
+    const gc = hex('#cfeef2');
+    GL.quad([-0.97, S, 1.95], [0.97, S, 1.95], [0.94, T - 0.02, 1.45], [-0.94, T - 0.02, 1.45], gc);                      // 风挡
+    for (const s of [-1, 1]) {
+      GL.quad([s * hw, S, 0.49], [s * hw, S, 1.93], [s * (hw - 0.03), 2.22, 1.5], [s * hw, 2.22, 0.49], gc);                // 驾驶舱侧窗
+      GL.quad([s * hw, S, -2.4], [s * hw, S, -0.86], [s * hw, 2.22, -0.86], [s * hw, 2.22, -2.4], gc);
+      GL.quad([s * hw, S, -0.64], [s * hw, S, 0.27], [s * hw, 2.22, 0.27], [s * hw, 2.22, -0.64], gc);
+    }
+    GL.quad([-0.69, S + 0.08, -2.8], [0.69, S + 0.08, -2.8], [0.69, 2.22, -2.8], [-0.69, 2.22, -2.8], gc);                 // 后窗
+    GL.quad([-0.73, T + 0.03, -1.35], [0.73, T + 0.03, -1.35], [0.73, T + 0.03, 1.3], [-0.73, T + 0.03, 1.3], gc);         // 全景天窗
+    return { H, paint: P.build(), fixed: F.build(), glass: GL.build() };
+  }
+
+  G.buildModels = function () {
+    const MD = G.MD = {}; let g;
+    MD.vans = VAN.VARIANTS.map(v => buildVan(v.H));
+    // 车轮（轴沿 X）
+    g = new Geo(); g.cyl(0, 0, 0, VAN.R, VAN.R, 0.26, 14, hex('#2e2b32'), { axis: 'x', cap: hex('#3b3840') });
+    g.cyl(0, 0, 0, 0.23, 0.23, 0.28, 10, greyL, { axis: 'x', cap: cream });
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; for (const s of [-1, 1]) g.box(s * 0.142, Math.cos(a) * 0.13, Math.sin(a) * 0.13, 0.02, 0.07, 0.07, hex('#6a6e76')); }
+    for (const s of [-1, 1]) g.box(s * 0.145, 0, 0, 0.02, 0.1, 0.1, orange);
+    MD.wheel = g.build();
+    // 方向盘（XY 平面内，绕本地 Z 转）
+    g = new Geo(); for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283; g.box(Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0, 0.14, 0.05, 0.05, dark, { m: M.rotZ(a + Math.PI / 2) }); }
+    g.box(0, 0, 0, 0.4, 0.045, 0.03, hex('#55505c')); g.box(0, -0.1, 0, 0.045, 0.2, 0.03, hex('#55505c')); g.box(0, 0, -0.01, 0.1, 0.1, 0.05, orange); g.box(0, 0.2, 0.0, 0.06, 0.06, 0.06, cream);
+    MD.steer = g.build();
+    // 灯具（各自独立，好切亮灭）
+    const lampBox = (list, c) => { const q = new Geo(); for (const b of list) q.box(b[0], b[1], b[2], b[3], b[4], b[5], c); return q.build(); };
+    MD.lHead = lampBox([[0.7, 0.98, 2.79, 0.44, 0.2, 0.06], [-0.7, 0.98, 2.79, 0.44, 0.2, 0.06]], hex('#fff3cf'));
+    MD.lTurnL = lampBox([[0.98, 0.98, 2.77, 0.12, 0.2, 0.08], [1.06, 1.08, 1.5, 0.03, 0.08, 0.18], [0.9, 1.24, -2.81, 0.2, 0.14, 0.05]], hex('#ffb13d'));
+    MD.lTurnR = lampBox([[-0.98, 0.98, 2.77, 0.12, 0.2, 0.08], [-1.06, 1.08, 1.5, 0.03, 0.08, 0.18], [-0.9, 1.24, -2.81, 0.2, 0.14, 0.05]], hex('#ffb13d'));
+    MD.lTail = lampBox([[0.9, 1.04, -2.81, 0.2, 0.22, 0.05], [-0.9, 1.04, -2.81, 0.2, 0.22, 0.05]], hex('#e8483c'));
+    MD.lBrake = lampBox([[0.9, 0.84, -2.81, 0.2, 0.14, 0.05], [-0.9, 0.84, -2.81, 0.2, 0.14, 0.05], [0, 2.3, -2.82, 0.6, 0.07, 0.04]], hex('#ff5140'));
+    MD.lRev = lampBox([[0.62, 0.84, -2.81, 0.16, 0.12, 0.05], [-0.62, 0.84, -2.81, 0.16, 0.12, 0.05]], hex('#ffffff'));
+    MD.lDome = lampBox([[0, -0.14, -1.45, 0.3, 0.04, 0.18]], hex('#ffe2a8'));
+    // 大灯光锥（加色）
+    g = new Geo(); g.m = M.rotX(0.06);
+    for (const s of [-1, 1]) g.cyl(s * 0.7, 0.98, 2.85 + 5.5, 0.12, 1.5, 11, 10, [1, 0.93, 0.74], { axis: 'z', noCap: true });
+    g.m = null; for (let i = 0; i < g.d.length; i += 10) { const t = G.clamp((g.d[i + 2] - 2.85) / 11, 0, 1); g.d[i + 9] = 0.085 * (1 - t) * (1 - t); }
+    MD.cone = g.build();
+    // 挂饰（原点在挂点）与摇头小鸭
+    g = new Geo(); g.box(0, -0.12, 0, 0.012, 0.24, 0.012, dark); g.box(0, -0.29, 0, 0.11, 0.11, 0.11, hex('#f3cf5a'), { m: M.rotZ(0.78) }); g.box(0, -0.4, 0, 0.03, 0.1, 0.03, orange); MD.charm = g.build();
+    g = new Geo(); g.box(0, 0.05, 0, 0.12, 0.1, 0.14, hex('#f3cf5a')); MD.bobBody = g.build();
+    g = new Geo(); g.box(0, 0.06, 0, 0.13, 0.12, 0.13, hex('#f3cf5a')); g.box(0, 0.05, 0.08, 0.07, 0.035, 0.06, orange); g.box(0.045, 0.085, 0.066, 0.02, 0.03, 0.01, dark); g.box(-0.045, 0.085, 0.066, 0.02, 0.03, 0.01, dark); MD.bobHead = g.build();
+    // 单位盒（手臂、眼皮等，靠 uTint 上色）
+    g = new Geo(); g.box(0, 0, 0, 1, 1, 1, [1, 1, 1]); MD.unit = g.build();
+    // 地面软影（夜里关掉阴影贴图时兜底）
+    /* —— 升级件（按低顶 2.5 m 建，高顶用平移抬高）—— */
+    const U = MD.up = {}, RT = 2.5;
+    g = new Geo(); g.box(-1.12, RT - 0.26, -0.65, 0.14, 0.16, 2.6, cream); g.box(-1.12, RT - 0.26, 0.66, 0.16, 0.18, 0.06, orange); g.box(-1.12, RT - 0.26, -1.96, 0.16, 0.18, 0.06, orange); U.awningBox = g.build();
+    // 展开的篷布：以帐盒线为原点向 -X 展开（本地 x 取 0..1，绘制时缩放）
+    g = new Geo(); for (let k = 0; k < 6; k++) { const z0 = -1.95 + k * 0.433, z1 = z0 + 0.433, c = k % 2 ? cream : orange; g.quad([0, 0, z0], [0, 0, z1], [-1, -0.5, z1], [-1, -0.5, z0], c); }
+    g.box(-1, -0.52, -0.65, 0.05, 0.05, 2.66, greyL); U.awningCloth = g.build();
+    g = new Geo(); g.box(0, 0, 0, 0.05, 1, 0.05, greyL); U.pole = g.build();
+    g = new Geo(); g.box(0, 0.62, 0, 0.9, 0.05, 0.6, wood); for (const a of [[-0.38, -0.24], [0.38, -0.24], [-0.38, 0.24], [0.38, 0.24]]) g.box(a[0], 0.3, a[1], 0.04, 0.6, 0.04, greyL);
+    g.box(0.1, 0.74, 0, 0.14, 0.2, 0.14, hex('#ffd98a'), { e: 1 }); g.box(0.1, 0.86, 0, 0.18, 0.04, 0.18, dark); g.box(-0.22, 0.69, 0.1, 0.1, 0.1, 0.1, cream);
+    for (const s of [-1, 1]) { g.box(0, 0.36, s * 0.75, 0.46, 0.05, 0.42, hex('#5fa6a2')); g.box(0, 0.62, s * 0.95, 0.46, 0.5, 0.05, hex('#5fa6a2'), { m: M.rotX(s * 0.15) }); for (const xx of [-0.2, 0.2]) g.box(xx, 0.18, s * 0.75, 0.03, 0.36, 0.36, greyL); }
+    U.campSet = g.build();
+    g = new Geo(); g.box(-1.1, 1.3, 1.9, 0.12, 0.2, 0.3, dark); g.m = M.seg([-1.12, 1.35, 1.92], [-1.13, RT + 0.05, 1.42], 0.11, 0.11); g.box(0, 0, 0, 1, 1, 1, dark); g.m = null; g.box(-1.13, RT + 0.14, 1.46, 0.2, 0.2, 0.26, hex('#4a4650')); g.box(-1.13, RT + 0.14, 1.6, 0.14, 0.14, 0.04, grey); U.snorkel = g.build();
+    g = new Geo(); g.box(0, 0.72, 2.98, 1.9, 0.09, 0.09, dark); g.box(0, 1.16, 2.96, 1.2, 0.08, 0.08, dark); for (const s of [-1, 1]) { g.box(s * 0.58, 0.94, 2.97, 0.08, 0.5, 0.08, dark); g.box(s * 0.92, 0.6, 2.9, 0.08, 0.3, 0.2, dark); } g.box(0, 0.5, 2.96, 1.5, 0.1, 0.1, grey); U.bullbar = g.build();
+    U.fog = lampBox([[0.34, 0.94, 3.02, 0.2, 0.2, 0.06], [-0.34, 0.94, 3.02, 0.2, 0.2, 0.06]], hex('#ffe08a'));
+    g = new Geo(); g.box(0, RT + 0.06, -1.72, 1.6, 0.06, 0.62, hex('#2f4a78')); for (let k = 1; k < 4; k++) g.box(-0.8 + k * 0.4, RT + 0.095, -1.72, 0.02, 0.01, 0.62, hex('#7fa0d0')); g.box(0, RT + 0.095, -1.72, 1.6, 0.01, 0.02, hex('#7fa0d0')); g.box(0, RT + 0.02, -1.72, 1.66, 0.04, 0.68, greyL); U.solar = g.build();
+    g = new Geo(); for (const s of [-1, 1]) { g.box(s * 0.82, RT + 0.2, -2.44, 0.05, 0.05, 0.64, dark); for (const z of [-2.73, -2.15]) g.box(s * 0.82, RT + 0.1, z, 0.05, 0.2, 0.05, dark); } for (const z of [-2.73, -2.15]) g.box(0, RT + 0.2, z, 1.7, 0.05, 0.05, dark);
+    g.box(0, RT + 0.05, -2.44, 1.6, 0.04, 0.58, grey); g.cyl(0.15, RT + 0.24, -2.56, 0.16, 0.16, 1.2, 8, hex('#d2523c'), { axis: 'x', cap: cream }); g.box(-0.42, RT + 0.22, -2.3, 0.56, 0.28, 0.26, wood); g.box(0.4, RT + 0.2, -2.3, 0.44, 0.22, 0.24, hex('#5fa6a2')); U.rack = g.build();
+    g = new Geo(); for (const z of [VAN.FA, VAN.RA]) for (const s of [-1, 1]) { g.box(s * 0.78, 0.62, z + 0.3, 0.07, 0.42, 0.07, hex('#f3cf5a')); g.box(s * 0.78, 0.62, z + 0.3, 0.1, 0.06, 0.1, dark); } U.shocks = g.build();
+
+    /* —— Q 版方块人 —— */
+    G.buildChar = function (p) {
+      const c = {}; let q;
+      const skin = hex(p.skin), hair = hex(p.hair), cap = hex(p.cap), top = hex(p.top), bot = hex(p.bot), shoe = hex(p.shoe || '#f4f0e6');
+      q = new Geo();                                                   // 头：原点在脖子
+      q.box(0, 0.26, 0, 0.56, 0.5, 0.52, skin);
+      q.box(0.13, 0.27, 0.262, 0.075, 0.11, 0.02, hex('#3a2a2a')); q.box(-0.13, 0.27, 0.262, 0.075, 0.11, 0.02, hex('#3a2a2a'));
+      q.box(0.145, 0.3, 0.27, 0.025, 0.035, 0.012, [1, 1, 1]); q.box(-0.115, 0.3, 0.27, 0.025, 0.035, 0.012, [1, 1, 1]);
+      q.box(0.21, 0.16, 0.262, 0.09, 0.05, 0.015, hex('#f08f86')); q.box(-0.21, 0.16, 0.262, 0.09, 0.05, 0.015, hex('#f08f86'));
+      q.box(0, 0.13, 0.262, 0.12, 0.03, 0.02, hex('#7a3a34')); q.box(0, 0.21, 0.275, 0.06, 0.05, 0.04, G.mul3(skin, 0.93));
+      q.box(0, 0.3, -0.24, 0.62, 0.52, 0.14, hair); for (const s of [-1, 1]) { q.box(s * 0.29, 0.26, -0.02, 0.09, 0.5, 0.42, hair); q.box(s * 0.3, 0.02, -0.08, 0.14, 0.16, 0.3, hair); }
+      q.box(0, 0.0, -0.24, 0.5, 0.14, 0.16, hair); q.box(0.18, 0.42, 0.24, 0.16, 0.1, 0.06, hair); q.box(-0.16, 0.44, 0.24, 0.2, 0.08, 0.06, hair);
+      if (p.hat === 'beanie') { q.box(0, 0.56, 0, 0.6, 0.2, 0.56, cap, { tx: 0.85, tz: 0.85 }); q.box(0, 0.48, 0, 0.62, 0.08, 0.58, G.mul3(cap, 0.85)); q.box(0, 0.7, 0, 0.14, 0.12, 0.14, cream); }
+      else if (p.hat === 'straw') { q.box(0, 0.5, 0, 0.9, 0.04, 0.86, cap); q.box(0, 0.58, 0, 0.5, 0.14, 0.48, cap, { tx: 0.9, tz: 0.9 }); q.box(0, 0.53, 0, 0.52, 0.04, 0.5, hex('#d2523c')); }
+      else { q.box(0, 0.56, -0.01, 0.6, 0.16, 0.56, cap, { tx: 0.9, tz: 0.9 }); q.box(0, 0.5, 0.36, 0.46, 0.045, 0.26, G.mul3(cap, 0.9)); q.box(0, 0.655, 0, 0.08, 0.04, 0.08, G.mul3(cap, 0.85)); }
+      c.head = q.build();
+      q = new Geo(); q.box(0, 0.22, 0, 0.46, 0.44, 0.3, top); q.box(0, 0.03, 0, 0.48, 0.07, 0.32, G.mul3(top, 0.9)); q.box(0, 0.42, 0, 0.26, 0.05, 0.24, G.mul3(top, 0.9)); c.torso = q.build();
+      q = new Geo(); q.box(0, -0.08, 0, 0.21, 0.18, 0.25, bot); q.box(0, -0.15, 0, 0.215, 0.03, 0.255, [1, 1, 1]); q.box(0, -0.2, 0, 0.14, 0.08, 0.16, skin); q.box(0, -0.25, 0, 0.15, 0.05, 0.17, [1, 1, 1]); q.box(0, -0.3, 0.04, 0.18, 0.09, 0.3, shoe); c.leg = q.build();
+      c.top = top; c.skin = skin; return c;
+    };
+    G.CHARS = [
+      { skin: '#f2b48a', hair: '#8a4a2a', cap: '#cdb79a', top: '#d9c3a3', bot: '#2f7d5b', hat: 'cap' },          // 主角：米色帽衫 + 绿短裤
+      { skin: '#f5c9a6', hair: '#3a2f2a', cap: '#e58a4e', top: '#5f8fb0', bot: '#3d4a66', hat: 'beanie' },
+      { skin: '#d99a6c', hair: '#2a2424', cap: '#e8d08a', top: '#cf6a6a', bot: '#6a5a4a', hat: 'straw' },
+      { skin: '#f0bd98', hair: '#b06a3a', cap: '#8fb08a', top: '#f0e2c2', bot: '#8a5a7a', hat: 'cap' },
+      { skin: '#c98a60', hair: '#4a3628', cap: '#9a8fc0', top: '#ecc866', bot: '#4a6a7a', hat: 'beanie' }
+    ];
+    MD.chars = G.CHARS.map(G.buildChar);
+  };
+
+  /* ---------- 画一个方块人 ----------
+     base：脚底原点矩阵；pose：{sit, legL, legR, handL, handR(人物本地坐标), headYaw, headPitch, lean, pitch, blink, bob} */
+  G.drawChar = function (ch, base, pose, glow) {
+    const R = G.R, MD = G.MD, o = { emitAdd: glow || 0 };
+    const hipY = 0.34 + (pose.bob || 0);
+    const body = M.chain(base, M.trans(0, hipY, 0), M.rotZ(pose.lean || 0), M.rotX(pose.pitch || 0));
+    R.draw(ch.torso, body, o);
+    const head = M.chain(body, M.trans(0, 0.44, 0), M.rotY(pose.headYaw || 0), M.rotX(pose.headPitch || 0), M.rotZ(pose.headRoll || 0));
+    R.draw(ch.head, head, o);
+    if (pose.blink) { for (const s of [-1, 1]) R.draw(MD.unit, M.chain(head, M.trans(s * 0.13, 0.275, 0.268), M.scale(0.09, 0.12, 0.02)), { tint: ch.skin, emitAdd: glow || 0 }); }
+    for (const s of [-1, 1]) {
+      const ang = s > 0 ? (pose.legL || 0) : (pose.legR || 0);
+      R.draw(ch.leg, M.chain(base, M.trans(s * 0.115, hipY, 0), M.rotX(ang)), o);
+      const hand = s > 0 ? pose.handL : pose.handR;
+      const sh = M.tp(body, s * 0.27, 0.36, 0), hd = hand ? M.tp(base, hand[0], hand[1], hand[2]) : M.tp(body, s * 0.31, 0.02, 0.03);
+      R.draw(MD.unit, M.seg(sh, hd, 0.13, 0.13), { tint: ch.top, emitAdd: glow || 0 });
+      R.draw(MD.unit, M.chain(M.trans(hd[0], hd[1], hd[2]), M.scale(0.12, 0.12, 0.12)), { tint: ch.skin, emitAdd: glow || 0 });
+    }
+  };
+
+  /* ---------- 画一辆房车 ----------
+     v：{x,y,z,yaw, bodyY,pitch,roll, wheelY[4], steer, spin, variant, paint[3], up{}, awning(0..1), lights{head,tail,brake,rev,tl,tr,dome}, glow} */
+  G.drawVan = function (v) {
+    const R = G.R, MD = G.MD, mdl = MD.vans[v.variant], H = mdl.H, dH = H - 2.5;
+    const root = M.chain(M.trans(v.x, v.y, v.z), M.rotY(v.yaw));
+    const body = M.chain(root, M.trans(0, v.bodyY || 0, 0), M.rotX(-(v.pitch || 0)), M.rotZ(v.roll || 0));
+    v.bodyM = body; v.rootM = root;
+    const L = v.lights || {}, night = v.night || 0;
+    R.draw(mdl.paint, body, { tint: v.paint });
+    R.draw(mdl.fixed, body, { emitMul: 0.25 + 0.75 * (L.dome || 0) });
+    R.draw(mdl.glass, body, { pass: 'a', alpha: 0.26 + 0.1 * night, shadow: false });
+    // 车轮：贴地，不跟车身摇
+    const wp = [[VAN.TRACK, VAN.FA, 1], [-VAN.TRACK, VAN.FA, 1], [VAN.TRACK, VAN.RA, 0], [-VAN.TRACK, VAN.RA, 0]];
+    for (let i = 0; i < 4; i++) {
+      const w = wp[i], wy = (v.wheelY ? v.wheelY[i] : VAN.R);
+      R.draw(MD.wheel, M.chain(root, M.trans(w[0], wy, w[1]), M.rotY(w[2] ? (v.steer || 0) : 0), M.rotX(v.spin || 0)));
+    }
+    // 灯
+    const lamp = (mesh, on, dim) => R.draw(mesh, body, { tint: on ? [1, 1, 1] : [dim, dim, dim], emitAdd: on ? 1 : 0, shadow: false });
+    lamp(MD.lHead, L.head, 0.78); lamp(MD.lTurnL, L.tl, 0.55); lamp(MD.lTurnR, L.tr, 0.55);
+    R.draw(MD.lTail, body, { tint: L.tail ? [1, 1, 1] : [0.6, 0.6, 0.6], emitAdd: L.tail ? 0.75 : 0, shadow: false });
+    lamp(MD.lBrake, L.brake, 0.45); lamp(MD.lRev, L.rev, 0.6);
+    if (L.dome) R.draw(MD.lDome, M.chain(body, M.trans(0, H, 0)), { emitAdd: 1, shadow: false });
+    if (L.head && night > 0.15) R.draw(MD.cone, body, { pass: 'add', alpha: Math.min(1, night * 1.4) * (v.up && v.up.bullbar ? 1.25 : 1) });
+    // 升级件
+    const up = v.up || {}, U = MD.up, roof = M.chain(body, M.trans(0, dH, 0));
+    if (up.awning) {
+      R.draw(U.awningBox, roof);
+      const k = v.awning || 0;
+      if (k > 0.02) {
+        const line = M.chain(roof, M.trans(-1.14, 2.5 - 0.22, 0));
+        R.draw(U.awningCloth, M.chain(line, M.scale(2.5 * k, k, 1)));
+        if (k > 0.6) {
+          for (const z of [-1.9, 0.6]) { const top = M.tp(line, -2.5 * k, -0.5 * k, z), gy = G.W.h(top[0], top[2]); R.draw(MD.unit, M.seg([top[0], gy, top[2]], top, 0.05, 0.05), { tint: [0.77, 0.78, 0.8] }); }
+          if (k > 0.98 && v.campSet) { const c = M.tp(root, -2.35, 0, -0.65); R.draw(U.campSet, M.chain(M.trans(c[0], G.W.h(c[0], c[2]), c[2]), M.rotY(v.yaw)), { emitMul: night }); }
+        }
+      }
+    }
+    if (up.snorkel) R.draw(U.snorkel, roof);
+    if (up.solar) R.draw(U.solar, roof);
+    if (up.rack) R.draw(U.rack, roof);
+    if (up.bullbar) { R.draw(U.bullbar, body); lamp(U.fog, L.head, 0.7); }
+    if (up.susp) R.draw(U.shocks, root);
+    return body;
+  };
+})();

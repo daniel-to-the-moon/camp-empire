@@ -81,6 +81,7 @@ jobs:
           npx vite preview --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           E2E_ARTIFACTS="$RUNNER_TEMP/e2e" node scripts/e2e/smoke.mjs http://127.0.0.1:4173/
+          if [ -f scripts/e2e/vanlife-smoke.mjs ]; then E2E_ARTIFACTS="$RUNNER_TEMP/e2e" node scripts/e2e/vanlife-smoke.mjs http://127.0.0.1:4173/vanlife/; fi
       # 性能验收 + 固定机位截图（scripts/e2e/gates.mjs）：WebGL draw call / 三角形超出 scripts/e2e/budgets.json 即失败 → 不合并、不发布。
       # 截图（营地俯瞰、行驶中、手机竖屏模拟）与 perf.json 写进同一个产物目录，供视觉验收（accept.yml）与人工查看。
       - name: 性能验收与固定机位截图
