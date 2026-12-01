@@ -35,7 +35,7 @@
       if (el._on !== on) { el._on = on; el.hidden = !on; document.body.classList.toggle('rev', on); }
       if (!on) { G.R.rear.pip = null; return; }
       const r = el.querySelector('.cam').getBoundingClientRect(); G.R.rear.pip = { x: r.left, y: r.top, w: r.width, h: r.height };
-      const d = this.radar, t = el.querySelector('.dist'), txt = d < 4.2 ? d.toFixed(1) + ' m' : (this.rev ? '后方 4 m 内无障碍' : '后视');
+      const d = this.radar, t = el.querySelector('.dist'), txt = d < 4.2 ? d.toFixed(1) + ' m' : (this.rev ? '后方 4 m 内无障碍' : '');
       const lb = el.querySelector('.lbl'), lt = this.rev ? '倒车影像' : '后视画面'; if (lb.textContent !== lt) lb.textContent = lt;
       if (t._t !== txt) { t._t = txt; t.textContent = txt; el.dataset.zone = d < 0.6 ? 3 : d < 1.4 ? 2 : d < 2.4 ? 1 : 0; }
     },
