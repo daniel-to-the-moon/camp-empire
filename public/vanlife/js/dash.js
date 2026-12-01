@@ -2,12 +2,44 @@
    两块屏都用 2D 画布实时绘制，再作为贴图贴到座舱里的四边形上，所以会被方向盘和手正常遮挡。 */
 'use strict';
 (function () {
-  const M = G.M, clamp = G.clamp;
+  const M = G.M, clamp = G.clamp, damp = G.damp;
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   const FONT = '"PingFang SC","Microsoft YaHei",sans-serif';
   const D = G.Dash = {
     t: 0, beepT: 0, radar: 99,
-    init() { this.cl = mk(512, 192); this.nv = mk(384, 256); this.clTex = G.R.canvasTex(this.cl); this.nvTex = G.R.canvasTex(this.nv); },
+    init() {
+      this.cl = mk(512, 192); this.nv = mk(384, 256); this.clTex = G.R.canvasTex(this.cl); this.nvTex = G.R.canvasTex(this.nv);
+      try { const q = new URLSearchParams(location.search).get('mirror'); if (q === '0') G.R.rear.off = true; } catch (e) { /* 没有地址参数也行 */ }
+    },
+    /* —— 后视画面：外后视镜、流媒体内后视镜、倒车影像 ——
+       什么时候渲、多久渲一次在这里定；怎么渲在 core.js 的 G.R.rear。
+       tier：0 正常，1 吃力（降分辨率、关阴影后仍慢）→ 频率减半，2 很卡 → 镜子停用，只在倒车时出影像 */
+    pipOn: false, tier: 0, mirrorsLive: false,
+    rearPlan(driving) {
+      const RV = G.R.rear, C = G.Car, Cam = G.Cam;
+      const fps = G.fps || 60; this.tier = (G.R.scale <= 0.62 && !G.R.shadowOn) ? (fps < 22 ? 2 : 1) : 0;
+      const pip = driving && !G.UI.modal && (this.rev || this.pipOn);
+      const near = Math.hypot(Cam.pos[0] - C.x, Cam.pos[2] - C.z) < 18;
+      const mirrors = driving && this.tier < 2 && (Cam.mode === 1 || (Cam.mode === 0 && near));
+      this.mirrorsLive = mirrors && !RV.off;
+      RV.every = (pip || Cam.mode === 1 ? 2 : 4) * (this.tier ? 2 : 1);
+      if (!(pip || mirrors) || RV.off || !C.rs || !C.rs.bodyM) { RV.cam = null; RV.pip = null; this.showPip(false); return; }
+      // 车尾牌照上方的摄像头：平时平视（给后视镜），倒车时往下压，看得见车尾地面
+      this.camPitch = damp(this.camPitch == null ? -0.08 : this.camPitch, this.rev ? -0.42 : -0.08, 4, 1 / 60);
+      const b = C.rs.bodyM, p = this.camPitch, pos = M.tp(b, 0, 1.35, -2.9), tgt = M.tp(b, 0, 1.35 + Math.sin(p) * 10, -2.9 - Math.cos(p) * 10);
+      RV.cam = { pos, target: tgt, fov: this.rev ? 1.15 : 0.92, near: 0.1 };
+      this.showPip(pip);
+    },
+    showPip(on) {
+      const el = this.pipEl || (this.pipEl = document.getElementById('rearPip')); if (!el) return;
+      if (el._on !== on) { el._on = on; el.hidden = !on; document.body.classList.toggle('rev', on); }
+      if (!on) { G.R.rear.pip = null; return; }
+      const r = el.querySelector('.cam').getBoundingClientRect(); G.R.rear.pip = { x: r.left, y: r.top, w: r.width, h: r.height };
+      const d = this.radar, t = el.querySelector('.dist'), txt = d < 4.2 ? d.toFixed(1) + ' m' : (this.rev ? '后方 4 m 内无障碍' : '后视');
+      const lb = el.querySelector('.lbl'), lt = this.rev ? '倒车影像' : '后视画面'; if (lb.textContent !== lt) lb.textContent = lt;
+      if (t._t !== txt) { t._t = txt; t.textContent = txt; el.dataset.zone = d < 0.6 ? 3 : d < 1.4 ? 2 : d < 2.4 ? 1 : 0; }
+    },
+    togglePip() { this.pipOn = !this.pipOn; G.UI.toast(this.pipOn ? '后视画面：常开（R 关闭）' : '后视画面：只在倒车时出现'); },
     // 倒车雷达：从车尾往后扫，返回最近障碍的距离（米）
     scanRear() {
       const C = G.Car, W = G.W, s = Math.sin(C.yaw), c = Math.cos(C.yaw); let best = 99;
@@ -55,8 +87,22 @@
     },
     drawNav() {
       const x = this.nv.getContext('2d'), W = 384, H = 256, C = G.Car;
-      x.fillStyle = '#101418'; x.fillRect(0, 0, W, H);
-      if (this.rev) {
+      x.clearRect(0, 0, W, H); x.fillStyle = '#101418'; if (!(this.rev && this.camLive)) x.fillRect(0, 0, W, H);
+      if (this.rev && this.camLive) {
+        // 倒车影像叠层：贴图底下是实时车尾画面，这里只画辅助线、距离和标签（透明底）
+        const d = this.radar, zone = d < 0.6 ? 3 : d < 1.4 ? 2 : d < 2.4 ? 1 : 0, cols = ['#5fe27a', '#ffd25a', '#ff5a3c'];
+        const st = clamp(-C.steer / 0.62, -1, 1) * 46;   // 辅助线随方向盘弯
+        x.lineWidth = 5; x.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+          const y0 = H - 10 - i * 52, y1 = y0 - 52, w0 = 150 - i * 34, w1 = 150 - (i + 1) * 34, b0 = st * (i / 3) * (i / 3), b1 = st * ((i + 1) / 3) * ((i + 1) / 3);
+          x.strokeStyle = cols[2 - i]; x.globalAlpha = zone >= 3 - i ? 1 : 0.55;
+          for (const s of [-1, 1]) { x.beginPath(); x.moveTo(W / 2 + s * w0 + b0, y0); x.lineTo(W / 2 + s * w1 + b1, y1); x.stroke(); }
+          x.beginPath(); x.moveTo(W / 2 - w1 + b1, y1); x.lineTo(W / 2 - w1 + b1 + 16, y1); x.moveTo(W / 2 + w1 + b1, y1); x.lineTo(W / 2 + w1 + b1 - 16, y1); x.stroke();
+        }
+        x.globalAlpha = 1; x.fillStyle = 'rgba(16,20,24,.72)'; x.fillRect(0, 0, W, 40);
+        x.fillStyle = zone ? cols[zone - 1] : '#fff3da'; x.font = 'bold 24px ' + FONT; x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText(d < 4.2 ? d.toFixed(1) + ' m' : '无障碍', W - 14, 21);
+        x.fillStyle = '#c9d6d6'; x.font = '16px ' + FONT; x.textAlign = 'left'; x.fillText('倒车影像', 14, 21);
+      } else if (this.rev) {
         // 倒车雷达：车尾俯视 + 三档距离弧
         x.fillStyle = '#1c2a2c'; x.fillRect(0, 0, W, H);
         x.fillStyle = '#d9d2c2'; x.fillRect(W / 2 - 46, 14, 92, 70); x.fillStyle = '#e5483c'; x.fillRect(W / 2 - 46, 78, 18, 6); x.fillRect(W / 2 + 28, 78, 18, 6);
@@ -68,29 +114,43 @@
       } else {
         // 导航：车头朝上的小地图 + 去当前任务目标的方向线
         const base = G.UI.miniBase, S = G.UI.miniS, Z = 2.4;
-        x.save(); x.translate(W / 2, H * 0.62); x.rotate(Math.atan2(Math.sin(C.yaw), -Math.cos(C.yaw)) + Math.PI); x.scale(Z, Z); x.translate(-(150 - C.x * S), -(150 - C.z * S));
+        x.save(); x.translate(W / 2, H * 0.62); x.rotate(G.Dash.navRot(C.yaw)); x.scale(Z, Z); x.translate(-(150 - C.x * S), -(150 - C.z * S));
         x.globalAlpha = 0.92; x.drawImage(base, 0, 0); x.globalAlpha = 1;
-        const q = G.quest(), t = q && q.target ? q.target() : null;
+        const q = G.quest(), t = G.navTarget();
         if (t) { x.strokeStyle = '#ff8a3c'; x.lineWidth = 2.2 / Z * 2; x.setLineDash([3, 2]); x.beginPath(); x.moveTo(150 - C.x * S, 150 - C.z * S); x.lineTo(150 - t.x * S, 150 - t.z * S); x.stroke(); x.setLineDash([]); x.fillStyle = '#ff8a3c'; x.beginPath(); x.arc(150 - t.x * S, 150 - t.z * S, 3, 0, 7); x.fill(); }
         x.restore();
         x.fillStyle = '#2a2530'; x.beginPath(); x.moveTo(W / 2, H * 0.62 - 13); x.lineTo(W / 2 + 10, H * 0.62 + 10); x.lineTo(W / 2, H * 0.62 + 4); x.lineTo(W / 2 - 10, H * 0.62 + 10); x.closePath(); x.fill(); x.strokeStyle = '#fff3da'; x.lineWidth = 2; x.stroke();
         x.fillStyle = 'rgba(16,20,24,.82)'; x.fillRect(0, 0, W, 46);
         x.fillStyle = '#fff3da'; x.font = 'bold 19px ' + FONT; x.textAlign = 'left'; x.textBaseline = 'middle';
-        const name = q ? q.t : '自由旅行'; x.fillText(name.length > 12 ? name.slice(0, 12) + '…' : name, 14, 24);
+        const name = G.navTo ? '去' + G.navTo.label : q ? q.t : '自由旅行'; x.fillText(name.length > 12 ? name.slice(0, 12) + '…' : name, 14, 24);
         if (t) { const dd = Math.hypot(t.x - C.x, t.z - C.z); x.textAlign = 'right'; x.fillStyle = '#ffb13d'; x.fillText(dd > 999 ? (dd / 1000).toFixed(1) + ' km' : Math.round(dd) + ' m', W - 14, 24); }
         const h = G.S.clock | 0, m = Math.floor((G.S.clock - h) * 60); x.fillStyle = '#8fa3a3'; x.font = '14px ' + FONT; x.textAlign = 'right'; x.fillText((h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m, W - 12, H - 14);
       }
       G.R.updateTex(this.nvTex, this.nv);
     },
+    // 导航「车头朝上」：小地图坐标是 (150 - x·S, 150 - z·S)，车头方向 (sin yaw, cos yaw) 在画布上是 (−sin, −cos)，
+    // 要把它转到正上方 (0, −1)，画布顺时针转 +yaw 即可（#135）
+    navRot(yaw) { return yaw; },
     draw(body, night) {
       if (!this.clTex) return;
+      const RV = G.R.rear, live = RV.ok && RV.renders > 0, VN = G.VAN.NAV, MR = G.VAN.MIR, T = G.MD.vans[G.S.variant].H - 0.08;
+      this.camLive = live && RV.cam != null;
+      // 后视镜：镜面贴实时后视画面（左右镜像；左镜取画面外侧左半，右镜取右半），没开时保留原来的玻璃色
+      if (live && this.mirrorsLive) {
+        for (const s of [1, -1]) G.R.drawTex(RV.tex, M.chain(body, M.trans(s * MR.x, MR.y, MR.z - 0.007), M.rotY(Math.PI), M.scale(MR.w, MR.h, 1)), 0.92, s > 0 ? [0.98, 0.9, -0.36, -0.8] : [0.38, 0.9, -0.36, -0.8]);
+        const my = Math.min(T - 0.17, 2.24);
+        G.R.drawTex(RV.tex, M.chain(body, M.trans(0, my, 1.331), M.rotY(Math.PI), M.scale(0.34, 0.09, 1)), 0.95, [1, 0.85, -1, -0.545]);
+      }
       const close = G.Cam.mode === 1, far = !close && Math.hypot(G.Cam.pos[0] - G.Car.x, G.Cam.pos[2] - G.Car.z) > 26;
       if (far) return;
       this.f = (this.f || 0) + 1;
       if (close || this.f % 3 === 0) { this.drawCluster(); this.drawNav(); }
-      const br = 0.95 + night * 0.1;
+      const br = 0.95 + night * 0.1, sa = Math.sin(VN.a), ca = Math.cos(VN.a);
       G.R.drawTex(this.clTex, M.chain(body, M.trans(0.45, 1.49, 1.655), M.rotY(Math.PI), M.rotX(0.1), M.scale(0.54, 0.19, 1)), br);
-      G.R.drawTex(this.nvTex, M.chain(body, M.trans(0.02 + Math.sin(0.42) * -0.03, 1.58, 1.66 - Math.cos(0.42) * 0.03), M.rotY(Math.PI + 0.42), M.scale(0.45, 0.3, 1)), br);
+      // 屏面贴在边框朝后的那一面：边框绕 Y 转 a，朝后的法线是 (−sin a, 0, −cos a)
+      const nav = M.chain(body, M.trans(VN.x - sa * 0.027, VN.y, VN.z - ca * 0.027), M.rotY(Math.PI + VN.a), M.scale(0.45, 0.3, 1));
+      if (this.rev && this.camLive) { G.R.drawTex(RV.tex, nav, 1, [0.875, 1, -0.75, -1]); G.R.drawTex(this.nvTex, M.chain(nav, M.trans(0, 0, 0.002)), 1, null, true); }
+      else G.R.drawTex(this.nvTex, nav, br);
     }
   };
 })();

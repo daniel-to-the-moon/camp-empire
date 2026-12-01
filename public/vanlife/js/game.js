@@ -8,7 +8,7 @@
   const KEY = 'manmankai.save.v1';
   G.UPGRADES = [
     { id: 'awning', name: '侧边帐', cost: 800, at: '侧围', desc: '营地停稳后按 T 支开，帐下多一套桌椅。露营者来得更勤：空位等待时间减半。' },
-    { id: 'susp', name: '升高悬挂', cost: 600, at: '底盘', desc: '离地更高，弹簧更软。草地限速 29 → 36 km/h，过坑更柔。' },
+    { id: 'susp', name: '升高悬挂', cost: 600, at: '底盘', desc: () => '离地更高，弹簧更软。草地限速 ' + Math.round(G.VMAX.grass * 3.6) + ' → ' + Math.round(G.SUSP_GRASS * 3.6) + ' km/h（普通挡，平地实测略低），过坑更柔。' },
     { id: 'snorkel', name: '涉水喉', cost: 700, at: '右前翼子板', desc: '进气口抬到车顶。能开过浅滩，去河对岸的麦田。' },
     { id: 'solar', name: '太阳能板', cost: 900, at: '车顶', desc: '夜里营地有电有灯，露营者愿意多付一点：停靠费 +2 金/小时。' },
     { id: 'rack', name: '车顶架', cost: 500, at: '车顶', desc: '多带行李。柴火携带上限 6 → 12 捆。' },
@@ -29,7 +29,7 @@
   const fresh = () => ({
     v: 1, started: false, gold: 1000, pending: 0, lastSeen: Date.now(), clock: 16.4, day: 1, variant: 1, paint: 'mist',
     up: {}, wood: 0, fireUntil: 0, quest: 0, qp: {}, stamps: {}, cards: { coffee: true }, equip: ['coffee'], dex: {}, receipts: [], love: 0,
-    gift: { last: '', streak: 0 }, fuel: 100, stats: { dist: 0, guests: 0, earned: 0, greets: 0 }, pitches: {}, pos: null, mute: false, woodGone: {}, total: 0
+    gift: { last: '', streak: 0 }, fuel: 100, stats: { dist: 0, guests: 0, earned: 0, greets: 0 }, pitches: {}, pos: null, mute: false, woodGone: {}, total: 0, assist: true
   });
   G.S = fresh();
   G.load = function () {
@@ -65,16 +65,18 @@
     return { name: NAMES[rnd() * NAMES.length | 0], variant: rnd() * 3 | 0, paint: G.PAINTS[rnd() * G.PAINTS.length | 0].id, ch: 1 + (rnd() * 4 | 0), cards, up, stay: 120 + rnd() * 600 };
   }
   const waitMean = () => 60 * (G.S.up.awning ? 0.5 : 1);
+  const LANE = G.GUEST_LANE = 1.4;
   function arcPath(p, leaving) {
     const s = p.side, pts = [], pz = p.z;
+    // 进出营地共用一条土路，靠右分道：进来的走 x = −LANE，出去的走 x = +LANE，对向不会顶牛（Codex P1）
     if (!leaving) {
-      pts.push([0, -47, 0], [0, pz - 5, 0]);
+      pts.push([-LANE, -47, 0], [-LANE, pz - 5, 0]);
       for (let k = 1; k <= 8; k++) { const a = k / 8 * Math.PI / 2; pts.push([s * 5 * (1 - Math.cos(a)), pz - 5 + 5 * Math.sin(a), 0]); }
       pts.push([p.x, pz, 0]);
     } else {
       pts.push([p.x, pz, 1], [s * 5, pz, 1]);
       for (let k = 7; k >= 0; k--) { const a = k / 8 * Math.PI / 2; pts.push([s * 5 * (1 - Math.cos(a)), pz + 5 - 5 * Math.sin(a), 1]); }
-      pts.push([0, pz + 4.5, 0], [0, -47, 0]);
+      pts.push([LANE, pz + 4.5, 0], [LANE, -47, 0]);
     }
     return pts;
   }
@@ -123,11 +125,25 @@
     },
     forceArrive() { let best = null; for (const e of this.list) if (e.st === 'empty' && e.p.id !== 'love' && (!best || e.t < best.t)) best = e; if (best) best.t = Math.min(best.t, 1.5); },
     hurryLeave() { let best = null; for (const e of this.list) if (e.st === 'parked' && e.p.id !== 'love' && (!best || e.t < best.t)) best = e; if (best) { best.g.stay = Math.max(best.g.stay, 180); best.t = Math.min(best.t, 30); } else this.forceArrive(); },
+    // 只让「正前方、同一车道走廊里」的车挡住自己；两车互相挡（对头）时，出营的先走，同为出/进按车位号让行
+    ahead(e, nx, nz, o) {
+      const hx = nx - e.x, hz = nz - e.z, hl = Math.hypot(hx, hz); if (hl < 1e-6) return false;
+      const rx = o.x - e.x, rz = o.z - e.z, fwd = (rx * hx + rz * hz) / hl, lat = Math.abs(rx * hz - rz * hx) / hl;
+      return fwd > 0 && fwd < 7.5 && lat < 2.3;
+    },
+    nextStep(o) { const t = o.path && o.path[o.pi + 1]; if (!t) return null; const dx = t[0] - o.x, dz = t[1] - o.z, d = Math.hypot(dx, dz) || 1; return [o.x + dx / d * 0.5, o.z + dz / d * 0.5]; },
     blocked(e, nx, nz) {
       const C = G.Car, M = G.Me;
       if (Math.hypot(C.x - nx, C.z - nz) < 4.6 && Math.hypot(C.x - e.x, C.z - e.z) > Math.hypot(C.x - nx, C.z - nz) - 0.01) return true;
       if (M.mode !== 'drive' && Math.hypot(M.x - nx, M.z - nz) < 2.6) return true;
-      for (const o of this.list) { if (o === e || o.st === 'empty' || o.st === 'parked') continue; const d1 = Math.hypot(o.x - nx, o.z - nz); if (d1 < 7.5 && (d1 < Math.hypot(o.x - e.x, o.z - e.z) - 0.001 || (d1 < 0.5 && o.p.id < e.p.id))) return true; }
+      for (const o of this.list) {
+        if (o === e || o.st === 'empty' || o.st === 'parked') continue;
+        if (!this.ahead(e, nx, nz, o)) continue;
+        const on = this.nextStep(o), mutual = on && this.ahead(o, on[0], on[1], e);
+        if (!mutual) return true;
+        const pe = e.st === 'leaving' ? 0 : 1, po = o.st === 'leaving' ? 0 : 1;
+        if (pe > po || (pe === po && e.p.id > o.p.id)) return true;   // 让对方先走
+      }
       return false;
     },
     update(dt) {
@@ -135,7 +151,7 @@
       G.dynCircles.length = 0;
       for (const e of this.list) {
         e.tw += dt; e.wave = Math.max(0, e.wave - dt); e.pop = Math.min(1, e.pop + dt * 2.5);
-        if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving') && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = 0; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast((isNew ? '新车型！' : '') + e.g.name + ' 的' + G.vanName(e.g) + '到了，往 ' + G.pitchName(e.p.id) + ' 去', isNew ? 'good' : ''); if (isNew) G.ev('dex'); } }
+        if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving') && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast((isNew ? '新车型！' : '') + e.g.name + ' 的' + G.vanName(e.g) + '到了，往 ' + G.pitchName(e.p.id) + ' 去', isNew ? 'good' : ''); if (isNew) G.ev('dex'); } }
         else if (e.st === 'arriving' || e.st === 'leaving') {
           const tgt = e.path[e.pi + 1]; if (!tgt) { if (e.st === 'arriving') { e.st = 'parked'; e.v = 0; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; G.A.play('pop'); } else { e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); } continue; }
           const rev = e.path[e.pi][2] === 1 && tgt[2] === 1, sp = rev ? 2.2 : 4.2, dx = tgt[0] - e.x, dz = tgt[1] - e.z, d = Math.hypot(dx, dz);
@@ -229,9 +245,9 @@
   const stampT = (id) => () => G.W.STAMPS.find(s => s.id === id);
   G.QUESTS = [
     { ch: '第一章 · 出发', t: '拧钥匙，出发', hint: '按住 W 或 ↑，从家位开出去 40 米', prog: (q) => [Math.min(40, q.d | 0), 40], done: (q) => (q.d || 0) >= 40, reward: 20 },
-    { ch: '第一章 · 出发', t: '打一把方向', hint: 'A / D 或 ← / → 各转一次。转向灯自己会闪，司机会跟着扭头', prog: (q) => [(q.l ? 1 : 0) + (q.r ? 1 : 0), 2], done: (q) => q.l && q.r, reward: 20 },
+    { ch: '第一章 · 出发', t: '打一把方向', hint: 'A / D 或 ← / → 各打一下（停着也算）。开起来转向灯会自己闪，司机会跟着扭头', prog: (q) => [(q.l ? 1 : 0) + (q.r ? 1 : 0), 2], done: (q) => q.l && q.r, reward: 20 },
     { ch: '第一章 · 出发', t: '按一声喇叭', hint: '按 H。路边的人会回头，鸟会飞起来', done: (q) => q.horn, reward: 10 },
-    { ch: '第二章 · 安家', t: '捡三捆柴火', hint: '柴火放在路肩上，开过去就能捡', prog: (q) => [Math.min(3, q.w | 0), 3], done: (q) => (q.w || 0) >= 3, reward: 30, target: () => G.nearestWood() },
+    { ch: '第二章 · 安家', t: '捡三捆柴火', hint: '柴火放在路肩上，开过去就能捡', prog: (q) => [Math.min(3, q.w | 0), 3], done: (q) => (q.w || 0) >= 3, reward: 30, target: () => G.nearestWood(), start: () => { G.S.qp.w = Math.min(3, G.S.wood); } },
     { ch: '第二章 · 安家', t: '回家位停好', hint: '营地里橙色牌子的车位是你的。开进去，停稳', done: () => G.Car.atHome && Math.abs(G.Car.v) < 0.2, reward: 30, target: campT },
     { ch: '第二章 · 安家', t: '下车生火', hint: '停稳后按 E 下车，走到火塘边再按 E（用 3 捆柴）', done: (q) => q.fire, reward: 40, target: () => G.W.FIRE },
     { ch: '第二章 · 安家', t: '向露营者招手', hint: '有车来了。走近一点，按 F 招手。招不招手，停车费都一样', done: (q) => q.greet, reward: 30, target: campT, start: () => G.Guests.forceArrive() },
@@ -290,15 +306,32 @@
     const S = G.S; if (S.stamps[st.id]) return; S.stamps[st.id] = S.day; G.addGold(50);
     G.UI.toast('印章「' + st.name + '」　+50 金　' + st.line, 'story'); G.A.play('stamp'); G.UI.dirty = true;
     const y = G.W.h(st.x, st.z) + 1.6; for (let k = 0; k < 18; k++) { const a = k / 18 * 6.28; G.P.spawn({ x: st.x, y, z: st.z, vx: Math.cos(a) * 1.6, vy: 1.2 + rnd(), vz: Math.sin(a) * 1.6, life: 1.4, s0: 0.16, s1: 0.04, col: [1, 0.78, 0.4], a: 1, add: true, drag: 1.5 }); }
-    if (st.id === 'hill' && G.isDawn()) G.grantCard('sunrise');
+    G.dawnCheck(st);
     G.save();
   };
-  // 离线回来：把离开的时间折成游戏内分钟（最多 48 小时）
-  G.comeBack = function () {
-    const S = G.S, sec = Math.max(0, (Date.now() - S.lastSeen) / 1000), min = Math.min(48 * 60, sec / G.GAME_HOUR * 60);
+  // 日出卡：在清晨到日出坡就给，不论以前有没有盖过章（Codex：先在白天盖章会让这张卡永远拿不到）
+  G.dawnCheck = function (st) { if (st.id === 'hill' && G.isDawn() && !G.S.cards.sunrise) G.grantCard('sunrise'); };
+  // 加油（#137）：钱够就加满；钱不够先把钱全换成油，再由老板补到至少 30%，一次完成，不会降低原有油量
+  G.refuel = function () {
+    const S = G.S; if (S.fuel == null) S.fuel = 100;
+    const need = 100 - S.fuel; if (need < 0.5) return { paid: 0, fuel: S.fuel, gift: 0 };
+    const cost = Math.ceil(need * 0.5);
+    if (S.gold >= cost) { S.gold -= cost; S.fuel = 100; return { paid: cost, fuel: 100, gift: 0 }; }
+    const paid = S.gold, bought = Math.min(100, S.fuel + paid * 2), fuel = Math.max(bought, 30, S.fuel);
+    S.gold = 0; S.fuel = fuel; return { paid, fuel, gift: fuel - bought };
+  };
+  // 把一段现实时间折成游戏内分钟并回放营地（最多 48 小时）。关掉再开、切到后台再回来都走这里
+  G.catchUp = function (sec) {
+    const S = G.S, min = Math.min(48 * 60, Math.max(0, sec) / G.GAME_HOUR * 60);
     let sum = { arrivals: 0, gold: 0, love: 0, lost: 0, minutes: 0 };
     if (min > 3) { sum = G.Guests.sim(min); const h = min / 60; S.clock += h; while (S.clock >= 24) { S.clock -= 24; S.day++; } }
     sum.realMin = Math.round(sec / 60);
     return sum;
   };
+  // 离线回来：把离开的时间折成游戏内分钟（最多 48 小时）
+  G.comeBack = function () { return G.catchUp((Date.now() - G.S.lastSeen) / 1000); };
+  // 临时导航（#142）：没有任务指向时，也能把补给站等地点标到小地图、车机和光柱上；开到跟前自动取消
+  G.navTo = null;
+  G.navTarget = function () { if (G.navTo) return G.navTo; const q = G.quest(); return q && q.target ? q.target() : null; };
+  G.setNav = function (t, label) { G.navTo = t ? { x: t.x, z: t.z, label } : null; G.UI.dirty = true; };
 })();

@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id), M = G.M, clamp = G.clamp, rnd = Math.random;
   const inp = G.inp = { th: 0, st: 0, brake: false, run: false };
   const keys = {}, stick = { on: false, x: 0, y: 0, id: -1 };
-  let last = 0, time = 0, saveT = 6, comeBackSum = null, fpsEma = 16, frames = 0, woodCool = 0, showT = 0;
+  let hiddenSim = 0, last = 0, time = 0, saveT = 6, comeBackSum = null, fpsEma = 16, frames = 0, woodCool = 0, showT = 0;
   G.playing = false; G.snapReq = null;
 
   function boot() {
@@ -34,6 +34,12 @@
     if (!G.playing) return; const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast('回到家位了。'); G.A.play('pop');
   };
 
+  // 不在补给站门口按 B：把补给站标进导航，告诉玩家方向和距离（#142）
+  G.navShop = function () {
+    const W = G.W, P = G.Me.mode === 'drive' ? G.Car : G.Me, d = Math.round(Math.hypot(W.SHOP.x - P.x, W.SHOP.z - P.z));
+    if (G.navTo && G.navTo.label === '补给站') { G.setNav(null); G.UI.toast('导航：已取消补给站'); return; }
+    G.setNav(W.SHOP, '补给站'); G.UI.toast('补给站在旧镇，还有 ' + d + ' 米。已标在小地图和车机上，跟着橙色光柱开。到门口再按 B（手机点「进补给站」）。');
+  };
   /* ---------- 输入 ---------- */
   function bindInput(cv) {
     window.addEventListener('keydown', (e) => {
@@ -45,15 +51,17 @@
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
       if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
-      else if (k === 'b') { const p = UI.prompts.find(x => x.k === 'B'); if (p) p.fn(); else UI.toast('补给站在旧镇。开到砖房门口再按 B。'); }
+      else if (k === 'b') { const p = UI.prompts.find(x => x.k === 'B'); if (p) p.fn(); else G.navShop(); }
       else if (k === 'h') { if (driving) G.Car.horn(); }
       else if (k === 'f') { if (driving) G.Car.horn(); else G.Me.doWave(); }
       else if (k === 'l') G.Car.cycleLights();
       else if (k === 't') { if (driving) G.Car.toggleAwning(); else UI.toast('回车上再支帐子。'); }
       else if (k === 'v') G.Cam.cycle();
+      else if (k === 'r') { if (driving) G.Dash.togglePip(); }
       else if (k === 'c') { G.Cam.reset(); G.Cam.yaw = G.Car.yaw; }
       else if (k === '1' || k === '2' || k === '3') { G.Cam.mode = (+k + 1) % 3; G.Cam.cycle(); }
       else if (k === 'j') UI.openBook();
+      else if (k === 'k') { G.S.assist = !G.S.assist; UI.toast(G.S.assist ? '车道保持：开（松开方向时帮你沿着路走）' : '车道保持：关'); }
       else if (k === 'm') { G.A.setMute(!G.S.mute); UI.toast(G.S.mute ? '声音已关' : '声音已开'); }
     });
     window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys[k] = false; });
@@ -81,7 +89,15 @@
     $('tE').onclick = () => { G.A.init(); const p = G.UI.prompts[0]; if (p) p.fn(); };
     $('tF').onclick = () => { G.A.init(); if (G.Me.mode === 'drive') G.Car.horn(); else G.Me.doWave(); };
     $('tT').onclick = () => G.Car.toggleAwning(); const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) G.save(); else last = 0; });
+    // 切到后台：浏览器会停掉动画帧，营地时间也跟着停。回来时把这段时间补回放（Codex：否则切后台的停车费会丢）
+    let hiddenAt = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { G.save(); hiddenAt = Date.now(); hiddenSim = 0; return; }
+      last = 0; if (!hiddenAt || !G.playing) return;
+      const sec = (Date.now() - hiddenAt) / 1000 - hiddenSim; hiddenAt = 0;
+      const sum = G.catchUp(sec); if (sum.arrivals > 0 || sum.gold > 0) G.UI.toast('你离开的这 ' + Math.max(1, sum.realMin) + ' 分钟：来了 ' + sum.arrivals + ' 位露营者，铁皮罐多了 ' + sum.gold + ' 金。', 'good');
+      G.UI.dirty = true; G.save();
+    });
     window.addEventListener('pagehide', () => G.save());
   }
   function readInput() {
@@ -99,14 +115,15 @@
     const now = G.now();
     for (const w of W.woodSpots) {
       if (w.gone) { if (now > w.back) w.gone = false; continue; }
-      if (Math.hypot(w.x - P.x, w.z - P.z) < (driving ? 2.5 : 1.3)) {
+      if (Math.hypot(w.x - P.x, w.z - P.z) < (driving ? 2.5 : 1.8)) {
         if (S.wood >= G.woodCap()) { if (woodCool <= 0) { woodCool = 5; G.UI.toast('柴火带满了（' + G.woodCap() + ' 捆）。' + (S.up.rack ? '' : '装了车顶架能多带。')); } continue; }
         w.gone = true; w.back = now + 9; S.wood++; G.ev('wood'); G.A.play('wood'); G.UI.dirty = true;
         const y = W.h(w.x, w.z) + 0.5; for (let k = 0; k < 10; k++) G.P.spawn({ x: w.x, y, z: w.z, vx: (rnd() - 0.5) * 3, vy: 1.5 + rnd() * 2, vz: (rnd() - 0.5) * 3, grav: 5, life: 0.8, s0: 0.14, s1: 0.04, col: [1, 0.85, 0.45], a: 1, add: true });
       }
     }
     // 印章亭：靠近就盖
-    for (const s of W.STAMPS) if (!S.stamps[s.id] && Math.hypot(s.x - P.x, s.z - P.z) < (driving ? 4.6 : 2.8)) G.stamp(s);
+    for (const s of W.STAMPS) if (Math.hypot(s.x - P.x, s.z - P.z) < (driving ? 4.6 : 2.8)) { if (!S.stamps[s.id]) G.stamp(s); else G.dawnCheck(s); }
+    if (G.navTo && Math.hypot(G.navTo.x - P.x, G.navTo.z - P.z) < 12) { G.setNav(null); }
     if (W.inTown(P.x, P.z) && Math.hypot(W.SHOP.x - P.x, W.SHOP.z - P.z) < 12) { G.ev('shop'); list.push({ k: 'B', t: '进补给站', fn: () => G.UI.openShop() }); }
     if (driving) {
       if (Math.abs(C.v) < 0.4) list.unshift({ k: 'E', t: '下车', fn: () => Me.exitVan() });
@@ -149,7 +166,7 @@
     // 柴火、印章亭光柱、任务光柱
     for (const w of W.woodSpots) { if (w.gone) continue; const d = Math.hypot(w.x - P.x, w.z - P.z); if (d > 70) continue; R.draw(D.wood, M.chain(M.trans(w.x, W.h(w.x, w.z) + 0.35 + Math.sin(time * 2.4 + w.x) * 0.1, w.z), M.rotY(time * 0.9 + w.z)), { emitAdd: 0.15 }); if (d < 40 && rnd() < dt * 1.5) G.P.spawn({ x: w.x + (rnd() - 0.5) * 0.6, y: W.h(w.x, w.z) + 0.6, z: w.z + (rnd() - 0.5) * 0.6, vy: 0.7, life: 1, s0: 0.07, s1: 0.02, col: [1, 0.9, 0.5], a: 0.9, add: true }); }
     for (const s of W.STAMPS) if (!S.stamps[s.id] && Math.hypot(s.x - P.x, s.z - P.z) < 90) R.draw(D.beacon, M.trans(s.x, W.h(s.x, s.z) + 2, s.z), { pass: 'add', tint: [1, 0.78, 0.45], alpha: 0.55 + Math.sin(time * 2) * 0.15 });
-    const q = G.playing ? G.quest() : null, t = q && q.target ? q.target() : null;
+    const t = G.playing ? G.navTarget() : null;
     if (t && Math.hypot(t.x - P.x, t.z - P.z) > 7) R.draw(D.beacon, M.chain(M.trans(t.x, W.h(t.x, t.z), t.z), M.scale(1.5, 2.2, 1.5)), { pass: 'add', tint: [1, 0.5, 0.25], alpha: 0.6 + Math.sin(time * 3) * 0.2 });
     // 罐子里有钱：金币转起来
     if (S.pending > 0) R.draw(D.coin, M.chain(M.trans(W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.0 + Math.sin(time * 3) * 0.08, W.JAR.z), M.rotY(time * 2.5)), { shadow: false });
@@ -170,7 +187,7 @@
     requestAnimationFrame(loop);
     if (!last) last = ts; const raw = (ts - last) / 1000; last = ts; const dt = clamp(raw, 0.001, 0.05); time += dt;
     const S = G.S, C = G.Car, Me = G.Me;
-    if (G.playing) { S.clock += dt / G.GAME_HOUR; if (S.clock >= 24) { S.clock -= 24; S.day++; } }
+    if (G.playing) { S.clock += dt / G.GAME_HOUR; if (S.clock >= 24) { S.clock -= 24; S.day++; } if (document.hidden) hiddenSim += dt; }
     const env = G.env = G.Env.compute(S.clock);
     readInput();
     const driving = Me.mode === 'drive';
@@ -187,6 +204,7 @@
     G.P.update(dt);
     drawWorld(env, dt); C.draw(env, driving); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
     let cam = G.Cam.update(dt);
+    G.Dash.rearPlan(driving && G.playing && !G.snapReq);
     if (!G.playing || G.snapReq) {
       // 开场展示 / 拍卡片：绕着车的前侧方
       showT += dt; const a = G.snapReq ? C.yaw + 0.75 : C.yaw + 0.9 + Math.sin(showT * 0.25) * 0.5, r = G.snapReq ? 10.5 : 12, px = C.x + Math.sin(a) * r, pz = C.z + Math.cos(a) * r;

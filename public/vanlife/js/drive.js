@@ -2,7 +2,8 @@
 'use strict';
 (function () {
   const M = G.M, clamp = G.clamp, lerp = G.lerp, damp = G.damp, VAN = G.VAN, rnd = Math.random;
-  const VMAX = { road: 19, dirt: 14, grass: 10.5, sand: 9.5, wheat: 8.5, water: 4.2 };
+  const VMAX = G.VMAX = { road: 19, dirt: 14, grass: 10.5, sand: 9.5, wheat: 8.5, water: 4.2 };
+  G.SUSP_GRASS = 13;   // 升高悬挂后的草地限速（m/s），补给站说明从这里换算
   const BOOST = 1.3;   // 加速挡：按住 Shift，最高速 ×1.3（路面约 89 km/h）
   const BUMP = { road: 0.022, dirt: 0.034, grass: 0.075, sand: 0.05, wheat: 0.085, water: 0.05 };
   const DUST = { road: [0.86, 0.74, 0.58], dirt: [0.88, 0.77, 0.6], sand: [0.93, 0.86, 0.68], grass: [0.72, 0.78, 0.5], wheat: [0.95, 0.8, 0.42], water: [0.88, 0.97, 0.98] };
@@ -23,7 +24,7 @@
       const S = G.S, W = G.W; this.t += dt; this.bumpCool -= dt; this.toastCool -= dt; this.hornT -= dt;
       const surf = W.surface(this.x, this.z); this.surf = surf.type; this.depth = surf.depth;
       const th = active ? inp.th : 0, st = active ? inp.st : 0, hb = active ? inp.brake : true;
-      let vmax = VMAX[surf.type]; if (surf.type === 'grass' && S.up.susp) vmax = 13;
+      let vmax = VMAX[surf.type]; if (surf.type === 'grass' && S.up.susp) vmax = G.SUSP_GRASS;
       const boost = active && inp.run && th > 0.05 && surf.type !== 'water'; this.boost = damp(this.boost || 0, boost ? 1 : 0, boost ? 5 : 2.5, dt); if (boost) vmax *= BOOST; if (S.fuel != null && S.fuel <= 0) vmax = Math.min(vmax, 3.5);
       let v = this.v, a = 0; const v0 = v; this.braking = false;
       if (hb) { a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 12); this.braking = active && inp.brake; }
@@ -33,10 +34,26 @@
       if (v > vmax + 0.2) a = Math.min(a, -2.2 - (v - vmax) * 1.5);
       v += a * dt; if (Math.abs(th) < 0.05 && Math.abs(v) < 0.04) v = 0;
       // 转向：低速打得多，高速打得少
+      // 车速越高，方向打得越慢（键盘是开关量，高速一点就甩出路面）
       const maxSt = lerp(0.62, 0.13, clamp(Math.abs(v) / 22, 0, 1));
-      this.steer = damp(this.steer, st * maxSt, 8, dt);
+      this.steer = damp(this.steer, st * maxSt, lerp(8, 3.2, clamp(Math.abs(v) / 18, 0, 1)), dt);
+      // 原地打方向也算教学里的「打一把方向」（#140）
+      if (active && Math.abs(st) > 0.1) { this.stHold = (this.stHold || 0) + dt; if (this.stHold > 0.3) G.ev(st > 0 ? 'l' : 'r'); } else this.stHold = 0;
       this.yawRate = v / VAN.WB * Math.tan(this.steer);
       let yaw = this.yaw + this.yawRate * dt;
+      // 车道保持：在路上、没在打方向、车头大致顺着路时，把车头轻轻带回路的走向，并往路中间靠（K 开关，默认开）
+      this.assisting = false;
+      if (active && S.assist !== false && Math.abs(st) < 0.1 && Math.abs(v) > 2.5) {
+        const rd = W.roadDir(this.x, this.z);
+        if (rd && rd.d < W.ROADHW + 2) {
+          const dir = Math.abs(G.angDiff(yaw, rd.yaw)) < Math.PI / 2 ? rd.yaw : rd.yaw + Math.PI, off = G.angDiff(yaw, dir);
+          if (Math.abs(off) < 0.7) {
+            const side = Math.sign(v) * (Math.sin(dir) * (rd.cz - this.z) - Math.cos(dir) * (rd.cx - this.x)) * -1;   // 路中心在左为正
+            const want = G.angDiff(yaw, dir + clamp(side * 0.06, -0.12, 0.12));
+            yaw += clamp(want, -1, 1) * Math.min(1, dt * 2.6); this.assisting = Math.abs(want) > 0.02;
+          }
+        }
+      }
       const sn = Math.sin(yaw), cs = Math.cos(yaw);
       let nx = this.x + sn * v * dt, nz = this.z + cs * v * dt;
       // 碰撞：车身三个圆
@@ -139,7 +156,7 @@
       const sv = clamp(this.steer / 0.62, -1, 1) * 1.45; this.steerVis = sv;
       R.draw(MD.steer, M.chain(body, M.trans(0.45, 1.32, 1.38), M.rotX(0.5), M.rotZ(-sv)), { emitAdd: night * 0.15 });
       // 挂饰、摇头鸭
-      R.draw(MD.charm, M.chain(body, M.trans(0, T - 0.04, 1.36), M.rotZ(this.charm.x * 0.5), M.rotX(this.charm.z * 0.5)), { emitAdd: night * 0.2 });
+      R.draw(MD.charm, M.chain(body, M.trans(0, Math.min(T - 0.17, 2.24) - 0.07, 1.37), M.rotZ(this.charm.x * 0.5), M.rotX(this.charm.z * 0.5)), { emitAdd: night * 0.2 });
       const bb = M.chain(body, M.trans(-0.5, 1.455, 1.74)); R.draw(MD.bobBody, bb, { emitAdd: night * 0.2 });
       R.draw(MD.bobHead, M.chain(bb, M.trans(0, 0.1, 0), M.rotZ(this.bob.x * 0.6), M.rotX(this.bob.z * 0.6)), { emitAdd: night * 0.2 });
       if (inside) {
@@ -182,10 +199,12 @@
     enterVan() { this.mode = 'drive'; this.sitAt = null; G.A.play('pop'); },
     sit(spot) { this.mode = 'sit'; this.sitAt = spot; this.x = spot.x; this.z = spot.z; this.yaw = spot.yaw; },
     stand() { this.mode = 'walk'; this.sitAt = null; },
+    // 招手（#141）：13 米内停着的露营者都会回应；每次成功都记进路书并给一句提示，没人时说清楚为什么不算
     doWave() {
-      this.wave = 1.6; let hit = false;
-      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) { e.wave = 2.2; if (!e.greeted) { e.greeted = true; G.S.stats.greets++; } hit = true; G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], ['你好呀', '嗨', '来啦', '晚上好'][rnd() * 4 | 0], 1.6); }
-      if (hit) { G.ev('greet'); G.A.play('chime'); }
+      if (this.wave > 0.4) return; this.wave = 1.6; const names = [];
+      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) { e.wave = 2.2; e.greeted = true; names.push(e.g.name); G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], ['你好呀', '嗨', '来啦', '晚上好'][rnd() * 4 | 0], 1.6); }
+      if (names.length) { G.S.stats.greets++; G.ev('greet'); G.A.play('chime'); G.UI.toast('向 ' + names.join('、') + ' 招了招手（路书里记了第 ' + G.S.stats.greets + ' 次）'); G.UI.dirty = true; }
+      else G.UI.toast('附近没有停好的露营者。走到 13 米内再招手。');
     },
     update(dt, inp) {
       this.t += dt; this.wave = Math.max(0, this.wave - dt); this.hop = Math.max(0, (this.hop || 0) - dt);
