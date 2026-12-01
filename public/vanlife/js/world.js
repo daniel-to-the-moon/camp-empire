@@ -26,7 +26,7 @@
       for (const k of ['zen', 'hor', 'sun', 'sky', 'gnd', 'fog', 'cloud']) e[k] = G.mix3(a[k], b[k], t);
       e.fogDen = lerp(a.den, b.den, t); e.night = lerp(a.night, b.night, t); e.hour = hour;
       // 太阳：5.4 时升、19.4 时落
-      const u = (hour - 5.4) / 14, el = Math.sin(Math.PI * clamp(u, 0, 1)) * 1.02, az = Math.PI * (1.08 - u * 1.16) + 0.5;
+      const u = (hour - 5.4) / 14, el = Math.sin(Math.PI * clamp(u, 0, 1)) * 1.02, az = -0.3 - u * (Math.PI - 0.6);   // #161：+x 是东。太阳从东偏南升起，过正南（−z），在西偏南落下
       const elS = Math.max(el, -0.2);
       e.sunDir = [Math.cos(elS) * Math.cos(az), Math.sin(elS), Math.cos(elS) * Math.sin(az)];
       if (u < 0 || u > 1) e.sunDir = [Math.cos(az), -0.25, Math.sin(az)];

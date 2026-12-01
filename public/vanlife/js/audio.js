@@ -38,6 +38,7 @@
           case 'horn': this.tone(466, 0.16, 'square', 0.07); this.tone(587, 0.16, 'square', 0.06); this.tone(466, 0.22, 'square', 0.07, 0.2); this.tone(587, 0.22, 'square', 0.06, 0.2); break;
           case 'tick': this.tone(1400, 0.03, 'square', 0.02); break;
           case 'pop': this.tone(420, 0.09, 'sine', 0.12, 0, 700); break;
+          case 'fob': this.tone(1900, 0.07, 'square', 0.05); this.tone(1900, 0.07, 'square', 0.05, 0.16); break;
           case 'step': this.noise(0.05, 900, 0.035); break;
           case 'bump': this.noise(0.22, 320, 0.5); this.tone(90, 0.18, 'sine', 0.25, 0, 50); break;
           case 'coin': this.tone(988, 0.09, 'triangle', 0.12); this.tone(1319, 0.22, 'triangle', 0.12, 0.08); break;

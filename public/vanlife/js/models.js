@@ -4,8 +4,11 @@
 'use strict';
 (function () {
   const M = G.M, hex = G.hex;
-  // NAV：中控屏中心与朝向（a<0 = 屏幕转向左侧驾驶位）；MIR：外后视镜镜面中心（x 取绝对值，左右对称）与尺寸
-  const VAN = G.VAN = { L: 5.6, W: 2.1, WB: 3.4, FA: 1.75, RA: -1.65, TRACK: 0.97, R: 0.38, SILL: 1.42, NAV: { x: 0.04, y: 1.58, z: 1.68, a: -0.2 }, MIR: { x: 1.35, y: 1.7, z: 1.81, w: 0.22, h: 0.31 }, VARIANTS: [{ id: 'low', name: '低顶', H: 2.5 }, { id: 'high', name: '高顶', H: 2.8 }, { id: 'brow', name: '眉檐', H: 3.05 }] };
+  // NAV：中控屏中心与朝向（#149：a = 0 摆正，x 往副驾侧挪开，不再压住仪表罩）；MIR：外后视镜镜面中心（x 取绝对值，左右对称）与尺寸
+  const VAN = G.VAN = { L: 5.6, W: 2.1, WB: 3.4, FA: 1.75, RA: -1.65, TRACK: 0.97, R: 0.38, SILL: 1.42, NAV: { x: -0.17, y: 1.56, z: 1.68, a: 0 }, MIR: { x: 1.35, y: 1.7, z: 1.81, w: 0.22, h: 0.31 }, VARIANTS: [
+    { id: 'low', name: '低顶', H: 2.5, roll: 0.8, d: '重心低，过弯侧倾最小，钻树下、过门架都从容。车里得弯腰。' },
+    { id: 'high', name: '高顶', H: 2.8, roll: 1, d: '车里能站直，侧窗更高，是最常见的房车样子。' },
+    { id: 'brow', name: '眉檐', H: 3.05, roll: 1.2, d: '车头上方多出一段睡铺和三面小窗，最好认；最高，过弯晃得也最明显。' }] };
   const PAINTS = G.PAINTS = [
     { id: 'mist', name: '雾蓝', c: '#6a98b8' }, { id: 'sage', name: '鼠尾草绿', c: '#8fb08a' }, { id: 'persimmon', name: '柿子橙', c: '#e58a4e' },
     { id: 'butter', name: '奶油黄', c: '#ecc866' }, { id: 'berry', name: '莓果红', c: '#cf6a6a' }, { id: 'lilac', name: '暮紫', c: '#9a8fc0' }, { id: 'teal', name: '湖青', c: '#5fa6a2' }, { id: 'sand', name: '沙米', c: '#d8c3a0' }
@@ -179,7 +182,7 @@
   G.drawChar = function (ch, base, pose, glow) {
     const R = G.R, MD = G.MD, o = { emitAdd: glow || 0 };
     const hipY = 0.34 + (pose.bob || 0);
-    const body = M.chain(base, M.trans(0, hipY, 0), M.rotZ(pose.lean || 0), M.rotX(pose.pitch || 0));
+    const body = M.chain(base, M.trans(0, hipY, 0), M.rotY(pose.twist || 0), M.rotZ(pose.lean || 0), M.rotX(pose.pitch || 0));
     R.draw(ch.torso, body, o);
     const head = M.chain(body, M.trans(0, 0.44, 0), M.rotY(pose.headYaw || 0), M.rotX(pose.headPitch || 0), M.rotZ(pose.headRoll || 0));
     if (!pose.noHead) R.draw(ch.head, head, o);
@@ -191,6 +194,12 @@
       const sh = M.tp(body, s * 0.27, 0.36, 0), hd = hand ? M.tp(base, hand[0], hand[1], hand[2]) : M.tp(body, s * 0.31, 0.02, 0.03);
       R.draw(MD.unit, M.seg(sh, hd, 0.13, 0.13), { tint: ch.top, emitAdd: glow || 0 });
       R.draw(MD.unit, M.chain(M.trans(hd[0], hd[1], hd[2]), M.scale(0.12, 0.12, 0.12)), { tint: ch.skin, emitAdd: glow || 0 });
+      if (pose.thumbs) {   // 握方向盘：拇指从内侧搭在轮圈上，四指一道指缝
+        const th = M.tp(base, (hand ? hand[0] : 0) - s * 0.062, (hand ? hand[1] : 0) + 0.052, (hand ? hand[2] : 0) - 0.012);
+        R.draw(MD.unit, M.chain(M.trans(th[0], th[1], th[2]), M.rotY(base ? Math.atan2(base[8], base[10]) : 0), M.rotZ(s * 0.5), M.scale(0.05, 0.11, 0.055)), { tint: [ch.skin[0] * 1.05, ch.skin[1] * 1.03, ch.skin[2] * 1.0], emitAdd: glow || 0 });
+        const kn = M.tp(base, (hand ? hand[0] : 0) + s * 0.012, (hand ? hand[1] : 0) + 0.02, (hand ? hand[2] : 0) + 0.063);
+        R.draw(MD.unit, M.chain(M.trans(kn[0], kn[1], kn[2]), M.rotY(base ? Math.atan2(base[8], base[10]) : 0), M.scale(0.1, 0.012, 0.01)), { tint: [ch.skin[0] * 0.78, ch.skin[1] * 0.72, ch.skin[2] * 0.7], emitAdd: glow || 0 });
+      }
     }
   };
 
