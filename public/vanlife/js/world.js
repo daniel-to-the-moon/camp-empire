@@ -1,4 +1,4 @@
-/* 慢慢开 · 山谷：昼夜环境、地形、道路、营地、旧镇、湖、山坡、麦田 */
+/* Vanilo · 山谷：昼夜环境、地形、道路、营地、旧镇、湖、山坡、麦田 */
 'use strict';
 (function () {
   const M = G.M, hex = G.hex, clamp = G.clamp, lerp = G.lerp, smooth = G.smooth;

@@ -1,4 +1,4 @@
-/* 慢慢开 · 声音：全部用 WebAudio 现场合成，没有音频文件 */
+/* Vanilo · 声音：全部用 WebAudio 现场合成，没有音频文件 */
 'use strict';
 (function () {
   const A = G.A = {

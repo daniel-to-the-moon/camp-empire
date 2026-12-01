@@ -1,4 +1,4 @@
-/* 慢慢开 · 驾驶：运动学、悬挂、车灯、扬尘、司机联动、步行、相机 */
+/* Vanilo · 驾驶：运动学、悬挂、车灯、扬尘、司机联动、步行、相机 */
 'use strict';
 (function () {
   const M = G.M, clamp = G.clamp, lerp = G.lerp, damp = G.damp, VAN = G.VAN, rnd = Math.random;

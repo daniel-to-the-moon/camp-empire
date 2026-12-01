@@ -1,4 +1,4 @@
-/* 慢慢开 · 核心：数学、几何构建、WebGL2 渲染器（无外部依赖） */
+/* Vanilo · 核心：数学、几何构建、WebGL2 渲染器（无外部依赖） */
 'use strict';
 const G = window.G = {};
 
