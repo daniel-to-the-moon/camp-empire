@@ -64,14 +64,14 @@ await step('旧存档补默认值（油量、车道保持）', async () => {
 });
 await step('来访车对向不卡死（Codex P1，种子 7、玩家不在营地、1200 秒）', async () => {
   const r = await ev(() => {
-    const keep = Math.random; Math.random = G.rng(7); const C = G.Car, cx = C.x, cz = C.z; C.place(G.W.SHOP.x, G.W.SHOP.z, 0); const meMode = G.Me.mode; G.Me.mode = 'drive';
+    const keep = G.random; G.random = G.rng(7); const C = G.Car, cx = C.x, cz = C.z; C.place(G.W.SHOP.x, G.W.SHOP.z, 0); const meMode = G.Me.mode; G.Me.mode = 'drive';
     const L = G.Guests.list; for (const e of L) { e.st = 'empty'; e.g = null; e.t = 0.1 + L.indexOf(e) * 0.3; }
     let worst = 0, arrivals = 0, leaves = 0; const still = new Map();
     for (let i = 0; i < 12000; i++) {
       const before = L.map(e => e.st); G.Guests.update(0.1);
       L.forEach((e, k) => { if (before[k] === 'empty' && e.st === 'arriving') arrivals++; if (before[k] === 'leaving' && e.st === 'empty') leaves++; const mv = e.st === 'arriving' || e.st === 'leaving'; const t = mv && e.v === 0 ? (still.get(e) || 0) + 0.1 : 0; still.set(e, t); worst = Math.max(worst, t); });
     }
-    Math.random = keep; C.place(cx, cz, C.yaw); G.Me.mode = meMode; return { worst, arrivals, leaves };
+    G.random = keep; C.place(cx, cz, C.yaw); G.Me.mode = meMode; return { worst, arrivals, leaves };
   });
   expect(r.worst < 30 && r.leaves >= 4, '最长停住 ' + r.worst.toFixed(1) + ' 秒，到达 ' + r.arrivals + '，离开 ' + r.leaves);
 });

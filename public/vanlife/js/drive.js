@@ -167,7 +167,7 @@
         const pose = { legL: -1.42, legR: -1.42, handL: hl, handR: hr, headYaw: this.headYaw, headPitch: clamp(-s.vy * 0.05, -0.15, 0.15), headRoll: clamp((s.r - this.rT) * 1.2, -0.2, 0.2),
           lean: clamp((s.r - this.rT) * 1.6, -0.2, 0.2), pitch: clamp(-(s.p - this.pT) * 1.8, -0.16, 0.2), blink: this.blinkEye > 0, bob: clamp(-s.vy * 0.012, -0.03, 0.03) };
         const base = M.chain(body, M.trans(0.45, 0.58, 0.85)); this.driverM = base;
-        pose.noHead = G.Cam.mode === 1;
+        pose.noHead = G.Cam.mode === 1 && !G.snapReq && G.playing;   // 拍卡片和开场展示用的是车外机位，要画头
         G.drawChar(MD.chars[0], base, pose, 0.14 + night * 0.3);
         G.Dash.draw(body, night);
       }

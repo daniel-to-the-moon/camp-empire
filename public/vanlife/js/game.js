@@ -57,7 +57,9 @@
   };
 
   /* ---------- 露营者 ---------- */
-  const rnd = Math.random;
+  // 随机源可注入：测试用 G.random = G.rng(种子) 重放（Codex：加载时存下 Math.random 会让种子无效）
+  G.random = Math.random;
+  const rnd = () => G.random();
   const expRand = (mean) => -Math.log(1 - rnd() * 0.999) * mean;
   function newGuest() {
     const pool = ['coffee', 'sunrise', 'stars', 'fixer', 'carfan'], cards = [pool[rnd() * 5 | 0]]; if (rnd() < 0.45) { const c = pool[rnd() * 5 | 0]; if (c !== cards[0]) cards.push(c); }
