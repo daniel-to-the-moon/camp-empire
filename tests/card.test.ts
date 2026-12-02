@@ -111,7 +111,7 @@ describe('cardData', () => {
     const d = cardData(s, nov(1, 20));
     const t = todayStats(s, nov(1, 20));
     const v = currentVariant(s);
-    expect(d.game).toContain('camp·empire');
+    expect(d.game).toContain('Vanilo');
     expect(d.date).toBe('2026-11-01');
     expect(d.date).toBe(dayLabel(t.day));
     expect(d.vehicle.model).toBe(v.model);
@@ -155,7 +155,7 @@ describe('cardData', () => {
   });
 
   it('文件名带日期', () => {
-    expect(cardFileName({ date: '2026-11-08' })).toBe('camp-empire-2026-11-08.png');
+    expect(cardFileName({ date: '2026-11-08' })).toBe('vanilo-2026-11-08.png');
   });
 });
 
@@ -390,7 +390,7 @@ describe('生成 → 预览 → 下载 / 复制', () => {
       make() {
         if (opts.throws) throw new Error('webgl lost');
         return {
-          name: 'camp-empire-2026-11-08.png',
+          name: 'vanilo-2026-11-08.png',
           canvas: {
             toBlob(cb, type) {
               log.push(`toBlob:${type}`);
@@ -421,7 +421,7 @@ describe('生成 → 预览 → 下载 / 复制', () => {
     expect(r.flow.shown!.blob).toBe(png);
     expect(r.flow.shown!.blob.type).toBe('image/png');
     expect(r.flow.download()).toBe(true);
-    expect(r.anchors).toEqual([expect.objectContaining({ href: 'blob:1', download: 'camp-empire-2026-11-08.png', clicked: 1, removed: true })]);
+    expect(r.anchors).toEqual([expect.objectContaining({ href: 'blob:1', download: 'vanilo-2026-11-08.png', clicked: 1, removed: true })]);
   });
 
   it('再次生成：释放上一张的 URL，预览换成新的', async () => {
