@@ -11,26 +11,28 @@
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view'].some(k => q.has(k)); } catch (e) { return false; } })();
   const KEY = G.SANDBOX ? 'manmankai.sandbox.v1' : 'manmankai.save.v1';
   G.UPGRADES = [
-    { id: 'awning', name: '侧边帐', cost: 800, at: '侧围', desc: '营地停稳后按 T 支开，帐下多一套桌椅。露营者来得更勤：空位等待时间减半。' },
-    { id: 'susp', name: '升高悬挂', cost: 600, at: '底盘', desc: () => '离地更高，弹簧更软。草地限速 ' + Math.round(G.VMAX.grass * 3.6) + ' → ' + Math.round(G.SUSP_GRASS * 3.6) + ' km/h（普通挡，平地实测略低），过坑更柔。' },
-    { id: 'snorkel', name: '涉水喉', cost: 700, at: '右前翼子板', desc: '进气口抬到车顶。能开过浅滩，去河对岸的麦田。' },
-    { id: 'solar', name: '太阳能板', cost: 900, at: '车顶', desc: '夜里营地有电有灯，露营者愿意多付一点：停靠费 +2 金/小时。' },
-    { id: 'rack', name: '车顶架', cost: 500, at: '车顶', desc: '多带行李。柴火携带上限 6 → 12 捆。' },
-    { id: 'bullbar', name: '牛栏杠', cost: 400, at: '车头', desc: '护杠加两盏雾灯。夜里照得更宽，蹭到东西掉速更少。' }
+    { id: 'awning', name: tt('侧边帐', 'Side awning'), cost: 800, at: tt('侧围', 'side panel'), desc: tt('营地停稳后按 T 支开，帐下多一套桌椅。露营者来得更勤：空位等待时间减半。', 'Park at camp and press T to open it; a table and chairs appear underneath. Campers come more often: the wait for an empty pitch is halved.') },
+    { id: 'susp', name: tt('升高悬挂', 'Lifted suspension'), cost: 600, at: tt('底盘', 'chassis'), desc: () => tt('离地更高，弹簧更软。草地限速 ', 'More ground clearance and softer springs. Grass speed limit ') + Math.round(G.VMAX.grass * 3.6) + ' → ' + Math.round(G.SUSP_GRASS * 3.6) + tt(' km/h（普通挡，平地实测略低），过坑更柔。', ' km/h (normal gear; slightly lower measured on the flat), and bumps feel gentler.') },
+    { id: 'snorkel', name: tt('涉水喉', 'Snorkel'), cost: 700, at: tt('右前翼子板', 'front right fender'), desc: tt('进气口抬到车顶。能开过浅滩，去河对岸的麦田。', 'The air intake moves up to the roof. You can cross the ford to the wheat fields over the river.') },
+    { id: 'solar', name: tt('太阳能板', 'Solar panel'), cost: 900, at: tt('车顶', 'roof'), desc: tt('夜里营地有电有灯，露营者愿意多付一点：停靠费 +2 金/小时。', 'The camp has power and light at night, and campers are glad to pay a little more: parking fee +2 gold/hour.') },
+    { id: 'rack', name: tt('车顶架', 'Roof rack'), cost: 500, at: tt('车顶', 'roof'), desc: tt('多带行李。柴火携带上限 6 → 12 捆。', 'Carry more luggage. Firewood capacity 6 → 12 bundles.') },
+    { id: 'bullbar', name: tt('牛栏杠', 'Bull bar'), cost: 400, at: tt('车头', 'front'), desc: tt('护杠加两盏雾灯。夜里照得更宽，蹭到东西掉速更少。', 'Two fog lamps on the bar. A wider beam at night, and less speed lost when you bump something.') }
   ];
   G.EMOTES = [
-    { k: 'wave', name: '招手', say: '嗨～', back: '你好呀', dur: 1.6 }, { k: 'like', name: '点赞', say: '真不错', back: '嘿嘿', dur: 1.6 }, { k: 'laugh', name: '大笑', say: '哈哈哈', back: '哈哈', dur: 1.8 },
-    { k: 'thanks', name: '谢谢', say: '谢谢你', back: '不客气', dur: 1.5 }, { k: 'jump', name: '跳一下', say: '耶', back: '哇', dur: 1.2 }, { k: 'heart', name: '比心', say: '♥', back: '♥', dur: 2 }
+    { k: 'wave', name: tt('招手', 'Wave'), say: tt('嗨～', 'Hi~'), back: tt('你好呀', 'Hello!'), dur: 1.6 }, { k: 'like', name: tt('点赞', 'Thumbs up'), say: tt('真不错', 'Nice one'), back: tt('嘿嘿', 'Hehe'), dur: 1.6 }, { k: 'laugh', name: tt('大笑', 'Laugh'), say: tt('哈哈哈', 'Hahaha'), back: tt('哈哈', 'Haha'), dur: 1.8 },
+    { k: 'thanks', name: tt('谢谢', 'Thanks'), say: tt('谢谢你', 'Thank you'), back: tt('不客气', 'Anytime'), dur: 1.5 }, { k: 'jump', name: tt('跳一下', 'Jump'), say: tt('耶', 'Yay'), back: tt('哇', 'Wow'), dur: 1.2 }, { k: 'heart', name: tt('比心', 'Heart'), say: '♥', back: '♥', dur: 2 }
   ];
   G.CARDS = {
-    coffee: { name: '手冲咖啡', about: '随身带手冲壶和一小袋豆子，喜欢给早起的人煮咖啡。', how: '起始卡' },
-    sunrise: { name: '早起看日出', about: '总比别人早醒，知道哪个坡看日出最好，爱叫人一起去。', how: '清晨 5 点到 8 点半之间上日出坡' },
-    stars: { name: '夜里看星', about: '认得几个星座，夜里会把椅子搬到空地。', how: '夜里在点着的火塘边坐下' },
-    fixer: { name: '修车手', about: '手痒，看见别人的车就想看看轮胎和挂点。', how: '装上第一件升级件' },
-    carfan: { name: '老车迷', about: '能认出各种车的来历，爱听车主讲改装的故事。', how: '图鉴点亮 5 款' },
-    rain: { name: '雨天搭帐', about: '会用侧帐在雨里搭出能坐两个人的干地方。', how: '下一版随天气系统开放', locked: true }
+    coffee: { name: tt('手冲咖啡', 'Pour-over coffee'), about: tt('随身带手冲壶和一小袋豆子，喜欢给早起的人煮咖啡。', 'Carries a pour-over kettle and a small bag of beans, and likes brewing for early risers.'), how: tt('起始卡', 'Starter card') },
+    sunrise: { name: tt('早起看日出', 'Sunrise chaser'), about: tt('总比别人早醒，知道哪个坡看日出最好，爱叫人一起去。', 'Always up before everyone else, knows which hill has the best sunrise, and loves bringing people along.'), how: tt('清晨 5 点到 8 点半之间上日出坡', 'Reach Sunrise Hill between 5:00 and 8:30 in the morning') },
+    stars: { name: tt('夜里看星', 'Stargazer'), about: tt('认得几个星座，夜里会把椅子搬到空地。', 'Knows a few constellations and carries a chair out to the clearing at night.'), how: tt('夜里在点着的火塘边坐下', 'Sit by the lit fire pit at night') },
+    fixer: { name: tt('修车手', 'Tinkerer'), about: tt('手痒，看见别人的车就想看看轮胎和挂点。', 'Itchy hands: sees someone’s van and wants to check the tires and mounting points.'), how: tt('装上第一件升级件', 'Fit your first upgrade') },
+    carfan: { name: tt('老车迷', 'Old-van buff'), about: tt('能认出各种车的来历，爱听车主讲改装的故事。', 'Can tell where any van came from, and loves hearing owners talk about their builds.'), how: tt('图鉴点亮 5 款', 'Spot 5 models in the van guide') },
+    rain: { name: tt('雨天搭帐', 'Rain shelter'), about: tt('会用侧帐在雨里搭出能坐两个人的干地方。', 'Can rig the side awning in the rain into a dry spot for two.'), how: tt('下一版随天气系统开放', 'Coming with the weather system in the next version'), locked: true }
   };
-  const NAMES = ['阿树', '小满', '老周', '南枝', '可颂', '山猫', '七月', '豆包', '阿澄', '麦子', '晚晚', '大刘', '青柠', '阿梨'];
+  /* 露营者的名字：两种语言对照着存，换语言后老存档里的名字也能对上 */
+  const NAMEP = [ttb('阿树', 'Tree'), ttb('小满', 'Xiaoman'), ttb('老周', 'Old Zhou'), ttb('南枝', 'Nanzhi'), ttb('可颂', 'Croissant'), ttb('山猫', 'Lynx'), ttb('七月', 'July'), ttb('豆包', 'Bun'), ttb('阿澄', 'Cheng'), ttb('麦子', 'Barley'), ttb('晚晚', 'Wanwan'), ttb('大刘', 'Big Liu'), ttb('青柠', 'Lime'), ttb('阿梨', 'Pear')], NAMES = NAMEP.map(G.pk);
+  G.nm = (n) => { const p = NAMEP.find(x => x.split('\u001f').includes(n)); return p ? G.pk(p) : n; };
   const LADDER = G.LADDER = [30, 40, 50, 60, 70, 80, 120];
   G.PENDING_CAP = 1300; G.FEE = 10; G.STAY_CAP_H = 12;
 
@@ -43,7 +45,7 @@
   G.S = fresh();
   G.load = function () {
     if (G.SANDBOX) return false;
-    try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s && s.v === 1) { G.S = Object.assign(fresh(), s); if (G.S.quest >= 9) G.S.guideDone = true; return true; } } } catch (e) { /* 没有存档也能玩 */ }
+    try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s && s.v === 1) { G.S = Object.assign(fresh(), s); if (G.S.quest >= 9) G.S.guideDone = true; for (const k in G.S.pitches) { const g = G.S.pitches[k].g; if (g) g.name = G.nm(g.name); } return true; } } } catch (e) { /* 没有存档也能玩 */ }
     return false;
   };
   G.save = function () { try { G.S.lastSeen = Date.now(); if (G.Car && G.S.started) G.S.pos = { x: G.Car.x, z: G.Car.z, yaw: G.Car.yaw }; G.Guests.store(); localStorage.setItem(KEY, JSON.stringify(G.S)); } catch (e) { /* 存不了就算了 */ } };
@@ -111,14 +113,14 @@
       if (e.p.id === 'love') { S.love += Math.round(hours * 60); if (sum) sum.love += hours; }
       else { fee = this.fee(e); const room = Math.max(0, G.PENDING_CAP - S.pending), got = Math.min(room, fee); S.pending += got; if (sum) { sum.gold += got; sum.lost += fee - got; } }
       S.receipts.unshift({ name: g.name, pitch: e.p.id, hours, fee, car: g.variant + '-' + g.paint, greeted: e.greeted, story: e.story || '', day: S.day });
-      const line = g.name + '的' + G.vanName(g) + '走了，' + G.atPitch(e.p.id) + '歇了 ' + hours + ' 小时。' + (e.greeted ? '我招过手。' : '');
-      if (sum) sum.events.push({ name: g.name, van: G.vanName(g), paint: g.paint, variant: g.variant, pitch: e.p.id, hours, fee, line }); else G.note('guest', line);
+      const p = { n: g.name, paint: g.paint, variant: g.variant, pitch: e.p.id, h: hours, g: e.greeted ? 1 : 0 };
+      if (sum) sum.events.push({ name: g.name, van: G.vanName(g), paint: g.paint, variant: g.variant, pitch: e.p.id, hours, fee, p }); else G.note('guest', 'guest', p);
       if (S.receipts.length > 24) S.receipts.length = 24;
     },
     arrive(e, sum) {
       const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.story = '';
       const k = e.g.variant + '-' + e.g.paint; const isNew = !S.dex[k]; S.dex[k] = (S.dex[k] || 0) + 1; S.stats.guests++;
-      if (sum) sum.arrivals++; if (isNew && !sum) G.note('dex', '第一次见到' + G.vanName(e.g) + '。');
+      if (sum) sum.arrivals++; if (isNew && !sum && S.diary.filter(n => n.d === S.day && n.k === 'dex').length < 2) G.note('dex', 'dex', { paint: e.g.paint, variant: e.g.variant });   // 一天最多记两款新车，免得日记被刷屏
       if (Object.keys(S.dex).length >= 5 && !S.cards.carfan) G.grantCard('carfan');
       return isNew;
     },
@@ -138,7 +140,7 @@
       }
       // 每个车位只把最后一位记进日记，免得一回来满页都是流水账
       sum.recent = this.list.map(e => sum.events.filter(v => v.pitch === e.p.id).pop()).filter(Boolean);
-      for (const v of sum.recent) G.note('away', v.line);
+      for (const v of sum.recent) G.note('away', 'guest', v.p);
       return sum;
     },
     forceArrive() { let best = null; for (const e of this.list) if (e.st === 'empty' && e.p.id !== 'love' && (!best || e.t < best.t)) best = e; if (best) best.t = Math.min(best.t, 1.5); },
@@ -169,7 +171,7 @@
       G.dynCircles.length = 0;
       for (const e of this.list) {
         e.tw += dt; e.wave = Math.max(0, e.wave - dt); e.pop = Math.min(1, e.pop + dt * 2.5);
-        if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving') && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast((isNew ? '新车型！' : '') + e.g.name + ' 的' + G.vanName(e.g) + '到了，往 ' + G.pitchName(e.p.id) + ' 去', isNew ? 'good' : ''); if (isNew) G.ev('dex'); } }
+        if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving') && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast((isNew ? tt('新车型！', 'New model! ') : '') + e.g.name + tt(' 的', '’s ') + G.vanName(e.g) + tt('到了，往 ', ' has arrived, heading to ') + G.pitchName(e.p.id) + tt(' 去', '.'), isNew ? 'good' : ''); if (isNew) G.ev('dex'); } }
         else if (e.st === 'arriving' || e.st === 'leaving') {
           const tgt = e.path[e.pi + 1]; if (!tgt) { if (e.st === 'arriving') { e.st = 'parked'; e.v = 0; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; G.A.play('pop'); } else { e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); } continue; }
           const rev = e.path[e.pi][2] === 1 && tgt[2] === 1, sp = rev ? 2.2 : 4.2, dx = tgt[0] - e.x, dz = tgt[1] - e.z, d = Math.hypot(dx, dz);
@@ -184,7 +186,7 @@
         }
         else if (e.st === 'parked') {
           e.t -= dm; e.v = 0;
-          if (e.t <= 0) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + ' 离开了爱心车位，公益停靠 +' + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + ' 小时'); else G.UI.toast(e.g.name + ' 出发了，停车费进了铁皮罐'); G.UI.dirty = true; }
+          if (e.t <= 0) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toast(e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar')); G.UI.dirty = true; }
         }
         if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); }
       }
@@ -215,19 +217,20 @@
     }
   };
   G.dynCircles = [];
-  G.vanName = (g) => (G.PAINTS.find(p => p.id === g.paint) || G.PAINTS[0]).name + G.VAN.VARIANTS[g.variant].name + '房车';
-  G.pitchName = (id) => ({ home: '家位', g1: '1 号位', g2: '2 号位', g3: '3 号位', love: '爱心车位' })[id];
-  G.atPitch = (id) => '在' + (/^\d/.test(G.pitchName(id)) ? ' ' : '') + G.pitchName(id);
+  G.vanName = (g) => { const p = (G.PAINTS.find(p => p.id === g.paint) || G.PAINTS[0]).name, v = G.VAN.VARIANTS[g.variant].name; return tt(p + v + '房车', p + ' ' + v.toLowerCase() + ' camper'); };
+  G.pitchName = (id) => ({ home: tt('家位', 'the home pitch'), g1: tt('1 号位', 'pitch 1'), g2: tt('2 号位', 'pitch 2'), g3: tt('3 号位', 'pitch 3'), love: tt('爱心车位', 'the kindness pitch') })[id];
+  G.atPitch = (id) => tt('在' + (/^\d/.test(G.pitchName(id)) ? ' ' : '') + G.pitchName(id), 'at ' + G.pitchName(id));
 
   /* ---------- 技能卡相遇：规则对照组（事由可归因，不改收益） ---------- */
+  const pos = (s) => s === 'you' ? 'your' : s + '’s';   // 英文里的「谁的」
   const RULES = [
-    { id: 'A1', two: ['coffee', 'sunrise'], when: () => G.isDawn(), text: (a, b) => `清晨，${a}煮了一壶咖啡，${b}带路去坡上看了日出。` },
-    { id: 'A2', two: ['sunrise', 'stars'], when: () => G.isDawn() || G.isNight(), text: (a, b) => `${a}知道哪里视野最好，${b}在那儿认出了几颗星。` },
-    { id: 'A5', two: ['carfan', 'fixer'], when: () => true, text: (a, b) => `${a}讲起这辆车的来历，${b}蹲下去比划着看了看挂点。` },
-    { id: 'A6', one: 'coffee', mine: true, when: () => G.fireLit(), text: (a, b) => `火塘边，${a}给来访的${b}煮了一杯。` },
-    { id: 'A8', one: 'stars', when: () => G.isNight(), text: (a, b) => `夜里，${a}把椅子搬到空地上看星，${b}也坐了过来。` },
-    { id: 'A4', one: 'fixer', when: () => true, text: (a, b) => `${a}手痒，凑过去看了看${b}的轮胎和挂点。` },
-    { id: 'A4', one: 'carfan', when: () => true, text: (a, b) => `${a}认出了${b}这辆车的来历，两个人聊了一会儿改装。` }
+    { id: 'A1', two: ['coffee', 'sunrise'], when: () => G.isDawn(), text: (a, b) => tt(`清晨，${a}煮了一壶咖啡，${b}带路去坡上看了日出。`, `at dawn, ${a} brewed a pot of coffee and ${b} led the way up the hill to watch the sunrise.`) },
+    { id: 'A2', two: ['sunrise', 'stars'], when: () => G.isDawn() || G.isNight(), text: (a, b) => tt(`${a}知道哪里视野最好，${b}在那儿认出了几颗星。`, `${a} knew where the view was best, and ${b} picked out a few stars from there.`) },
+    { id: 'A5', two: ['carfan', 'fixer'], when: () => true, text: (a, b) => tt(`${a}讲起这辆车的来历，${b}蹲下去比划着看了看挂点。`, `${a} told the story of this van while ${b} crouched down to study the mounting points.`) },
+    { id: 'A6', one: 'coffee', mine: true, when: () => G.fireLit(), text: (a, b) => tt(`火塘边，${a}给来访的${b}煮了一杯。`, `by the fire pit, ${a} brewed a cup for ${b}, who was visiting.`) },
+    { id: 'A8', one: 'stars', when: () => G.isNight(), text: (a, b) => tt(`夜里，${a}把椅子搬到空地上看星，${b}也坐了过来。`, `at night, ${a} carried a chair out to the clearing to watch the stars, and ${b} came to sit too.`) },
+    { id: 'A4', one: 'fixer', when: () => true, text: (a, b) => tt(`${a}手痒，凑过去看了看${b}的轮胎和挂点。`, `${a} couldn’t resist and went over to look at ${pos(b)} tires and mounting points.`) },
+    { id: 'A4', one: 'carfan', when: () => true, text: (a, b) => tt(`${a}认出了${b}这辆车的来历，两个人聊了一会儿改装。`, `${a} recognized where ${pos(b)} van came from, and the two of you talked mods for a while.`) }
   ];
   let meetT = 6;
   G.encounters = function (dt) {
@@ -238,16 +241,16 @@
       if (e.st !== 'parked' || e.met || !e.g) continue;
       const theirs = e.g.cards;
       for (const r of RULES) {
-        if (!r.when()) continue; let txt = null, why = '';
+        if (!r.when()) continue; let c = 0;   // 1 你的卡 × 对方的卡，2 对方的卡 × 你的卡，3 只因为你的卡，4 只因为对方的卡
         if (r.two) {
           const [x, y] = r.two;
-          if (mine.includes(x) && theirs.includes(y)) { txt = r.text('你', e.g.name); why = `因为你的「${G.CARDS[x].name}」和 ${e.g.name} 的「${G.CARDS[y].name}」`; }
-          else if (mine.includes(y) && theirs.includes(x)) { txt = r.text(e.g.name, '你'); why = `因为 ${e.g.name} 的「${G.CARDS[x].name}」和你的「${G.CARDS[y].name}」`; }
-        } else if (mine.includes(r.one)) { txt = r.text('你', e.g.name); why = `因为你的「${G.CARDS[r.one].name}」`; }
-        else if (!r.mine && theirs.includes(r.one)) { txt = r.text(e.g.name, '你'); why = `因为 ${e.g.name} 的「${G.CARDS[r.one].name}」`; }
-        if (txt) {
-          e.met = true; e.story = why + '：' + txt; e.wave = 2.5; G.note('meet', txt);
-          G.UI.toast(why + '：' + txt, 'story'); G.A.play('chime');
+          if (mine.includes(x) && theirs.includes(y)) c = 1; else if (mine.includes(y) && theirs.includes(x)) c = 2;
+        } else if (mine.includes(r.one)) c = 3;
+        else if (!r.mine && theirs.includes(r.one)) c = 4;
+        if (c) {
+          const p = { r: RULES.indexOf(r), c, n: e.g.name };
+          e.met = true; e.story = p; e.wave = 2.5; G.note('meet', 'meet', p);
+          G.UI.toast(G.storyText(p), 'story'); G.A.play('chime');
           for (let k = 0; k < 8; k++) G.P.spawn({ x: e.cx + (rnd() - 0.5), y: (e.cyy || 0) + 1.6, z: e.cz + (rnd() - 0.5), vy: 0.8 + rnd() * 0.6, life: 1.6, s0: 0.14, s1: 0.05, col: [1, 0.55, 0.6], a: 0.9, add: true, wob: 0.6 });
           return;
         }
@@ -256,82 +259,106 @@
   };
   G.grantCard = function (id) {
     const S = G.S; if (S.cards[id]) return; S.cards[id] = true; if (S.equip.length < 3) S.equip.push(id);
-    G.UI.toast('学会技能卡「' + G.CARDS[id].name + '」。' + (S.equip.includes(id) ? '已装上，路书里可以换。' : '去路书里装上它。'), 'good'); G.A.play('chime'); G.UI.dirty = true;
+    G.UI.toast(tt('学会技能卡「', 'Learned the skill card “') + G.CARDS[id].name + tt('」。', '”. ') + (S.equip.includes(id) ? tt('已装上，路书里可以换。', 'It is equipped; you can swap it in the logbook.') : tt('去路书里装上它。', 'Equip it in the logbook.')), 'good'); G.A.play('chime'); G.UI.dirty = true;
   };
 
   /* ---------- 路书日记：发生过的事，一行手写字 ---------- */
-  G.note = function (k, t, x) { const S = G.S; S.diary.push({ d: S.day, h: Math.round(S.clock * 10) / 10, k, t, x: x || '' }); if (S.diary.length > 160) S.diary.splice(0, S.diary.length - 160); G.UI.dirty = true; };
+  /* 日记、照片说明、收据里的故事都按「哪句话 + 参数」存，显示时再按当前语言写出来；
+     这样换了语言，以前记下的也跟着换。老存档里存的是整句（t / x），照原样显示。 */
+  const up = (id) => G.UPGRADES.find(u => u.id === id) || { name: id }, cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  G.stampName = (id) => (G.W.STAMPS.find(s => s.id === id) || { name: id }).name;
+  G.MSG = {
+    guest: (p) => G.nm(p.n) + tt('的', '’s ') + G.vanName(p) + tt('走了，', ' has left after resting ') + G.atPitch(p.pitch) + tt('歇了 ', ' for ') + p.h + tt(' 小时。', ' h. ') + (p.g ? tt('我招过手。', 'I waved.') : ''),
+    dex: (p) => tt('第一次见到', 'First time seeing a ') + G.vanName(p) + tt('。', '. '),
+    meet: (p) => { const r = RULES[p.r], n = G.nm(p.n), you = tt('你', 'you'); return r ? cap(p.c === 1 || p.c === 3 ? r.text(you, n) : r.text(n, you)) : ''; },
+    why: (p) => { const r = RULES[p.r], n = G.nm(p.n), c = (id) => G.CARDS[id].name; if (!r) return '';
+      return p.c === 1 ? tt(`因为你的「${c(r.two[0])}」和 ${n} 的「${c(r.two[1])}」`, `Your “${c(r.two[0])}” met ${n}’s “${c(r.two[1])}”`)
+        : p.c === 2 ? tt(`因为 ${n} 的「${c(r.two[0])}」和你的「${c(r.two[1])}」`, `${n}’s “${c(r.two[0])}” met your “${c(r.two[1])}”`)
+        : p.c === 3 ? tt(`因为你的「${c(r.one)}」`, `Thanks to your “${c(r.one)}”`) : tt(`因为 ${n} 的「${c(r.one)}」`, `Thanks to ${n}’s “${c(r.one)}”`); },
+    moment: (p) => MOMENTS[p.id] || '',
+    day1: (p) => p.skip ? tt('没等人教，自己摸着就开走了。', 'Nobody taught me; I felt my way and just drove off.') : tt('第一天过完了。车认得了路，我认得了火塘和铁皮罐。', 'The first day is done. The van knows the road now, and I know the fire pit and the tin jar.'),
+    gear: (p) => tt('在旧镇给车装了', 'In Old Town I fitted the van with: ') + up(p.id).name + tt('。', '. '),
+    stamp: (p) => (G.W.STAMPS.find(s => s.id === p.id) || { line: '' }).line,
+    fireout: () => tt('火塘的火自己灭了，灰还是温的。', 'The fire in the fire pit went out by itself; the ashes are still warm.'),
+    start: (p) => tt('把', 'Parked my ') + G.vanName(p) + tt('停进了暮色山谷的家位。', ' at the home pitch in Dusk Valley.'),
+    phStamp: (p) => tt('在', 'At ') + G.stampName(p.id),
+    phFirst: () => tt('第一天的家位', 'The home pitch, day one')
+  };
+  G.say = (m, p) => G.MSG[m] ? G.MSG[m](p || {}) : '';
+  G.noteText = (n) => n.m ? G.say(n.m, n.p) : (n.t || '');
+  G.storyText = (s) => !s ? '' : typeof s === 'string' ? s : G.say('why', s) + tt('：', ': ') + G.say('meet', s);
+  G.note = function (k, m, p) { const S = G.S; S.diary.push({ d: S.day, h: Math.round(S.clock * 10) / 10, k, m, p: p || {} }); if (S.diary.length > 160) S.diary.splice(0, S.diary.length - 160); G.UI.dirty = true; };
   // 拍一张贴进画册：到一处盖章、第一天出发时自动拍，最多留 8 张
-  G.takePhoto = function (cap) {
+  G.takePhoto = function (m, p) {
     if (G.snapReq || !G.playing) return;
-    G.snapReq = (cv) => { try { const c = document.createElement('canvas'); c.width = 336; c.height = 240; const x = c.getContext('2d'), ar = 336 / 240; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 336, 240); const S = G.S; S.photos.push({ d: S.day, t: cap, u: c.toDataURL('image/jpeg', 0.72) }); if (S.photos.length > 8) S.photos.shift(); G.UI.flash(); G.A.play('step'); G.UI.dirty = true; } catch (e) { /* 拍不了就算了 */ } };
+    G.snapReq = (cv) => { try { const c = document.createElement('canvas'); c.width = 336; c.height = 240; const x = c.getContext('2d'), ar = 336 / 240; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 336, 240); const S = G.S; S.photos.push({ d: S.day, m, p: p || {}, u: c.toDataURL('image/jpeg', 0.72) }); if (S.photos.length > 8) S.photos.shift(); G.UI.flash(); G.A.play('step'); G.UI.dirty = true; } catch (e) { /* 拍不了就算了 */ } };
   };
   G.sticker = function (id) { const S = G.S; if (S.stickers[id]) return false; S.stickers[id] = S.day; return true; };
   const MOMENTS = {
-    fire: '把火生起来了，柴是路上捡的。', greet: '有人来停车，我招了招手，对方也招了招手。', sitfire: '在火边坐了一会儿，什么也没想。',
-    sitpier: '栈桥的木板被太阳晒得发暖，坐了一会儿。', dawnhill: '赶在太阳出来之前到了坡顶，朝东看它从山谷那头升起来。', duskpier: '在栈桥上朝西坐着，看太阳掉进镜湖后面的山里。', ford: '车头推着水花过了浅滩。', awn: '侧边帐支起来了，帐下多了一小块阴凉。', card: '给车和营地拍了一张。'
+    fire: tt('把火生起来了，柴是路上捡的。', 'Got the fire going with wood I picked up along the road.'), greet: tt('有人来停车，我招了招手，对方也招了招手。', 'Someone came to park. I waved, and they waved back.'), sitfire: tt('在火边坐了一会儿，什么也没想。', 'Sat by the fire for a while, thinking of nothing.'),
+    sitpier: tt('栈桥的木板被太阳晒得发暖，坐了一会儿。', 'The pier boards were warm from the sun. Sat there a while.'), dawnhill: tt('赶在太阳出来之前到了坡顶，朝东看它从山谷那头升起来。', 'Reached the hilltop before the sun did, and faced east to watch it rise from the far end of the valley.'), duskpier: tt('在栈桥上朝西坐着，看太阳掉进镜湖后面的山里。', 'Sat on the pier facing west and watched the sun drop behind the hills past Mirror Lake.'), ford: tt('车头推着水花过了浅滩。', 'Pushed a bow wave across the ford.'), awn: tt('侧边帐支起来了，帐下多了一小块阴凉。', 'The side awning is up: a small patch of shade underneath.'), card: tt('给车和营地拍了一张。', 'Took a picture of the van and the camp.')
   };
   G.ev = function (type, n) {
     const q = G.S.qp, d = G.S.today || (G.S.today = {});
     if (type === 'dist') { q.d = (q.d || 0) + n; d.d = (d.d || 0) + n; }
     else if (type === 'wood') { q.w = (q.w || 0) + 1; d.w = (d.w || 0) + 1; }
-    else { q[type] = true; if (!d[type]) { d[type] = true; if (MOMENTS[type]) G.note('moment', MOMENTS[type], type); } }
+    else { q[type] = true; if (!d[type]) { d[type] = true; if (MOMENTS[type]) G.note('moment', 'moment', { id: type }); } }
   };
 
   /* ---------- 导航：手动选的目的地优先，其次是引导这一步要去的地方 ---------- */
   const campT = () => ({ x: 6, z: 6 }), shopT = () => G.W.SHOP;
   const stampT = (id) => () => G.W.STAMPS.find(s => s.id === id);
   G.navList = function () {
-    const W = G.W, S = G.S, hp = W.pitches[0], L = [{ k: 'shop', name: '补给站', x: W.SHOP.x, z: W.SHOP.z }, { k: 'home', name: '家位', x: hp.x, z: hp.z }];
+    const W = G.W, S = G.S, hp = W.pitches[0], L = [{ k: 'shop', name: tt('补给站', 'Supply stop'), x: W.SHOP.x, z: W.SHOP.z }, { k: 'home', name: tt('家位', 'Home pitch'), x: hp.x, z: hp.z }];
     for (const s of W.STAMPS) if (!S.stamps[s.id]) L.push({ k: 's_' + s.id, name: s.name, x: s.x, z: s.z });
     return L;
   };
   // N 或点小地图：补给站 → 家位 → 还没盖章的地方 → 关。存的是 main 的 G.navTo（见文件末尾 G.setNav）
   G.cycleNav = function () {
     const L = G.navList(), i = G.navTo ? L.findIndex(x => x.k === G.navTo.k) : -1, n = L[i + 1], P = G.Me.mode === 'drive' ? G.Car : G.Me;
-    if (n) { G.setNav(n, n.name, n.k); G.UI.toast('导航：去' + n.name + '，还有 ' + Math.round(Math.hypot(n.x - P.x, n.z - P.z)) + ' 米。再按一次换下一个。'); }
-    else { G.setNav(null); G.UI.toast('导航已关。'); }
+    if (n) { G.setNav(n, n.name, n.k); G.UI.toast(tt('导航：去', 'Nav: ') + n.name + tt('，还有 ', ', ') + Math.round(Math.hypot(n.x - P.x, n.z - P.z)) + tt(' 米。再按一次换下一个。', ' m to go. Press again for the next one.')); }
+    else { G.setNav(null); G.UI.toast(tt('导航已关。', 'Nav off.')); }
     G.A.play('tick');
   };
 
   /* ---------- 新手引导：只有第一天，可以跳过，不给金币 ---------- */
   G.GUIDE = [
-    { t: '拧钥匙，出发', hint: '按住 W 或 ↑，从家位开出去 40 米', prog: (q) => [Math.min(40, q.d | 0), 40], done: (q) => (q.d || 0) >= 40 },
-    { t: '打一把方向', hint: 'A / D 各打一次，停着打也算。转向灯会闪，司机会跟着扭头', prog: (q) => [(q.l ? 1 : 0) + (q.r ? 1 : 0), 2], done: (q) => q.l && q.r },
-    { t: '按一声喇叭', hint: '按 H。路边的人会回头，鸟会飞起来', done: (q) => q.horn },
-    { t: '捡三捆柴火', hint: '柴火放在路肩上，会发光，开过去就能捡', prog: (q) => [Math.min(3, q.w | 0), 3], done: (q) => (q.w || 0) >= 3, target: () => G.nearestWood(), start: () => { G.S.qp.w = Math.min(3, G.S.wood); } },
-    { t: '回家位停好', hint: '营地里橙色牌子的车位是你的。开进去，停稳', done: () => G.Car.atHome && Math.abs(G.Car.v) < 0.2 && !(G.Car.tele > 0), target: campT },
-    { t: '下车生火', hint: '停稳后按 E 下车，走到营地北边的火塘再按 E（用 3 捆柴）', done: (q) => q.fire, target: () => G.W.FIRE },
-    { t: '向露营者招手', hint: '有车来了。走近一点，按 F 招手。招不招手，停车费都一样', done: (q) => q.greet, target: campT, start: () => G.Guests.forceArrive() },
-    { t: '看看铁皮罐', hint: '露营者离开时会把停车费放进罐子。人或车在营地里时，走到罐子旁按 E，或点左上角的罐子', done: (q) => q.collect, target: () => G.W.JAR, start: () => G.Guests.hurryLeave() },
-    { t: '去旧镇补给站看看', hint: '在哪儿按 B 都会把补给站标进导航。装备和加油都在砖房门口，到了再按 B 进去', done: (q) => q.shop, target: shopT }
+    { t: tt('拧钥匙，出发', 'Turn the key and go'), hint: tt('按住 W 或 ↑，从家位开出去 40 米', 'Hold W or ↑ and drive 40 m out from the home pitch'), prog: (q) => [Math.min(40, q.d | 0), 40], done: (q) => (q.d || 0) >= 40 },
+    { t: tt('打一把方向', 'Turn the wheel'), hint: tt('A / D 各打一次，停着打也算。转向灯会闪，司机会跟着扭头', 'Press A and D once each; it counts even when parked. The indicators blink and the driver turns to look'), prog: (q) => [(q.l ? 1 : 0) + (q.r ? 1 : 0), 2], done: (q) => q.l && q.r },
+    { t: tt('按一声喇叭', 'Honk the horn'), hint: tt('按 H。路边的人会回头，鸟会飞起来', 'Press H. People by the road turn around, and birds take off'), done: (q) => q.horn },
+    { t: tt('捡三捆柴火', 'Pick up three bundles of firewood'), hint: tt('柴火放在路肩上，会发光，开过去就能捡', 'Firewood sits on the road shoulder and glows; drive over it to pick it up'), prog: (q) => [Math.min(3, q.w | 0), 3], done: (q) => (q.w || 0) >= 3, target: () => G.nearestWood(), start: () => { G.S.qp.w = Math.min(3, G.S.wood); } },
+    { t: tt('回家位停好', 'Park back at the home pitch'), hint: tt('营地里橙色牌子的车位是你的。开进去，停稳', 'The pitch with the orange sign is yours. Drive in and come to a stop'), done: () => G.Car.atHome && Math.abs(G.Car.v) < 0.2 && !(G.Car.tele > 0), target: campT },
+    { t: tt('下车生火', 'Get out and light a fire'), hint: tt('停稳后按 E 下车，走到营地北边的火塘再按 E（用 3 捆柴）', 'Stop, press E to get out, walk to the fire pit north of camp and press E again (uses 3 bundles)'), done: (q) => q.fire, target: () => G.W.FIRE },
+    { t: tt('向露营者招手', 'Wave to a camper'), hint: tt('有车来了。走近一点，按 F 招手。招不招手，停车费都一样', 'A van has arrived. Walk closer and press F to wave. The parking fee is the same whether you wave or not'), done: (q) => q.greet, target: campT, start: () => G.Guests.forceArrive() },
+    { t: tt('看看铁皮罐', 'Check the tin jar'), hint: tt('露营者离开时会把停车费放进罐子。人或车在营地里时，走到罐子旁按 E，或点左上角的罐子', 'Campers drop the parking fee in the jar when they leave. While you or the van are in camp, walk to the jar and press E, or tap the jar at the top left'), done: (q) => q.collect, target: () => G.W.JAR, start: () => G.Guests.hurryLeave() },
+    { t: tt('去旧镇补给站看看', 'Visit Old Town Supply'), hint: tt('在哪儿按 B 都会把补给站标进导航。装备和加油都在砖房门口，到了再按 B 进去', 'Press B anywhere to mark the supply stop on the nav. Upgrades and fuel are at the brick house door; press B again when you get there'), done: (q) => q.shop, target: shopT }
   ];
   G.QUESTS = G.GUIDE;   // 旧名字留着：回归测试和别处还在用
   G.quest = () => G.S.guideDone ? null : (G.GUIDE[G.S.quest] || null);
   G.endGuide = function (skipped) {
     const S = G.S; if (S.guideDone) return; S.guideDone = true; S.quest = G.GUIDE.length; S.qp = {};
-    G.sticker('day1'); G.note('moment', skipped ? '没等人教，自己摸着就开走了。' : '第一天过完了。车认得了路，我认得了火塘和铁皮罐。', 'day1');
-    G.UI.toast('引导到这儿就结束了。往后没有必须做的事：想生火就生火，想出门就出门。', 'story'); G.rollWishes(true); G.UI.dirty = true; G.save();
+    G.sticker('day1'); G.note('moment', 'day1', { skip: skipped ? 1 : 0 });
+    G.UI.toast(tt('引导到这儿就结束了。往后没有必须做的事：想生火就生火，想出门就出门。', 'That is the end of the guide. From here on nothing is required: light a fire if you feel like it, head out if you feel like it.'), 'story'); G.rollWishes(true); G.UI.dirty = true; G.save();
   };
 
   /* ---------- 常态：今天想做的事（做不做都行，没有奖励，只在路书里留一枚贴纸和一行字） ---------- */
   G.WISHES = [
-    { id: 'fire', t: '生一堆火', done: (d) => d.fire, target: () => G.W.FIRE },
-    { id: 'greet', t: '跟来停车的人招招手', done: (d) => d.greet, target: campT },
-    { id: 'sit', t: '在火边坐一会儿', done: (d) => d.sitfire, target: () => G.W.FIRE },
-    { id: 'pier', t: '去镜湖的栈桥坐坐', done: (d) => d.sitpier, target: () => G.W.PIER_END },
-    { id: 'wood', t: '顺路捡几捆柴', done: (d) => (d.w || 0) >= 3, target: () => G.nearestWood() },
-    { id: 'drive', t: '出门兜一圈风', done: (d) => (d.d || 0) > 500 },
-    { id: 'dawn', t: '清晨上日出坡，朝东看日出', done: (d) => d.dawnhill, target: () => G.W.HILL },
-    { id: 'dusk', t: '黄昏去栈桥，朝西看日落', done: (d) => d.duskpier, target: () => G.W.PIER_END },
-    { id: 's_lake', once: 1, t: '去镜湖盖一枚印章', done: () => !!G.S.stamps.lake, target: stampT('lake') },
-    { id: 's_hill', once: 1, t: '上日出坡盖一枚印章', done: () => !!G.S.stamps.hill, target: stampT('hill') },
-    { id: 's_woods', once: 1, t: '去松林空地盖一枚印章', done: () => !!G.S.stamps.woods, target: stampT('woods') },
-    { id: 's_mill', once: 1, t: '过河去麦田风车', done: () => !!G.S.stamps.mill, target: stampT('mill') },
-    { id: 'awning', once: 1, t: '添一顶侧边帐，回家位支开', done: (d) => d.awn, target: () => (G.S.up.awning ? campT() : G.W.SHOP) },
-    { id: 'ford', once: 1, t: '装上涉水喉，开过浅滩', done: (d) => d.ford, target: () => (G.S.up.snorkel ? G.W.FORD : G.W.SHOP) },
-    { id: 'card', once: 1, t: '给车和营地拍一张卡片', done: (d) => d.card },
-    { id: 'dex6', once: 1, t: '认出 6 款来过营地的车', done: () => Object.keys(G.S.dex).length >= 6, target: campT }
+    { id: 'fire', t: tt('生一堆火', 'Light a fire'), done: (d) => d.fire, target: () => G.W.FIRE },
+    { id: 'greet', t: tt('跟来停车的人招招手', 'Wave to someone who came to park'), done: (d) => d.greet, target: campT },
+    { id: 'sit', t: tt('在火边坐一会儿', 'Sit by the fire for a while'), done: (d) => d.sitfire, target: () => G.W.FIRE },
+    { id: 'pier', t: tt('去镜湖的栈桥坐坐', 'Sit on the pier at Mirror Lake'), done: (d) => d.sitpier, target: () => G.W.PIER_END },
+    { id: 'wood', t: tt('顺路捡几捆柴', 'Pick up some firewood on the way'), done: (d) => (d.w || 0) >= 3, target: () => G.nearestWood() },
+    { id: 'drive', t: tt('出门兜一圈风', 'Go out for a drive'), done: (d) => (d.d || 0) > 500 },
+    { id: 'dawn', t: tt('清晨上日出坡，朝东看日出', 'Climb Sunrise Hill at dawn and watch the sunrise to the east'), done: (d) => d.dawnhill, target: () => G.W.HILL },
+    { id: 'dusk', t: tt('黄昏去栈桥，朝西看日落', 'Go to the pier at dusk and watch the sunset to the west'), done: (d) => d.duskpier, target: () => G.W.PIER_END },
+    { id: 's_lake', once: 1, t: tt('去镜湖盖一枚印章', 'Get a stamp at Mirror Lake'), done: () => !!G.S.stamps.lake, target: stampT('lake') },
+    { id: 's_hill', once: 1, t: tt('上日出坡盖一枚印章', 'Get a stamp on Sunrise Hill'), done: () => !!G.S.stamps.hill, target: stampT('hill') },
+    { id: 's_woods', once: 1, t: tt('去松林空地盖一枚印章', 'Get a stamp at Pine Clearing'), done: () => !!G.S.stamps.woods, target: stampT('woods') },
+    { id: 's_mill', once: 1, t: tt('过河去麦田风车', 'Cross the river to the Wheatfield Windmill'), done: () => !!G.S.stamps.mill, target: stampT('mill') },
+    { id: 'awning', once: 1, t: tt('添一顶侧边帐，回家位支开', 'Add a side awning and open it at the home pitch'), done: (d) => d.awn, target: () => (G.S.up.awning ? campT() : G.W.SHOP) },
+    { id: 'ford', once: 1, t: tt('装上涉水喉，开过浅滩', 'Fit the snorkel and drive across the ford'), done: (d) => d.ford, target: () => (G.S.up.snorkel ? G.W.FORD : G.W.SHOP) },
+    { id: 'card', once: 1, t: tt('给车和营地拍一张卡片', 'Take a card photo of the van and the camp'), done: (d) => d.card },
+    { id: 'dex6', once: 1, t: tt('认出 6 款来过营地的车', 'Spot 6 van models that visited the camp'), done: () => Object.keys(G.S.dex).length >= 6, target: campT }
   ];
   G.rollWishes = function (keepToday) {
     const S = G.S; if (!keepToday) { S.today = {}; (S.ui = S.ui || {}).note = 1; }   /* 收起的便签第二天会自己再翻出来 */
@@ -346,7 +373,7 @@
     if (q) {
       if (questCool > 0) { questCool -= dt; return; }
       if (q.done(S.qp)) {
-        G.UI.toast('学会了：' + q.t, 'quest'); G.A.play('quest'); S.quest++; S.qp = {}; questCool = 1.2; const nq = G.GUIDE[S.quest];
+        G.UI.toast(tt('学会了：', 'Learned: ') + q.t, 'quest'); G.A.play('quest'); S.quest++; S.qp = {}; questCool = 1.2; const nq = G.GUIDE[S.quest];
         if (nq && nq.start) nq.start(); if (!nq) G.endGuide(false);
         G.UI.dirty = true; G.save();
       }
@@ -357,33 +384,33 @@
     for (const id of S.wish.list) {
       if (S.wish.done[id]) continue; const w = G.WISHES.find(x => x.id === id); if (!w || !w.done(S.today)) continue;
       S.wish.done[id] = true; const fresh = G.sticker(id); if (G.navTo && G.navTo.k === 'w_' + id) G.setNav(null);
-      G.UI.toast((fresh ? '路书里多了一枚贴纸：' : '今天做了：') + w.t, 'story'); G.A.play('chime'); G.UI.dirty = true;
+      G.UI.toast((fresh ? tt('路书里多了一枚贴纸：', 'A new sticker in the logbook: ') : tt('今天做了：', 'Done today: ')) + w.t, 'story'); G.A.play('chime'); G.UI.dirty = true;
     }
   };
   G.nearestWood = function () { let best = null, bd = 1e9; const P = G.Me.mode === 'drive' ? G.Car : G.Me; for (const w of G.W.woodSpots) { if (w.gone) continue; const d = Math.hypot(w.x - P.x, w.z - P.z); if (d < bd) { bd = d; best = w; } } return best; };
 
   /* ---------- 动作 ---------- */
   G.collect = function () {
-    const S = G.S; if (S.pending <= 0) { G.UI.toast('罐子还是空的。露营者离开时才会留下停车费。'); return; }
-    const n = S.pending; S.pending = 0; G.addGold(n); G.ev('collect'); G.A.play('coin'); G.UI.toast('收取 ' + n + ' 金', 'good'); G.UI.dirty = true;
+    const S = G.S; if (S.pending <= 0) { G.UI.toast(tt('罐子还是空的。露营者离开时才会留下停车费。', 'The jar is still empty. Campers leave the parking fee only when they go.')); return; }
+    const n = S.pending; S.pending = 0; G.addGold(n); G.ev('collect'); G.A.play('coin'); G.UI.toast(tt('收取 ', 'Collected ') + n + tt(' 金', ' gold'), 'good'); G.UI.dirty = true;
     const J = G.W.JAR, y = G.W.h(J.x, J.z) + 1.7; for (let k = 0; k < 14; k++) G.P.spawn({ x: J.x, y, z: J.z, vx: (rnd() - 0.5) * 2, vy: 2 + rnd() * 2, vz: (rnd() - 0.5) * 2, grav: 6, life: 0.9, s0: 0.12, s1: 0.06, col: [1, 0.82, 0.3], a: 1, add: true });
     G.save();
   };
   G.buy = function (id) {
     const S = G.S, u = G.UPGRADES.find(x => x.id === id); if (!u || S.up[id]) return;
-    if (S.gold < u.cost) { G.UI.toast('还差 ' + (u.cost - S.gold) + ' 金。回营地收一收停车费再来。'); return; }
-    S.gold -= u.cost; S.up[id] = 1; G.A.play('quest'); G.UI.toast('装上了' + u.name + '。看看车上多了什么。', 'good'); G.note('gear', '在旧镇给车装了' + u.name + '。', id);
+    if (S.gold < u.cost) { G.UI.toast(tt('还差 ', 'You are ') + (u.cost - S.gold) + tt(' 金。回营地收一收停车费再来。', ' gold short. Collect some parking fees at camp and come back.')); return; }
+    S.gold -= u.cost; S.up[id] = 1; G.A.play('quest'); G.UI.toast(tt('装上了', 'Fitted: ') + u.name + tt('。看看车上多了什么。', '. Take a look at what is new on the van.'), 'good'); G.note('gear', 'gear', { id });
     if (!S.cards.fixer) G.grantCard('fixer');
     G.UI.dirty = true; G.save();
   };
   G.lightFire = function () {
     const S = G.S; if (G.fireLit()) return false;
-    if (S.wood < 3) { G.UI.toast('柴火不够，还差 ' + (3 - S.wood) + ' 捆。路肩上有。'); return false; }
-    S.wood -= 3; S.fireUntil = G.now() + 10; G.ev('fire'); G.A.play('fire'); G.UI.toast('火点着了，能烧十个小时。', 'good'); G.UI.dirty = true; return true;
+    if (S.wood < 3) { G.UI.toast(tt('柴火不够，还差 ', 'Not enough firewood: ') + (3 - S.wood) + tt(' 捆。路肩上有。', ' more bundles needed. Look along the road shoulder.')); return false; }
+    S.wood -= 3; S.fireUntil = G.now() + 10; G.ev('fire'); G.A.play('fire'); G.UI.toast(tt('火点着了，能烧十个小时。', 'The fire is lit and will burn for ten hours.'), 'good'); G.UI.dirty = true; return true;
   };
   G.stamp = function (st) {
-    const S = G.S; if (S.stamps[st.id]) return; S.stamps[st.id] = S.day; G.note('stamp', st.line, st.name); if (G.navTo && G.navTo.k === 's_' + st.id) G.setNav(null); setTimeout(() => G.takePhoto('在' + st.name), 900);
-    G.UI.toast('路书盖上了印章「' + st.name + '」。' + st.line, 'story'); G.A.play('stamp'); G.UI.dirty = true;
+    const S = G.S; if (S.stamps[st.id]) return; S.stamps[st.id] = S.day; G.note('stamp', 'stamp', { id: st.id }); if (G.navTo && G.navTo.k === 's_' + st.id) G.setNav(null); setTimeout(() => G.takePhoto('phStamp', { id: st.id }), 900);
+    G.UI.toast(tt('路书盖上了印章「', 'Logbook stamped: “') + st.name + tt('」。', '”. ') + st.line, 'story'); G.A.play('stamp'); G.UI.dirty = true;
     const y = G.W.h(st.x, st.z) + 1.6; for (let k = 0; k < 18; k++) { const a = k / 18 * 6.28; G.P.spawn({ x: st.x, y, z: st.z, vx: Math.cos(a) * 1.6, vy: 1.2 + rnd(), vz: Math.sin(a) * 1.6, life: 1.4, s0: 0.16, s1: 0.04, col: [1, 0.78, 0.4], a: 1, add: true, drag: 1.5 }); }
     G.dawnCheck(st);
     G.save();
@@ -406,7 +433,7 @@
     const prevDay = S.day, wasLit = G.fireLit();
     if (min > 3) { const h = min / 60; S.clock += h; while (S.clock >= 24) { S.clock -= 24; S.day++; } sum = G.Guests.sim(min); }
     sum.realMin = Math.round(sec / 60); sum.prevDay = prevDay; sum.fireOut = wasLit && !G.fireLit();
-    if (sum.fireOut) G.note('away', '火塘的火自己灭了，灰还是温的。');
+    if (sum.fireOut) G.note('away', 'fireout');
     return sum;
   };
   // 离线回来：把离开的时间折成游戏内分钟（最多 48 小时）
@@ -414,5 +441,5 @@
   // 临时导航（#142）：没有任务指向时，也能把补给站等地点标到小地图、车机和光柱上；开到跟前自动取消
   G.navTo = null;
   G.navTarget = function () { if (G.navTo) return G.navTo; const q = G.quest(); return q && q.target ? q.target() : null; };
-  G.setNav = function (t, label, k) { G.navTo = t ? { x: t.x, z: t.z, label, k: k || (label === '补给站' ? 'shop' : '') } : null; G.UI.dirty = true; };
+  G.setNav = function (t, label, k) { G.navTo = t ? { x: t.x, z: t.z, label, k: k || (label === tt('补给站', 'Supply stop') ? 'shop' : '') } : null; G.UI.dirty = true; };
 })();

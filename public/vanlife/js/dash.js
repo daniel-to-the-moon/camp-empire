@@ -4,7 +4,7 @@
 (function () {
   const M = G.M, clamp = G.clamp, damp = G.damp;
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-  const FONT = '"PingFang SC","Microsoft YaHei",sans-serif';
+  const FONT = '"PingFang SC","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",sans-serif';
   const D = G.Dash = {
     t: 0, beepT: 0, radar: 99,
     init() {
@@ -32,7 +32,7 @@
       const b = C.rs.bodyM, p = this.camPitch, pos = M.tp(b, 0, 1.35, -2.9), tgt = M.tp(b, 0, 1.35 + Math.sin(p) * 10, -2.9 - Math.cos(p) * 10);
       RV.cam = { pos, target: tgt, fov: this.rev ? 1.15 : 0.92, near: 0.1 };
     },
-    togglePip() { this.pipOn = !this.pipOn; G.UI.toast(this.pipOn ? '中控屏：一直显示后视画面（R 换回导航）' : '中控屏：导航，倒车时自动换成倒车影像'); },
+    togglePip() { this.pipOn = !this.pipOn; G.UI.toast(this.pipOn ? tt('中控屏：一直显示后视画面（R 换回导航）', 'Dash screen: rear view always on (R for nav)') : tt('中控屏：导航，倒车时自动换成倒车影像', 'Dash screen: nav, switching to the reverse camera in reverse')); },
     // 倒车雷达：从车尾往后扫，返回最近障碍的距离（米）
     scanRear() {
       const C = G.Car, W = G.W, s = Math.sin(C.yaw), c = Math.cos(C.yaw); let best = 99;
@@ -67,14 +67,14 @@
       dial(118, 100, 78, kmh / 100, ['0', '20', '40', '60', '80', '100'], C.boost > 0.3 ? '#ffb13d' : '#7fd6c8', 'km/h');
       x.fillStyle = '#fff3da'; x.font = 'bold 30px ' + FONT; x.textAlign = 'center'; x.fillText(Math.round(kmh), 118, 128);
       const fuel = S.fuel == null ? 100 : S.fuel;
-      dial(394, 100, 78, fuel / 100, ['E', '¼', '½', '¾', 'F'], fuel < 15 ? '#ff5a3c' : '#9cc36b', '油量 ' + Math.round(fuel) + '%');
+      dial(394, 100, 78, fuel / 100, ['E', '¼', '½', '¾', 'F'], fuel < 15 ? '#ff5a3c' : '#9cc36b', tt('油量 ', 'Fuel ') + Math.round(fuel) + '%');
       // 中间指示灯
       const lamp = (cx, cy, on, col, draw) => { x.globalAlpha = on ? 1 : 0.18; x.fillStyle = col; x.strokeStyle = col; draw(cx, cy); x.globalAlpha = 1; };
       const arrow = (dir) => (cx, cy) => { x.beginPath(); x.moveTo(cx + dir * 14, cy); x.lineTo(cx - dir * 2, cy - 11); x.lineTo(cx - dir * 2, cy - 4); x.lineTo(cx - dir * 14, cy - 4); x.lineTo(cx - dir * 14, cy + 4); x.lineTo(cx - dir * 2, cy + 4); x.lineTo(cx - dir * 2, cy + 11); x.closePath(); x.fill(); };
       lamp(226, 40, C.sigL && C.blinkOn, '#5fe27a', arrow(-1)); lamp(286, 40, C.sigR && C.blinkOn, '#5fe27a', arrow(1));
       lamp(256, 82, C.headOn, '#7fb4ff', (cx, cy) => { x.beginPath(); x.arc(cx + 2, cy, 10, -Math.PI / 2, Math.PI / 2); x.closePath(); x.fill(); for (let i = -1; i <= 1; i++) x.fillRect(cx - 18, cy + i * 6 - 1.5, 10, 3); });
       lamp(226, 122, fuel < 15 && (this.t * 2 % 1 < 0.6), '#ffb13d', (cx, cy) => { x.fillRect(cx - 8, cy - 10, 12, 20); x.fillRect(cx + 5, cy - 6, 4, 12); });
-      lamp(286, 122, C.boost > 0.3, '#ffb13d', (cx, cy) => { x.font = 'bold 16px ' + FONT; x.textAlign = 'center'; x.fillText('加速', cx, cy); });
+      lamp(286, 122, C.boost > 0.3, '#ffb13d', (cx, cy) => { x.font = 'bold 16px ' + FONT; x.textAlign = 'center'; x.fillText(tt('加速', 'Boost'), cx, cy); });
       x.fillStyle = '#fff3da'; x.font = 'bold 26px ' + FONT; x.textAlign = 'center'; x.fillText(C.v < -0.05 ? 'R' : Math.abs(C.v) < 0.05 ? 'P' : 'D', 256, 166);
       G.R.updateTex(this.clTex, this.cl);
     },
@@ -84,7 +84,7 @@
       x.clearRect(0, 0, W, H); x.fillStyle = '#101418'; if (!showCam) x.fillRect(0, 0, W, H);
       if (showCam && !this.rev) {
         // R 常开的后视画面：只有标签，没有辅助线
-        x.fillStyle = 'rgba(16,20,24,.72)'; x.fillRect(0, 0, W, 36); x.fillStyle = '#c9d6d6'; x.font = '16px ' + FONT; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText('后视画面　R 换回导航', 14, 19);
+        x.fillStyle = 'rgba(16,20,24,.72)'; x.fillRect(0, 0, W, 36); x.fillStyle = '#c9d6d6'; x.font = '16px ' + FONT; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(tt('后视画面　R 换回导航', 'Rear view   R: nav'), 14, 19);
       } else if (showCam) {
         // 倒车影像叠层：贴图底下是实时车尾画面，这里只画辅助线、距离和标签（透明底）
         const d = this.radar, zone = d < 0.6 ? 3 : d < 1.4 ? 2 : d < 2.4 ? 1 : 0, cols = ['#5fe27a', '#ffd25a', '#ff5a3c'];
@@ -97,8 +97,8 @@
           x.beginPath(); x.moveTo(W / 2 - w1 + b1, y1); x.lineTo(W / 2 - w1 + b1 + 16, y1); x.moveTo(W / 2 + w1 + b1, y1); x.lineTo(W / 2 + w1 + b1 - 16, y1); x.stroke();
         }
         x.globalAlpha = 1; x.fillStyle = 'rgba(16,20,24,.72)'; x.fillRect(0, 0, W, 40);
-        x.fillStyle = zone ? cols[zone - 1] : '#fff3da'; x.font = 'bold 24px ' + FONT; x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText(d < 4.2 ? d.toFixed(1) + ' m' : '无障碍', W - 14, 21);
-        x.fillStyle = '#c9d6d6'; x.font = '16px ' + FONT; x.textAlign = 'left'; x.fillText('倒车影像', 14, 21);
+        x.fillStyle = zone ? cols[zone - 1] : '#fff3da'; x.font = 'bold 24px ' + FONT; x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText(d < 4.2 ? d.toFixed(1) + ' m' : tt('无障碍', 'Clear'), W - 14, 21);
+        x.fillStyle = '#c9d6d6'; x.font = '16px ' + FONT; x.textAlign = 'left'; x.fillText(tt('倒车影像', 'Reverse camera'), 14, 21);
       } else if (this.rev) {
         // 倒车雷达：车尾俯视 + 三档距离弧
         x.fillStyle = '#1c2a2c'; x.fillRect(0, 0, W, H);
@@ -106,8 +106,8 @@
         const d = this.radar, zone = d < 0.6 ? 3 : d < 1.4 ? 2 : d < 2.4 ? 1 : 0, cols = ['#5fe27a', '#ffd25a', '#ff5a3c'];
         for (let i = 0; i < 3; i++) { const lit = zone >= 3 - i; x.strokeStyle = lit ? cols[2 - i] : '#2f3e40'; x.lineWidth = 14; x.beginPath(); x.arc(W / 2, 34, 70 + i * 30, Math.PI * 0.28, Math.PI * 0.72); x.stroke(); }
         x.fillStyle = '#fff3da'; x.font = 'bold 30px ' + FONT; x.textAlign = 'center'; x.textBaseline = 'middle';
-        x.fillText(d < 4.2 ? d.toFixed(1) + ' m' : '后方无障碍', W / 2, 196);
-        x.fillStyle = '#8fa3a3'; x.font = '15px ' + FONT; x.textAlign = 'left'; x.fillText('倒车雷达', 14, 22);
+        x.fillText(d < 4.2 ? d.toFixed(1) + ' m' : tt('后方无障碍', 'Clear behind'), W / 2, 196);
+        x.fillStyle = '#8fa3a3'; x.font = '15px ' + FONT; x.textAlign = 'left'; x.fillText(tt('倒车雷达', 'Parking radar'), 14, 22);
       } else {
         // 导航：车头朝上的小地图 + 去当前任务目标的方向线
         const base = G.UI.miniBase, S = G.UI.miniS, Z = 2.4;
@@ -119,7 +119,7 @@
         x.fillStyle = '#2a2530'; x.beginPath(); x.moveTo(W / 2, H * 0.62 - 13); x.lineTo(W / 2 + 10, H * 0.62 + 10); x.lineTo(W / 2, H * 0.62 + 4); x.lineTo(W / 2 - 10, H * 0.62 + 10); x.closePath(); x.fill(); x.strokeStyle = '#fff3da'; x.lineWidth = 2; x.stroke();
         x.fillStyle = 'rgba(16,20,24,.82)'; x.fillRect(0, 0, W, 46);
         x.fillStyle = '#fff3da'; x.font = 'bold 19px ' + FONT; x.textAlign = 'left'; x.textBaseline = 'middle';
-        const name = t && t.label ? '去' + t.label : q ? q.t : '随便开开'; x.fillText(name.length > 12 ? name.slice(0, 12) + '…' : name, 14, 24);
+        const name = t && t.label ? tt('去', 'To ') + t.label : q ? q.t : tt('随便开开', 'Just cruising'); x.fillText(name.length > 12 ? name.slice(0, 12) + '…' : name, 14, 24);
         if (t) { const dd = Math.hypot(t.x - C.x, t.z - C.z); x.textAlign = 'right'; x.fillStyle = '#ffb13d'; x.fillText(dd > 999 ? (dd / 1000).toFixed(1) + ' km' : Math.round(dd) + ' m', W - 14, 24); }
         const h = G.S.clock | 0, m = Math.floor((G.S.clock - h) * 60); x.fillStyle = '#8fa3a3'; x.font = '14px ' + FONT; x.textAlign = 'right'; x.fillText((h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m, W - 12, H - 14);
       }

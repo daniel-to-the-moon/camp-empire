@@ -11,7 +11,7 @@
   function boot() {
     const cv = $('stage');
     let ok = false; try { ok = G.R.init(cv); } catch (e) { ok = false; console.error(e); }
-    if (!ok) { const el = $('err'); el.style.display = 'flex'; el.textContent = '这台设备的浏览器不支持 WebGL2，画面开不起来。换一个新一点的浏览器再试试。'; return; }
+    if (!ok) { const el = $('err'); el.style.display = 'flex'; el.textContent = tt('这台设备的浏览器不支持 WebGL2，画面开不起来。换一个新一点的浏览器再试试。', 'This device’s browser does not support WebGL2, so the game cannot draw. Please try a newer browser.'); return; }
     G.W.build(); G.W.buildDynamic(); G.buildModels();
     const had = G.load() && G.S.started;
     G.Guests.init(); G.Birds.init();
@@ -28,8 +28,8 @@
     G.A.init(); const S = G.S, first = !S.started; S.started = true; G.playing = true; document.body.classList.remove('pre'); G.UI.close(); G.Cam.snap = true; G.Cam.reset();
     const gift = G.dailyGift();
     if (first) {
-      G.note('moment', '把' + G.vanName({ paint: S.paint, variant: S.variant }) + '停进了暮色山谷的家位。', 'start'); setTimeout(() => G.takePhoto('第一天的家位'), 1500);
-      G.UI.toast('欢迎来到暮色山谷。第一天的见面礼：' + (gift ? gift.gold : 30) + ' 金。', 'good'); setTimeout(() => G.UI.toast('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。'), 2600);
+      G.note('moment', 'start', { paint: S.paint, variant: S.variant }); setTimeout(() => G.takePhoto('phFirst'), 1500);
+      G.UI.toast(tt('欢迎来到暮色山谷。第一天的见面礼：', 'Welcome to Dusk Valley. Your day-one welcome gift: ') + (gift ? gift.gold : 30) + tt(' 金。', ' gold.'), 'good'); setTimeout(() => G.UI.toast(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.')), 2600);
     } else if (gift || (comeBackSum && comeBackSum.minutes > 3)) {
       // 回访：先拍一张“回来时的营地”，再翻开日历
       const sum = comeBackSum; comeBackSum = null; G.UI.openReturn(sum, gift, null);
@@ -38,14 +38,14 @@
     G.UI.dirty = true; G.save();
   };
   G.goHome = function () {
-    if (!G.playing) return; const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Car.tele = 8; G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast('回到家位了。'); G.A.play('pop');
+    if (!G.playing) return; const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Car.tele = 8; G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast(tt('回到家位了。', 'Back at the home pitch.')); G.A.play('pop');
   };
 
   // 不在补给站门口按 B：把补给站标进导航，告诉玩家方向和距离（#142）
   G.navShop = function () {
     const W = G.W, P = G.Me.mode === 'drive' ? G.Car : G.Me, d = Math.round(Math.hypot(W.SHOP.x - P.x, W.SHOP.z - P.z));
-    if (G.navTo && G.navTo.label === '补给站') { G.setNav(null); G.UI.toast('导航：已取消补给站'); return; }
-    G.setNav(W.SHOP, '补给站'); G.UI.toast('补给站在旧镇，还有 ' + d + ' 米。已标在小地图和车机上，跟着橙色光柱开。到门口再按 B（手机点「进补给站」）。');
+    if (G.navTo && G.navTo.label === tt('补给站', 'Supply stop')) { G.setNav(null); G.UI.toast(tt('导航：已取消补给站', 'Nav: supply stop cancelled')); return; }
+    G.setNav(W.SHOP, tt('补给站', 'Supply stop')); G.UI.toast(tt('补给站在旧镇，还有 ', 'The supply stop is in Old Town, ') + d + tt(' 米。已标在小地图和车机上，跟着橙色光柱开。到门口再按 B（手机点「进补给站」）。', ' m away. It is marked on the minimap and the dash screen; follow the orange beam. Press B at the door (tap “Enter supply” on a phone).'));
   };
   /* ---------- 给 agent 和试玩复现用的直达入口（#159 讨论中的提案，结论出来前随时可以改或撤）----------
      沙盒：地址栏带参数打开，例如 /vanlife/?auto=1&skip=1&goto=hill&time=6&view=first
@@ -53,10 +53,10 @@
        控制台：Vanilo.goto('lake') 直接到达 / Vanilo.time(6) / Vanilo.view('first') / Vanilo.skipGuide()
      正式存档：Vanilo.places() 和 Vanilo.state() 只读；Vanilo.goto('lake') 只把导航标到那儿，不传送；time 和 skipGuide 不生效。 */
   G.PLACES = () => { const W = G.W, hp = W.pitches[0], st = (id) => W.STAMPS.find(s => s.id === id); return {
-    home: { x: hp.x, z: hp.z, yaw: hp.yaw, name: '家位' }, shop: { x: 78, z: -65.5, yaw: Math.PI, name: '旧镇补给站' }, gate: { x: 0, z: -38, yaw: 0, name: '营地大门' },
-    lake: { x: st('lake').x + 4, z: st('lake').z - 3, yaw: -1.9, name: '镜湖' }, hill: { x: W.HILL.x + 2, z: W.HILL.z + 2, yaw: Math.PI / 2, name: '日出坡' },
-    woods: { x: W.WOODS.x, z: W.WOODS.z - 4, yaw: 0, name: '松林空地' }, mill: { x: W.MILL.x - 5, z: W.MILL.z - 3, yaw: 0.6, name: '麦田风车' }, ford: { x: W.FORD.x - 8, z: W.FORD.z - 13, yaw: 0.55, name: '浅滩' },
-    fire: { x: W.FIRE.x + 2.4, z: W.FIRE.z - 2.4, yaw: -0.8, name: '火塘', foot: true }, jar: { x: W.JAR.x + 1.4, z: W.JAR.z, yaw: -1.57, name: '铁皮罐', foot: true } }; };
+    home: { x: hp.x, z: hp.z, yaw: hp.yaw, name: tt('家位', 'Home pitch') }, shop: { x: 78, z: -65.5, yaw: Math.PI, name: tt('旧镇补给站', 'Old Town Supply') }, gate: { x: 0, z: -38, yaw: 0, name: tt('营地大门', 'Camp gate') },
+    lake: { x: st('lake').x + 4, z: st('lake').z - 3, yaw: -1.9, name: tt('镜湖', 'Mirror Lake') }, hill: { x: W.HILL.x + 2, z: W.HILL.z + 2, yaw: Math.PI / 2, name: tt('日出坡', 'Sunrise Hill') },
+    woods: { x: W.WOODS.x, z: W.WOODS.z - 4, yaw: 0, name: tt('松林空地', 'Pine Clearing') }, mill: { x: W.MILL.x - 5, z: W.MILL.z - 3, yaw: 0.6, name: tt('麦田风车', 'Wheatfield Windmill') }, ford: { x: W.FORD.x - 8, z: W.FORD.z - 13, yaw: 0.55, name: tt('浅滩', 'The Ford') },
+    fire: { x: W.FIRE.x + 2.4, z: W.FIRE.z - 2.4, yaw: -0.8, name: tt('火塘', 'Fire pit'), foot: true }, jar: { x: W.JAR.x + 1.4, z: W.JAR.z, yaw: -1.57, name: tt('铁皮罐', 'Tin jar'), foot: true } }; };
   G.goto = function (id) {
     const p = G.PLACES()[id]; if (!p || !G.playing) return false; const C = G.Car, Me = G.Me;
     if (!G.SANDBOX) { G.setNav(p, p.name, 'p_' + id); return 'nav'; }
@@ -66,7 +66,7 @@
   };
   window.Vanilo = {
     sandbox: G.SANDBOX,
-    places: () => Object.entries(G.PLACES()).map(([id, p]) => id + '：' + p.name),
+    places: () => Object.entries(G.PLACES()).map(([id, p]) => id + tt('：', ': ') + p.name),
     goto: (id) => G.goto(id),
     time: (h) => { if (!G.SANDBOX) return false; G.S.clock = ((+h % 24) + 24) % 24; return G.Env.label(G.S.clock); },
     view: (v) => { G.Cam.mode = v === 'first' && G.Me.mode === 'drive' ? 1 : v === 'far' ? 2 : 0; G.Cam.snap = true; return G.Cam.names[G.Cam.mode]; },
@@ -75,7 +75,7 @@
   };
   function urlHooks() {
     if (!G.SANDBOX) return; const q = new URLSearchParams(location.search);
-    const chip = document.createElement('span'); chip.className = 'chip sand'; chip.id = 'cSand'; chip.title = '从带参数的链接打开：从新档开始，不读也不写你的正式存档'; chip.textContent = '沙盒 · 不动存档'; document.getElementById('stats').appendChild(chip);
+    const chip = document.createElement('span'); chip.className = 'chip sand'; chip.id = 'cSand'; chip.title = tt('从带参数的链接打开：从新档开始，不读也不写你的正式存档', 'Opened from a link with parameters: starts from a new save and never reads or writes your real save'); chip.textContent = tt('沙盒 · 不动存档', 'Sandbox · save untouched'); document.getElementById('stats').appendChild(chip);
     if (q.get('auto') === '1' && !G.playing) G.begin();
     if (!G.playing) return;
     if (q.get('skip') === '1') G.endGuide(true); if (q.get('time') != null) window.Vanilo.time(q.get('time'));
@@ -99,15 +99,15 @@
       else if (k === 'h') { if (driving) G.Car.horn(); }
       else if (k === 'f') { if (driving) G.Car.horn(); else { fHeld = true; clearTimeout(fTimer); fTimer = setTimeout(() => { if (fHeld) { fHeld = false; UI.openWheel(); } }, 380); } }   // 短按招手，长按表情轮（#158）
       else if (k === 'l') G.Car.cycleLights();
-      else if (k === 't') { if (driving) G.Car.toggleAwning(); else UI.toast('回车上再支帐子。'); }
+      else if (k === 't') { if (driving) G.Car.toggleAwning(); else UI.toast(tt('回车上再支帐子。', 'Get back in the van to open the awning.')); }
       else if (k === 'v') G.Cam.cycle();
       else if (k === 'r') { if (driving) G.Dash.togglePip(); }
       else if (k === 'c') { G.Cam.reset(); G.Cam.yaw = G.Car.yaw; }
-      else if (k === '1') { G.Cam.mode = 1; G.Cam.cycle(); } else if (k === '2') { G.Cam.mode = 0; G.Cam.cycle(); } else if (k === '3') { G.Cam.mode = 2; G.Cam.snap = true; UI.toast('视角：远眺（按 V 回到跟随）'); }
+      else if (k === '1') { G.Cam.mode = 1; G.Cam.cycle(); } else if (k === '2') { G.Cam.mode = 0; G.Cam.cycle(); } else if (k === '3') { G.Cam.mode = 2; G.Cam.snap = true; UI.toast(tt('视角：远眺（按 V 回到跟随）', 'View: far (press V for follow)')); }
       else if (k === 'j') UI.openBook();
       else if (k === 'k' && !driving) G.Car.fob();
-      else if (k === 'k') { G.S.assist = !G.S.assist; UI.toast(G.S.assist ? '车道保持：开（松开方向时帮你沿着路走）' : '车道保持：关'); }
-      else if (k === 'm') { G.A.setMute(!G.S.mute); UI.toast(G.S.mute ? '声音已关' : '声音已开'); }
+      else if (k === 'k') { G.S.assist = !G.S.assist; UI.toast(G.S.assist ? tt('车道保持：开（松开方向时帮你沿着路走）', 'Lane keeping: on (follows the road when you let go of the steering)') : tt('车道保持：关', 'Lane keeping: off')); }
+      else if (k === 'm') { G.A.setMute(!G.S.mute); UI.toast(G.S.mute ? tt('声音已关', 'Sound off') : tt('声音已开', 'Sound on')); }
     });
     window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys[k] = false; G.UI.keyVis(k, false); if (k === 'f' && fHeld) { fHeld = false; clearTimeout(fTimer); if (G.playing && !G.UI.modal && G.Me.mode !== 'drive') G.Me.doWave(); } });
     window.addEventListener('blur', () => { for (const k in keys) { keys[k] = false; G.UI.keyVis(k, false); } });
@@ -141,7 +141,7 @@
       if (document.hidden) { G.save(); hiddenAt = Date.now(); hiddenSim = 0; return; }
       last = 0; if (!hiddenAt || !G.playing) return;
       const sec = (Date.now() - hiddenAt) / 1000 - hiddenSim; hiddenAt = 0;
-      const sum = G.catchUp(sec); if (sum.arrivals > 0 || sum.gold > 0) G.UI.toast('你离开的这 ' + Math.max(1, sum.realMin) + ' 分钟：来了 ' + sum.arrivals + ' 位露营者，铁皮罐多了 ' + sum.gold + ' 金。', 'good');
+      const sum = G.catchUp(sec); if (sum.arrivals > 0 || sum.gold > 0) G.UI.toast(tt('你离开的这 ', 'In the ') + Math.max(1, sum.realMin) + tt(' 分钟：来了 ', ' min you were away, ') + sum.arrivals + tt(' 位露营者，铁皮罐多了 ', ' campers came and the tin jar gained ') + sum.gold + tt(' 金。', ' gold.'), 'good');
       G.UI.dirty = true; G.save();
     });
     window.addEventListener('pagehide', () => G.save());
@@ -162,7 +162,7 @@
     for (const w of W.woodSpots) {
       if (w.gone) { if (now > w.back) w.gone = false; continue; }
       if (Math.hypot(w.x - P.x, w.z - P.z) < (driving ? 2.5 : 1.8)) {
-        if (S.wood >= G.woodCap()) { if (woodCool <= 0) { woodCool = 5; G.UI.toast('柴火带满了（' + G.woodCap() + ' 捆）。' + (S.up.rack ? '' : '装了车顶架能多带。')); } continue; }
+        if (S.wood >= G.woodCap()) { if (woodCool <= 0) { woodCool = 5; G.UI.toast(tt('柴火带满了（', 'Firewood is full (') + G.woodCap() + tt(' 捆）。', ' bundles). ') + (S.up.rack ? '' : tt('装了车顶架能多带。', 'A roof rack lets you carry more.'))); } continue; }
         w.gone = true; w.back = now + 9; S.wood++; G.ev('wood'); G.A.play('wood'); G.UI.dirty = true;
         const y = W.h(w.x, w.z) + 0.5; for (let k = 0; k < 10; k++) G.P.spawn({ x: w.x, y, z: w.z, vx: (rnd() - 0.5) * 3, vy: 1.5 + rnd() * 2, vz: (rnd() - 0.5) * 3, grav: 5, life: 0.8, s0: 0.14, s1: 0.04, col: [1, 0.85, 0.45], a: 1, add: true });
       }
@@ -171,26 +171,26 @@
     for (const s of W.STAMPS) if (Math.hypot(s.x - P.x, s.z - P.z) < (driving ? 4.6 : 2.8)) { if (!S.stamps[s.id]) G.stamp(s); else G.dawnCheck(s); }
     if (G.navTo && Math.hypot(G.navTo.x - P.x, G.navTo.z - P.z) < 12) { G.setNav(null); }
     if (G.isDawn() && !S.today.dawnhill && Math.hypot(W.HILL.x - P.x, W.HILL.z - P.z) < 13) G.ev('dawnhill');
-    if (W.inTown(P.x, P.z) && Math.hypot(W.SHOP.x - P.x, W.SHOP.z - P.z) < 12) { G.ev('shop'); list.push({ k: 'B', t: '进补给站', fn: () => G.UI.openShop() }); }
+    if (W.inTown(P.x, P.z) && Math.hypot(W.SHOP.x - P.x, W.SHOP.z - P.z) < 12) { G.ev('shop'); list.push({ k: 'B', t: tt('进补给站', 'Enter supply'), s: tt('进站', 'Shop'), fn: () => G.UI.openShop() }); }
     if (driving) {
-      if (Math.abs(C.v) < 0.4) list.unshift({ k: 'E', t: '下车', fn: () => Me.exitVan() });
-      if (S.up.awning && Math.abs(C.v) < 0.3) list.push({ k: 'T', t: C.awningOpen ? '收起侧边帐' : '支开侧边帐', fn: () => C.toggleAwning() });
+      if (Math.abs(C.v) < 0.4) list.unshift({ k: 'E', t: tt('下车', 'Get out'), s: tt('下车', 'Out'), fn: () => Me.exitVan() });
+      if (S.up.awning && Math.abs(C.v) < 0.3) list.push({ k: 'T', t: C.awningOpen ? tt('收起侧边帐', 'Fold the side awning') : tt('支开侧边帐', 'Open the side awning'), fn: () => C.toggleAwning() });
     } else if (Me.mode === 'sit') {
-      list.push({ k: 'E', t: '起身', fn: () => Me.stand() });
+      list.push({ k: 'E', t: tt('起身', 'Stand up'), s: tt('起身', 'Up'), fn: () => Me.stand() });
       if (Me.sitAt === W.SEAT && G.fireLit()) { if (!S.today.sitfire) G.ev('sitfire'); if (G.isNight()) { G.ev('sit'); if (!S.cards.stars) G.grantCard('stars'); } }
       else if (Me.sitAt.pier) { if (!S.today.sitpier) G.ev('sitpier'); if (!S.today.duskpier && S.clock > 16.8 && S.clock < 19.7) G.ev('duskpier'); }
     } else {
       const cand = [];
-      const dv = Math.hypot(C.x - Me.x, C.z - Me.z); if (dv < 3.4) cand.push([dv - 0.8, { k: 'E', t: '上车', fn: () => { Me.enterVan(); G.Cam.off = 0; } }]);
+      const dv = Math.hypot(C.x - Me.x, C.z - Me.z); if (dv < 3.4) cand.push([dv - 0.8, { k: 'E', t: tt('上车', 'Get in'), s: tt('上车', 'In'), fn: () => { Me.enterVan(); G.Cam.off = 0; } }]);
       const df = Math.hypot(W.FIRE.x - Me.x, W.FIRE.z - Me.z);
-      if (df < 4.2) { if (!G.fireLit()) cand.push([df - 1.5, { k: 'E', t: '生火（用 3 捆柴，现有 ' + S.wood + '）', s: '生火', fn: () => G.lightFire() }]); else cand.push([df - 1.5, { k: 'E', t: '在火边坐下', s: '坐下', fn: () => Me.sit(W.SEAT) }]); }
-      const dj = Math.hypot(W.JAR.x - Me.x, W.JAR.z - Me.z); if (dj < 2.8) cand.push([dj - 1, { k: 'E', t: S.pending > 0 ? '收取 ' + S.pending + ' 金' : '看看铁皮罐', s: S.pending > 0 ? '收取' : '罐子', fn: () => G.collect() }]);
-      const dp = Math.hypot(W.PIER_END.x - Me.x, W.PIER_END.z - Me.z); if (dp < 2.2) cand.push([dp, { k: 'E', t: '在栈桥边朝西坐下', s: '坐下', fn: () => Me.sit(PIER_SEAT || (PIER_SEAT = { x: W.PIER_END.x, z: W.PIER_END.z, yaw: W.PIER.rot, h: -0.28, pier: 1 })) }]);
-      const dh = Math.hypot(W.HILL.x - 3.5 - Me.x, W.HILL.z - 1.5 - Me.z); if (dh < 2.6) cand.push([dh, { k: 'E', t: '在长椅上朝东坐下', s: '坐下', fn: () => Me.sit({ x: W.HILL.x - 3.5, z: W.HILL.z - 1.5, yaw: 2.2, h: 0.47, hill: 1 }) }]);
-      if (dv > 14) list.push({ k: 'K', t: '钥匙找车', fn: () => C.fob() });
+      if (df < 4.2) { if (!G.fireLit()) cand.push([df - 1.5, { k: 'E', t: tt('生火（用 3 捆柴，现有 ', 'Light a fire (uses 3 bundles, you have ') + S.wood + tt('）', ')'), s: tt('生火', 'Light fire'), fn: () => G.lightFire() }]); else cand.push([df - 1.5, { k: 'E', t: tt('在火边坐下', 'Sit by the fire'), s: tt('坐下', 'Sit'), fn: () => Me.sit(W.SEAT) }]); }
+      const dj = Math.hypot(W.JAR.x - Me.x, W.JAR.z - Me.z); if (dj < 2.8) cand.push([dj - 1, { k: 'E', t: S.pending > 0 ? tt('收取 ', 'Collect ') + S.pending + tt(' 金', ' gold') : tt('看看铁皮罐', 'Check the tin jar'), s: S.pending > 0 ? tt('收取', 'Collect') : tt('罐子', 'Jar'), fn: () => G.collect() }]);
+      const dp = Math.hypot(W.PIER_END.x - Me.x, W.PIER_END.z - Me.z); if (dp < 2.2) cand.push([dp, { k: 'E', t: tt('在栈桥边朝西坐下', 'Sit on the pier facing west'), s: tt('坐下', 'Sit'), fn: () => Me.sit(PIER_SEAT || (PIER_SEAT = { x: W.PIER_END.x, z: W.PIER_END.z, yaw: W.PIER.rot, h: -0.28, pier: 1 })) }]);
+      const dh = Math.hypot(W.HILL.x - 3.5 - Me.x, W.HILL.z - 1.5 - Me.z); if (dh < 2.6) cand.push([dh, { k: 'E', t: tt('在长椅上朝东坐下', 'Sit on the bench facing east'), s: tt('坐下', 'Sit'), fn: () => Me.sit({ x: W.HILL.x - 3.5, z: W.HILL.z - 1.5, yaw: 2.2, h: 0.47, hill: 1 }) }]);
+      if (dv > 14) list.push({ k: 'K', t: tt('钥匙找车', 'Find van'), fn: () => C.fob() });
       cand.sort((a, b) => a[0] - b[0]); if (cand.length) list.unshift(cand[0][1]);
       let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
-      if (near) list.push({ k: 'F', t: '招手', fn: () => Me.doWave() });
+      if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), fn: () => Me.doWave() });
     }
     G.UI.setPrompts(G.UI.modal || !G.playing ? [] : list);
   }

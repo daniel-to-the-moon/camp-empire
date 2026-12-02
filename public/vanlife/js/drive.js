@@ -67,18 +67,18 @@
       if (pm > 0.0005) {
         nx += px; nz += pz; yaw += clamp(tq * 0.1, -0.05, 0.05);
         const hit = Math.abs(v0); v *= Math.max(S.up.bullbar ? 0.55 : 0.35, 1 - pm * 4);
-        if (hit > 2.2 && this.bumpCool <= 0) { this.bumpCool = 0.7; this.s.vp += (v0 > 0 ? -1 : 1) * 0.9; this.s.vy += 0.8; G.Cam.shake = 0.35; G.A.play('bump'); G.UI.say('driver', ['哎呀', '咚', '轻点轻点', '抱歉抱歉'][rnd() * 4 | 0], 1.3); }
+        if (hit > 2.2 && this.bumpCool <= 0) { this.bumpCool = 0.7; this.s.vp += (v0 > 0 ? -1 : 1) * 0.9; this.s.vy += 0.8; G.Cam.shake = 0.35; G.A.play('bump'); G.UI.say('driver', [tt('哎呀', 'Oops'), tt('咚', 'Thunk'), tt('轻点轻点', 'Easy, easy'), tt('抱歉抱歉', 'Sorry, sorry')][rnd() * 4 | 0], 1.3); }
       }
       // 边界
-      const lim = W.LIMIT; if (Math.abs(nx) > lim || Math.abs(nz) > lim) { nx = clamp(nx, -lim, lim); nz = clamp(nz, -lim, lim); v *= 0.6; if (this.toastCool <= 0) { this.toastCool = 6; G.UI.toast('再往外的山路还没修好。下一版去更远的地方。'); } }
+      const lim = W.LIMIT; if (Math.abs(nx) > lim || Math.abs(nz) > lim) { nx = clamp(nx, -lim, lim); nz = clamp(nz, -lim, lim); v *= 0.6; if (this.toastCool <= 0) { this.toastCool = 6; G.UI.toast(tt('再往外的山路还没修好。下一版去更远的地方。', 'The mountain road beyond here is not finished yet. Farther places come in the next version.')); } }
       // 涉水
       const pr = v >= 0 ? 2.0 : -2.0, dp = W.WATER - W.h(nx + sn * pr, nz + cs * pr), wade = S.up.snorkel ? 0.64 : 0.24;
       if (dp > wade) {
         nx = this.x; nz = this.z; v = -v * 0.25;
-        if (this.toastCool <= 0) { this.toastCool = 5; const nearFord = Math.hypot(this.x - W.FORD.x, this.z - W.FORD.z) < 26; G.UI.toast(nearFord && !S.up.snorkel ? '水有点深。补给站有涉水喉，装上就能从路标这里过河。' : '这里水太深了，换条路吧。'); }
+        if (this.toastCool <= 0) { this.toastCool = 5; const nearFord = Math.hypot(this.x - W.FORD.x, this.z - W.FORD.z) < 26; G.UI.toast(nearFord && !S.up.snorkel ? tt('水有点深。补给站有涉水喉，装上就能从路标这里过河。', 'The water is a bit deep. The supply stop has a snorkel; with it you can cross the river here at the signpost.') : tt('这里水太深了，换条路吧。', 'The water is too deep here. Try another way.')); }
       }
       const moved = Math.hypot(nx - this.x, nz - this.z); this.moved = moved;
-      if (active && moved > 0) { if (this.tele > 0) this.tele -= moved; S.stats.dist += moved; G.ev('dist', moved); if (S.fuel == null) S.fuel = 100; const was = S.fuel; S.fuel = Math.max(0, S.fuel - moved * (0.016 + (this.boost || 0) * 0.012)); if (was >= 15 && S.fuel < 15) G.UI.toast('油不多了，旧镇补给站可以加油。'); if (was > 0 && S.fuel <= 0) G.UI.toast('油见底了。还能慢慢挪到补给站，路上不着急。'); }
+      if (active && moved > 0) { if (this.tele > 0) this.tele -= moved; S.stats.dist += moved; G.ev('dist', moved); if (S.fuel == null) S.fuel = 100; const was = S.fuel; S.fuel = Math.max(0, S.fuel - moved * (0.016 + (this.boost || 0) * 0.012)); if (was >= 15 && S.fuel < 15) G.UI.toast(tt('油不多了，旧镇补给站可以加油。', 'Fuel is getting low. You can fill up at Old Town Supply.')); if (was > 0 && S.fuel <= 0) G.UI.toast(tt('油见底了。还能慢慢挪到补给站，路上不着急。', 'The tank is empty. You can still crawl to the supply stop; no rush on the way.')); }
       this.x = nx; this.z = nz; this.yaw = yaw; this.v = v;
       const aL = (v - v0) / dt; this.aLong = damp(this.aLong, clamp(aL, -12, 12), 12, dt); this.aLat = damp(this.aLat, v * this.yawRate, 10, dt);
       this.spin += v * dt / VAN.R; this.reversing = v < -0.05;
@@ -104,14 +104,14 @@
       const night = G.env ? G.env.night : 0;
       this.idleT = Math.abs(v) < 0.05 ? (this.idleT || 0) + dt : 0;
       const wasOn = this.headOn; this.headOn = this.lightMode === 'on' || (this.lightMode === 'auto' && night > 0.35 && active && this.idleT < 10);
-      if (this.headOn && !wasOn && active && this.lightMode === 'auto' && this.t > 3) G.UI.say('driver', '天黑了，开灯', 1.6);
+      if (this.headOn && !wasOn && active && this.lightMode === 'auto' && this.t > 3) G.UI.say('driver', tt('天黑了，开灯', 'It’s dark, lights on'), 1.6);
       const wantL = active && st > 0.1, wantR = active && st < -0.1;   // 停着打方向也算，转向灯照闪
       if ((wantL && !this.sigL) || (wantR && !this.sigR)) this.blinkT = 0;
       this.sigL = wantL; this.sigR = wantR;
       if (wantL || wantR) { this.sigHold += dt; if (this.sigHold > 0.5) G.ev(wantL ? 'l' : 'r'); const was = this.blinkOn; this.blinkT += dt; this.blinkOn = (this.blinkT * 1.5) % 1 < 0.5; if (this.blinkOn !== was) G.A.play('tick'); } else { this.blinkOn = false; this.sigHold = 0; }
       // —— 家位、侧边帐 ——
       const hp = W.pitches[0]; this.atHome = Math.abs(this.x - hp.x) < 2.4 && Math.abs(this.z - hp.z) < 1.5 && Math.abs(Math.cos(this.yaw)) < 0.45;
-      if (this.awningOpen && Math.abs(v) > 0.6) { this.awningOpen = false; G.UI.toast('帐子自动收起来了。'); }
+      if (this.awningOpen && Math.abs(v) > 0.6) { this.awningOpen = false; G.UI.toast(tt('帐子自动收起来了。', 'The awning folded itself away.')); }
       this.awning = clamp(this.awning + (this.awningOpen ? dt : -dt * 1.6) / 1.1, 0, 1);
       // —— 扬尘、水花 ——
       const sp = Math.abs(v);
@@ -134,7 +134,7 @@
       this.headYaw = damp(this.headYaw, lookBack || clamp(this.steer * 1.5, -0.7, 0.7), 6, dt);
     },
     horn() {
-      if (this.hornT > 0) return; this.hornT = 0.5; G.A.play('horn'); G.ev('horn'); G.UI.say('driver', '嘀嘀', 0.9);
+      if (this.hornT > 0) return; this.hornT = 0.5; G.A.play('horn'); G.ev('horn'); G.UI.say('driver', tt('嘀嘀', 'Beep-beep'), 0.9);
       const y = this.rootY + 1.1, fx = this.x + Math.sin(this.yaw) * 3, fz = this.z + Math.cos(this.yaw) * 3;
       for (let k = 0; k < 10; k++) { const a = k / 10 * 6.28; G.P.spawn({ x: fx, y, z: fz, vx: Math.cos(a) * 3, vy: 0.6, vz: Math.sin(a) * 3, life: 0.5, s0: 0.1, s1: 0.22, col: [1, 0.92, 0.6], a: 0.9, add: true, drag: 2 }); }
       for (const e of G.Guests.list) if (e.st === 'parked' && Math.hypot(e.x - this.x, e.z - this.z) < 22) e.wave = 2;
@@ -142,14 +142,14 @@
     },
     // #157：下车后按 K（钥匙）：车灯闪、嘀嘀两声、小地图和光柱标出车的位置
     fob() {
-      const Me = G.Me, d = Math.round(Math.hypot(this.x - Me.x, this.z - Me.z)); this.fobT = 4.4; G.A.play('fob'); G.setNav(this, '我的车', 'car');
-      G.UI.toast(d < 14 ? '嘀嘀。车就在旁边，灯在闪。' : '嘀嘀。车在 ' + d + ' 米外，灯在闪；小地图、方向条和橙色光柱都标出来了。');
+      const Me = G.Me, d = Math.round(Math.hypot(this.x - Me.x, this.z - Me.z)); this.fobT = 4.4; G.A.play('fob'); G.setNav(this, tt('我的车', 'My van'), 'car');
+      G.UI.toast(d < 14 ? tt('嘀嘀。车就在旁边，灯在闪。', 'Beep-beep. The van is right here, lights flashing.') : tt('嘀嘀。车在 ', 'Beep-beep. The van is ') + d + tt(' 米外，灯在闪；小地图、方向条和橙色光柱都标出来了。', ' m away, lights flashing; it is marked on the minimap, the direction bar and by an orange beam.'));
     },
-    cycleLights() { this.lightMode = this.lightMode === 'auto' ? 'on' : this.lightMode === 'on' ? 'off' : 'auto'; G.A.play('tick'); G.UI.toast('大灯：' + ({ auto: '自动（天黑自己亮）', on: '常开', off: '关闭' })[this.lightMode]); },
+    cycleLights() { this.lightMode = this.lightMode === 'auto' ? 'on' : this.lightMode === 'on' ? 'off' : 'auto'; G.A.play('tick'); G.UI.toast(tt('大灯：', 'Headlights: ') + ({ auto: tt('自动（天黑自己亮）', 'auto (on when it gets dark)'), on: tt('常开', 'on'), off: tt('关闭', 'off') })[this.lightMode]); },
     toggleAwning() {
-      const S = G.S; if (!S.up.awning) { G.UI.toast('还没装侧边帐。旧镇补给站有。'); return; }
-      if (Math.abs(this.v) > 0.3) { G.UI.toast('停稳了再支帐子。'); return; }
-      this.awningOpen = !this.awningOpen; G.A.play('pop'); if (this.awningOpen && this.atHome) G.ev('awn'); else if (this.awningOpen) G.UI.toast('帐子支起来了。回家位支，露营者才看得见。');
+      const S = G.S; if (!S.up.awning) { G.UI.toast(tt('还没装侧边帐。旧镇补给站有。', 'No side awning yet. Old Town Supply has one.')); return; }
+      if (Math.abs(this.v) > 0.3) { G.UI.toast(tt('停稳了再支帐子。', 'Come to a stop before opening the awning.')); return; }
+      this.awningOpen = !this.awningOpen; G.A.play('pop'); if (this.awningOpen && this.atHome) G.ev('awn'); else if (this.awningOpen) G.UI.toast(tt('帐子支起来了。回家位支，露营者才看得见。', 'The awning is up. Open it at the home pitch so campers can see it.'));
     },
     draw(env, inside) {
       const S = G.S, s = this.s, night = env.night;
@@ -193,13 +193,13 @@
       return W.h(x, z);
     },
     exitVan() {
-      const C = G.Car; if (Math.abs(C.v) > 0.4) { G.UI.toast('停稳了再下车。'); return; }
+      const C = G.Car; if (Math.abs(C.v) > 0.4) { G.UI.toast(tt('停稳了再下车。', 'Come to a stop before getting out.')); return; }
       const c = Math.cos(C.yaw), s = Math.sin(C.yaw);
       for (const side of [1, -1]) {
         const x = C.x + side * 1.95 * c + 0.85 * s, z = C.z - side * 1.95 * s + 0.85 * c, p = G.W.push(x, z, 0.4);
         if (Math.hypot(p[0], p[1]) < 0.3 && G.W.WATER - G.W.h(x, z) < 0.2) { this.x = x + p[0]; this.z = z + p[1]; this.yaw = C.yaw + side * Math.PI / 2; this.mode = 'walk'; C.v = 0; G.A.play('pop'); this.hop = 0.25; G.Cam.yaw = Math.atan2(C.x - this.x, C.z - this.z) + 0.5; G.Cam.snap = true; return; }
       }
-      G.UI.toast('车门被挡住了，挪一下车再下。');
+      G.UI.toast(tt('车门被挡住了，挪一下车再下。', 'The door is blocked. Move the van a little, then get out.'));
     },
     enterVan() { this.mode = 'drive'; this.sitAt = null; G.A.play('pop'); },
     sit(spot) { this.mode = 'sit'; this.sitAt = spot; this.x = spot.x; this.z = spot.z; this.yaw = spot.yaw; },
@@ -207,10 +207,10 @@
     // 招手（#141）：13 米内停着的露营者都会回应；每次成功都记进路书并给一句提示，没人时说清楚为什么不算
     doWave() {
       if (this.wave > 0.4) return; this.wave = 1.6; const names = []; G.S.stats.waves = (G.S.stats.waves || 0) + 1;
-      G.UI.say('driver', ['嗨～', '你好呀', '这边这边'][rnd() * 3 | 0], 1.2);
-      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) { e.wave = 2.2; e.greeted = true; names.push(e.g.name); G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], ['你好呀', '嗨', '来啦', '晚上好'][rnd() * 4 | 0], 1.6); }
-      if (names.length) { G.S.stats.greets++; G.ev('greet'); G.A.play('chime'); G.UI.toast('向 ' + names.join('、') + ' 招了招手（路书里记了第 ' + G.S.stats.greets + ' 次）'); G.UI.dirty = true; }
-      else G.UI.toast('附近没有停好的露营者。走到 13 米内再招手。');
+      G.UI.say('driver', [tt('嗨～', 'Hi~'), tt('你好呀', 'Hello!'), tt('这边这边', 'Over here!')][rnd() * 3 | 0], 1.2);
+      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) { e.wave = 2.2; e.greeted = true; names.push(e.g.name); G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], [tt('你好呀', 'Hello!'), tt('嗨', 'Hi'), tt('来啦', 'You made it'), tt('晚上好', 'Good evening')][rnd() * 4 | 0], 1.6); }
+      if (names.length) { G.S.stats.greets++; G.ev('greet'); G.A.play('chime'); G.UI.toast(tt('向 ', 'You waved at ') + names.join(tt('、', ', ')) + tt(' 招了招手（路书里记了第 ', ' (wave no. ') + G.S.stats.greets + tt(' 次）', ' in the logbook)')); G.UI.dirty = true; }
+      else G.UI.toast(tt('附近没有停好的露营者。走到 13 米内再招手。', 'No parked campers nearby. Get within 13 m and wave again.'));
     },
     // #158：长按 F 打开表情轮。表情只是动作和气泡，附近的露营者会回应，不影响收入
     emote(k) {
@@ -285,10 +285,10 @@
      1 座舱：坐在后排往前看，方向盘、仪表、挂饰都在眼前
      2 远眺：固定朝向的小等距视角 */
   const Cam = G.Cam = {
-    mode: 0, yaw: Math.PI / 2, off: 0, pitch: 0.6, dist: 12.5, fov: 0.82, pos: [0, 10, -10], target: [0, 0, 0], shake: 0, t: 0, snap: true, names: ['跟随', '第一人称', '远眺'],
+    mode: 0, yaw: Math.PI / 2, off: 0, pitch: 0.6, dist: 12.5, fov: 0.82, pos: [0, 10, -10], target: [0, 0, 0], shake: 0, t: 0, snap: true, names: [tt('跟随', 'Follow'), tt('第一人称', 'First person'), tt('远眺', 'Far view')],
     cycle() {   // #152：V 只在「跟随（车后上方）」和「驾驶位第一人称」之间切；远眺留给数字键 3
-      if (Me.mode !== 'drive') { this.mode = 0; this.snap = true; G.UI.toast('下车后只有跟随视角。上车再按 V 换到驾驶位。'); return; }
-      this.mode = this.mode === 0 ? 1 : 0; this.snap = true; G.UI.toast(this.mode ? '视角：驾驶位第一人称（再按 V 回到跟随）' : '视角：跟随（拖动画面可以绕着车看）');
+      if (Me.mode !== 'drive') { this.mode = 0; this.snap = true; G.UI.toast(tt('下车后只有跟随视角。上车再按 V 换到驾驶位。', 'On foot there is only the follow view. Get in and press V for the driver’s seat.')); return; }
+      this.mode = this.mode === 0 ? 1 : 0; this.snap = true; G.UI.toast(this.mode ? tt('视角：驾驶位第一人称（再按 V 回到跟随）', 'View: first person from the driver’s seat (press V again for follow)') : tt('视角：跟随（拖动画面可以绕着车看）', 'View: follow (drag to look around the van)'));
     },
     drag(dx, dy) { if (this.mode === 1) return; this.off += dx * 0.006; this.yaw += dx * 0.006; this.pitch = clamp(this.pitch + dy * 0.004, 0.16, 1.3); },
     zoom(k) { this.dist = clamp(this.dist * k, 6.5, 30); },

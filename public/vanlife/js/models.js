@@ -6,12 +6,12 @@
   const M = G.M, hex = G.hex;
   // NAV：中控屏中心与朝向（#149：a = 0 摆正，x 往副驾侧挪开，不再压住仪表罩）；MIR：外后视镜镜面中心（x 取绝对值，左右对称）与尺寸
   const VAN = G.VAN = { L: 5.6, W: 2.1, WB: 3.4, FA: 1.75, RA: -1.65, TRACK: 0.97, R: 0.38, SILL: 1.42, NAV: { x: -0.17, y: 1.56, z: 1.68, a: 0 }, MIR: { x: 1.35, y: 1.7, z: 1.81, w: 0.22, h: 0.31 }, VARIANTS: [
-    { id: 'low', name: '低顶', H: 2.5, roll: 0.8, d: '重心低，过弯侧倾最小，钻树下、过门架都从容。车里得弯腰。' },
-    { id: 'high', name: '高顶', H: 2.8, roll: 1, d: '车里能站直，侧窗更高，是最常见的房车样子。' },
-    { id: 'brow', name: '眉檐', H: 3.05, roll: 1.2, d: '车头上方多出一段睡铺和三面小窗，最好认；最高，过弯晃得也最明显。' }] };
+    { id: 'low', name: tt('低顶', 'Low-top'), H: 2.5, roll: 0.8, d: tt('重心低，过弯侧倾最小，钻树下、过门架都从容。车里得弯腰。', 'Low centre of gravity and the least body roll; slips under trees and gantries with ease. You have to stoop inside.') },
+    { id: 'high', name: tt('高顶', 'High-top'), H: 2.8, roll: 1, d: tt('车里能站直，侧窗更高，是最常见的房车样子。', 'You can stand up inside and the side windows sit higher. The classic camper shape.') },
+    { id: 'brow', name: tt('眉檐', 'Alcove'), H: 3.05, roll: 1.2, d: tt('车头上方多出一段睡铺和三面小窗，最好认；最高，过弯晃得也最明显。', 'A sleeping bunk and three little windows above the cab: the easiest to recognise. Tallest, and it sways the most in corners.') }] };
   const PAINTS = G.PAINTS = [
-    { id: 'mist', name: '雾蓝', c: '#6a98b8' }, { id: 'sage', name: '鼠尾草绿', c: '#8fb08a' }, { id: 'persimmon', name: '柿子橙', c: '#e58a4e' },
-    { id: 'butter', name: '奶油黄', c: '#ecc866' }, { id: 'berry', name: '莓果红', c: '#cf6a6a' }, { id: 'lilac', name: '暮紫', c: '#9a8fc0' }, { id: 'teal', name: '湖青', c: '#5fa6a2' }, { id: 'sand', name: '沙米', c: '#d8c3a0' }
+    { id: 'mist', name: tt('雾蓝', 'Mist Blue'), c: '#6a98b8' }, { id: 'sage', name: tt('鼠尾草绿', 'Sage Green'), c: '#8fb08a' }, { id: 'persimmon', name: tt('柿子橙', 'Persimmon'), c: '#e58a4e' },
+    { id: 'butter', name: tt('奶油黄', 'Butter Yellow'), c: '#ecc866' }, { id: 'berry', name: tt('莓果红', 'Berry Red'), c: '#cf6a6a' }, { id: 'lilac', name: tt('暮紫', 'Dusk Lilac'), c: '#9a8fc0' }, { id: 'teal', name: tt('湖青', 'Lake Teal'), c: '#5fa6a2' }, { id: 'sand', name: tt('沙米', 'Sand Beige'), c: '#d8c3a0' }
   ];
   const cream = hex('#f6ead2'), creamD = hex('#e9dabd'), dark = hex('#35313a'), grey = hex('#8a8f96'), greyL = hex('#c5c8cc'), wood = hex('#c99a66'), woodD = hex('#a67c52'), orange = hex('#ea7a3c'), seat = hex('#7c9a92'), dash = hex('#5a5560');
 

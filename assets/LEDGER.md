@@ -84,3 +84,13 @@ Mixkit Achievement bell（[目录](https://mixkit.co/free-sound-effects/bell/)�
 - 合同方与适用法律（16.3、16.5）：本次只取得页面摘要、未取得原文，**待核实**。摘要称 EEA 或瑞士客户的合同方为 OpenAI Ireland Ltd.、其余为 OpenAI OpCo, LLC；EEA、瑞士、英国适用爱尔兰法律，其余适用加州法律。
 
 对本图的适用性：**待核实**。渠道（API）、生成者居住地（中国大陆）、生成输入（不含 MXGARAGE 素材）已由用户确认；实际调用 API 时所在地区未确认。仍有三项未核实：一是 OpenAI [API 支持的国家和地区](https://help.openai.com/en/articles/5347006-openai-api-supported-countries-and-territories)是否包含中国大陆、在不支持的地区使用 API 有何后果（本次页面未能读取）；二是本图适用的合同方与适用法律（协议原文未取得，不从生成者居住地推定）；三是 Usage Policies 与 Sharing & Publication Policy。在核实前沿用上表限制：只作造型参照，不作贴图、不作 AI 生成输入、不入游戏资源。若核实为不支持地区，是否把该图撤出仓库或改用其他来源，届时交用户决定。
+
+## 已核实的候选来源（2026-12-02，Claude 用户对话会话，经网页搜索读取 Fontsource 页面摘要）
+
+vanlife 体验版的标题字体。字体文件不入库，由页面从 Google Fonts 加载；「已核实」只指下表引用的页面文字。
+
+| 来源 | 许可证 | 页面原文（摘录） | 是否允许随源码分发 | 状态 |
+|---|---|---|---|---|
+| [Noto Serif SC（思源宋体）· Fontsource 页](https://fontsource.org/fonts/noto-serif-sc/about) | SIL OFL 1.1 | 「License OFL-1.1」；「Designer Google」；页面更新于 2026-03-12 | 页面未说明；OFL 1.1 条文本次未读，**待核实**后再决定是否把子集文件入库自托管 | 选用（vanlife 标题、按钮、数字）。通过 `fonts.googleapis.com` 加载 |
+
+未核实：Google Fonts 官方作品页与其 API 服务条款（本次没有读取）；Google Fonts 在中国大陆的可达性。便签和画册用的楷体、正文用的黑体都是用户设备自带的系统字体，不随游戏分发。v0.4 及之前用过的 ZCOOL KuaiLe、Long Cang 没有登记过，v0.5 起不再使用。

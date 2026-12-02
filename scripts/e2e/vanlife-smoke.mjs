@@ -11,7 +11,7 @@ const out = join(process.env.E2E_ARTIFACTS || 'e2e-artifacts', 'vanlife');
 mkdirSync(out, { recursive: true });
 const errors = [], steps = [];
 const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' });   // 断言按中文写；英文版在后面单独走一遍
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console.error: ${m.text()}`); });
 await page.route('**/fonts.googleapis.com/**', (r) => r.abort());
@@ -141,7 +141,7 @@ await step('补给站说明与限速参数一致（#139）', async () => {
   expect(t.includes(Math.round(10.5 * 3.6) + ' → ' + Math.round(13 * 3.6)), t);
 });
 await step('手机竖屏：单条半透明通知、喇叭/招手键名、座舱数字车速不被按钮盖住（#136 #138 #147）', async () => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'zh-CN' });
   const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push(`pageerror(mobile): ${e.message}`));
   await m.goto(url); await m.waitForTimeout(1500); await m.click('#goStart'); await m.waitForTimeout(500);
   const r = await m.evaluate(async () => {
@@ -162,7 +162,7 @@ await step('引导不发金币，可跳过；之后是今天想做的事', async
   expect(r.adv === 3 && r.same, '引导推进或金币不对 ' + JSON.stringify(r)); expect(r.done && r.wishes === 3, '没有换成今天想做的事 ' + JSON.stringify(r));
 });
 await step('心愿做了只留贴纸，不给金币', async () => {
-  const r = await ev(() => { const S = G.S, g0 = S.gold; S.wish = { day: S.day, list: ['fire'], done: {} }; delete S.stickers.fire; S.today = {}; G.ev('fire'); for (let i = 0; i < 4; i++) G.questTick(0.6); return { done: !!S.wish.done.fire, stk: !!S.stickers.fire, gold: S.gold - g0, diary: S.diary.some(d => d.x === 'fire') }; });
+  const r = await ev(() => { const S = G.S, g0 = S.gold; S.wish = { day: S.day, list: ['fire'], done: {} }; delete S.stickers.fire; S.today = {}; G.ev('fire'); for (let i = 0; i < 4; i++) G.questTick(0.6); return { done: !!S.wish.done.fire, stk: !!S.stickers.fire, gold: S.gold - g0, diary: S.diary.some(d => d.p && d.p.id === 'fire') }; });
   expect(r.done && r.stk && r.gold === 0 && r.diary, JSON.stringify(r));
 });
 await step('导航轮换从补给站开始，罐子在营地外点会指回家位', async () => {
@@ -209,6 +209,41 @@ await step('直达入口（#159 提案）：带参数的链接进沙盒，不读
   await shot('25-sandbox-hill-dawn');
   expect(r.st.sandbox && r.st.playing && r.near && r.cam === 1 && r.st.clock >= 6 && r.st.clock < 6.3 && r.st.guide === null && r.chip && r.box, JSON.stringify(r.st) + ' cam ' + r.cam);
   expect(r.formal === before, '沙盒动了正式存档');
+});
+
+// —— v0.5：字体与英文版 ——
+await step('字体：标题换成思源宋体，不再加载旧的两款', async () => {
+  const r = await ev(() => ({ d: getComputedStyle(document.documentElement).getPropertyValue('--display'), links: [...document.querySelectorAll('link[href*="fonts.googleapis"]')].map(l => l.href).join(' ') }));
+  expect(/Noto Serif SC/.test(r.d) && /Noto\+Serif\+SC/.test(r.links) && !/ZCOOL|Long\+Cang/.test(r.d + r.links), JSON.stringify(r));
+});
+await step('换语言后，以前记下的日记、名字和相遇故事跟着换', async () => {
+  const r = await ev(() => { const n = { k: 'guest', m: 'guest', p: { n: '阿树', paint: 'mist', variant: 1, pitch: 'g1', h: 3, g: 1 } }, st = { r: 0, c: 1, n: '阿树' };
+    const zh = [G.noteText(n), G.nm('Tree'), G.storyText(st), G.noteText({ t: '老存档里的整句' })]; G.EN = true; const en = [G.noteText(n), G.nm('阿树'), G.storyText(st), G.say('fireout')]; G.EN = false; return { zh, en }; });
+  expect(/^阿树的.*走了，在 1 号位歇了 3 小时。我招过手。$/.test(r.zh[0]) && r.zh[1] === '阿树' && /阿树/.test(r.zh[2]) && r.zh[3] === '老存档里的整句', '中文 ' + JSON.stringify(r.zh));
+  expect(/^Tree’s .* has left after resting at pitch 1 for 3 h\. I waved\.$/.test(r.en[0]) && r.en[1] === 'Tree' && /Tree’s/.test(r.en[2]) && /ashes/.test(r.en[3]) && !/[㐀-鿿]/.test(r.en[3]), '英文 ' + JSON.stringify(r.en));
+});
+await step('英文版：开场、驾驶、路书七页、补给站、说明、回访里没有漏翻的中文', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
+  const e = await ctx.newPage(); e.on('pageerror', (x) => errors.push(`pageerror(en): ${x.message}`)); await e.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  await e.goto(url); await e.waitForTimeout(1500);
+  const cjk = /[㐀-鿿　-〿＀-￯]/, bad = [];
+  const scan = async (where) => { const t = await e.evaluate(() => { const b = document.getElementById('bLang'), g = document.getElementById('goLang'), a = [document.title, document.body.innerText]; document.querySelectorAll('[title],[aria-label],[alt]').forEach(x => { if (x !== b && x !== g) a.push(x.getAttribute('title') || '', x.getAttribute('aria-label') || '', x.getAttribute('alt') || ''); }); return a.join('\n'); }); for (const l of t.split('\n')) if (cjk.test(l) && l.trim() !== '中文') bad.push(where + '：' + l.slice(0, 60)); };
+  expect(await e.evaluate(() => G.EN && document.documentElement.lang === 'en'), '没有按浏览器语言进英文'); await scan('开场'); await e.screenshot({ path: join(out, '26-en-start.png') });
+  await e.click('#goStart'); await e.waitForTimeout(700);
+  await e.evaluate(() => { const o = G.UI.toast.bind(G.UI); window.__t = []; G.UI.toast = (t, k) => { window.__t.push(t); o(t, k); };
+    const C = G.Car, S = G.S; for (let i = 0; i < 200; i++) { C.update(0.033, { th: 1, st: i % 60 < 30 ? 1 : -1, brake: false }, true); G.questTick(0.033); } C.horn(); G.cycleNav(); G.navShop(); G.Cam.cycle(); G.Cam.cycle(); C.toggleAwning(); G.goHome();
+    for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.endGuide(true); G.Me.exitVan(); S.wood = 5; S.clock = 20.5; G.lightFire(); S.pending = 90; G.collect(); G.collect(); S.gold = 5000; G.buy('awning'); G.grantCard('stars'); G.W.STAMPS.forEach(s => G.stamp(s)); C.fob(); G.Me.doWave(); G.Me.emote('like');
+    for (const g of G.Guests.list) if (g.st === 'empty') g.t = 0; for (let i = 0; i < 300; i++) G.Guests.update(0.5); G.encounters(10); for (const g of G.Guests.list) if (g.st === 'parked') g.t = 0; for (let i = 0; i < 200; i++) G.Guests.update(0.5); G.rollWishes(); G.UI.dirty = true; });
+  await e.waitForTimeout(500); await scan('画面'); await e.screenshot({ path: join(out, '27-en-hud.png') });
+  for (let i = 0; i < 7; i++) { await e.evaluate((i) => G.UI.openBook(i), i); await e.waitForTimeout(120); await scan('路书第 ' + (i + 1) + ' 页'); if (i === 0) await e.screenshot({ path: join(out, '28-en-album.png') }); }
+  await e.evaluate(() => { G.UI.close(); G.UI.openShop(); }); await scan('补给站');
+  await e.evaluate(() => { G.UI.close(); G.UI.openHelp(); }); await scan('说明');
+  await e.evaluate(() => { G.UI.close(); G.UI.openReturn(G.catchUp(3600 * 9), { day: 3, gold: 60 }); }); await e.waitForTimeout(300); await scan('回访'); await e.screenshot({ path: join(out, '29-en-return.png') });
+  for (const t of await e.evaluate(() => window.__t)) if (cjk.test(t)) bad.push('通知：' + t.slice(0, 60));
+  const sw = await e.evaluate(() => { localStorage.setItem('vanilo.lang', 'zh'); return true; }); await e.reload(); await e.waitForTimeout(1200);
+  const back = await e.evaluate(() => ({ en: G.EN, lang: document.documentElement.lang, btn: document.getElementById('bLang').textContent })); await ctx.close();
+  expect(!bad.length, '漏翻 ' + bad.length + ' 处：' + bad.slice(0, 6).join(' ｜ '));
+  expect(sw && back.en === false && back.lang === 'zh-CN' && back.btn === 'EN', '选过的语言没记住 ' + JSON.stringify(back));
 });
 
 console.log(steps.join('\n'));

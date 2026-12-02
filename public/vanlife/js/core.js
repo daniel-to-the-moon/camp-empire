@@ -2,6 +2,30 @@
 'use strict';
 const G = window.G = {};
 
+/* ---------- 语言：中文 / English ----------
+   地址栏 ?lang=en|zh 优先，其次是上次选的，最后看浏览器语言。切换语言会重新载入页面。
+   tt('中文', 'English') 按当前语言取一句。ttb() 把两句都留下（名字对照用），G.pk() 再按当前语言取。 */
+G.LANG = (() => {
+  let l = ''; try { l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('vanilo.lang') || ''; } catch (e) { /* 取不到就看浏览器 */ }
+  if (l !== 'en' && l !== 'zh') l = /^zh\b/i.test(navigator.language || '') ? 'zh' : 'en';
+  return l;
+})();
+G.EN = G.LANG === 'en';
+const tt = (zh, en) => G.EN ? en : zh;
+const ttb = (zh, en) => zh + '\u001f' + en;
+G.pk = (s) => { s = String(s); const i = s.indexOf('\u001f'); return i < 0 ? s : G.EN ? s.slice(i + 1) : s.slice(0, i); };
+G.setLang = (l) => {
+  try { localStorage.setItem('vanilo.lang', l); } catch (e) { /* 记不住也能切 */ }
+  if (G.save && G.playing) G.save();
+  const u = new URL(location.href); u.searchParams.delete('lang'); if (u.href === location.href) location.reload(); else location.replace(u.href);
+};
+document.documentElement.lang = G.EN ? 'en' : 'zh-CN';
+if (G.EN) {   // 页面里写死的字：data-en 换正文，data-en-title / data-en-aria-label 换属性
+  document.title = 'Vanilo · Camper Valley';
+  document.querySelectorAll('[data-en]').forEach(el => { el.textContent = el.getAttribute('data-en'); });
+  for (const a of ['title', 'aria-label']) document.querySelectorAll('[data-en-' + a + ']').forEach(el => el.setAttribute(a, el.getAttribute('data-en-' + a)));
+}
+
 /* ---------- 数学 ---------- */
 // 列主序 4x4；坐标系：Y 向上，车头朝 +Z，车左侧为 +X（右手系）
 G.M = {
@@ -167,12 +191,12 @@ void main(){
   }
   vec3 amb = mix(uGndCol, uSkyCol, n.y*0.5+0.5);
   vec3 lit = base*(amb + uSunCol*ndl*sh);
-  // 车头大灯（聚光）
+  // headlights (spot)
   vec3 L = uSpotPos - vW; float d = length(L); L /= max(d,0.001);
   float cone = smoothstep(uSpotWide, uSpotWide+0.14, dot(-L, uSpotDir));
   float satt = cone*uSpotOn/(1.0 + 0.012*d*d) * (max(dot(n,L),0.0)*0.55+0.45) * smoothstep(0.3,1.6,d);
   lit += base*uSpotCol*satt;
-  // 篝火（点光）
+  // campfire (point light)
   vec3 Lf = uFire.xyz - vW; float df = length(Lf);
   lit += base*uFireCol*uFire.w*(max(dot(n,Lf/max(df,0.001)),0.0)*0.6+0.4)/(1.0+0.05*df*df);
   float e = clamp(vC.a*uEmitMul + uEmitAdd, 0.0, 1.0);
