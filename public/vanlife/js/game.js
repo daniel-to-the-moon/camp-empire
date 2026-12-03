@@ -14,7 +14,7 @@
     { id: 'awning', name: tt('侧边帐', 'Side awning'), cost: 800, at: tt('侧围', 'side panel'), desc: tt('营地停稳后按 T 支开，帐下多一套桌椅。露营者来得更勤：空位等待时间减半。', 'Park at camp and press T to open it; a table and chairs appear underneath. Campers come more often: the wait for an empty pitch is halved.') },
     { id: 'susp', name: tt('升高悬挂', 'Lifted suspension'), cost: 600, at: tt('底盘', 'chassis'), desc: () => tt('离地更高，弹簧更软。草地限速 ', 'More ground clearance and softer springs. Grass speed limit ') + Math.round(G.VMAX.grass * 3.6) + ' → ' + Math.round(G.SUSP_GRASS * 3.6) + tt(' km/h（普通挡，平地实测略低），过坑更柔。', ' km/h (normal gear; slightly lower measured on the flat), and bumps feel gentler.') },
     { id: 'snorkel', name: tt('涉水喉', 'Snorkel'), cost: 700, at: tt('右前翼子板', 'front right fender'), desc: tt('进气口抬到车顶。能开过浅滩，去河对岸的麦田。', 'The air intake moves up to the roof. You can cross the ford to the wheat fields over the river.') },
-    { id: 'solar', name: tt('太阳能板', 'Solar panel'), cost: 900, at: tt('车顶', 'roof'), desc: tt('夜里营地有电有灯，露营者愿意多付一点：停靠费 +2 金/小时。', 'The camp has power and light at night, and campers are glad to pay a little more: parking fee +2 gold/hour.') },
+    { id: 'solar', name: tt('太阳能板', 'Solar panel'), cost: 900, at: tt('车顶', 'roof'), desc: tt('白天给生活电慢慢充。夜里营地有电有灯，露营者愿意多付一点：停靠费 +2 金/小时。', 'Slowly charges the living battery during the day. The camp has power and light at night, and campers are glad to pay a little more: parking fee +2 gold/hour.') },
     { id: 'rack', name: tt('车顶架', 'Roof rack'), cost: 500, at: tt('车顶', 'roof'), desc: tt('多带行李。柴火携带上限 6 → 12 捆。', 'Carry more luggage. Firewood capacity 6 → 12 bundles.') },
     { id: 'bullbar', name: tt('牛栏杠', 'Bull bar'), cost: 400, at: tt('车头', 'front'), desc: tt('护杠加两盏雾灯。夜里照得更宽，蹭到东西掉速更少。', 'Two fog lamps on the bar. A wider beam at night, and less speed lost when you bump something.') }
   ];
@@ -40,12 +40,13 @@
     v: 1, started: false, gold: 1000, pending: 0, lastSeen: Date.now(), clock: 16.4, day: 1, variant: 1, paint: 'mist',
     up: {}, wood: 0, fireUntil: 0, quest: 0, qp: {}, stamps: {}, cards: { coffee: true }, equip: ['coffee'], dex: {}, receipts: [], love: 0,
     gift: { last: '', streak: 0 }, fuel: 100, stats: { dist: 0, guests: 0, earned: 0, greets: 0, waves: 0 }, pitches: {}, pos: null, mute: false, woodGone: {}, total: 0, assist: true, ui: { note: 1, keys: 1 },
-    guideDone: false, photos: [], diary: [], stickers: {}, today: {}, wish: { day: 0, list: [], done: {} }
+    guideDone: false, photos: [], diary: [], stickers: {}, today: {}, wish: { day: 0, list: [], done: {} },
+    rv: { fresh: 100, grey: 0, batt: 100, plug: false, lampDay: 0, lampK: 1, log: [] }   // 房车水电（#177，B 邀请版）
   });
   G.S = fresh();
   G.load = function () {
     if (G.SANDBOX) return false;
-    try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s && s.v === 1) { G.S = Object.assign(fresh(), s); if (G.S.quest >= 9) G.S.guideDone = true; for (const k in G.S.pitches) { const g = G.S.pitches[k].g; if (g) g.name = G.nm(g.name); } return true; } } } catch (e) { /* 没有存档也能玩 */ }
+    try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s && s.v === 1) { G.S = Object.assign(fresh(), s); G.S.rv = Object.assign(fresh().rv, G.S.rv); if (G.S.quest >= 9) G.S.guideDone = true; for (const k in G.S.pitches) { const g = G.S.pitches[k].g; if (g) g.name = G.nm(g.name); } return true; } } } catch (e) { /* 没有存档也能玩 */ }
     return false;
   };
   G.save = function () { try { G.S.lastSeen = Date.now(); if (G.Car && G.S.started) G.S.pos = { x: G.Car.x, z: G.Car.z, yaw: G.Car.yaw }; G.Guests.store(); localStorage.setItem(KEY, JSON.stringify(G.S)); } catch (e) { /* 存不了就算了 */ } };
@@ -335,7 +336,7 @@
   G.sticker = function (id) { const S = G.S; if (S.stickers[id]) return false; S.stickers[id] = S.day; return true; };
   const MOMENTS = {
     fire: tt('把火生起来了，柴是路上捡的。', 'Got the fire going with wood I picked up along the road.'), greet: tt('有人来停车，我招了招手，对方也招了招手。', 'Someone came to park. I waved, and they waved back.'), sitfire: tt('在火边坐了一会儿，什么也没想。', 'Sat by the fire for a while, thinking of nothing.'),
-    sitpier: tt('栈桥的木板被太阳晒得发暖，坐了一会儿。', 'The pier boards were warm from the sun. Sat there a while.'), dawnhill: tt('赶在太阳出来之前到了坡顶，朝东看它从山谷那头升起来。', 'Reached the hilltop before the sun did, and faced east to watch it rise from the far end of the valley.'), duskpier: tt('在栈桥上朝西坐着，看太阳掉进镜湖后面的山里。', 'Sat on the pier facing west and watched the sun drop behind the hills past Mirror Lake.'), ford: tt('车头推着水花过了浅滩。', 'Pushed a bow wave across the ford.'), awn: tt('侧边帐支起来了，帐下多了一小块阴凉。', 'The side awning is up: a small patch of shade underneath.'), card: tt('给车和营地拍了一张。', 'Took a picture of the van and the camp.')
+    sitpier: tt('栈桥的木板被太阳晒得发暖，坐了一会儿。', 'The pier boards were warm from the sun. Sat there a while.'), dawnhill: tt('赶在太阳出来之前到了坡顶，朝东看它从山谷那头升起来。', 'Reached the hilltop before the sun did, and faced east to watch it rise from the far end of the valley.'), duskpier: tt('在栈桥上朝西坐着，看太阳掉进镜湖后面的山里。', 'Sat on the pier facing west and watched the sun drop behind the hills past Mirror Lake.'), ford: tt('车头推着水花过了浅滩。', 'Pushed a bow wave across the ford.'), awn: tt('侧边帐支起来了，帐下多了一小块阴凉。', 'The side awning is up: a small patch of shade underneath.'), settle: tt('回到家位，接上电，添满水。今晚哪儿也不去。', 'Back at the home pitch: plugged in, tank filled. Not going anywhere tonight.'), card: tt('给车和营地拍了一张。', 'Took a picture of the van and the camp.')
   };
   G.ev = function (type, n) {
     const q = G.S.qp, d = G.S.today || (G.S.today = {});
@@ -388,6 +389,7 @@
     { id: 'pier', t: tt('去镜湖的栈桥坐坐', 'Sit on the pier at Mirror Lake'), done: (d) => d.sitpier, target: () => G.W.PIER_END },
     { id: 'wood', t: tt('顺路捡几捆柴', 'Pick up some firewood on the way'), done: (d) => (d.w || 0) >= 3, target: () => G.nearestWood() },
     { id: 'drive', t: tt('出门兜一圈风', 'Go out for a drive'), done: (d) => (d.d || 0) > 500 },
+    { id: 'settle', t: tt('回家位接上水电，安顿下来', 'Hook up water and power at the home pitch and settle in'), done: (d) => d.settle, target: () => G.W.HOOK },
     { id: 'dawn', t: tt('清晨上日出坡，朝东看日出', 'Climb Sunrise Hill at dawn and watch the sunrise to the east'), done: (d) => d.dawnhill, target: () => G.W.HILL },
     { id: 'dusk', t: tt('黄昏去栈桥，朝西看日落', 'Go to the pier at dusk and watch the sunset to the west'), done: (d) => d.duskpier, target: () => G.W.PIER_END },
     { id: 's_lake', once: 1, t: tt('去镜湖盖一枚印章', 'Get a stamp at Mirror Lake'), done: () => !!G.S.stamps.lake, target: stampT('lake') },
@@ -465,12 +467,54 @@
     const paid = S.gold, bought = Math.min(100, S.fuel + paid * 2), fuel = Math.max(bought, 30, S.fuel);
     S.gold = 0; S.fuel = fuel; return { paid, fuel, gift: fuel - bought };
   };
+  /* ---------- 房车水电（#177，B 邀请版）：只有玩家按下的动作才扣，充电只加不减，归零也不禁用任何东西 ---------- */
+  G.RV = { FRESH: 100, GREY: 80, BATT: 100 };
+  const rvLow = (k, r) => k === 'plug' ? r.batt < 30 : k === 'drain' ? r.grey > 68 : r.fresh < 15;
+  // 补给动机日志（不进界面）：这一项已在低量区记 low，否则 want
+  G.rvLog = function (k) { const S = G.S, r = S.rv; r.log.push({ d: S.day, h: Math.round(S.clock * 10) / 10, k, f: Math.round(r.fresh), g: Math.round(r.grey), b: Math.round(r.batt), why: rvLow(k, r) ? 'low' : 'want' }); if (r.log.length > 60) r.log.splice(0, r.log.length - 60); };
+  G.rvStats = function () { const L = G.S.rv.log; return { visits: L.length, want: L.filter(x => x.why === 'want').length, low: L.filter(x => x.why === 'low').length, rows: L.slice() }; };
+  // 一次性计量（火塘煮咖啡等以后从别处调，如 G.rvUse(-1, 1, 0)）：返回哪一项不够或满了，文案据此换，数值停在边界
+  G.rvUse = function (dF, dG, dB) {
+    const r = G.S.rv, o = { dry: dF < 0 && r.fresh + dF < 0, full: dG > 0 && r.grey + dG > G.RV.GREY, flat: dB < 0 && r.batt + dB < 0 };
+    r.fresh = G.clamp(r.fresh + (dF || 0), 0, G.RV.FRESH); r.grey = G.clamp(r.grey + (dG || 0), 0, G.RV.GREY); r.batt = G.clamp(r.batt + (dB || 0), 0, G.RV.BATT); G.UI.dirty = true; return o;
+  };
+  G.rvNight = () => G.S.clock < 5 ? G.S.day : G.S.day + 1;   // 一夜记作它天亮那天：5 点到次日 5 点算同一夜，不会撞上默认值 0
+  G.rvLampOn = () => G.S.rv.lampDay === G.rvNight();
+  G.rvSolar = () => !!G.S.up.solar && G.S.clock >= 5 && G.S.clock < 20;
+  // 在线充电：h 为山谷小时
+  G.rvTick = function (h) { const r = G.S.rv; let add = 0; if (r.plug) add += 20 * h; if (G.rvSolar()) add += 2 * h; if (add > 0 && r.batt < 100) r.batt = Math.min(100, r.batt + add); };
+  // 离线：接着岸电直接满；太阳能按白天小时折算，只加不减
+  G.rvAway = function (c0, h) {
+    const r = G.S.rv; if (r.plug) { r.batt = 100; return; } if (!G.S.up.solar) return;
+    let sun = 0; for (let t = 0; t < h; t += 0.25) { const c = (c0 + t) % 24; if (c >= 5 && c < 20) sun += Math.min(0.25, h - t); }
+    r.batt = Math.min(100, r.batt + 2 * sun);
+  };
+  G.rvSettled = () => { const r = G.S.rv; return r.plug && r.fresh >= G.RV.FRESH && r.grey <= 0; };
+  const rvCheck = () => { if (G.rvSettled() && !(G.S.today || {}).settle) { G.ev('settle'); G.UI.toast(tt('都接好了，今晚住下。', 'All hooked up. Staying put tonight.'), 'story'); } };   // 当天第一次三件齐
+  // 家位三件事：数值按下即结算，动画只是演出
+  G.rvPlug = function () { const r = G.S.rv; if (r.plug) return; G.rvLog('plug'); r.plug = true; G.UI.dirty = true; rvCheck(); };
+  G.rvFill = function (shop) { G.rvLog(shop ? 'tap' : 'fill'); G.S.rv.fresh = G.RV.FRESH; G.UI.dirty = true; if (!shop) rvCheck(); };
+  G.rvDrain = function () { G.rvLog('drain'); G.S.rv.grey = 0; G.UI.dirty = true; rvCheck(); };
+  G.rvUnplug = function () { const r = G.S.rv; if (!r.plug) return; r.plug = false; G.UI.toast(tt('电缆收好了。', 'Cable stowed.')); G.A.play('pop'); G.UI.dirty = true; };
+  // 面板里的三个动作：按钮永不禁用，到头了只换文案
+  G.rvAct = function (k) {
+    const r = G.S.rv; let t;
+    if (k === 'wash') { const o = G.rvUse(-3, 3, 0); t = o.full ? tt('灰水箱满了，这盆先留着明天倒。', 'The grey tank is full; this basin can wait until tomorrow.') : o.dry ? tt('杯子洗好了，用的是随车那桶备用水。', 'Cups washed, with the spare jug of water you always carry.') : tt('杯子洗好了，倒扣在窗台上晾着。', 'Cups washed and turned upside down on the sill to dry.'); G.A.play('splash'); }
+    else if (k === 'kettle') { const o = G.rvUse(-1, 0, -2); t = o.flat ? tt('电不够了，用火塘的余火烧了一壶。', 'Not enough power, so the kettle went on the fire pit’s embers.') : o.dry ? tt('水开了，用的是随车那桶备用水。', 'The kettle boiled, using the spare jug of water.') : tt('水开了，壶嘴冒着白气。', 'The kettle has boiled; steam curls from the spout.'); G.A.play('chime'); }
+    else if (k === 'lamp') {
+      if (G.rvLampOn()) t = tt('今晚的灯已经开着了。', 'Tonight’s lamp is already on.');
+      else if (r.batt < 4) { r.lampDay = G.rvNight(); r.lampK = 0.35; t = tt('点了一盏蜡烛灯，小小一团暖光。', 'Lit a candle lantern: a small pool of warm light.'); }
+      else { G.rvUse(0, 0, -4); r.lampDay = G.rvNight(); r.lampK = 1; t = tt('暖灯开上了，今晚车里亮堂堂的。', 'The warm lamp is on; the van will be cosy tonight.'); }
+      G.A.play('pop');
+    }
+    G.UI.dirty = true; if (t) G.UI.toast(t); return t;
+  };
   // 把一段现实时间折成游戏内分钟并回放营地（最多 48 小时）。关掉再开、切到后台再回来都走这里
   G.catchUp = function (sec) {
     const S = G.S, min = Math.min(48 * 60, Math.max(0, sec) / G.GAME_HOUR * 60);
     let sum = { arrivals: 0, gold: 0, love: 0, lost: 0, minutes: 0, events: [] };
     const prevDay = S.day, wasLit = G.fireLit();
-    if (min > 3) { const h = min / 60; S.clock += h; while (S.clock >= 24) { S.clock -= 24; S.day++; } sum = G.Guests.sim(min); }
+    if (min > 3) { const h = min / 60; G.rvAway(S.clock, h); S.clock += h; while (S.clock >= 24) { S.clock -= 24; S.day++; } sum = G.Guests.sim(min); }
     sum.realMin = Math.round(sec / 60); sum.prevDay = prevDay; sum.fireOut = wasLit && !G.fireLit();
     if (sum.fireOut) G.note('away', 'fireout');
     return sum;

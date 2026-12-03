@@ -74,7 +74,7 @@
     // #178：让某个车位的露营者马上开车去观光（沙盒）；车位空着就先让一位停进来
     tour: (pitch, sight) => { if (!G.SANDBOX) return false; const e = G.Guests.list.find(e => e.p.id === pitch); if (!e) return false;
       if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.pop = 1; } return G.Guests.startTour(e, sight); },
-    state: () => { const S = G.S, P = G.Me.mode === 'drive' ? G.Car : G.Me, q = G.quest(); return { sandbox: G.SANDBOX, playing: G.playing, mode: G.Me.mode, x: +P.x.toFixed(1), z: +P.z.toFixed(1), kmh: Math.round(Math.abs(G.Car.v) * 3.6), day: S.day, clock: +S.clock.toFixed(2), gold: S.gold, jar: S.pending, wood: S.wood, fuel: Math.round(S.fuel), guide: q ? q.t : null, wishes: (S.wish.list || []).map(id => (G.WISHES.find(w => w.id === id) || {}).t + (S.wish.done[id] ? ' ✓' : '')), nav: G.navTo && G.navTo.label, modal: G.UI.modal }; }
+    state: () => { const S = G.S, P = G.Me.mode === 'drive' ? G.Car : G.Me, q = G.quest(); return { sandbox: G.SANDBOX, playing: G.playing, mode: G.Me.mode, x: +P.x.toFixed(1), z: +P.z.toFixed(1), kmh: Math.round(Math.abs(G.Car.v) * 3.6), day: S.day, clock: +S.clock.toFixed(2), gold: S.gold, jar: S.pending, wood: S.wood, fuel: Math.round(S.fuel), guide: q ? q.t : null, wishes: (S.wish.list || []).map(id => (G.WISHES.find(w => w.id === id) || {}).t + (S.wish.done[id] ? ' ✓' : '')), nav: G.navTo && G.navTo.label, modal: G.UI.modal, rv: { fresh: Math.round(S.rv.fresh), grey: Math.round(S.rv.grey), batt: Math.round(S.rv.batt), plug: S.rv.plug } }; }
   };
   function urlHooks() {
     if (!G.SANDBOX) return; const q = new URLSearchParams(location.search);
@@ -157,6 +157,16 @@
   }
 
   /* ---------- 互动 ---------- */
+  // 家位水电桩（#177）：一次只出一个 E，顺序：未接电 → 清水不满 → 灰水 > 0 → 已安顿；车不在家位停稳时只提示
+  function hookPrompt() {
+    const r = G.S.rv, C = G.Car, Me = G.Me;
+    if (!(C.atHome && Math.abs(C.v) < 0.3)) { const t = tt('把车停回家位，就能接上水电', 'Park the van at the home pitch to hook up water and power'); return { k: 'E', t, s: tt('水电', 'Hookup'), fn: () => G.UI.toast(t) }; }
+    if (!r.plug) return { k: 'E', t: tt('接上岸电', 'Plug in shore power'), s: tt('接电', 'Plug in'), fn: () => { G.rvPlug(); Me.ritual('plug'); } };
+    if (r.fresh < G.RV.FRESH) return { k: 'E', t: tt('添满清水', 'Fill the fresh tank'), s: tt('添水', 'Fill'), fn: () => { G.rvFill(); Me.ritual('fill'); } };
+    if (r.grey > 0) return { k: 'E', t: tt('倒灰水', 'Empty the grey tank'), s: tt('倒水', 'Empty'), fn: () => { G.rvDrain(); Me.ritual('drain'); } };
+    return { k: 'E', t: tt('都好了', 'All set'), s: tt('都好了', 'All set'), fn: () => G.UI.toast(tt('都接好了，今晚住下。', 'All hooked up. Staying put tonight.'), 'story') };
+  }
+  G.hookPrompt = hookPrompt;
   function interactions(dt) {
     const S = G.S, W = G.W, C = G.Car, Me = G.Me, driving = Me.mode === 'drive', P = driving ? C : Me, list = [];
     woodCool -= dt;
@@ -185,6 +195,9 @@
     } else {
       const cand = [];
       const dv = Math.hypot(C.x - Me.x, C.z - Me.z); if (dv < 3.4) cand.push([dv - 0.8, { k: 'E', t: tt('上车', 'Get in'), s: tt('上车', 'In'), fn: () => { Me.enterVan(); G.Cam.off = 0; } }]);
+      // 中门：站在滑门外（车身本地 lx −1.45、lz −0.2）1.1 m 内，E 先开水电面板，排在「上车」前面
+      { const c = Math.cos(C.yaw), s = Math.sin(C.yaw), dd = Math.hypot(C.x - 1.45 * c - 0.2 * s - Me.x, C.z + 1.45 * s - 0.2 * c - Me.z); if (dd < 1.1) cand.push([dd - 1, { k: 'E', t: tt('拉开中门看看水电', 'Slide the door open: water and power'), s: tt('水电', 'Water'), fn: () => { G.A.play('pop'); G.UI.openRV(); } }]); }
+      const dk = Math.hypot(W.HOOK.x - Me.x, W.HOOK.z - Me.z); if (dk < 2.2) cand.push([dk - 2, hookPrompt()]);
       const df = Math.hypot(W.FIRE.x - Me.x, W.FIRE.z - Me.z);
       if (df < 4.2) { if (!G.fireLit()) cand.push([df - 1.5, { k: 'E', t: tt('生火（用 3 捆柴，现有 ', 'Light a fire (uses 3 bundles, you have ') + S.wood + tt('）', ')'), s: tt('生火', 'Light fire'), fn: () => G.lightFire() }]); else cand.push([df - 1.5, { k: 'E', t: tt('在火边坐下', 'Sit by the fire'), s: tt('坐下', 'Sit'), fn: () => Me.sit(W.SEAT) }]); }
       const dj = Math.hypot(W.JAR.x - Me.x, W.JAR.z - Me.z); if (dj < 2.8) cand.push([dj - 1, { k: 'E', t: S.pending > 0 ? tt('收取 ', 'Collect ') + S.pending + tt(' 金', ' gold') : tt('看看铁皮罐', 'Check the tin jar'), s: S.pending > 0 ? tt('收取', 'Collect') : tt('罐子', 'Jar'), fn: () => G.collect() }]);
@@ -239,6 +252,10 @@
     if (t && Math.hypot(t.x - P.x, t.z - P.z) > 7) R.draw(D.beacon, M.chain(M.trans(t.x, W.h(t.x, t.z), t.z), M.scale(1.5, 2.2, 1.5)), { pass: 'add', tint: [1, 0.5, 0.25], alpha: 0.6 + Math.sin(time * 3) * 0.2 });
     // 罐子里有钱：金币转起来
     if (S.pending > 0) R.draw(D.coin, M.chain(M.trans(W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.0 + Math.sin(time * 3) * 0.08, W.JAR.z), M.rotY(time * 2.5)), { shadow: false });
+    // 水电桩顶灯：接电后常亮；电缆从插座垂到地上再接到车尾右角
+    { const H = W.HOOK, hy = W.h(H.x, H.z), on = S.rv.plug; R.draw(G.MD.unit, M.chain(M.trans(H.x, hy + 1.43, H.z), M.scale(0.2, 0.14, 0.2)), { tint: on ? [1, 0.86, 0.55] : [0.62, 0.6, 0.56], emitAdd: on ? 1 : 0, shadow: false });
+      const C = G.Car; if (on && C.rs && C.rs.bodyM) { const a = [H.x - 0.19, hy + 1.04, H.z], b = M.tp(C.rs.bodyM, -0.98, 0.72, -2.55), mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, m = [mx, W.h(mx, mz) + 0.05, mz];
+        for (const q of [[a, m], [m, b]]) R.draw(G.MD.unit, M.seg(q[0], q[1], 0.045, 0.045), { tint: [0.2, 0.19, 0.22] }); } }
     // 公益时长换来的公共装饰
     if (S.love >= 720) R.draw(D.planters, M.trans(0, W.h(5, -18) - 0.25, 0));
     if (S.love >= 2160) { R.draw(D.flagPole, M.trans(0, W.h(-5.6, -24), 0)); R.draw(D.flag, M.chain(M.trans(-5.6, W.h(-5.6, -24) + 5.6, -24), M.rotY(Math.sin(time * 1.4) * 0.25))); }
@@ -270,6 +287,9 @@
       for (let i = 0, nn = Math.floor(k * 3 + Math.random()); i < nn; i++) { const side = (Math.random() - 0.5) * 2, up = Math.random() * 3.2, ahead = 14 + Math.random() * 10; const x = C.x + f * ahead + g * side * (3 + Math.random() * 5), z = C.z + g * ahead - f * side * (3 + Math.random() * 5);
         G.P.spawn({ x, y: C.rootY + 0.3 + up, z, vx: -f * C.v * 1.6, vy: 0, vz: -g * C.v * 1.6, life: 0.45, s0: 0.05, s1: 0.03, col: [1, 1, 0.96], a: 0.5 * Math.min(1, k), add: true }); } }
     if (!driving) Me.update(dt, inp);
+    // 水电（#177）：只有充电随时间走；接着电时车一动就自动拔线，不罚
+    if (live) G.rvTick(dt / G.GAME_HOUR);
+    if (G.playing && S.rv.plug && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
     if (live) { G.Guests.update(dt); G.encounters(dt); G.actTick(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);

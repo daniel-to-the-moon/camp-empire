@@ -237,7 +237,7 @@
         R.draw(U.awningCloth, M.chain(line, M.scale(2.5 * k, k, 1)));
         if (k > 0.6) {
           for (const z of [-1.9, 0.6]) { const top = M.tp(line, -2.5 * k, -0.5 * k, z), gy = G.W.h(top[0], top[2]); R.draw(MD.unit, M.seg([top[0], gy, top[2]], top, 0.05, 0.05), { tint: [0.77, 0.78, 0.8] }); }
-          if (k > 0.98 && v.campSet) { const c = M.tp(root, -2.35, 0, -0.65); R.draw(U.campSet, M.chain(M.trans(c[0], G.W.h(c[0], c[2]), c[2]), M.rotY(v.yaw)), { emitMul: night }); }
+          if (k > 0.98 && v.campSet) { const c = M.tp(root, -2.35, 0, -0.65); R.draw(U.campSet, M.chain(M.trans(c[0], G.W.h(c[0], c[2]), c[2]), M.rotY(v.yaw)), { emitMul: v.campLit != null ? v.campLit : night }); }
         }
       }
     }

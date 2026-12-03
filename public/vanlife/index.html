@@ -220,6 +220,14 @@ button.chip:hover{transform:translateY(-1px)}
 .item .tagline{font-size:11px;color:var(--teal);font-weight:700;margin-left:6px}
 .item .act{grid-row:1/3;grid-column:2}
 .item.owned{border-style:solid;border-color:var(--teal);background:#eef6ef}
+/* 水电面板的三条横条（#177）：不用红色、不闪烁 */
+.gauges{display:grid;grid-template-columns:max-content 1fr 4.2em;align-items:center;gap:8px 10px;margin:4px 0 2px;font-size:13px}
+.gauge{display:contents}
+.gauge .gl{color:var(--ink);font-weight:700}
+.gauge .gb{height:14px;border-radius:7px;border:2px solid var(--ink);background:#fff8ea;overflow:hidden}
+.gauge .gb i{display:block;height:100%;background:var(--teal)}
+.gauge.grey .gb i{background:var(--ink-soft)}
+.gauge .gv{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-soft)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
 .cell{border:1.5px dashed var(--line);border-radius:12px;padding:9px 6px;text-align:center;font-size:12px;background:#fff8ea;line-height:1.4;min-height:92px}
 .cell.on{border-style:solid;border-color:var(--ink)}
