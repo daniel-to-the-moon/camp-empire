@@ -85,7 +85,7 @@
       let h = '';
       E.forEach((e, i) => {
         const a = i * 360 / N, [cx, cy] = pt(a, 96), [kx, ky] = pt(a, R + 1), [dx, dy] = pt(a, 7);
-        h += `<g class="sec" data-e="${e.k}" data-n="${i + 1}" role="button" aria-label="${esc(e.name)}（${i + 1}）" style="--dx:${dx}px;--dy:${dy}px;--i:${i}">`
+        h += `<g class="sec" data-e="${e.k}" data-n="${i + 1}" role="button" tabindex="0" aria-label="${esc(e.name)}（${i + 1}）" style="--dx:${dx}px;--dy:${dy}px;--i:${i}">`
           + `<path class="bg" d="${sec(a - 180 / N + gap, a + 180 / N - gap)}"/>`
           + `<g class="ic" transform="translate(${cx - 15.6} ${cy - 30}) scale(1.3)">${EMO_ICON[e.k] || ''}</g>`
           + `<text class="nm" x="${cx}" y="${+cy + 19}">${esc(e.name)}</text>`
@@ -98,10 +98,18 @@
       const ttl = el.querySelector('.ttl'), sub = el.querySelector('.sub'), def = [ttl.textContent, sub.textContent];
       el.addEventListener('pointerover', (ev) => { const g = ev.target.closest('[data-e]'); if (g) { ttl.textContent = E[g.dataset.n - 1].name; sub.textContent = 'F + ' + g.dataset.n; } });
       el.addEventListener('pointerout', (ev) => { if (!ev.relatedTarget || !el.contains(ev.relatedTarget) || !ev.relatedTarget.closest('[data-e]')) { [ttl.textContent, sub.textContent] = def; } });
+      el.addEventListener('focusin', (ev) => { const g = ev.target.closest('[data-e]'); if (g) { ttl.textContent = E[g.dataset.n - 1].name; sub.textContent = 'F + ' + g.dataset.n; } });
       el.onclick = (ev) => { const b = ev.target.closest('[data-e]'); if (b) G.Me.emote(b.dataset.e); this.closeWheel(); };
       this.wheel = el; this.wheelT = setTimeout(() => this.closeWheel(), 7000);
     },
-    closeWheel() { if (this.wheel) { this.wheel.remove(); this.wheel = null; clearTimeout(this.wheelT); } },
+    // 键盘操作轮盘（Codex）：Tab / Shift+Tab 在六格间循环，Enter / 空格选中
+    wheelKey(k, back) {
+      const el = this.wheel; if (!el) return; const gs = [...el.querySelectorAll('[data-e]')], i = gs.indexOf(document.activeElement && document.activeElement.closest && document.activeElement.closest('[data-e]'));
+      clearTimeout(this.wheelT); this.wheelT = setTimeout(() => this.closeWheel(), 7000);
+      if (k === 'Tab') gs[i < 0 ? (back ? gs.length - 1 : 0) : (i + (back ? -1 : 1) + gs.length) % gs.length].focus();
+      else if (i >= 0) { G.Me.emote(gs[i].dataset.e); this.closeWheel(); }
+    },
+    closeWheel() { if (this.wheel) { const f = this.wheel.contains(document.activeElement); this.wheel.remove(); this.wheel = null; clearTimeout(this.wheelT); if (f) $('stage').focus(); } },
     flash() { const el = document.createElement('div'); el.className = 'flash'; $('hud').appendChild(el); setTimeout(() => el.remove(), 700); },
     leaf(day) { this.toast(tt('第 ', 'Day ') + day + tt(' 天', ''), 'leaf'); },
     sayAt(fn, text, sec) { const el = document.createElement('div'); el.className = 'bubble'; el.textContent = text; $('bubbles').appendChild(el); this.bubbles.push({ el, fn, t: sec || 1.5 }); },

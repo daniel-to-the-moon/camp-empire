@@ -309,7 +309,7 @@ body.memory #hud{opacity:0;pointer-events:none}
 #wheel .sec .kb{fill:var(--ink);stroke:var(--paper);stroke-width:2;pointer-events:none}
 #wheel .sec .kn{font:700 11px var(--body);fill:var(--paper);text-anchor:middle;pointer-events:none}
 #wheel .sec:hover,#wheel .sec:focus-visible{transform:translate(var(--dx),var(--dy))}
-#wheel .sec:hover .bg{fill:var(--amber)}#wheel .sec:hover .ic .f{fill:#fff3da}#wheel .sec:hover .kb{fill:var(--persimmon)}
+#wheel .sec:hover .bg,#wheel .sec:focus-visible .bg{fill:var(--amber)}#wheel .sec:focus{outline:none}#wheel .sec:hover .ic .f{fill:#fff3da}#wheel .sec:hover .kb{fill:var(--persimmon)}
 #wheel .sec:active .bg{fill:var(--persimmon)}
 @media (pointer:coarse){#wheel .sub{display:none}#wheel .ttl{transform:translateY(6px)}}
 @keyframes wheelin{from{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
