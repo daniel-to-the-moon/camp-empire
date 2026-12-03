@@ -60,6 +60,97 @@
     return A;
   };
 
+  /* ---------- 帐下喝茶（#188）：车友带侧边帐、停好了，走到帐下的椅子边按 E，两人隔桌坐下，喝一杯，聊几句 ----------
+     不要技能卡、不给金币；茶是车友自己的，不动你车上的水电（#186）。桌椅位置和 models.js U.campSet 一致：
+     桌子在车身本地 (−2.35, −0.65)，两把椅子沿车身前后各 0.75 m，椅面朝桌子。 */
+  const TABLE = [-2.35, -0.65], CHAIR = 0.78, SEAT_H = 0.34;
+  const TEAS = G.TEAS, FROM = G.TEA_FROM;
+  const DEST = [['湖的北岸', 'the north shore of the lake'], ['更高的山里', 'the hills further up'], ['没去过的海边', 'a coast I’ve never seen']];
+  const pick = (a) => a[rnd() * a.length | 0];
+  G.teaSpot = (e) => vanPt(e, TABLE[0], TABLE[1]);
+  G.teaOk = (e) => !!(e && e.st === 'parked' && e.g && e.g.up && e.g.up.awning && !e.act && e.cx != null);
+  // 对话：开场（倒茶）→ 此刻的天色 → 车 / 技能卡 / 路上 挑两个 → 道别。who：'them' 车友，'you' 你
+  function teaLines(e, tea, from) {
+    const g = e.g, clock = G.S.clock, L = [];
+    L.push(['them', tt('这是从' + FROM[from][0] + '带的' + TEAS[tea][0] + '，你尝尝', 'Some ' + TEAS[tea][1] + ' from ' + FROM[from][1] + '. Try it')]);
+    L.push(['you', pick([tt('好香，手心都暖了', 'Smells lovely. Warms my hands'), tt('喝一口，人就松下来了', 'One sip and I’m unwound')])]);
+    const part = G.Env.part(clock);
+    const now = { late: [tt('这么晚还醒着，睡不着？', 'Still up this late? Can’t sleep?'), tt('听听虫子叫，就不困了', 'I listen to the crickets. Keeps me awake')], dawn: [tt('起这么早，来看日出的吧', 'Up this early? Here for the sunrise?'), tt('想看看太阳从哪边出来', 'Wanted to see which side it comes up')], am: [tt('上午的风最舒服', 'The morning breeze is the best part'), tt('太阳也刚刚好', 'And the sun is just right')], noon: [tt('中午的太阳把车顶都晒烫了', 'The noon sun has baked the roof'), tt('还好帐子底下凉快', 'Good thing it’s cool under here')], pm: [tt('午后最适合发呆', 'Afternoons are made for doing nothing'), tt('那就一起发会儿呆', 'Then let’s do nothing together')], dusk: [tt('这个点的天最好看', 'This is the sky’s best hour'), tt('像橘子汽水的颜色', 'Like orange soda')], eve: [tt('天黑了，火塘那边亮起来了', 'It’s dark now. The fire pit is glowing'), tt('一会儿去那边坐坐', 'Let’s sit over there later')] }[part] || [tt('今天过得慢慢的', 'Today went by slowly'), tt('慢一点挺好', 'Slow is good')];
+    L.push(['them', now[0]], ['you', now[1]]);
+    const dest = rnd() * DEST.length | 0, van = G.vanName(g), card = g.cards && g.cards[0];
+    const topics = [
+      [['them', tt('这辆' + van + '跟了我好些年了', 'This ' + van + ' and I go back years')], ['you', tt('看得出来，被照顾得很好', 'You can tell it’s well looked after')]],
+      [['them', tt('下一站想去' + DEST[dest][0], 'Next I want to see ' + DEST[dest][1])], ['you', pick([tt('路上遇见了，记得按喇叭', 'If we pass on the road, honk'), tt('到了给我寄张明信片', 'Send me a postcard when you get there')])]],
+      [['them', tt('其实停在哪儿都行，有人一起喝茶就好', 'Anywhere’s fine to park, really, as long as someone’s there for tea')], ['you', tt('那今天这儿就挺好', 'Then here is pretty good today')]]
+    ];
+    const byCard = { coffee: [tt('平时我更爱喝咖啡，今天换换口味', 'Usually I’m a coffee person. A change today'), tt('那明早我请你一杯', 'Then coffee’s on me tomorrow')], sunrise: [tt('明早要不要一起去坡上看日出？', 'Want to catch the sunrise on the hill tomorrow?'), tt('好，叫上我', 'Yes, wake me')], stars: [tt('等天黑了，我教你认几颗星', 'Once it’s dark I’ll show you a few stars'), tt('我只认得北斗', 'I only know the Big Dipper')], fixer: [tt('你的车要是有怪声，喊我一声', 'If your van makes a funny noise, just shout'), tt('那我放心多了', 'That’s a weight off')], carfan: [tt('你那辆车的颜色挑得真好', 'You picked a lovely colour for your van'), tt('被你一夸，它都亮了', 'It’s practically glowing now')] }[card];
+    if (byCard) topics.push([['them', byCard[0]], ['you', byCard[1]]]);
+    for (let k = 0; k < 2 && topics.length; k++) L.push(...topics.splice(rnd() * topics.length | 0, 1)[0]);
+    L.push(['them', pick([tt('茶凉了，就聊到这儿吧', 'The tea’s gone cold. Let’s leave it there'), tt('下次换你请我', 'Next time, it’s your treat'), tt('谢谢你陪我坐会儿', 'Thanks for sitting with me')])], ['you', tt('谢谢你的茶', 'Thank you for the tea')]);
+    return L;
+  }
+  const POUR = 4.2, BEAT = 2.7;
+  function teaPlan(e) {
+    const Me = G.Me, v = { x: e.x, z: e.z, yaw: e.yaw };
+    const a = vanPt(v, TABLE[0], TABLE[1] + CHAIR), b = vanPt(v, TABLE[0], TABLE[1] - CHAIR);
+    const aNear = Math.hypot(a[0] - Me.x, a[1] - Me.z) < Math.hypot(b[0] - Me.x, b[1] - Me.z);
+    const mine = aNear ? a : b, theirs = aNear ? b : a, myYaw = v.yaw + (aNear ? Math.PI : 0), theirYaw = v.yaw + (aNear ? 0 : Math.PI);
+    const tea = rnd() * TEAS.length | 0, from = rnd() * FROM.length | 0, lines = teaLines(e, tea, from);
+    const A = { e, kind: 'tea', tea: 1, ph: 'gather', t: 0, gt: 0, noted: false, said: {}, props: [], placed: true, van: v, myNear: aNear,
+      pm: { x: mine[0], z: mine[1], yaw: myYaw, h: SEAT_H, act: 1, tea: 1 }, gm: { x: theirs[0], z: theirs[1], yaw: theirYaw, h: SEAT_H },
+      lines, teaI: tea, fromI: from, dur: POUR + (lines.length - 2) * BEAT + 2.2 };
+    return A;
+  }
+  // 桌面上的点（campSet 本地：x 朝车身，z 沿车身往车头）
+  const onTable = (A, x, z, y) => { const p = vanPt(A.van, TABLE[0] + x, TABLE[1] + z); return [p[0], G.W.h(p[0], p[1]) + (y || 0.645), p[1]]; };
+  const POT = [{ o: [0, 0.08, 0], s: [0.17, 0.15, 0.17], c: [0.42, 0.58, 0.55] }, { o: [0, 0.17, 0], s: [0.09, 0.03, 0.09], c: [0.33, 0.47, 0.45] }, { o: [0, 0.21, 0], s: [0.03, 0.03, 0.03], c: [0.95, 0.9, 0.8] }, { o: [0, 0.1, 0.12], s: [0.035, 0.035, 0.1], c: [0.42, 0.58, 0.55] }, { o: [0, 0.1, -0.11], s: [0.03, 0.1, 0.04], c: [0.33, 0.47, 0.45] }];
+  const CUP = { s: [0.075, 0.075, 0.075], c: [0.96, 0.93, 0.86] };
+  const SIP = (k) => ({ handR: [-0.1, 0.62 + k * 0.28, 0.3 - k * 0.06], headPitch: -0.12 * k });
+  function teaBeats(A, t) {
+    const props = A.props = [], sgn = A.myNear ? 1 : -1;   // sgn：我这边在 campSet 本地 z 的正负
+    let gp = pose(SEAT), pp = pose(SEAT, { headPitch: 0.05 });
+    // 车友看着你，你看着车友，偶尔看看别处
+    gp.headYaw = Math.sin(t * 0.6) * 0.15; pp.headYaw = Math.sin(t * 0.45 + 1) * 0.2;
+    // 倒茶：0.4–3.4 秒车友提壶，往你那只杯子里倒
+    const pour = t > 0.4 && t < 3.4, k = sw(t, 0.4, 3.4);
+    const myCup = onTable(A, -0.1, sgn * 0.2, 0.68), theirCup = onTable(A, -0.1, -sgn * 0.2, 0.68);
+    if (pour) {
+      gp.handR = [-0.12, 0.68 + k * 0.12, 0.5 + k * 0.1]; gp.pitch = 0.12 * k;
+      const hp = M.tp(A.e.baseM || M.trans(A.gm.x, 0, A.gm.z), -0.12, 0.72 + k * 0.12, 0.6 + k * 0.1);
+      props.push({ p: hp, yaw: A.gm.yaw + Math.PI / 2, rx: -0.5 * k, parts: POT });
+      say(A, 'p0', 'them', A.lines[0][1], BEAT + 1.2);
+      if (k > 0.5 && rnd() < 0.5) G.P.spawn({ x: myCup[0], y: myCup[1] + 0.05, z: myCup[2], vy: 0.35, life: 0.8, s0: 0.04, s1: 0.14, col: [1, 1, 1], a: 0.4, drag: 0.6 });
+    } else props.push({ p: onTable(A, 0.3, 0, 0.645), yaw: A.van.yaw, parts: POT });
+    // 对话：倒完茶以后每 BEAT 秒一句，轮流说
+    if (t >= 3.4) say(A, 'p1', 'you', A.lines[1][1], BEAT);
+    const i = 2 + Math.floor((t - POUR) / BEAT);
+    if (t >= POUR && i < A.lines.length) { const L = A.lines[i]; say(A, 'p' + i, L[0], L[1], BEAT); const lk = (t - POUR) % BEAT;
+      // 说话的一方手上比划一下，听的一方点点头；最后两句前笑一下
+      const sp = L[0] === 'you' ? pp : gp, li = L[0] === 'you' ? gp : pp;
+      sp.handL = [0.22, 0.5 + Math.max(0, Math.sin(lk * 3)) * 0.08, 0.35]; li.headPitch = 0.1 + Math.max(0, Math.sin(lk * 4)) * 0.08;
+      if (i === A.lines.length - 3 && lk < 1.2) Object.assign(gp, laugh(t));
+    }
+    // 喝一口：各自隔一阵端杯，杯子跟着手；平时放在桌上
+    const sipMe = t > 3.6 && ((t - 3.6) % 6.5) < 1.6, sipThem = t > 4.4 && ((t - 1.1) % 7.3) < 1.5 && !pour;
+    if (sipMe) Object.assign(pp, SIP(sw((t - 3.6) % 6.5, 0, 1.6)));
+    if (sipThem) Object.assign(gp, SIP(sw((t - 1.1) % 7.3, 0, 1.5)));
+    props.push(sipMe ? Object.assign({ hand: 'you' }, CUP) : Object.assign({ p: myCup }, CUP));
+    props.push(sipThem ? Object.assign({ hand: 'them' }, CUP) : Object.assign({ p: theirCup }, CUP));
+    if (t > 3 && rnd() < 0.18) { const c = rnd() < 0.5 ? myCup : theirCup; G.P.spawn({ x: c[0], y: c[1] + 0.06, z: c[2], vx: (rnd() - 0.5) * 0.05, vy: 0.22, vz: (rnd() - 0.5) * 0.05, life: 1.3, s0: 0.03, s1: 0.12, col: [1, 1, 1], a: 0.32, drag: 0.4 }); }
+    if (t > A.dur - 1.6) Object.assign(gp, thanks(sw(t, A.dur - 1.6, A.dur)));
+    A.gpose = gp; A.ppose = pp;
+  }
+  G.teaNote = function (e, A) {
+    const p = { n: e.g.name, tea: A.teaI, from: A.fromI }; if (!e.teaed) { e.teaed = true; G.note('tea', 'tea', p); } G.A.play('chime'); G.UI.dirty = true; return p;
+  };
+  G.teaStart = function (e) {
+    if (G.Act || !G.teaOk(e)) return false;
+    const A = G.Act = teaPlan(e); e.act = A; e.hx = e.cx; e.hz = e.cz; e.hyaw = e.cy || 0; e.walkT = 0;
+    G.Me.sit(A.pm); G.A.play('step');
+    G.UI.sayAt(() => [e.hx, (e.cyy || 0) + 1.75, e.hz], pick([tt('坐坐坐，水刚开', 'Sit, sit. The water just boiled'), tt('来得正好，我去拿杯子', 'Perfect timing. I’ll grab the cups'), tt('请坐，喝杯茶再走', 'Have a seat. Stay for a cup')]), 1.8);
+    return true;
+  };
+
   G.Act = null;
   G.actStart = function (e) {
     if (G.Act || !e.invite || e.st !== 'parked') return false;
@@ -72,20 +163,23 @@
   G.actTake = function () { const A = G.Act; if (!A || A.placed) return; G.Me.sit(A.pm); A.placed = true; G.A.play('step'); };
   G.actCancel = function (soft) {
     const A = G.Act; if (!A || A.ph === 'home') return;
-    if (!A.noted) { A.e.inviteCool = 20; G.UI.sayAt(() => [A.e.hx, (A.e.cyy || 0) + 1.75, A.e.hz], tt('下次吧', 'Another time'), 1.6); }
+    if (A.tea && !A.noted) G.UI.sayAt(() => [A.e.hx, (A.e.cyy || 0) + 1.75, A.e.hz], tt('那下次再喝', 'Next time, then'), 1.6);
+    else if (!A.noted) { A.e.inviteCool = 20; G.UI.sayAt(() => [A.e.hx, (A.e.cyy || 0) + 1.75, A.e.hz], tt('下次吧', 'Another time'), 1.6); }
     A.ph = 'home'; A.props = []; A.e.gpose = null; A.e.wBest = null;
     if (G.Me.sitAt && G.Me.sitAt.act && !soft) { A.ph = 'home'; G.Me.stand(); }
   };
   // 玩家起身：do 的前 3 秒算没开始，回到 gather 等；之后起身就提前收尾
   G.actOnStand = function () {
     const A = G.Act; if (!A || A.ph === 'home' || A.ph === 'wrap') return;
+    if (A.tea) { if (A.ph === 'do' && A.noted) { A.ph = 'wrap'; A.t = 0; } else G.actCancel(true); return; }
     if (A.ph === 'do' && A.noted) { A.ph = 'wrap'; A.t = 0; return; }
     if (A.generic) { G.actCancel(true); return; }
     A.ph = 'gather'; A.t = 0; A.placed = false; A.props = [];
   };
 
   const say = (A, key, who, text, sec) => { if (A.said[key]) return; A.said[key] = 1;
-    if (who === 'you') G.UI.say('driver', text, sec || 1.8); else G.UI.sayAt(() => [A.e.hx, (A.e.cyy || 0) + 1.75, A.e.hz], text, sec || 1.8); };
+    if (who === 'you') G.UI.say('driver', text, sec || 1.8); else { const U = G.UI; U.bubbles = U.bubbles.filter(b => { if (b.who === 'act') { b.el.remove(); return false; } return true; });   // 同一个人只留最新一句
+      U.sayAt(() => [A.e.hx, (A.e.cyy || 0) + 1.75, A.e.hz], text, sec || 1.8); U.bubbles[U.bubbles.length - 1].who = 'act'; } };
 
   // 每拍写 A.gpose / A.ppose / A.props；t 是 do 阶段的秒数
   function beats(A, t) {
@@ -182,21 +276,25 @@
       A.gpose = pose(STAND); A.ppose = null; A.props = [];
     } else if (A.ph === 'do') {
       e.hx += (A.gm.x - e.hx) * Math.min(1, dt * 8); e.hz += (A.gm.z - e.hz) * Math.min(1, dt * 8); e.hyaw += G.angDiff(e.hyaw, A.gm.yaw) * Math.min(1, dt * 6);
-      beats(A, A.t);
-      if (!A.noted && A.t >= 3) { A.noted = true; G.meetNote(e, { r: A.r, c: A.c }); if (A.kind === 'fire' || A.kind === 'cups') G.rvAct('coffee'); }   // 煮咖啡的水从车上接（#186）
+      if (A.tea) { teaBeats(A, A.t); if (!A.noted && A.t >= POUR) { A.noted = true; A.note = G.teaNote(e, A); } }
+      else beats(A, A.t);
+      if (!A.tea && !A.noted && A.t >= 3) { A.noted = true; G.meetNote(e, { r: A.r, c: A.c }); if (A.kind === 'fire' || A.kind === 'cups') G.rvAct('coffee'); }   // 煮咖啡的水从车上接（#186）
       if (A.t >= A.dur) { A.ph = 'wrap'; A.t = 0; }
     } else if (A.ph === 'wrap') {
       if (A.t < dt * 1.5) {
         if (Me.sitAt && Me.sitAt.act) Me.stand();
-        e.wave = 2.4; G.UI.toast(tt('记进路书 · ', 'In the logbook · ') + G.say('why', e.story), 'story');
+        e.wave = 2.4;
+        if (A.tea) { if (A.noted) G.UI.toast(tt('记进路书 · ', 'In the logbook · ') + G.say('tea', A.note), 'story');
+          if (A.noted && !S.teaPhoto && !G.snapReq) { S.teaPhoto = S.day; G.snapDuo = { ax: Me.x, az: Me.z, bx: e.hx, bz: e.hz }; G.takePhoto('phTea', A.note); } }
+        else { G.UI.toast(tt('记进路书 · ', 'In the logbook · ') + G.say('why', e.story), 'story');
         const mr = S.metRules = S.metRules || {}, rid = G.RULES[A.r].id + (G.RULES[A.r].one || '');
-        if (!mr[rid] && !G.snapReq) { mr[rid] = S.day; G.snapDuo = { ax: Me.x, az: Me.z, bx: e.hx, bz: e.hz }; G.takePhoto('phMeet', e.story); }
+        if (!mr[rid] && !G.snapReq) { mr[rid] = S.day; G.snapDuo = { ax: Me.x, az: Me.z, bx: e.hx, bz: e.hz }; G.takePhoto('phMeet', e.story); } }
       }
       A.props = []; A.gpose = A.t < 1.6 ? pose(STAND, waveP(A.t)) : pose(STAND); A.ppose = null;
       if (A.t > 2.5) { A.ph = 'home'; A.t = 0; e.wBest = null; }
     } else if (A.ph === 'home') {
       A.props = []; A.gpose = null; A.ppose = null;
-      const cp = G.Guests.charPos(e); if (walkTo(e, cp[0], cp[1], dt) || A.t > 40) { e.act = null; G.Act = null; if (A.noted) e.invite = null; }
+      const cp = G.Guests.charPos(e); if (walkTo(e, cp[0], cp[1], dt) || A.t > 40) { e.act = null; G.Act = null; if (A.noted && !A.tea) e.invite = null; }
     }
   };
 
@@ -205,6 +303,8 @@
     const Me = G.Me, A = G.Act;
     if (A) { if (A.ph === 'gather' && !A.placed) { const d = Math.hypot(A.pm.x - Me.x, A.pm.z - Me.z); if (d < 2) cand.push([d - 3, { k: 'E', t: A.take, s: tt('就位', 'Here'), fn: () => G.actTake() }]); } return; }
     for (const e of G.Guests.list) {
+      // 车友正邀请你一起做技能卡上的事时，先让那件事（E 只有一个），喝茶等做完再说
+      if (G.teaOk(e) && !(e.invite && !(e.inviteCool > 0))) { const tp = G.teaSpot(e), d = Math.hypot(tp[0] - Me.x, tp[1] - Me.z); if (d < 2.3) cand.push([d - 1.5, { k: 'E', t: tt('和 ' + G.nm(e.g.name) + ' 坐下喝杯茶', 'Sit down for tea with ' + G.nm(e.g.name)), s: tt('喝茶', 'Tea'), fn: () => G.teaStart(e) }]); }
       if (!e.invite || e.st !== 'parked' || e.cx == null || e.inviteCool > 0) continue;
       if (G.RULES[e.invite.r].id === 'A4' && e.invite.c === 4 && !(G.W.inCamp(G.Car.x, G.Car.z) && Math.abs(G.Car.v) < 0.4)) continue;
       const d = Math.hypot(e.cx - Me.x, e.cz - Me.z); if (d < 4.5) cand.push([d - 1.2, { k: 'E', t: verb({ e, r: e.invite.r, c: e.invite.c }), s: tt('一起', 'Join'), fn: () => G.actStart(e) }]);
@@ -222,6 +322,7 @@
     G.drawChar(ch, base, p, night * 0.15); e.cx = e.hx; e.cz = e.hz; e.cyy = fy;
     if (A.ph === 'do') for (const q of A.props) {
       let at = q.p; if (q.hand) { const m = q.hand === 'you' ? G.Me.baseM : base, hp = (q.hand === 'you' ? A.ppose : A.gpose) || {}; if (!m) continue; const hr = hp.handR || [-0.2, 0.5, 0.3]; at = M.tp(m, hr[0], hr[1] + 0.04, hr[2] + 0.04); }
+      if (q.parts) { const m0 = M.chain(M.trans(at[0], at[1], at[2]), M.rotY(q.yaw || 0), M.rotX(q.rx || 0)); for (const pt of q.parts) G.R.draw(G.MD.unit, M.chain(m0, M.trans(pt.o[0], pt.o[1], pt.o[2]), M.scale(pt.s[0], pt.s[1], pt.s[2])), { tint: pt.c }); continue; }
       G.R.draw(G.MD.unit, M.chain(M.trans(at[0], at[1], at[2]), M.rotY(q.yaw || 0), M.scale(q.s[0], q.s[1], q.s[2])), { tint: q.c });
     }
   };

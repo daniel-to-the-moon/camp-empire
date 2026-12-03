@@ -40,9 +40,9 @@
     update(dt, inp, active) {
       const S = G.S, W = G.W; this.t += dt; if (this.fobT > 0) this.fobT -= dt; this.bumpCool -= dt; this.toastCool -= dt; this.hornT -= dt;
       const surf = W.surface(this.x, this.z); this.surf = surf.type; this.depth = surf.depth;
-      const th = active ? inp.th : 0, st = active ? inp.st : 0, hb = active ? inp.brake : true;
+      const th = active && !(S.fuel != null && S.fuel <= 0) ? inp.th : 0, st = active ? inp.st : 0, hb = active ? inp.brake : true;   // #191：没油踩油门也没用
       let vmax = VMAX[surf.type]; if (surf.type === 'grass' && S.up.susp) vmax = G.SUSP_GRASS;
-      const boost = active && inp.run && th > 0.05 && surf.type !== 'water'; this.boost = damp(this.boost || 0, boost ? 1 : 0, boost ? 5 : 2.5, dt); if (boost) vmax *= BOOST; if (S.fuel != null && S.fuel <= 0) vmax = Math.min(vmax, 3.5);
+      const boost = active && inp.run && th > 0.05 && surf.type !== 'water'; this.boost = damp(this.boost || 0, boost ? 1 : 0, boost ? 5 : 2.5, dt); if (boost) vmax *= BOOST; if (S.fuel != null && S.fuel <= 0) vmax = 0;   // #191：见底就走不动，只能叫道路救援
       let v = this.v, a = 0; const v0 = v; this.braking = false;
       if (hb) { a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 12); this.braking = active && inp.brake; }
       else if (th > 0.05) { if (v < -0.3) { a = 9 * th; this.braking = true; } else a = (boost ? 8.2 : 6.4) * th * (1 - Math.pow(clamp(v / vmax, 0, 1), 2) * 0.88); }
@@ -97,7 +97,7 @@
         if (this.toastCool <= 0) { this.toastCool = 5; const nearFord = Math.hypot(this.x - W.FORD.x, this.z - W.FORD.z) < 26; G.UI.toast(nearFord && !S.up.snorkel ? tt('水有点深。补给站有涉水喉，装上就能从路标这里过河。', 'The water is a bit deep. The supply stop has a snorkel; with it you can cross the river here at the signpost.') : tt('这里水太深了，换条路吧。', 'The water is too deep here. Try another way.')); }
       }
       const moved = Math.hypot(nx - this.x, nz - this.z); this.moved = moved;
-      if (active && moved > 0) { if (this.tele > 0) this.tele -= moved; S.stats.dist += moved; G.ev('dist', moved); if (S.fuel == null) S.fuel = 100; const was = S.fuel; S.fuel = Math.max(0, S.fuel - moved * (0.016 + (this.boost || 0) * 0.012)); if (was >= 15 && S.fuel < 15) G.UI.toast(tt('油不多了，旧镇补给站可以加油。', 'Fuel is getting low. You can fill up at Old Town Supply.')); if (was > 0 && S.fuel <= 0) G.UI.toast(tt('油见底了。还能慢慢挪到补给站，路上不着急。', 'The tank is empty. You can still crawl to the supply stop; no rush on the way.')); }
+      if (active && moved > 0) { if (this.tele > 0) this.tele -= moved; S.stats.dist += moved; G.ev('dist', moved); if (S.fuel == null) S.fuel = 100; const was = S.fuel; S.fuel = Math.max(0, S.fuel - moved * (0.016 + (this.boost || 0) * 0.012)); if (was >= 15 && S.fuel < 15) G.UI.toast(tt('油不多了，旧镇补给站可以加油。', 'Fuel is getting low. You can fill up at Old Town Supply.')); if (was > 0 && S.fuel <= 0) G.UI.toast(tt('油见底了，车慢慢停了下来。', 'The tank is empty and the van slowly rolls to a stop.')); }
       this.x = nx; this.z = nz; this.yaw = yaw; this.v = v;
       const aL = (v - v0) / dt; this.aLong = damp(this.aLong, clamp(aL, -12, 12), 12, dt); this.aLat = damp(this.aLat, v * this.yawRate, 10, dt);
       this.spin += v * dt / VAN.R; this.reversing = v < -0.05;
@@ -175,7 +175,7 @@
       const rev = this.reversing, tail = this.headOn, fob = this.fobT > 0 && (this.fobT * 2.6) % 1 < 0.5;
       // 水电（#177）：电 < 30% 顶灯变暗但不全灭；接着岸电满亮、帐下桌灯 17 点就亮；开了暖灯（蜡烛灯 0.35）今晚不低于它
       const rv = S.rv, bk = rv.plug ? 1 : lerp(0.45, 1, clamp(rv.batt / 30, 0, 1)), lk = G.rvLampOn() ? rv.lampK : 0, eve = S.clock >= 17 || S.clock < 5;
-      const v = this.rs = { x: this.x, y: this.rootY, z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, campLit: rv.plug && eve ? Math.max(night, 0.9) : night, night,
+      const v = this.rs = { x: this.x, y: this.rootY + (this.lift || 0), z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, campLit: rv.plug && eve ? Math.max(night, 0.9) : night, night,
         door: this.door, slide: this.slide, gauge: this.slide > 0.01 || G.Cam.inside ? [rv.fresh / G.RV.FRESH, rv.grey / G.RV.GREY, rv.batt / G.RV.BATT] : null, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0) } };
       const body = G.drawVan(v), R = G.R, MD = G.MD, T = MD.vans[S.variant].H - 0.08;
       // 方向盘：打多少，转多少
@@ -438,6 +438,7 @@
         this.target = [lerp(this.target[0], P[0], k), lerp(this.target[1], P[1], k), lerp(this.target[2], P[2], k)];
         this.pos = [lerp(this.pos[0], want[0], k), lerp(this.pos[1], want[1], k), lerp(this.pos[2], want[2], k)];
         const gy = W.h(this.pos[0], this.pos[2]) + 1.2; if (this.pos[1] < gy) this.pos[1] = gy;
+        if (!driving && G.Gar) G.Gar.camClamp(this.pos);   // #191：在修车厂车间里，镜头不出墙
         pos = this.pos.slice(); tgt = this.target.slice(); this.focus = P;
       }
       this.snap = false;

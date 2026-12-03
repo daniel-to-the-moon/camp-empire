@@ -12,7 +12,7 @@
     const cv = $('stage');
     let ok = false; try { ok = G.R.init(cv); } catch (e) { ok = false; console.error(e); }
     if (!ok) { const el = $('err'); el.style.display = 'flex'; el.textContent = tt('这台设备的浏览器不支持 WebGL2，画面开不起来。换一个新一点的浏览器再试试。', 'This device’s browser does not support WebGL2, so the game cannot draw. Please try a newer browser.'); return; }
-    G.W.build(); G.W.buildDynamic(); G.buildModels();
+    G.W.build(); G.W.buildDynamic(); G.buildModels(); G.Gar.build();
     const had = G.load() && G.S.started;
     G.Guests.init(); G.Birds.init();
     const S = G.S, hp = G.W.pitches[0];
@@ -56,6 +56,7 @@
     home: { x: hp.x, z: hp.z, yaw: hp.yaw, name: tt('家位', 'Home pitch') }, shop: { x: 78, z: -65.5, yaw: Math.PI, name: tt('旧镇补给站', 'Old Town Supply') }, gate: { x: 0, z: -38, yaw: 0, name: tt('营地大门', 'Camp gate') },
     lake: { x: st('lake').x + 4, z: st('lake').z - 3, yaw: -1.9, name: tt('镜湖', 'Mirror Lake') }, hill: { x: W.HILL.x + 2, z: W.HILL.z + 2, yaw: Math.PI / 2, name: tt('日出坡', 'Sunrise Hill') },
     woods: { x: W.WOODS.x, z: W.WOODS.z - 4, yaw: 0, name: tt('松林空地', 'Pine Clearing') }, mill: { x: W.MILL.x - 5, z: W.MILL.z - 3, yaw: 0.6, name: tt('麦田风车', 'Wheatfield Windmill') }, ford: { x: W.FORD.x - 8, z: W.FORD.z - 13, yaw: 0.55, name: tt('浅滩', 'The Ford') },
+    garage: { x: W.GAR.x + 11.5, z: W.GAR.z, yaw: -Math.PI / 2, name: tt('山口修车厂', 'Hillfoot Garage') }, garagein: { x: W.GAR.x + 3.5, z: W.GAR.z + 0.5, yaw: -Math.PI / 2, name: tt('修车厂车间里', 'Inside the garage'), foot: true },
     fire: { x: W.FIRE.x + 2.4, z: W.FIRE.z - 2.4, yaw: -0.8, name: tt('火塘', 'Fire pit'), foot: true }, jar: { x: W.JAR.x + 1.4, z: W.JAR.z, yaw: -1.57, name: tt('铁皮罐', 'Tin jar'), foot: true } }; };
   G.goto = function (id) {
     const p = G.PLACES()[id]; if (!p || !G.playing) return false; const C = G.Car, Me = G.Me;
@@ -92,7 +93,10 @@
       keys[k] = true; G.A.init(); G.UI.keyVis(k, true);
       if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
       const UI = G.UI;
+      if (UI.wheel && ['Shift', 'Control', 'Alt', 'Meta'].includes(k)) return;   // 只按修饰键不关轮盘（Shift+Tab 反向选，Codex）
+      if (UI.wheel && !UI.modal && (k === 'Tab' || k === 'Enter' || k === ' ')) { e.preventDefault(); UI.wheelKey(k, e.shiftKey); return; }
       if (UI.wheel) { const n = +k; if (n >= 1 && n <= G.EMOTES.length) G.Me.emote(G.EMOTES[n - 1].k); UI.closeWheel(); if (n >= 1 || k === 'Escape' || k === 'f') return; }
+      if (keys.f && /^[1-9]$/.test(k) && +k <= G.EMOTES.length && !UI.modal && G.playing && G.Me.mode !== 'drive') { fHeld = false; clearTimeout(fTimer); G.Me.emote(G.EMOTES[+k - 1].k); UI.closeWheel(); return; }   // F+数字：直接做表情，松开 F 不再招手
       if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start') G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
@@ -188,6 +192,7 @@
     if (W.inTown(P.x, P.z) && Math.hypot(W.SHOP.x - P.x, W.SHOP.z - P.z) < 12) { G.ev('shop'); list.push({ k: 'B', t: tt('进补给站', 'Enter supply'), s: tt('进站', 'Shop'), fn: () => G.UI.openShop() }); }
     if (driving) {
       if (Math.abs(C.v) < 0.4) list.unshift({ k: 'E', t: tt('下车', 'Get out'), s: tt('下车', 'Out'), fn: () => Me.exitVan() });
+      G.Gar.prompts(list, null);   // #191：没油停下时「叫道路救援」排第一
       if (S.up.awning && Math.abs(C.v) < 0.3) list.push({ k: 'T', t: C.awningOpen ? tt('收起侧边帐', 'Fold the side awning') : tt('支开侧边帐', 'Open the side awning'), fn: () => C.toggleAwning() });
     } else if (Me.mode === 'sit') {
       list.push(Me.sitAt.act ? { k: 'E', t: tt('先走了', 'Head off'), s: tt('先走', 'Go'), fn: () => Me.stand() } : { k: 'E', t: tt('起身', 'Stand up'), s: tt('起身', 'Up'), fn: () => Me.stand() });
@@ -204,13 +209,13 @@
       const dj = Math.hypot(W.JAR.x - Me.x, W.JAR.z - Me.z); if (dj < 2.8) cand.push([dj - 1, { k: 'E', t: S.pending > 0 ? tt('收取 ', 'Collect ') + S.pending + tt(' 金', ' gold') : tt('看看铁皮罐', 'Check the tin jar'), s: S.pending > 0 ? tt('收取', 'Collect') : tt('罐子', 'Jar'), fn: () => G.collect() }]);
       const dp = Math.hypot(W.PIER_END.x - Me.x, W.PIER_END.z - Me.z); if (dp < 2.2) cand.push([dp, { k: 'E', t: tt('在栈桥边朝西坐下', 'Sit on the pier facing west'), s: tt('坐下', 'Sit'), fn: () => Me.sit(PIER_SEAT || (PIER_SEAT = { x: W.PIER_END.x, z: W.PIER_END.z, yaw: W.PIER.rot, h: -0.28, pier: 1 })) }]);
       const dh = Math.hypot(W.HILL.x - 3.5 - Me.x, W.HILL.z - 1.5 - Me.z); if (dh < 2.6) cand.push([dh, { k: 'E', t: tt('在长椅上朝东坐下', 'Sit on the bench facing east'), s: tt('坐下', 'Sit'), fn: () => Me.sit({ x: W.HILL.x - 3.5, z: W.HILL.z - 1.5, yaw: 2.2, h: 0.47, hill: 1 }) }]);
-      G.actPrompts(cand);
+      G.actPrompts(cand); G.Gar.prompts(list, cand);
       if (dv > 14) list.push({ k: 'K', t: tt('钥匙找车', 'Find van'), fn: () => C.fob() });
       cand.sort((a, b) => a[0] - b[0]); if (cand.length) list.unshift(cand[0][1]);
       let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
       if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), fn: () => Me.doWave() });
     }
-    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Cam.inside ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
+    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() || G.Cam.inside ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
   }
 
   /* ---------- 场景里会动的东西 ---------- */
@@ -281,21 +286,22 @@
     readInput();
     const driving = Me.mode === 'drive';
     // 高速时拆成小步，防止穿过细柱子
-    { const act = driving && G.playing && !G.UI.modal, n = Math.max(1, Math.ceil(Math.abs(C.v) * dt / 0.45)); for (let i = 0; i < n; i++) C.update(dt / n, inp, act); }
+    { const act = driving && G.playing && !G.UI.modal && !G.Gar.busy(), n = Math.max(1, Math.ceil(Math.abs(C.v) * dt / 0.45)); for (let i = 0; i < n; i++) C.update(dt / n, inp, act); }
     // 速度线：越快越密，从车两侧往后掠过
     if (!driving && Me.sp > 6) { const f = Math.sin(Me.yaw), g = Math.cos(Me.yaw); if (Math.random() < dt * 14) { const side = (Math.random() - 0.5) * 2, ahead = 6 + Math.random() * 6, x = Me.x + f * ahead + g * side * (1.5 + Math.random() * 3), z = Me.z + g * ahead - f * side * (1.5 + Math.random() * 3); G.P.spawn({ x, y: Me.y + 0.3 + Math.random() * 1.8, z, vx: -f * 14, vz: -g * 14, life: 0.35, s0: 0.04, s1: 0.02, col: [1, 1, 0.96], a: 0.45, add: true }); } }
     if (driving && Math.abs(C.v) > 11) { const k = (Math.abs(C.v) - 11) / 10 + (C.boost || 0); const cp = G.Cam.pos, f = Math.sin(C.yaw), g = Math.cos(C.yaw);
       for (let i = 0, nn = Math.floor(k * 3 + Math.random()); i < nn; i++) { const side = (Math.random() - 0.5) * 2, up = Math.random() * 3.2, ahead = 14 + Math.random() * 10; const x = C.x + f * ahead + g * side * (3 + Math.random() * 5), z = C.z + g * ahead - f * side * (3 + Math.random() * 5);
         G.P.spawn({ x, y: C.rootY + 0.3 + up, z, vx: -f * C.v * 1.6, vy: 0, vz: -g * C.v * 1.6, life: 0.45, s0: 0.05, s1: 0.03, col: [1, 1, 0.96], a: 0.5 * Math.min(1, k), add: true }); } }
+    if (G.playing) G.Gar.tick(dt, live);   // #191：拖车、师傅、淡出淡入
     if (!driving) Me.update(dt, inp);
     // 水电（#177）：只有充电随时间走；接着电时车一动就自动拔线，不罚
     if (live) { G.rvTick(dt / G.GAME_HOUR); G.rvAutoLamp(); }
     if (G.playing) G.rvInsideTick(dt);   // 车厢里（#186）：开门后打开面板、洗澡做饭的几秒演出
     if (G.playing && S.rv.plug && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
-    if (live) { G.Guests.update(dt); G.encounters(dt); G.actTick(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
+    if (live) { G.Guests.update(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
-    drawWorld(env, dt); C.doorTick(dt); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
+    drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
     let cam = G.Cam.update(dt);
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
     if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）
