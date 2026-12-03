@@ -39,6 +39,7 @@
   };
   G.goHome = function () {
     if (!G.playing) return; const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Car.tele = 8; G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast(tt('回到家位了。', 'Back at the home pitch.')); G.A.play('pop');
+    { const q = G.quest(); if (q && q.id === 'home') G.S.qp.home = true; }   // #187：引导正好在「回家位停好」这一步，被送回来也算
   };
 
   // 不在补给站门口按 B：把补给站标进导航，告诉玩家方向和距离（#142）

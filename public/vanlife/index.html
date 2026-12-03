@@ -155,6 +155,7 @@ button.chip:hover{transform:translateY(-1px)}
   #prompt .pr:first-child{display:none}
 }
 @media (max-width:760px){
+  #cJar .lb{display:none}
   #toasts{top:226px;left:12px;right:12px;transform:none;width:auto;min-width:0}
   #plist{align-items:stretch}
   .toast{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding:6px 10px;font-size:13px}
@@ -271,6 +272,9 @@ button.chip:hover{transform:translateY(-1px)}
 .diary p.hand.stamp{color:#b44d1c}
 .diary .photos{display:flex;gap:18px;flex-wrap:wrap;margin:14px 0 6px}
 .diary .photos .polaroid{width:190px}
+.diary .phhint{margin-left:auto;padding:2px 10px;border-radius:11px;background:rgba(229,113,58,.14);color:#b44d1c;font:500 12.5px/1.6 var(--body);white-space:nowrap}
+.diary .phhint:hover{background:rgba(229,113,58,.26)}
+.note.ver{margin-top:14px;text-align:right;opacity:.8;letter-spacing:.02em}
 
 /* 回访：朦胧的回忆里翻开画册 */
 body.memory #stage{filter:blur(5px) sepia(.45) saturate(.75) brightness(1.1)}
@@ -351,7 +355,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
     <div id="stats">
       <span class="brand">Vanilo</span>
       <span class="chip" title="金币：只用来给车添装备" data-en-title="Gold: only for upgrades and fuel"><i class="ic coin"></i><b id="vGold">1000</b></span>
-      <button class="chip" id="cJar" title="铁皮罐：露营者留下的停车费。人或车回到营地才能收" data-en-title="Tin jar: parking fees left by campers. Collect when you or the van are back at camp"><i class="ic jar"></i><b id="vJar">0</b><small>/ 1300</small></button>
+      <button class="chip" id="cJar" title="铁皮罐：露营者留下、还没收的停车费，最多存 1300 金。人或车回到营地才能收。和房车水电无关" data-en-title="Tin jar: parking fees campers left that you have not collected yet, up to 1300 gold. Collect when you or the van are back at camp. Nothing to do with the van’s water or power"><i class="ic jar"></i><small class="lb" data-en="Jar">罐里</small><b id="vJar">0</b><small data-en="/ 1300 gold">/ 1300 金</small></button>
       <span class="chip" title="柴火" data-en-title="Firewood"><i class="ic log"></i><b id="vWood">0</b></span>
       <span class="chip" title="山谷时间" data-en-title="Valley time"><b id="vPart">黄昏</b><small id="vClock">16:24</small></span>
     </div>
