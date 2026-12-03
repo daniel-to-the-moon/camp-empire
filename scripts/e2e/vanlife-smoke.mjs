@@ -212,7 +212,7 @@ await step('引导：按「回营地」算回家位停好；做过的步骤不�
   expect(!r.night && r.dawn && r.wishes === 3 && r.noteIsWish, '过了第一夜引导没收起来，或没换成今天想做的事 ' + JSON.stringify(r));
   expect(r.reload === 4 && r.reloadGuide && r.day3, '重载后跳回做过的步骤，或第 3 天的档还在引导 ' + JSON.stringify(r));
   await page.waitForTimeout(400);
-  const note = await ev(() => ({ h: (document.querySelector('#note h2') || {}).textContent || '', wish: document.querySelectorAll('#note .wish').length, list: G.S.wish.list.length }));
+  const note = await ev(() => { G.UI.renderNote(); return 0; }).then(() => ev(() => ({ h: (document.querySelector('#note h2') || {}).textContent || '', wish: document.querySelectorAll('#note .wish').length, list: G.S.wish.list.length, ids: G.S.wish.list, miss: G.S.wish.list.filter(id => !G.WISHES.find(w => w.id === id)) })));   // 先同步重画一次：慢机器上 400 ms 内主循环未必轮到 UI 刷新
   // 条数跟当前存档的清单走：今天已经做过的事不会再进清单，测试做了很多事以后可能不足 3 条（换天那一刻满 3 条已在上面的 r.wishes 断言）
   expect(note.h === '今天想做的事' && note.wish >= 1 && note.wish === note.list, '便签不是今天想做的事 ' + JSON.stringify(note)); await shot('36-guide-retired-note');
 });
