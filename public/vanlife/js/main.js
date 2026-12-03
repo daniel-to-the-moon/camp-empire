@@ -60,6 +60,7 @@
   G.goto = function (id) {
     const p = G.PLACES()[id]; if (!p || !G.playing) return false; const C = G.Car, Me = G.Me;
     if (!G.SANDBOX) { G.setNav(p, p.name, 'p_' + id); return 'nav'; }
+    Me.tr = null; Me.hopPose = null;
     if (p.foot) { if (Me.mode === 'drive') { const hp = G.W.pitches[0]; C.place(hp.x, hp.z, hp.yaw); } Me.mode = 'walk'; Me.sitAt = null; Me.x = p.x; Me.z = p.z; Me.yaw = p.yaw; Me.vel = 0; G.Cam.mode = 0; G.Cam.yaw = p.yaw; }
     else { Me.mode = 'drive'; Me.sitAt = null; C.place(p.x, p.z, p.yaw); C.tele = 8; C.awningOpen = false; G.Cam.off = 0; }
     G.Cam.snap = true; G.UI.dirty = true; return true;
@@ -209,7 +210,7 @@
       let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
       if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), fn: () => Me.doWave() });
     }
-    G.UI.setPrompts(G.UI.modal || !G.playing ? [] : list);
+    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
   }
 
   /* ---------- 场景里会动的东西 ---------- */
@@ -293,7 +294,7 @@
     if (live) { G.Guests.update(dt); G.encounters(dt); G.actTick(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
-    drawWorld(env, dt); C.draw(env, driving); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
+    drawWorld(env, dt); C.doorTick(dt); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
     let cam = G.Cam.update(dt);
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
     if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）
