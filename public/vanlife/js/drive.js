@@ -167,8 +167,10 @@
     draw(env, inside) {
       const S = G.S, s = this.s, night = env.night;
       const rev = this.reversing, tail = this.headOn, fob = this.fobT > 0 && (this.fobT * 2.6) % 1 < 0.5;
-      const v = this.rs = { x: this.x, y: this.rootY, z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, night,
-        door: this.door, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: night > 0.3 ? night : (this.fobT > 0 ? 0.6 : 0) } };
+      // 水电（#177）：电 < 30% 顶灯变暗但不全灭；接着岸电满亮、帐下桌灯 17 点就亮；开了暖灯（蜡烛灯 0.35）今晚不低于它
+      const rv = S.rv, bk = rv.plug ? 1 : lerp(0.45, 1, clamp(rv.batt / 30, 0, 1)), lk = G.rvLampOn() ? rv.lampK : 0, eve = S.clock >= 17 || S.clock < 5;
+      const v = this.rs = { x: this.x, y: this.rootY, z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, campLit: rv.plug && eve ? Math.max(night, 0.9) : night, night,
+        door: this.door, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0) } };
       const body = G.drawVan(v), R = G.R, MD = G.MD, T = MD.vans[S.variant].H - 0.08;
       // 方向盘：打多少，转多少
       const sv = clamp(this.steer / 0.62, -1, 1) * 1.45; this.steerVis = sv;
@@ -268,7 +270,23 @@
       this.tr = null; this.hopPose = null; this.mode = 'drive'; C.closeDoor(T.i); return false;
     },
     sit(spot) { this.mode = 'sit'; this.sitAt = spot; this.x = spot.x; this.z = spot.z; this.yaw = spot.yaw; },
-    stand() { this.mode = 'walk'; this.sitAt = null; },
+    stand() { const was = this.sitAt; this.mode = 'walk'; this.sitAt = null; if (was && was.act && G.actOnStand) G.actOnStand(); },
+    // 水电桩前的三个仪式（#177）：数值在调用前已结算，这里只演：姿势、粒子、声音
+    ritual(k) {
+      const W = G.W, at = k === 'drain' ? W.DRAIN : W.HOOK, dur = { plug: 1.2, fill: 2.5, drain: 2 }[k];
+      this.mode = 'walk'; this.sitAt = null; this.vel = 0; this.yaw = Math.atan2(at.x - this.x, at.z - this.z);
+      this.emo = { k, t: dur, dur, rit: true }; G.A.play('pop');
+      if (k === 'fill') {   // 添水时 16 m 内最近的露营者搭一句，只是气泡
+        let best = null, bd = 16; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null) { const d = Math.hypot(e.cx - this.x, e.cz - this.z); if (d < bd) { bd = d; best = e; } }
+        if (best) { best.wave = 1.6; G.UI.sayAt(() => [best.cx, (best.cyy || 0) + 1.75, best.cz], [tt('你也来打水呀', 'Getting water too?'), tt('今晚火塘见', 'See you at the fire tonight')][rnd() * 2 | 0], 2.4); }
+      }
+    },
+    ritFx(e, dt) {
+      const W = G.W, H = W.HOOK, D = W.DRAIN, hy = W.h(H.x, H.z);
+      if (e.k === 'plug' && rnd() < dt * 26) G.P.spawn({ x: H.x - 0.2, y: hy + 1.04, z: H.z, vx: -0.3 - rnd() * 0.4, vy: 0.3 + rnd() * 0.5, vz: (rnd() - 0.5) * 0.6, life: 0.6, s0: 0.08, s1: 0.02, col: [1, 0.84, 0.42], a: 1, add: true });
+      else if (e.k === 'fill' && rnd() < dt * 30) { const s = rnd() < 0.5 ? -1 : 1; G.P.spawn({ x: H.x - 0.27, y: hy + 0.5, z: H.z + s * 0.11, vx: -0.2, vy: -0.2, vz: (rnd() - 0.5) * 0.2, grav: 6, life: 0.35, s0: 0.06, s1: 0.04, col: [0.86, 0.95, 1], a: 0.9 }); }
+      else if (e.k === 'drain' && rnd() < dt * 22) G.P.spawn({ x: D.x + (rnd() - 0.5) * 0.4, y: W.h(D.x, D.z) + 0.1, z: D.z + (rnd() - 0.5) * 0.4, vy: 0.4 + rnd() * 0.4, grav: 2, life: 0.6, s0: 0.07, s1: 0.12, col: [0.62, 0.7, 0.78], a: 0.7 });
+    },
     // 招手（#141）：13 米内停着的露营者都会回应；每次成功都记进路书并给一句提示，没人时说清楚为什么不算
     doWave() {
       if (this.wave > 0.4) return; this.wave = 1.6; const names = []; G.S.stats.waves = (G.S.stats.waves || 0) + 1;
@@ -289,7 +307,7 @@
     update(dt, inp) {
       if (this.tr && this.trTick(dt, inp)) { this.t += dt; this.wave = Math.max(0, this.wave - dt); return; }
       if (this.mode === 'drive') return;
-      this.t += dt; if (this.emo) { this.emo.t -= dt; if (this.emo.t <= 0 || Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.emo = null; } this.wave = Math.max(0, this.wave - dt); this.hop = Math.max(0, (this.hop || 0) - dt);
+      this.t += dt; if (this.emo) { const e = this.emo; e.t -= dt; if (e.rit) { this.ritFx(e, dt); if (e.t <= 0) G.A.play(e.k === 'drain' ? 'pop' : 'chime'); } if (e.t <= 0 || Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.emo = null; } this.wave = Math.max(0, this.wave - dt); this.hop = Math.max(0, (this.hop || 0) - dt);
       this.eyeT -= dt; if (this.eyeT < 0) { this.blink = 0.13; this.eyeT = 2 + rnd() * 3; } this.blink -= dt;
       if (this.mode === 'sit') { this.sp = 0; this.y = this.groundY(this.x, this.z); if (Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.stand(); return; }
       // 第一人称（V）：A / D 原地转身，W / S 朝脸的方向前进、后退；跟随视角下还是按相机方向走
@@ -326,7 +344,8 @@
         base = M.chain(M.trans(h.x, h.y, h.z), M.rotY(h.yaw));
       } else if (this.mode === 'sit') {
         pose = { legL: -1.35, legR: -1.35, headYaw: Math.sin(this.t * 0.5) * 0.35, headPitch: -0.12 + Math.sin(this.t * 0.8) * 0.05, bob: Math.sin(this.t * 1.6) * 0.008, blink: this.blink > 0, handL: [0.2, 0.42, 0.28], handR: [-0.2, 0.42, 0.28] };
-        base = M.chain(M.trans(this.x, y + (this.sitAt.h || 0.3), this.z), M.rotY(this.yaw));
+        const ap = this.sitAt.act && G.actPlayerPose(); if (ap) Object.assign(pose, ap);   // 一起做事时的动作（acts.js）
+        base = M.chain(M.trans(this.x, y + (ap && ap.h != null ? ap.h : this.sitAt.h != null ? this.sitAt.h : 0.3), this.z), M.rotY(this.yaw));
       } else {
         const mv = this.sp > 0.1, w = mv ? Math.sin(this.walkT) : 0, c2 = mv ? Math.cos(this.walkT) : 0, k = clamp(this.sp / 3.4, 0, 2.2), kk = Math.min(k, 1.5), run = this.running || 0;
         const lean = clamp(0.13 * Math.min(k, 1) + run * 0.46 + clamp(this.acc || 0, -12, 10) * 0.024, -0.32, 0.78);   // 跑起来整个人往前扑
@@ -342,6 +361,8 @@
           const e = this.emo, ph = 1 - e.t / e.dur, sw = Math.sin(ph * Math.PI);
           if (e.k === 'like') { pose.handR = [-0.3, 0.86 + sw * 0.22, 0.3]; pose.bob += Math.abs(Math.sin(this.t * 9)) * 0.02; }
           else if (e.k === 'laugh') { pose.bob += Math.abs(Math.sin(this.t * 17)) * 0.05; pose.headPitch = -0.28; pose.pitch = -0.1; pose.handL = [0.14, 0.52, 0.2]; pose.handR = [-0.14, 0.52, 0.2]; }
+          else if (e.k === 'plug') { pose.pitch = sw * 0.5; pose.headPitch = sw * 0.25; pose.handL = [0.1, 0.75, 0.2 + sw * 0.25]; pose.handR = [-0.1, 0.75, 0.2 + sw * 0.25]; }
+          else if (e.k === 'fill' || e.k === 'drain') { const c = Math.min(1, ph * 5, (1 - ph) * 5); y -= 0.26 * c; pose.legL = pose.legR = -1.15 * c; pose.pitch = 0.4 * c; pose.headPitch = 0.25 * c; pose.handL = [0.13, 0.62 - 0.2 * c, 0.2 + 0.2 * c]; pose.handR = [-0.13, 0.62 - 0.2 * c, 0.2 + 0.2 * c]; }
           else if (e.k === 'thanks') { pose.pitch = sw * 0.62; pose.headPitch = sw * 0.3; pose.handL = [0.1, 0.6, 0.16 + sw * 0.2]; pose.handR = [-0.1, 0.6, 0.16 + sw * 0.2]; }
           else if (e.k === 'jump') { y += Math.abs(Math.sin(ph * Math.PI * 2)) * 0.5; pose.handL = [0.42, 1.34, 0]; pose.handR = [-0.42, 1.34, 0]; pose.legL = 0.5; pose.legR = -0.5; }
           else if (e.k === 'heart') { pose.handL = [0.13, 1.36 + sw * 0.05, 0.06]; pose.handR = [-0.13, 1.36 + sw * 0.05, 0.06]; pose.lean = Math.sin(this.t * 4) * 0.08; }
@@ -440,6 +461,11 @@
         if (own && y < C.rootY + H + 0.1 && inBox(x, z, C.x, C.z, C.yaw, 1.2, 2.95)) return false; }
       return true; };
     const mk = (pos, target, tier, F) => (G.lastPhotoCam = { pos, target, fov, near: 0.3, focus: [F.x, F.rootY, F.z], shadowExt: 46, tier });
+    const duo = G.snapDuo; G.snapDuo = null;
+    if (duo) {   // 一起做完的合影（#174）：两人中点为目标，机位在连线的垂直方向
+      const mx = (duo.ax + duo.bx) / 2, mz = (duo.az + duo.bz) / 2, my = ground(mx, mz), base = Math.atan2(duo.bx - duo.ax, duo.bz - duo.az) + Math.PI / 2, tgt = [mx, my + 0.9, mz], F = { x: mx, z: mz, rootY: my };
+      for (const r of [5.5, 7]) for (const s of [0, Math.PI, 0.5, -0.5, Math.PI + 0.5, Math.PI - 0.5]) { const pos = camAt(mx, mz, base + s, r, 1.8); if (okPos(pos) && clear(pos, tgt, true)) return mk(pos, tgt, 'duo', F); }
+    }
     if (!driving && Math.hypot(Me.x - C.x, Me.z - C.z) > 30) {   // 人像退路
       const F = { x: Me.x, z: Me.z, rootY: Me.y - 0.4 }, tgt = [Me.x, Me.y + 0.9, Me.z];
       for (const th of [0.75, -0.75, 2.4, -2.4, Math.PI]) { const pos = camAt(Me.x, Me.z, Me.yaw + th, 6.5, 2.2); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'portrait', F); }

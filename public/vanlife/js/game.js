@@ -14,7 +14,7 @@
     { id: 'awning', name: tt('侧边帐', 'Side awning'), cost: 800, at: tt('侧围', 'side panel'), desc: tt('营地停稳后按 T 支开，帐下多一套桌椅。露营者来得更勤：空位等待时间减半。', 'Park at camp and press T to open it; a table and chairs appear underneath. Campers come more often: the wait for an empty pitch is halved.') },
     { id: 'susp', name: tt('升高悬挂', 'Lifted suspension'), cost: 600, at: tt('底盘', 'chassis'), desc: () => tt('离地更高，弹簧更软。草地限速 ', 'More ground clearance and softer springs. Grass speed limit ') + Math.round(G.VMAX.grass * 3.6) + ' → ' + Math.round(G.SUSP_GRASS * 3.6) + tt(' km/h（普通挡，平地实测略低），过坑更柔。', ' km/h (normal gear; slightly lower measured on the flat), and bumps feel gentler.') },
     { id: 'snorkel', name: tt('涉水喉', 'Snorkel'), cost: 700, at: tt('右前翼子板', 'front right fender'), desc: tt('进气口抬到车顶。能开过浅滩，去河对岸的麦田。', 'The air intake moves up to the roof. You can cross the ford to the wheat fields over the river.') },
-    { id: 'solar', name: tt('太阳能板', 'Solar panel'), cost: 900, at: tt('车顶', 'roof'), desc: tt('夜里营地有电有灯，露营者愿意多付一点：停靠费 +2 金/小时。', 'The camp has power and light at night, and campers are glad to pay a little more: parking fee +2 gold/hour.') },
+    { id: 'solar', name: tt('太阳能板', 'Solar panel'), cost: 900, at: tt('车顶', 'roof'), desc: tt('白天给生活电慢慢充。夜里营地有电有灯，露营者愿意多付一点：停靠费 +2 金/小时。', 'Slowly charges the living battery during the day. The camp has power and light at night, and campers are glad to pay a little more: parking fee +2 gold/hour.') },
     { id: 'rack', name: tt('车顶架', 'Roof rack'), cost: 500, at: tt('车顶', 'roof'), desc: tt('多带行李。柴火携带上限 6 → 12 捆。', 'Carry more luggage. Firewood capacity 6 → 12 bundles.') },
     { id: 'bullbar', name: tt('牛栏杠', 'Bull bar'), cost: 400, at: tt('车头', 'front'), desc: tt('护杠加两盏雾灯。夜里照得更宽，蹭到东西掉速更少。', 'Two fog lamps on the bar. A wider beam at night, and less speed lost when you bump something.') }
   ];
@@ -40,12 +40,13 @@
     v: 1, started: false, gold: 1000, pending: 0, lastSeen: Date.now(), clock: 16.4, day: 1, variant: 1, paint: 'mist',
     up: {}, wood: 0, fireUntil: 0, quest: 0, qp: {}, stamps: {}, cards: { coffee: true }, equip: ['coffee'], dex: {}, receipts: [], love: 0,
     gift: { last: '', streak: 0 }, fuel: 100, stats: { dist: 0, guests: 0, earned: 0, greets: 0, waves: 0 }, pitches: {}, pos: null, mute: false, woodGone: {}, total: 0, assist: true, ui: { note: 1, keys: 1 },
-    guideDone: false, photos: [], diary: [], stickers: {}, today: {}, wish: { day: 0, list: [], done: {} }
+    guideDone: false, photos: [], diary: [], stickers: {}, today: {}, wish: { day: 0, list: [], done: {} },
+    rv: { fresh: 100, grey: 0, batt: 100, plug: false, lampDay: 0, lampK: 1, log: [] }   // 房车水电（#177，B 邀请版）
   });
   G.S = fresh();
   G.load = function () {
     if (G.SANDBOX) return false;
-    try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s && s.v === 1) { G.S = Object.assign(fresh(), s); if (G.S.quest >= 9) G.S.guideDone = true; for (const k in G.S.pitches) { const g = G.S.pitches[k].g; if (g) g.name = G.nm(g.name); } return true; } } } catch (e) { /* 没有存档也能玩 */ }
+    try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s && s.v === 1) { G.S = Object.assign(fresh(), s); G.S.rv = Object.assign(fresh().rv, G.S.rv); if (G.S.quest >= 9) G.S.guideDone = true; for (const k in G.S.pitches) { const g = G.S.pitches[k].g; if (g) g.name = G.nm(g.name); } return true; } } } catch (e) { /* 没有存档也能玩 */ }
     return false;
   };
   G.save = function () { try { G.S.lastSeen = Date.now(); if (G.Car && G.S.started) G.S.pos = { x: G.Car.x, z: G.Car.z, yaw: G.Car.yaw }; G.Guests.store(); localStorage.setItem(KEY, JSON.stringify(G.S)); } catch (e) { /* 存不了就算了 */ } };
@@ -94,6 +95,23 @@
     }
     return pts;
   }
+  /* NPC 观光（#178）：车位 → 景点 → 车位。出入车位复用 arcPath 的弧线，中间沿路网走，按营地的靠右分道偏 LANE */
+  G.SIGHTS = {
+    lake: { name: () => tt('镜湖', 'Mirror Lake'), at: () => { const s = W().STAMPS.find(s => s.id === 'lake'); return { x: s.x, z: s.z }; } },
+    town: { name: () => tt('旧镇', 'Old Town'), at: () => ({ x: W().SHOP.x, z: W().SHOP.z }) }
+  };
+  const laneOf = (pts) => pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [p[0] - dz / l * LANE, p[1] + dx / l * LANE, 0]; });
+  function tourPaths(p, id) {
+    const sg = G.SIGHTS[id]; if (!sg) return null; const at = sg.at(), w = W();
+    const go = w.route(0, p.z + 1.5, at.x, at.z), back = go && w.route(go[go.length - 1][0], go[go.length - 1][1], 0, p.z - 5); if (!go || !back || go.length < 4) return null;
+    // 停车点：路边朝景点一侧挪出去，不进水、不撞房子
+    const L = go[go.length - 1], vx = at.x - L[0], vz = at.z - L[1], vl = Math.hypot(vx, vz) || 1; let park = [L[0], L[1]];
+    for (const k of [3.6, 2.4]) { const x = L[0] + vx / vl * k, z = L[1] + vz / vl * k, q = w.push(x, z, 1.3); if (!q[0] && !q[1] && w.surface(x, z).type !== 'water') { park = [x, z]; break; } }
+    const out = arcPath(p, true).slice(0, -1).concat(laneOf(go).slice(1, -1), [[park[0], park[1], 0]]);
+    const ret = [[park[0], park[1], 0]].concat(laneOf(back).slice(1), arcPath(p, false).slice(1));
+    return { out, ret, len: go.reduce((s, q, i) => i ? s + Math.hypot(q[0] - go[i - 1][0], q[1] - go[i - 1][1]) : 0, 0) };
+  }
+  const TOURING = { touring: 1, sight: 1, returning: 1 };
   G.Guests = {
     list: [],
     init() {
@@ -105,7 +123,7 @@
         this.list.push(e);
       }
     },
-    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = (e.st === 'parked' || e.st === 'arriving') ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
+    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = (e.st === 'parked' || e.st === 'arriving' || TOURING[e.st]) ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
     hours(e) { return Math.round(Math.min(e.g.stay, G.STAY_CAP_H * 60) / 6) / 10; },
     fee(e) { return Math.round(this.hours(e) * (G.FEE + (G.S.up.solar ? 2 : 0))); },
     settle(e, sum) {
@@ -118,7 +136,7 @@
       if (S.receipts.length > 24) S.receipts.length = 24;
     },
     arrive(e, sum) {
-      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.story = '';
+      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.story = ''; e.invite = null; e.act = null; e.calledCar = 0; e.tourAt = e.g.stay * (0.6 + rnd() * 0.2); e.toured = false;
       const k = e.g.variant + '-' + e.g.paint; const isNew = !S.dex[k]; S.dex[k] = (S.dex[k] || 0) + 1; S.stats.guests++;
       if (sum) sum.arrivals++; if (isNew && !sum && S.diary.filter(n => n.d === S.day && n.k === 'dex').length < 2) G.note('dex', 'dex', { paint: e.g.paint, variant: e.g.variant });   // 一天最多记两款新车，免得日记被刷屏
       if (Object.keys(S.dex).length >= 5 && !S.cards.carfan) G.grantCard('carfan');
@@ -130,7 +148,7 @@
       for (const e of this.list) {
         let left = minutes;
         while (left > 0) {
-          if (e.st === 'arriving') { e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; }
+          if (e.st === 'arriving' || TOURING[e.st]) { e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; }   // 离线不模拟观光
           if (e.st === 'leaving') { e.st = 'empty'; e.t = expRand(waitMean()); }
           const d = Math.min(left, e.t); e.t -= d; left -= d;
           if (e.t > 0.001) break;
@@ -156,12 +174,13 @@
       const C = G.Car, M = G.Me;
       if (Math.hypot(C.x - nx, C.z - nz) < 4.6 && Math.hypot(C.x - e.x, C.z - e.z) > Math.hypot(C.x - nx, C.z - nz) - 0.01) return true;
       if (M.mode !== 'drive' && Math.hypot(M.x - nx, M.z - nz) < 2.6) return true;
+      for (const o of this.list) if (o.act && Math.hypot(o.hx - nx, o.hz - nz) < 2.6) return true;
       for (const o of this.list) {
-        if (o === e || o.st === 'empty' || o.st === 'parked') continue;
+        if (o === e || o.st === 'empty' || o.st === 'parked' || o.st === 'sight') continue;
         if (!this.ahead(e, nx, nz, o)) continue;
         const on = this.nextStep(o), mutual = on && this.ahead(o, on[0], on[1], e);
         if (!mutual) return true;
-        const pe = e.st === 'leaving' ? 0 : 1, po = o.st === 'leaving' ? 0 : 1;
+        const out = (x) => x.st === 'leaving' || x.st === 'touring' ? 0 : 1, pe = out(e), po = out(o);   // 往外走的先走
         if (pe > po || (pe === po && e.p.id > o.p.id)) return true;   // 让对方先走
       }
       return false;
@@ -171,10 +190,11 @@
       G.dynCircles.length = 0;
       for (const e of this.list) {
         e.tw += dt; e.wave = Math.max(0, e.wave - dt); e.pop = Math.min(1, e.pop + dt * 2.5);
-        if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving') && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast((isNew ? tt('新车型！', 'New model! ') : '') + e.g.name + tt(' 的', '’s ') + G.vanName(e.g) + tt('到了，往 ', ' has arrived, heading to ') + G.pitchName(e.p.id) + tt(' 去', '.'), isNew ? 'good' : ''); if (isNew) G.ev('dex'); } }
-        else if (e.st === 'arriving' || e.st === 'leaving') {
-          const tgt = e.path[e.pi + 1]; if (!tgt) { if (e.st === 'arriving') { e.st = 'parked'; e.v = 0; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; G.A.play('pop'); } else { e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); } continue; }
-          const rev = e.path[e.pi][2] === 1 && tgt[2] === 1, sp = rev ? 2.2 : 4.2, dx = tgt[0] - e.x, dz = tgt[1] - e.z, d = Math.hypot(dx, dz);
+        if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving' || TOURING[o.st]) && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast((isNew ? tt('新车型！', 'New model! ') : '') + e.g.name + tt(' 的', '’s ') + G.vanName(e.g) + tt('到了，往 ', ' has arrived, heading to ') + G.pitchName(e.p.id) + tt(' 去', '.'), isNew ? 'good' : ''); if (isNew) G.ev('dex'); } }
+        else if (e.st === 'arriving' || e.st === 'leaving' || e.st === 'touring' || e.st === 'returning') {
+          if (TOURING[e.st]) e.t -= dm;   // 观光时车位照样留着、照样计时；到点了回到车位再结算
+          const tgt = e.path[e.pi + 1]; if (!tgt) { if (e.st === 'arriving' || e.st === 'returning') { e.st = 'parked'; e.v = 0; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; G.A.play('pop'); } else if (e.st === 'touring') { e.st = 'sight'; e.v = 0; e.tourT = 25 + rnd() * 15; } else { e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); } continue; }
+          const rev = e.path[e.pi][2] === 1 && tgt[2] === 1, sp = rev ? 2.2 : TOURING[e.st] && !W().inCamp(e.x, e.z) ? 7 : 4.2, dx = tgt[0] - e.x, dz = tgt[1] - e.z, d = Math.hypot(dx, dz);
           const step = sp * dt, nx = e.x + dx / (d || 1) * Math.min(step, d), nz = e.z + dz / (d || 1) * Math.min(step, d);
           if (this.blocked(e, nx, nz)) { e.v = 0; e.brake = true; }
           else {
@@ -184,25 +204,38 @@
             if (rnd() < dt * 5) { const s = G.W.surface(e.x, e.z); if (s.type !== 'water') G.P.spawn({ x: e.x - Math.sin(e.yaw) * 2 * Math.sign(e.v), y: G.W.h(e.x, e.z) + 0.2, z: e.z - Math.cos(e.yaw) * 2 * Math.sign(e.v), vx: (rnd() - 0.5), vy: 0.5 + rnd() * 0.5, vz: (rnd() - 0.5), life: 1.1, s0: 0.3, s1: 1.1, col: [0.86, 0.75, 0.6], a: 0.35, drag: 1 }); }
           }
         }
+        else if (e.st === 'sight') { e.t -= dm; e.v = 0; e.tourT -= dt; if (e.tourT <= 0) { e.st = 'returning'; e.path = e.backPath; e.pi = 0; } }
         else if (e.st === 'parked') {
-          e.t -= dm; e.v = 0;
-          if (e.t <= 0) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toast(e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar')); G.UI.dirty = true; }
+          if (e.tourAt == null) e.tourAt = e.t * 0.8;
+          if (!e.toured && !e.act && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
+          if (!e.act) e.t -= dm; e.v = 0;   // 一起做事的时候不会开走
+          if (e.t <= 0 && !e.act) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toast(e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar')); G.UI.dirty = true; }
         }
         if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); }
       }
+    },
+    // 开车去营地附近转一圈；全场同时只放一辆出去
+    startTour(e, id) {
+      if (e.st !== 'parked' || e.act || this.list.some(o => TOURING[o.st])) return false;
+      if (!id) { const dusk = G.S.clock > 16.8 && G.S.clock < 19.7; id = rnd() < (dusk ? 0.75 : 0.5) ? 'lake' : 'town'; }
+      const tp = tourPaths(e.p, id); if (!tp) return false;
+      e.st = 'touring'; e.path = tp.out; e.pi = 0; e.backPath = tp.ret; e.tour = { id, len: tp.len }; e.toured = true; e.invite = null;
+      if (e.cx != null) G.UI.sayAt(() => [e.x, G.W.h(e.x, e.z) + 2.6, e.z], tt('去', 'Off to ') + G.SIGHTS[id].name() + tt('转转', ' for a look'), 2);
+      return true;
     },
     charPos(e) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); return [e.x - c * 2.6 + s * 1.5, e.z + s * 2.6 + c * 1.5]; },
     draw(env) {
       const M = G.M, night = env.night;
       for (const e of this.list) {
-        if (e.st === 'empty') continue; const g = e.g, moving = e.st !== 'parked';
+        if (e.st === 'empty') continue; const g = e.g, moving = e.st !== 'parked' && e.st !== 'sight', home = e.st === 'parked';
         const hy = G.W.h(e.x, e.z), k = e.pop < 1 ? 0.6 + 0.4 * e.pop : 1;
         const bob = moving ? Math.sin(e.tw * 9) * 0.012 : 0;
-        const v = { x: e.x, y: hy, z: e.z, yaw: e.yaw, bodyY: bob + (k - 1) * 0.4, pitch: 0, roll: moving ? Math.sin(e.tw * 5) * 0.006 : 0, spin: e.spin, steer: 0, variant: g.variant, paint: G.paintOf(g.paint), up: g.up, awning: moving ? 0 : 1, campSet: true, night,
+        const v = { x: e.x, y: hy, z: e.z, yaw: e.yaw, bodyY: bob + (k - 1) * 0.4, pitch: 0, roll: moving ? Math.sin(e.tw * 5) * 0.006 : 0, spin: e.spin, steer: 0, variant: g.variant, paint: G.paintOf(g.paint), up: g.up, awning: home ? 1 : 0, campSet: home, night,
           lights: { head: moving && night > 0.35, tail: moving && night > 0.35, brake: moving && e.brake, rev: moving && e.rev && !e.brake, tl: false, tr: false, dome: !moving && night > 0.5 ? 1 : 0 } };
         G.drawVan(v);
         const ch = G.MD.chars[g.ch];
         if (moving) { G.drawChar(ch, M.chain(v.bodyM, M.trans(0.45, 0.58, 0.85)), { legL: -1.4, legR: -1.4, handL: [0.2, 0.8, 0.55], handR: [-0.2, 0.8, 0.55] }, 0.12 + night * 0.2); }
+        else if (e.act) G.actDrawGuest(e, ch, night);
         else {
           const cp = this.charPos(e), fy = G.W.h(cp[0], cp[1]); let yaw = e.yaw + Math.PI / 2 + Math.sin(e.tw * 0.3) * 0.5;
           const P = G.Me.mode === 'drive' ? G.Car : G.Me, dd = Math.hypot(P.x - cp[0], P.z - cp[1]);
@@ -238,8 +271,9 @@
     const S = G.S, P = G.Me.mode === 'drive' ? G.Car : G.Me; if (!G.W.inCamp(P.x, P.z)) return;
     const mine = S.equip;
     for (const e of G.Guests.list) {
-      if (e.st !== 'parked' || e.met || !e.g) continue;
-      const theirs = e.g.cards;
+      if (e.st !== 'parked' || e.met || !e.g) { e.invite = null; continue; }
+      if (e.act) continue;   // 正在一起做，别换题
+      const theirs = e.g.cards; let inv = null;
       for (const r of RULES) {
         if (!r.when()) continue; let c = 0;   // 1 你的卡 × 对方的卡，2 对方的卡 × 你的卡，3 只因为你的卡，4 只因为对方的卡
         if (r.two) {
@@ -248,15 +282,19 @@
         } else if (mine.includes(r.one)) c = 3;
         else if (!r.mine && theirs.includes(r.one)) c = 4;
         if (c) {
-          const p = { r: RULES.indexOf(r), c, n: e.g.name };
-          e.met = true; e.story = p; e.wave = 2.5; G.note('meet', 'meet', p);
-          G.UI.toast(G.storyText(p), 'story'); G.A.play('chime');
-          for (let k = 0; k < 8; k++) G.P.spawn({ x: e.cx + (rnd() - 0.5), y: (e.cyy || 0) + 1.6, z: e.cz + (rnd() - 0.5), vy: 0.8 + rnd() * 0.6, life: 1.6, s0: 0.14, s1: 0.05, col: [1, 0.55, 0.6], a: 0.9, add: true, wob: 0.6 });
-          return;
+          // A4 c=4：露营者要来看你的车，车得停在营地里
+          if (r.id === 'A4' && c === 4 && !(G.W.inCamp(G.Car.x, G.Car.z) && Math.abs(G.Car.v) < 0.4)) continue;
+          inv = { r: RULES.indexOf(r), c }; break;
         }
       }
+      // #174：不再直接结算。先招手邀请，你走过去按 E，两个人一起做完才记进路书（acts.js）
+      const was = e.invite; e.invite = inv;
+      if (inv) { e.wave = 2; if (!was || was.r !== inv.r) { G.A.play('chime'); for (let k = 0; k < 8; k++) G.P.spawn({ x: (e.cx || e.x) + (rnd() - 0.5), y: (e.cyy || 0) + 1.6, z: (e.cz || e.z) + (rnd() - 0.5), vy: 0.8 + rnd() * 0.6, life: 1.6, s0: 0.14, s1: 0.05, col: [1, 0.55, 0.6], a: 0.9, add: true, wob: 0.6 }); } }
     }
   };
+  G.RULES = RULES;
+  // 两人一起做完（演到第 3 秒）才记：和以前的结算一样写 met / story / 路书
+  G.meetNote = function (e, inv) { const p = { r: inv.r, c: inv.c, n: e.g.name }; e.met = true; e.story = p; G.note('meet', 'meet', p); G.A.play('chime'); G.UI.dirty = true; return p; };
   G.grantCard = function (id) {
     const S = G.S; if (S.cards[id]) return; S.cards[id] = true; if (S.equip.length < 3) S.equip.push(id);
     G.UI.toast(tt('学会技能卡「', 'Learned the skill card “') + G.CARDS[id].name + tt('」。', '”. ') + (S.equip.includes(id) ? tt('已装上，路书里可以换。', 'It is equipped; you can swap it in the logbook.') : tt('去路书里装上它。', 'Equip it in the logbook.')), 'good'); G.A.play('chime'); G.UI.dirty = true;
@@ -282,7 +320,8 @@
     fireout: () => tt('火塘的火自己灭了，灰还是温的。', 'The fire in the fire pit went out by itself; the ashes are still warm.'),
     start: (p) => tt('把', 'Parked my ') + G.vanName(p) + tt('停进了暮色山谷的家位。', ' at the home pitch in Dusk Valley.'),
     phStamp: (p) => tt('在', 'At ') + G.stampName(p.id),
-    phFirst: () => tt('第一天的家位', 'The home pitch, day one')
+    phFirst: () => tt('第一天的家位', 'The home pitch, day one'),
+    phMeet: (p) => G.say('meet', p)
   };
   G.say = (m, p) => G.MSG[m] ? G.MSG[m](p || {}) : '';
   G.noteText = (n) => n.m ? G.say(n.m, n.p) : (n.t || '');
@@ -297,7 +336,7 @@
   G.sticker = function (id) { const S = G.S; if (S.stickers[id]) return false; S.stickers[id] = S.day; return true; };
   const MOMENTS = {
     fire: tt('把火生起来了，柴是路上捡的。', 'Got the fire going with wood I picked up along the road.'), greet: tt('有人来停车，我招了招手，对方也招了招手。', 'Someone came to park. I waved, and they waved back.'), sitfire: tt('在火边坐了一会儿，什么也没想。', 'Sat by the fire for a while, thinking of nothing.'),
-    sitpier: tt('栈桥的木板被太阳晒得发暖，坐了一会儿。', 'The pier boards were warm from the sun. Sat there a while.'), dawnhill: tt('赶在太阳出来之前到了坡顶，朝东看它从山谷那头升起来。', 'Reached the hilltop before the sun did, and faced east to watch it rise from the far end of the valley.'), duskpier: tt('在栈桥上朝西坐着，看太阳掉进镜湖后面的山里。', 'Sat on the pier facing west and watched the sun drop behind the hills past Mirror Lake.'), ford: tt('车头推着水花过了浅滩。', 'Pushed a bow wave across the ford.'), awn: tt('侧边帐支起来了，帐下多了一小块阴凉。', 'The side awning is up: a small patch of shade underneath.'), card: tt('给车和营地拍了一张。', 'Took a picture of the van and the camp.')
+    sitpier: tt('栈桥的木板被太阳晒得发暖，坐了一会儿。', 'The pier boards were warm from the sun. Sat there a while.'), dawnhill: tt('赶在太阳出来之前到了坡顶，朝东看它从山谷那头升起来。', 'Reached the hilltop before the sun did, and faced east to watch it rise from the far end of the valley.'), duskpier: tt('在栈桥上朝西坐着，看太阳掉进镜湖后面的山里。', 'Sat on the pier facing west and watched the sun drop behind the hills past Mirror Lake.'), ford: tt('车头推着水花过了浅滩。', 'Pushed a bow wave across the ford.'), awn: tt('侧边帐支起来了，帐下多了一小块阴凉。', 'The side awning is up: a small patch of shade underneath.'), settle: tt('回到家位，接上电，添满水。今晚哪儿也不去。', 'Back at the home pitch: plugged in, tank filled. Not going anywhere tonight.'), card: tt('给车和营地拍了一张。', 'Took a picture of the van and the camp.')
   };
   G.ev = function (type, n) {
     const q = G.S.qp, d = G.S.today || (G.S.today = {});
@@ -350,6 +389,7 @@
     { id: 'pier', t: tt('去镜湖的栈桥坐坐', 'Sit on the pier at Mirror Lake'), done: (d) => d.sitpier, target: () => G.W.PIER_END },
     { id: 'wood', t: tt('顺路捡几捆柴', 'Pick up some firewood on the way'), done: (d) => (d.w || 0) >= 3, target: () => G.nearestWood() },
     { id: 'drive', t: tt('出门兜一圈风', 'Go out for a drive'), done: (d) => (d.d || 0) > 500 },
+    { id: 'settle', t: tt('回家位接上水电，安顿下来', 'Hook up water and power at the home pitch and settle in'), done: (d) => d.settle, target: () => G.W.HOOK },
     { id: 'dawn', t: tt('清晨上日出坡，朝东看日出', 'Climb Sunrise Hill at dawn and watch the sunrise to the east'), done: (d) => d.dawnhill, target: () => G.W.HILL },
     { id: 'dusk', t: tt('黄昏去栈桥，朝西看日落', 'Go to the pier at dusk and watch the sunset to the west'), done: (d) => d.duskpier, target: () => G.W.PIER_END },
     { id: 's_lake', once: 1, t: tt('去镜湖盖一枚印章', 'Get a stamp at Mirror Lake'), done: () => !!G.S.stamps.lake, target: stampT('lake') },
@@ -427,12 +467,54 @@
     const paid = S.gold, bought = Math.min(100, S.fuel + paid * 2), fuel = Math.max(bought, 30, S.fuel);
     S.gold = 0; S.fuel = fuel; return { paid, fuel, gift: fuel - bought };
   };
+  /* ---------- 房车水电（#177，B 邀请版）：只有玩家按下的动作才扣，充电只加不减，归零也不禁用任何东西 ---------- */
+  G.RV = { FRESH: 100, GREY: 80, BATT: 100 };
+  const rvLow = (k, r) => k === 'plug' ? r.batt < 30 : k === 'drain' ? r.grey > 68 : r.fresh < 15;
+  // 补给动机日志（不进界面）：这一项已在低量区记 low，否则 want
+  G.rvLog = function (k) { const S = G.S, r = S.rv; r.log.push({ d: S.day, h: Math.round(S.clock * 10) / 10, k, f: Math.round(r.fresh), g: Math.round(r.grey), b: Math.round(r.batt), why: rvLow(k, r) ? 'low' : 'want' }); if (r.log.length > 60) r.log.splice(0, r.log.length - 60); };
+  G.rvStats = function () { const L = G.S.rv.log; return { visits: L.length, want: L.filter(x => x.why === 'want').length, low: L.filter(x => x.why === 'low').length, rows: L.slice() }; };
+  // 一次性计量（火塘煮咖啡等以后从别处调，如 G.rvUse(-1, 1, 0)）：返回哪一项不够或满了，文案据此换，数值停在边界
+  G.rvUse = function (dF, dG, dB) {
+    const r = G.S.rv, o = { dry: dF < 0 && r.fresh + dF < 0, full: dG > 0 && r.grey + dG > G.RV.GREY, flat: dB < 0 && r.batt + dB < 0 };
+    r.fresh = G.clamp(r.fresh + (dF || 0), 0, G.RV.FRESH); r.grey = G.clamp(r.grey + (dG || 0), 0, G.RV.GREY); r.batt = G.clamp(r.batt + (dB || 0), 0, G.RV.BATT); G.UI.dirty = true; return o;
+  };
+  G.rvNight = () => G.S.clock < 5 ? G.S.day : G.S.day + 1;   // 一夜记作它天亮那天：5 点到次日 5 点算同一夜，不会撞上默认值 0
+  G.rvLampOn = () => G.S.rv.lampDay === G.rvNight();
+  G.rvSolar = () => !!G.S.up.solar && G.S.clock >= 5 && G.S.clock < 20;
+  // 在线充电：h 为山谷小时
+  G.rvTick = function (h) { const r = G.S.rv; let add = 0; if (r.plug) add += 20 * h; if (G.rvSolar()) add += 2 * h; if (add > 0 && r.batt < 100) r.batt = Math.min(100, r.batt + add); };
+  // 离线：接着岸电直接满；太阳能按白天小时折算，只加不减
+  G.rvAway = function (c0, h) {
+    const r = G.S.rv; if (r.plug) { r.batt = 100; return; } if (!G.S.up.solar) return;
+    let sun = 0; for (let t = 0; t < h; t += 0.25) { const c = (c0 + t) % 24; if (c >= 5 && c < 20) sun += Math.min(0.25, h - t); }
+    r.batt = Math.min(100, r.batt + 2 * sun);
+  };
+  G.rvSettled = () => { const r = G.S.rv; return r.plug && r.fresh >= G.RV.FRESH && r.grey <= 0; };
+  const rvCheck = () => { if (G.rvSettled() && !(G.S.today || {}).settle) { G.ev('settle'); G.UI.toast(tt('都接好了，今晚住下。', 'All hooked up. Staying put tonight.'), 'story'); } };   // 当天第一次三件齐
+  // 家位三件事：数值按下即结算，动画只是演出
+  G.rvPlug = function () { const r = G.S.rv; if (r.plug) return; G.rvLog('plug'); r.plug = true; G.UI.dirty = true; rvCheck(); };
+  G.rvFill = function (shop) { G.rvLog(shop ? 'tap' : 'fill'); G.S.rv.fresh = G.RV.FRESH; G.UI.dirty = true; if (!shop) rvCheck(); };
+  G.rvDrain = function () { G.rvLog('drain'); G.S.rv.grey = 0; G.UI.dirty = true; rvCheck(); };
+  G.rvUnplug = function () { const r = G.S.rv; if (!r.plug) return; r.plug = false; G.UI.toast(tt('电缆收好了。', 'Cable stowed.')); G.A.play('pop'); G.UI.dirty = true; };
+  // 面板里的三个动作：按钮永不禁用，到头了只换文案
+  G.rvAct = function (k) {
+    const r = G.S.rv; let t;
+    if (k === 'wash') { const o = G.rvUse(-3, 3, 0); t = o.full ? tt('灰水箱满了，这盆先留着明天倒。', 'The grey tank is full; this basin can wait until tomorrow.') : o.dry ? tt('杯子洗好了，用的是随车那桶备用水。', 'Cups washed, with the spare jug of water you always carry.') : tt('杯子洗好了，倒扣在窗台上晾着。', 'Cups washed and turned upside down on the sill to dry.'); G.A.play('splash'); }
+    else if (k === 'kettle') { const o = G.rvUse(-1, 0, -2); t = o.flat ? tt('电不够了，用火塘的余火烧了一壶。', 'Not enough power, so the kettle went on the fire pit’s embers.') : o.dry ? tt('水开了，用的是随车那桶备用水。', 'The kettle boiled, using the spare jug of water.') : tt('水开了，壶嘴冒着白气。', 'The kettle has boiled; steam curls from the spout.'); G.A.play('chime'); }
+    else if (k === 'lamp') {
+      if (G.rvLampOn()) t = tt('今晚的灯已经开着了。', 'Tonight’s lamp is already on.');
+      else if (r.batt < 4) { r.lampDay = G.rvNight(); r.lampK = 0.35; t = tt('点了一盏蜡烛灯，小小一团暖光。', 'Lit a candle lantern: a small pool of warm light.'); }
+      else { G.rvUse(0, 0, -4); r.lampDay = G.rvNight(); r.lampK = 1; t = tt('暖灯开上了，今晚车里亮堂堂的。', 'The warm lamp is on; the van will be cosy tonight.'); }
+      G.A.play('pop');
+    }
+    G.UI.dirty = true; if (t) G.UI.toast(t); return t;
+  };
   // 把一段现实时间折成游戏内分钟并回放营地（最多 48 小时）。关掉再开、切到后台再回来都走这里
   G.catchUp = function (sec) {
     const S = G.S, min = Math.min(48 * 60, Math.max(0, sec) / G.GAME_HOUR * 60);
     let sum = { arrivals: 0, gold: 0, love: 0, lost: 0, minutes: 0, events: [] };
     const prevDay = S.day, wasLit = G.fireLit();
-    if (min > 3) { const h = min / 60; S.clock += h; while (S.clock >= 24) { S.clock -= 24; S.day++; } sum = G.Guests.sim(min); }
+    if (min > 3) { const h = min / 60; G.rvAway(S.clock, h); S.clock += h; while (S.clock >= 24) { S.clock -= 24; S.day++; } sum = G.Guests.sim(min); }
     sum.realMin = Math.round(sec / 60); sum.prevDay = prevDay; sum.fireOut = wasLit && !G.fireLit();
     if (sum.fireOut) G.note('away', 'fireout');
     return sum;
