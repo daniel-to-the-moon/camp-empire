@@ -67,6 +67,8 @@
       if (pm > 0.0005) {
         nx += px; nz += pz; yaw += clamp(tq * 0.1, -0.05, 0.05);
         const hit = Math.abs(v0); v *= Math.max(S.up.bullbar ? 0.55 : 0.35, 1 - pm * 4);
+        // 撞树：找出车身三个圆碰到的树，让它晃、掉叶子（越高越明显）
+        if (hit > 1.0) for (const o of [-1.75, 0, 1.75]) { const cx = nx - px + sn * o, cz = nz - pz + cs * o; for (const t of W.treesNear(cx, cz, 1.08 + 0.55 + 0.25)) W.bumpTree(t, t.x - cx, t.z - cz, hit); }
         if (hit > 2.2 && this.bumpCool <= 0) { this.bumpCool = 0.7; this.s.vp += (v0 > 0 ? -1 : 1) * 0.9; this.s.vy += 0.8; G.Cam.shake = 0.35; G.A.play('bump'); G.UI.say('driver', [tt('哎呀', 'Oops'), tt('咚', 'Thunk'), tt('轻点轻点', 'Easy, easy'), tt('抱歉抱歉', 'Sorry, sorry')][rnd() * 4 | 0], 1.3); }
       }
       // 边界
@@ -225,8 +227,10 @@
       this.t += dt; if (this.emo) { this.emo.t -= dt; if (this.emo.t <= 0 || Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.emo = null; } this.wave = Math.max(0, this.wave - dt); this.hop = Math.max(0, (this.hop || 0) - dt);
       this.eyeT -= dt; if (this.eyeT < 0) { this.blink = 0.13; this.eyeT = 2 + rnd() * 3; } this.blink -= dt;
       if (this.mode === 'sit') { this.sp = 0; this.y = this.groundY(this.x, this.z); if (Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.stand(); return; }
-      const cy = G.Cam.yaw, fx = Math.sin(cy), fz = Math.cos(cy), lx = Math.cos(cy), lz = -Math.sin(cy);
-      let mx = fx * inp.th + lx * inp.st, mz = fz * inp.th + lz * inp.st; const ml = Math.hypot(mx, mz);
+      // 第一人称（V）：A / D 原地转身，W / S 朝脸的方向前进、后退；跟随视角下还是按相机方向走
+      const fp = G.Cam.mode === 1; if (fp) this.yaw += inp.st * 2.3 * dt;
+      const cy = fp ? this.yaw : G.Cam.yaw, fx = Math.sin(cy), fz = Math.cos(cy), lx = Math.cos(cy), lz = -Math.sin(cy);
+      let mx = fx * inp.th + (fp ? 0 : lx * inp.st), mz = fz * inp.th + (fp ? 0 : lz * inp.st); const ml = Math.hypot(mx, mz);
       const want = ml > 0.1 ? (inp.run ? 7.2 : 3.4) * Math.min(1, ml) : 0, sp0 = this.vel || 0;
       this.vel = damp(sp0, want, want > sp0 ? 5 : 9, dt); this.acc = damp(this.acc || 0, (this.vel - sp0) / dt, 10, dt);
       this.running = damp(this.running || 0, inp.run && ml > 0.1 ? 1 : 0, 4, dt);
@@ -234,7 +238,7 @@
       if (ml > 0.1 || run > 0.05) {
         if (ml > 0.1) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); this.mdir = [mx, mz]; } else if (this.mdir) { mx = this.mdir[0]; mz = this.mdir[1]; }
         sp = run;
-        this.yaw += G.angDiff(this.yaw, Math.atan2(mx, mz)) * Math.min(1, dt * 12);
+        if (!fp) this.yaw += G.angDiff(this.yaw, Math.atan2(mx, mz)) * Math.min(1, dt * 12);
         let nx = this.x + mx * run * dt, nz = this.z + mz * run * dt;
         const p = G.W.push(nx, nz, 0.36); nx += p[0]; nz += p[1];
         const C = G.Car, c = Math.cos(C.yaw), s = Math.sin(C.yaw);
@@ -276,6 +280,7 @@
         }
         base = M.chain(M.trans(this.x, y + Math.sin((this.hop || 0) * 12.5) * 0.25, this.z), M.rotY(this.yaw));
       }
+      pose.noHead = G.Cam.mode === 1 && !G.snapReq && G.playing;   // 第一人称：相机就在后脑勺，跟车里一样不画头
       this.baseM = base; G.drawChar(ch, base, pose, night * 0.22);
     }
   };
@@ -283,14 +288,21 @@
   /* ---------- 相机 ----------
      0 跟随：斜后上方，透过全景天窗看得见司机打方向；拖动可环绕，滚轮缩放
      1 座舱：坐在后排往前看，方向盘、仪表、挂饰都在眼前
-     2 远眺：固定朝向的小等距视角 */
+     2 远眺：固定朝向的小等距视角
+     下车后 V 也能进第一人称：相机贴在人物后脑勺、朝脸的方向看，再按 V 回到跟随，并恢复进第一人称前拖好的角度和远近 */
   const Cam = G.Cam = {
     mode: 0, yaw: Math.PI / 2, off: 0, pitch: 0.6, dist: 12.5, fov: 0.82, pos: [0, 10, -10], target: [0, 0, 0], shake: 0, t: 0, snap: true, names: [tt('跟随', 'Follow'), tt('第一人称', 'First person'), tt('远眺', 'Far view')],
-    cycle() {   // #152：V 只在「跟随（车后上方）」和「驾驶位第一人称」之间切；远眺留给数字键 3
-      if (Me.mode !== 'drive') { this.mode = 0; this.snap = true; G.UI.toast(tt('下车后只有跟随视角。上车再按 V 换到驾驶位。', 'On foot there is only the follow view. Get in and press V for the driver’s seat.')); return; }
-      this.mode = this.mode === 0 ? 1 : 0; this.snap = true; G.UI.toast(this.mode ? tt('视角：驾驶位第一人称（再按 V 回到跟随）', 'View: first person from the driver’s seat (press V again for follow)') : tt('视角：跟随（拖动画面可以绕着车看）', 'View: follow (drag to look around the van)'));
+    cycle() {   // #152：V 只在「跟随」和「第一人称」之间切；远眺留给数字键 3。开车是驾驶位，下车是人物正后方
+      const foot = Me.mode !== 'drive';
+      if (this.mode !== 1) { this.saved = { yaw: this.yaw, off: this.off, pitch: this.pitch, dist: this.dist, foot }; this.mode = 1; this.look = 0; this.lookP = 0; }
+      else { this.mode = 0; const v = this.saved; if (v) { this.off = v.off; this.pitch = v.pitch; this.dist = v.dist; if (foot && v.foot) this.yaw = v.yaw; } this.saved = null; }   // 回到跟随：恢复之前拖好的角度
+      this.snap = true;
+      G.UI.toast(this.mode ? (foot ? tt('视角：第一人称（A / D 转身，拖动画面左右看；再按 V 回到跟随）', 'View: first person (A / D to turn, drag to look around; press V again for follow)') : tt('视角：驾驶位第一人称（再按 V 回到跟随）', 'View: first person from the driver’s seat (press V again for follow)')) : (foot ? tt('视角：跟随（拖动画面可以绕着人看）', 'View: follow (drag to look around)') : tt('视角：跟随（拖动画面可以绕着车看）', 'View: follow (drag to look around the van)')));
     },
-    drag(dx, dy) { if (this.mode === 1) return; this.off += dx * 0.006; this.yaw += dx * 0.006; this.pitch = clamp(this.pitch + dy * 0.004, 0.16, 1.3); },
+    drag(dx, dy) {
+      if (this.mode === 1) { if (Me.mode === 'drive') return; if (Me.mode === 'walk') Me.yaw += dx * 0.005; else this.look = clamp((this.look || 0) + dx * 0.005, -1.4, 1.4); this.lookP = clamp((this.lookP || 0) - dy * 0.004, -0.6, 0.5); return; }
+      this.off += dx * 0.006; this.yaw += dx * 0.006; this.pitch = clamp(this.pitch + dy * 0.004, 0.16, 1.3);
+    },
     zoom(k) { this.dist = clamp(this.dist * k, 6.5, 30); },
     reset() { this.off = 0; this.pitch = 0.6; this.dist = 12.5; },
     update(dt) {
@@ -301,6 +313,14 @@
         const b = C.rs.bodyM, kick = clamp(C.aLong, -9, 9) * 0.012; this.ck = damp(this.ck || 0, kick, 7, dt);
         pos = M.tp(b, 0.3, 2.02 - this.ck * 0.4, 0.22 - this.ck); tgt = M.tp(b, 0.36 + C.steer * 2.2, 1.12 + this.ck * 1.5, 9); fov = 1.02 + Math.abs(C.v) * 0.005 + (C.boost || 0) * 0.12; near = 0.05;
         this.pos = pos; this.target = tgt; this.focus = [C.x, C.rootY, C.z];
+      } else if (this.mode === 1 && !driving) {
+        // 人物第一人称：眼睛在后脑勺稍后一点，朝脸的方向看；坐着时拖动只转头，起身后回正
+        if (Me.mode !== 'sit') this.look = damp(this.look || 0, 0, 3, dt);
+        const yaw = Me.yaw + (this.look || 0), lift = Me.mode === 'sit' && Me.sitAt ? (Me.sitAt.h || 0.3) : 0, ey = Me.y + 1.2 + lift, sn = Math.sin(yaw), cs = Math.cos(yaw);
+        this.yaw = yaw; const lp = this.lookP || 0;
+        pos = [Me.x - sn * 0.42, ey, Me.z - cs * 0.42]; tgt = [Me.x + sn * 9, ey - 0.9 + lp * 9, Me.z + cs * 9];
+        fov = 1.08 + Me.sp * 0.01 + (Me.running || 0) * 0.06; near = 0.05;
+        this.pos = pos.slice(); this.target = tgt.slice(); this.focus = [Me.x, Me.y + 1.0, Me.z];
       } else {
         const iso = this.mode === 2;
         if (driving) { const want = iso ? 0.8 + this.off : C.yaw + this.off; this.yaw += G.angDiff(this.yaw, want) * (this.snap ? 1 : 1 - Math.exp(-(iso ? 6 : 2.8) * dt)); }

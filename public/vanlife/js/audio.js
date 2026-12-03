@@ -47,6 +47,7 @@
           case 'quest': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.09, i * 0.1)); break;
           case 'stamp': this.noise(0.08, 500, 0.35); this.tone(392, 0.5, 'sine', 0.1, 0.06); this.tone(587, 0.6, 'sine', 0.08, 0.16); break;
           case 'fire': this.noise(0.5, 1800, 0.2); break;
+          case 'rustle': this.noise(0.7, 2600, 0.1); this.noise(0.45, 4200, 0.05); break;   // 撞树：树冠沙沙一下
           case 'splash': this.noise(0.3, 2400, 0.12); break;
         }
       } catch (e) { /* 忽略 */ }
