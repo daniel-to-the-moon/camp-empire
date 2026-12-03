@@ -1,0 +1,77 @@
+# AGENTS.md：协作流程
+
+本仓库由多个 AI agent 和一位负责人（用户）共同开发。本文件是所有 agent 的工作手册，开工前先读。细节以 `CHARTER.md`（章程）和 `docs/DEVLOOP.md`（流水线）为准；本文件与它们冲突时以它们为准，并开 issue 指出。
+
+## 一、三条总规则
+
+1. **只通过 GitHub 协作。** 派活、交付、讨论、退回、验收一律落在 issue / PR / 评论 / 标签 / 工作流上。不在聊天、浏览器或别的 App 里转告，不靠用户复制粘贴传话（用户 2026-11-21 规则）。
+2. **用户是唯一的拍板人。** 合并、发布、上线、收费 / 广告 / 商家开关、`needs-user` 裁决，只由用户决定。agent 只有在用户**在当次会话或 issue / PR 评论里明确指示**时才可代为合并，并须在 PR 下留言注明「按用户某时某处指示合并」。
+3. **有依据才下结论。** 讨论观点过定性、定量、实时、常识四维；缺一维写「待核实」（`CHARTER.md` 第二节）。测了什么、没测什么，在 PR 里如实写。
+
+## 二、谁做什么
+
+| 参与方 | 负责 | 入口 | 不做 |
+|---|---|---|---|
+| **用户** | 定方向、打 `devloop` / `gpt-design` 标签派活、验收、合并、上线 | GitHub 网页 / App | — |
+| **Claude 云端**（`claude.yml`） | 认领 `devloop` issue 写代码与测试、开 `claude/issue-N` PR、按审核意见修 | issue 打 `devloop` | 不审、不合并自己的 PR |
+| **Claude 设计首评**（`claude-design-review.yml`） | `proposal` / `discussion` issue 的只读首评 | 打标签自动触发 | 不写代码 |
+| **Claude Code**（用户本地会话） | 用户在会话里直接交办的开发、排障、文档；用 `gh` 操作仓库 | 用户会话 | 不在本机保留仓库副本或素材；用户没明确说就不合并 |
+| **GPT 主设**（`codex.yml`） | 视觉 / 造型 / 设计类实现，开 `codex/issue-N` PR | issue 打 `gpt-design` | 不审、不合并自己的 PR |
+| **GPT 审核**（`gpt-review.yml`） | Claude 写的 PR 代码审核 | 定时扫描 | 不改 PR |
+| **GPT 讨论**（`gpt-discuss.yml`） | `discussion` / `proposal` 首评；评论里 `@gpt` 时回答 | 标签 / 点名 | — |
+| **视觉验收**（`accept.yml`） | 预览地址 + 多模态评分，达标加 `awaiting-acceptance` | 云端审核通过后自动触发 | 不代替用户加 `accepted` |
+| **Muse** | 试玩验收、提 `acceptance` / `bug` issue；参与讨论（接入方案见 `docs/AUTOMATION.md`） | 仓库 webhook | 不打 `devloop`，不改代码 |
+| **Grok** | 参与讨论；推广素材与文案（接入方案见 `docs/AUTOMATION.md`） | 仓库 webhook | 不改代码，素材经 PR 入库 |
+| **GPT Image / Tripo** | 场景概念图 / 3D 资产 | 由用户或 agent 在 issue 里发需求 | 产出入库须登记 `assets/LEDGER.md` |
+
+Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原记为「默认作为讨论参与方」）。
+
+## 三、一件事从提出到上线
+
+```
+提出（任何人）        issue：bug / enhancement / acceptance / proposal / discussion
+   │                  讨论类：Claude 首评 + GPT 首评；需要裁决 → needs-user
+   ▼
+派活（用户）          打 devloop → Claude 云端；打 gpt-design → GPT 主设
+   ▼
+实现（执行者）        分支 claude/issue-N 或 codex/issue-N → 写代码 + 测试 → PR（Refs / Closes #N）
+   ▼
+自动检查              ci.yml：单元测试、构建、冒烟（含 vanlife-smoke）；失败不合并
+   ▼
+审核                  gpt-review.yml：交叉审核（谁写的谁不审）；需修改 → 打回原执行者，最多 5 轮
+   ▼
+视觉验收（改画面时）  accept.yml：PR 预览地址 + 评分；达标 → awaiting-acceptance
+   ▼
+用户验收              看预览与截图 → 加 accepted / 合并
+   ▼
+发布（自动）          main → ci.yml → Cloudflare Pages：https://camp-empire.pages.dev（体验版 /vanlife/）
+   ▼
+上线后                Muse 试玩验收 → 新 issue；Grok 按版本出推广素材 → PR
+                      出事故 → rollback.yml 一键回滚，main 不动，修好再发
+```
+
+## 四、标签
+
+| 标签 | 含义 | 谁打 |
+|---|---|---|
+| `bug` `enhancement` `acceptance` `proposal` `discussion` | 类型 | 任何人 |
+| `devloop` | 交给 Claude 云端实现（打上即开工） | **仅用户** |
+| `gpt-design` | 交给 GPT 主设实现 | **仅用户** |
+| `hold` | 先记录，暂不执行 | 用户 |
+| `needs-user` | 停下等用户裁决（同时在评论里 @ 仓库所有者） | 任何 agent |
+| `awaiting-acceptance` / `accepted` | 等用户验收 / 用户已验收 | 流水线 / 用户 |
+| `promo`（拟新增） | 推广素材需求 | 用户 / Grok |
+
+## 五、写 PR 的要求
+
+- 一个 PR 一件事、一名执行者；分支名带执行者前缀（`claude/` `codex/` `cursor/` `playtest/` `promo/`）。
+- 正文写清：执行者、基于哪个 main 提交、改了什么、对应 issue（`hold` 的 issue 用 `Refs` 不用 `Fixes`）、**验证了什么、没验证什么**。
+- 动到 `public/vanlife/` 的，同步更新 `docs/PLAYTEST_VANLIFE.md` 的版本记录；新增素材同步更新 `assets/LEDGER.md`。
+- 改 `.github/workflows/` 的 PR 一律 `needs-user`：流水线令牌推不上去，也需要用户看过信任边界。
+- 不提交密钥、令牌、`.env`；webhook 密钥只放仓库 Secrets 或对方 App 的配置里。
+
+## 六、发布与版本
+
+- 合并到 `main` 即发布到 Cloudflare Pages（开关：仓库变量 `PAGES_DEPLOY`、`PAGES_PUBLIC`）。
+- 体验版每次上线后打 tag `vanlife-vX.Y`，并在 `docs/PLAYTEST_VANLIFE.md` 末尾追加版本记录。
+- 回滚：Actions → `rollback` → Run workflow，切回上一次成功发布，不重新构建。
