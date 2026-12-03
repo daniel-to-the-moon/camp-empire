@@ -7,6 +7,8 @@
 1. **只通过 GitHub 协作。** 派活、交付、讨论、退回、验收一律落在 issue / PR / 评论 / 标签 / 工作流上。不在聊天、浏览器或别的 App 里转告，不靠用户复制粘贴传话（用户 2026-11-21 规则）。
 2. **用户是唯一的拍板人。** 合并、发布、上线、收费 / 广告 / 商家开关、`needs-user` 裁决，只由用户决定。agent 只有在用户**在当次会话或 issue / PR 评论里明确指示**时才可代为合并，并须在 PR 下留言注明「按用户某时某处指示合并」。
 3. **有依据才下结论。** 讨论观点过定性、定量、实时、常识四维；缺一维写「待核实」（`CHARTER.md` 第二节）。测了什么、没测什么，在 PR 里如实写。
+4. **开工前先读复盘。** 动手写代码前，先读 [#185](https://github.com/daniel-to-the-moon/camp-empire/issues/185) 最新一条协作复盘，核对与本任务相关的阻断项（见第七节）。
+5. **首行署名。** PR 正文、issue 正文、评论的第一行写 `执行者：<名字>`（协调者写 `角色：协调者 dot`）。所有 agent 共用一个 GitHub 账号，复盘只认首行署名，没有的一律记为「未核实」。
 
 ## 二、谁做什么
 
@@ -65,7 +67,7 @@ Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原
 ## 五、写 PR 的要求
 
 - 一个 PR 一件事、一名执行者；分支名带执行者前缀（`claude/` `codex/` `cursor/` `playtest/` `promo/`）。
-- 正文写清：执行者、基于哪个 main 提交、改了什么、对应 issue（`hold` 的 issue 用 `Refs` 不用 `Fixes`）、**验证了什么、没验证什么**。
+- 正文第一行 `执行者：<名字>`；正文写清：基于哪个 main 提交、改了什么、对应 issue（`hold` 的 issue 用 `Refs` 不用 `Fixes`）、**验证了什么、没验证什么**。
 - 动到 `public/vanlife/` 的，同步更新 `docs/PLAYTEST_VANLIFE.md` 的版本记录；新增素材同步更新 `assets/LEDGER.md`。
 - 改 `.github/workflows/` 的 PR 一律 `needs-user`：流水线令牌推不上去，也需要用户看过信任边界。
 - 不提交密钥、令牌、`.env`；webhook 密钥只放仓库 Secrets 或对方 App 的配置里。
@@ -75,3 +77,17 @@ Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原
 - 合并到 `main` 即发布到 Cloudflare Pages（开关：仓库变量 `PAGES_DEPLOY`、`PAGES_PUBLIC`）。
 - 体验版每次上线后打 tag `vanlife-vX.Y`，并在 `docs/PLAYTEST_VANLIFE.md` 末尾追加版本记录。
 - 回滚：Actions → `rollback` → Run workflow，切回上一次成功发布，不重新构建。
+
+## 七、开工前先读复盘（用户 2026-12-03）
+
+- [#185](https://github.com/daniel-to-the-moon/camp-empire/issues/185) 每天 09:00（北京时间）追加前一天的协作复盘。复盘只读、只评估；不要在帖子里讨论实现或派工。
+- 实现者（含 Claude 云端、GPT 主设、Claude Code）动手前，先读 #185 最新一条，核对与本任务相关的阻断项：
+  - 待署名确认；
+  - 待回执的指派；
+  - 同一 issue 上已有的开放 PR 或 Draft，包括已关闭或停滞的；
+  - 等待用户裁决的 `needs-user`；
+  - 排期截止。
+- PR 正文或认领评论里写一行：`已读 #185 复盘：<评论链接>；相关阻断项：<逐条列出，或「无」>`。#185 还没有日报时写「#185 暂无日报」。
+- 有未解除的阻断项，就停在方案，不写代码：在原 issue 说明，需要裁决的打 `needs-user`。
+- 复盘里的建议只是建议。派活和拍板仍按第二、三节。
+
