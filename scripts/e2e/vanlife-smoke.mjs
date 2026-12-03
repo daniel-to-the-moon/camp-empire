@@ -528,6 +528,21 @@ await step('英文版：开场、驾驶、路书七页、补给站、说明、�
   expect(sw && back.en === false && back.lang === 'zh-CN' && back.btn === 'EN', '选过的语言没记住 ' + JSON.stringify(back));
 });
 
+await step('重新开始：点两次清空存档，重载后只剩「出发」，不会被 pagehide 写回旧档', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' }), p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror(重新开始): ${e.message}`)); await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  await p.goto(url); await p.waitForTimeout(1200); await p.click('#goStart'); await p.waitForTimeout(400);
+  await p.evaluate(() => { Object.assign(G.S, { day: 3, gold: 1709 }); G.S.stamps.dusk = 1; G.save(); });
+  await p.reload(); await p.waitForTimeout(1200);
+  const before = await p.evaluate(() => ({ start: document.getElementById('goStart').textContent, nw: !!document.getElementById('goNew') }));
+  expect(before.nw, '有存档时没有「重新开始」 ' + JSON.stringify(before));
+  await p.click('#goNew'); await p.waitForTimeout(150);
+  await Promise.all([p.waitForEvent('load'), p.click('#goNew')]); await p.waitForTimeout(1200);
+  const after = await p.evaluate(() => ({ start: document.getElementById('goStart').textContent, nw: !!document.getElementById('goNew'), day: G.S.day, gold: G.S.gold, stamps: Object.keys(G.S.stamps).length }));
+  await ctx.close();
+  expect(after.start === '出发' && !after.nw && after.day === 1 && after.gold === 1000 && after.stamps === 0, '存档没清掉 ' + JSON.stringify(after));
+});
+
 console.log(steps.join('\n'));
 if (errors.length) console.log('页面错误：\n' + errors.join('\n'));
 await browser.close();
