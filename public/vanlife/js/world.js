@@ -48,6 +48,10 @@
   /* ---------- 地形 ---------- */
   const W = G.W = { SIZE: 132, N: 120, CELL: 2.2, WATER: -1.2, LIMIT: 110 };
   const CAMP = W.CAMP = { x: 0, z: 2 }, TOWN = W.TOWN = { x: 76, z: -62 }, LAKE = W.LAKE = { x: -70, z: 38 }, HILL = W.HILL = { x: -80, z: -70 }, MILL = W.MILL = { x: 84, z: 76 }, WOODS = W.WOODS = { x: -12, z: 86 }, FORD = W.FORD = { x: 68, z: 37 };
+  // 山口修车厂（#191）：地图最西边靠山脚。x/z 是车间中心，朝 +x 开门；f* 是整平圆心，r0 内全平、r1 外不动
+  const GAR = W.GAR = { x: -95, z: -24, yaw: Math.PI / 2, fx: -91, fz: -24, r0: 16, r1: 23, R: 26 };
+  // 修车厂这一圈：整平、换地面、散布植被里的东西不放进来（只删几何，不改随机数序列，别处的树一棵不动）
+  W.inGarage = (x, z, m) => Math.hypot(x - GAR.fx, z - GAR.fz) < GAR.R + (m || 0);
   const gauss = (dx, dz, s) => Math.exp(-(dx * dx + dz * dz) / (2 * s * s));
 
   function catmull(pts, step) {
@@ -82,7 +86,7 @@
     return false;
   };
   const flat = (h, cx, cz, r0, r1, target, x, z) => lerp(h, target, smooth(r1, r0, Math.hypot(x - cx, z - cz)));
-  function rawH(x, z) {
+  function rawH0(x, z) {
     let h = G.fbm(x * 0.013 + 3.1, z * 0.013 - 1.7) * 2.6 - 0.75;
     h += 5.6 * gauss(x - HILL.x, z - HILL.z, 14);
     h = flat(h, HILL.x, HILL.z, 5, 11, 5.6, x, z);
@@ -101,13 +105,18 @@
     if (d > 104) h += Math.pow((d - 104) / 14, 2) * 10 * smooth(5, 14, dr);
     return h;
   }
-  const N = W.N, CELL = W.CELL, SIZE = W.SIZE, HG = new Float32Array((N + 1) * (N + 1));
-  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) HG[j * (N + 1) + i] = rawH(-SIZE + i * CELL, -SIZE + j * CELL);
-  W.h = (x, z) => {
+  GAR.h = rawH0(GAR.fx, GAR.fz);
+  const rawH = (x, z) => flat(rawH0(x, z), GAR.fx, GAR.fz, GAR.r0, GAR.r1, GAR.h, x, z);
+  const N = W.N, CELL = W.CELL, SIZE = W.SIZE;
+  const grid = (f) => { const A = new Float32Array((N + 1) * (N + 1)); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) A[j * (N + 1) + i] = f(-SIZE + i * CELL, -SIZE + j * CELL); return A; };
+  const sampler = (A) => (x, z) => {
     const fx = clamp((x + SIZE) / CELL, 0, N - 0.001), fz = clamp((z + SIZE) / CELL, 0, N - 0.001);
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * (N + 1) + i;
-    return HG[o] * (1 - u) * (1 - v) + HG[o + 1] * u * (1 - v) + HG[o + N + 1] * (1 - u) * v + HG[o + N + 2] * u * v;
+    return A[o] * (1 - u) * (1 - v) + A[o + 1] * u * (1 - v) + A[o + N + 1] * (1 - u) * v + A[o + N + 2] * u * v;
   };
+  const HG = grid(rawH);
+  W.h = sampler(HG);
+  W.h0 = sampler(grid(rawH0));   // 没整平修车厂以前的地形：只给散布植被做判断用，保证别处的树、石头、花一样不变
   W.normal = (x, z) => { const e = 0.8, dx = W.h(x + e, z) - W.h(x - e, z), dz = W.h(x, z + e) - W.h(x, z - e); const l = Math.hypot(dx, 2 * e, dz); return [-dx / l, 2 * e / l, -dz / l]; };
 
   /* ---------- 道路 ---------- */
@@ -120,19 +129,26 @@
     [[-12, 84], [10, 72], [26, 46], [40, 29], [60, 24]],
     [[0, -26], [-20, -21], [-36, -4], [-44, 16]]
   ].map(r => catmull(r, 1.4));
+  // 修车厂支路（#191）：从西线 (-74,-24) 的路口往西进院子。放在最后，路面缎带由 garage.js 画；原来的几条路照旧
+  const NR0 = W.NR0 = ROADS.length; ROADS.push(catmull([[-74, -24], [-80, -24], [-86.5, -24]], 1.4));
   W.roads = ROADS; W.ROADHW = 2.9;
-  const DFN = 266, DF = new Float32Array(DFN * DFN).fill(99);
-  for (const r of ROADS) for (const p of r) {
-    const ci = Math.round(p[0] + 133), cj = Math.round(p[1] + 133);
-    for (let j = cj - 10; j <= cj + 10; j++) for (let i = ci - 10; i <= ci + 10; i++) {
-      if (i < 0 || j < 0 || i >= DFN || j >= DFN) continue;
-      const d = Math.hypot(i - 133 - p[0], j - 133 - p[1]); if (d < DF[j * DFN + i]) DF[j * DFN + i] = d;
+  const DFN = 266;
+  const distField = (list) => {
+    const DF = new Float32Array(DFN * DFN).fill(99);
+    for (const r of list) for (const p of r) {
+      const ci = Math.round(p[0] + 133), cj = Math.round(p[1] + 133);
+      for (let j = cj - 10; j <= cj + 10; j++) for (let i = ci - 10; i <= ci + 10; i++) {
+        if (i < 0 || j < 0 || i >= DFN || j >= DFN) continue;
+        const d = Math.hypot(i - 133 - p[0], j - 133 - p[1]); if (d < DF[j * DFN + i]) DF[j * DFN + i] = d;
+      }
     }
-  }
-  W.roadDist = (x, z) => {
-    const fx = clamp(x + 133, 0, DFN - 1.001), fz = clamp(z + 133, 0, DFN - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * DFN + i;
-    return DF[o] * (1 - u) * (1 - v) + DF[o + 1] * u * (1 - v) + DF[o + DFN] * (1 - u) * v + DF[o + DFN + 1] * u * v;
+    return (x, z) => {
+      const fx = clamp(x + 133, 0, DFN - 1.001), fz = clamp(z + 133, 0, DFN - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * DFN + i;
+      return DF[o] * (1 - u) * (1 - v) + DF[o + 1] * u * (1 - v) + DF[o + DFN] * (1 - u) * v + DF[o + DFN + 1] * u * v;
+    };
   };
+  W.roadDist = distField(ROADS);
+  W.roadDist0 = distField(ROADS.slice(0, NR0));   // 没有支路时的路距：同 W.h0，只给散布植被用
   // 最近的路段：返回到路中心的距离、最近点和路的走向（车道保持用）
   W.roadDir = (x, z) => {
     if (W.roadDist(x, z) > 9) return null; let best = 1e9, out = null;
@@ -166,7 +182,7 @@
     const depth = W.WATER - W.h(x, z);
     if (depth > 0.04) return { type: 'water', depth };
     if (W.roadDist(x, z) < W.ROADHW) return { type: 'road', depth };
-    if (W.inCamp(x, z) || W.inTown(x, z)) return { type: 'dirt', depth };
+    if (W.inCamp(x, z) || W.inTown(x, z) || W.inGarage(x, z, -8)) return { type: 'dirt', depth };
     if (depth > -0.4) return { type: 'sand', depth };
     if (W.inWheat(x, z)) return { type: 'wheat', depth };
     return { type: 'grass', depth };
@@ -279,7 +295,7 @@
       else { g.tri(p00, p01, p10, col((x0 * 2 + x1) / 3, (z0 * 2 + z1) / 3)); g.tri(p10, p01, p11, col((x0 + x1 * 2) / 3, (z0 + z1 * 2) / 3)); }
     }
     /* 路面缎带 */
-    ROADS.forEach((r, ri) => {
+    ROADS.slice(0, NR0).forEach((r, ri) => {
       const off = 0.07 + ri * 0.012, hw = W.ROADHW;
       for (let i = 0; i < r.length - 1; i++) {
         const a = r[i], b = r[i + 1], pa = r[Math.max(0, i - 1)], nb = r[Math.min(r.length - 1, i + 2)];
@@ -326,6 +342,9 @@
     const tuft = (x, z) => { g.box(x, W.h(x, z) + 0.16, z, 0.34, 0.36, 0.34, jc(C.grassC, 0.1), { tx: 0.15, tz: 0.15 }); };
 
     /* 散布植被 */
+    // 修车厂（#191）：判断全用没整平、没支路时的地形和路距，随机数一个不多一个不少；落在修车厂一圈里的只把几何删掉
+    const hNew = W.h, rdNew = W.roadDist; W.h = W.h0; W.roadDist = W.roadDist0;
+    const gz = (x, z, f) => { const n = g.d.length; f(); if (W.inGarage(x, z, 2)) g.d.length = n; };
     const clearOf = (x, z, r) => Math.hypot(x - CAMP.x, z - CAMP.z - 6) > 29 + r && Math.hypot(x - TOWN.x - 4, z - TOWN.z + 6) > 23 + r && Math.hypot(x - MILL.x, z - MILL.z) > 15 + r && Math.hypot(x - WOODS.x, z - WOODS.z) > 9 && Math.hypot(x - HILL.x, z - HILL.z) > 9;
     let placed = 0;
     for (let k = 0; k < 5200 && placed < 430; k++) {
@@ -336,13 +355,13 @@
       if (!inWoods && !outer && dens < 0.56) continue;
       if (inWoods && rng() > 0.75) continue;
       if (W.across(x, z) && !outer) continue;
-      if (inWoods || outer || rng() < 0.3) pine(x, z, rr(0.85, 1.45)); else tree(x, z, rr(0.8, 1.25));
+      gz(x, z, () => { if (inWoods || outer || rng() < 0.3) pine(x, z, rr(0.85, 1.45)); else tree(x, z, rr(0.8, 1.25)); });
       if (!outer) W.addCircle(x, z, 0.55);
       placed++;
     }
-    for (let k = 0; k < 260; k++) { const x = rr(-112, 112), z = rr(-112, 112); if (W.roadDist(x, z) < 4.6 || W.WATER - W.h(x, z) > -0.3 || !clearOf(x, z, -3) || W.inWheat(x, z)) continue; if (rng() < 0.35) { const s = rr(0.6, 1.3); rock(x, z, s); W.addCircle(x, z, 0.6 * s); } else bush(x, z, rr(0.7, 1.2)); }
-    for (let k = 0; k < 520; k++) { const x = rr(-110, 110), z = rr(-110, 110); if (W.roadDist(x, z) < 3.2 || W.WATER - W.h(x, z) > -0.45 || W.inWheat(x, z) || W.inTown(x, z)) continue; if (rng() < 0.45) flowers(x, z); else tuft(x, z); }
-    for (const r of ROADS) for (let i = 4; i < r.length; i += 5) { const p = r[i], s = rng() < 0.5 ? 1 : -1, q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1; const x = p[0] - tz / l * s * rr(3.3, 4.3), z = p[1] + tx / l * s * rr(3.3, 4.3); if (W.WATER - W.h(x, z) > -0.3 || W.inCamp(x, z)) continue; if (rng() < 0.5) tuft(x, z); else if (rng() < 0.3) flowers(x, z); }
+    for (let k = 0; k < 260; k++) { const x = rr(-112, 112), z = rr(-112, 112); if (W.roadDist(x, z) < 4.6 || W.WATER - W.h(x, z) > -0.3 || !clearOf(x, z, -3) || W.inWheat(x, z)) continue; gz(x, z, () => { if (rng() < 0.35) { const s = rr(0.6, 1.3); rock(x, z, s); W.addCircle(x, z, 0.6 * s); } else bush(x, z, rr(0.7, 1.2)); }); }
+    for (let k = 0; k < 520; k++) { const x = rr(-110, 110), z = rr(-110, 110); if (W.roadDist(x, z) < 3.2 || W.WATER - W.h(x, z) > -0.45 || W.inWheat(x, z) || W.inTown(x, z)) continue; gz(x, z, () => { if (rng() < 0.45) flowers(x, z); else tuft(x, z); }); }
+    for (const r of ROADS.slice(0, NR0)) for (let i = 4; i < r.length; i += 5) { const p = r[i], s = rng() < 0.5 ? 1 : -1, q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1; const x = p[0] - tz / l * s * rr(3.3, 4.3), z = p[1] + tx / l * s * rr(3.3, 4.3); if (W.WATER - W.h(x, z) > -0.3 || W.inCamp(x, z)) continue; gz(x, z, () => { if (rng() < 0.5) tuft(x, z); else if (rng() < 0.3) flowers(x, z); }); }
     /* 麦田 */
     const wheatCols = ['#e4b656', '#eec466', '#d9a648', '#e9bd5c'].map(hex);
     for (let x = 34; x < 114; x += 2.6) for (let z = 26; z < 114; z += 1.3) {
@@ -351,6 +370,12 @@
     }
     /* 芦苇 */
     for (let k = 0; k < 420; k++) { const a = rr(0, 6.28), r = rr(14, 30), x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r, dp = W.WATER - W.h(x, z); if (dp < -0.25 || dp > 0.3 || W.roadDist(x, z) < 4) continue; g.box(x, W.h(x, z) + 0.55, z, 0.08, 1.1, 0.08, C.grassC); g.box(x, W.h(x, z) + 1.15, z, 0.13, 0.3, 0.13, C.woodD); }
+
+    W.h = hNew; W.roadDist = rdNew;
+    // 修车厂一圈里被删掉几何的树、石头：碰撞圆和树表也一起去掉
+    for (const [k, L] of CG) CG.set(k, L.filter(c => !W.inGarage(c.x, c.z, 2)));
+    for (const [k, L] of TG) TG.set(k, L.filter(t => !W.inGarage(t.x, t.z, 2)));
+    W.TREES = W.TREES.filter(t => !W.inGarage(t.x, t.z, 2));
 
     /* —— 营地 —— */
     W.pitches = [
@@ -479,7 +504,7 @@
 
     /* 柴火点：沿路均匀撒在路肩内侧 */
     W.woodSpots = [];
-    ROADS.forEach((r, ri) => { for (let i = 12 + (ri * 7) % 9; i < r.length - 6; i += 22) { const p = r[i], q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1, s = (i / 22 | 0) % 2 ? 1 : -1; const x = p[0] - tz / l * s * 1.7, z = p[1] + tx / l * s * 1.7; if (W.inCamp(x, z) && Math.abs(x) < 6) continue; if (W.WATER - W.h(x, z) > -0.3) continue; W.woodSpots.push({ x, z }); } });
+    ROADS.slice(0, NR0).forEach((r, ri) => { for (let i = 12 + (ri * 7) % 9; i < r.length - 6; i += 22) { const p = r[i], q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1, s = (i / 22 | 0) % 2 ? 1 : -1; const x = p[0] - tz / l * s * 1.7, z = p[1] + tx / l * s * 1.7; if (W.inCamp(x, z) && Math.abs(x) < 6) continue; if (W.WATER - W.h(x, z) > -0.3) continue; W.woodSpots.push({ x, z }); } });
   };
 
   /* ---------- 动态小物件网格 ---------- */

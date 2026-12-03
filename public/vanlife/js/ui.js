@@ -48,6 +48,7 @@
       // 世界里的小标签
       const W = G.W, mk = (text, fn, r) => { const el = document.createElement('div'); el.className = 'tag'; el.textContent = text; el.style.display = 'none'; $('bubbles').appendChild(el); this.tags.push({ el, fn, r: r || 30 }); };
       mk(tt('补给站　B', 'Supply stop  B'), () => [W.SHOP.x, W.h(W.SHOP.x, W.SHOP.z) + 3.4, W.SHOP.z - 2.6], 42);
+      mk(tt('山口修车厂', 'Hillfoot Garage'), () => G.Gar.tagPos(), 70);
       mk(tt('铁皮罐', 'Tin jar'), () => [W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.2, W.JAR.z], 22);
       mk(tt('火塘', 'Fire pit'), () => [W.FIRE.x, W.FIRE.y + 1.9, W.FIRE.z], 30);
       mk(tt('你的家位', 'Your home pitch'), () => [W.pitches[0].x + 4.3, W.h(9, 6) + 2.2, W.pitches[0].z + 1.6], 34);
@@ -127,7 +128,7 @@
       x.translate(150, 150); x.scale(Z, Z); x.translate(-px, -py); x.drawImage(this.miniBase, 0, 0);
       const dot = (wx, wz, c, r) => { x.fillStyle = c; x.strokeStyle = '#2a2530'; x.lineWidth = 1.2; x.beginPath(); x.arc(150 - wx * S, 150 - wz * S, r, 0, 6.3); x.fill(); x.stroke(); };
       for (const s of W.STAMPS) dot(s.x, s.z, G.S.stamps[s.id] ? '#e5713a' : '#fbf2e0', 3.2);
-      dot(W.SHOP.x, W.SHOP.z, '#3f8f8b', 4); dot(W.pitches[0].x, W.pitches[0].z, '#f2a93c', 4.4);
+      dot(W.SHOP.x, W.SHOP.z, '#3f8f8b', 4); dot(W.GAR.x, W.GAR.z, '#f0b43c', 4); dot(W.pitches[0].x, W.pitches[0].z, '#f2a93c', 4.4);
       for (const e of G.Guests.list) if (e.st !== 'empty') dot(e.x, e.z, '#fff', 2.4);
       if (G.Me.mode !== 'drive') dot(G.Car.x, G.Car.z, G.PAINTS.find(p => p.id === G.S.paint).c, 3.6);
       const t = G.navTarget();
