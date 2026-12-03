@@ -287,6 +287,43 @@ await step('拍卡片：机位不落进车里，整台车和背景都在裁切�
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
+// —— #178：NPC 营地观光 ——
+await step('NPC 观光：沿路网去镜湖 / 旧镇再回车位，不涉水、不改停车费、存档按停着存（#178）', async () => {
+  const r = await ev(() => {
+    const W = G.W, out = {}; G.UI.close && G.UI.close(); Vanilo.goto('home'); const C = G.Car; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true);
+    G.S.clock = 12; G.env = G.Env.compute(12);
+    for (const e of G.Guests.list) if (e.st !== 'empty' && e.st !== 'parked') { e.st = 'empty'; e.g = null; e.t = 9999; }
+    for (const e of G.Guests.list) if (e.st === 'empty') e.t = 9999;
+    // 1 路网：去镜湖、旧镇都有路，路上的点都在路面内、不进水
+    for (const id of ['lake', 'town']) { const at = G.SIGHTS[id].at(), p = W.route(0, -1, at.x, at.z); out['route_' + id] = !!p && p.length > 10 && p.every(q => W.roadDist(q[0], q[1]) < 1.0 && W.surface(q[0], q[1]).type !== 'water'); }
+    // 2 往返：touring → sight → returning → parked，回到车位，停车时长不变
+    const ok = Vanilo.tour('g2', 'lake'), e = G.Guests.list.find(e => e.p.id === 'g2'); e.t = 9000; const stay = e.g.stay, fee = G.Guests.fee(e), seen = [e.st];
+    let wet = 0, offRoad = 0, saved = null;
+    for (let i = 0; i < 6000 && !(e.st === 'parked' && seen.length > 1); i++) { G.Guests.update(0.1); if (seen[seen.length - 1] !== e.st) seen.push(e.st);
+      if (W.surface(e.x, e.z).type === 'water') wet++; if (e.st === 'touring' && !W.inCamp(e.x, e.z) && W.roadDist(e.x, e.z) > 4.5) offRoad++;
+      if (e.st === 'sight' && !saved) { G.Guests.store(); saved = G.S.pitches.g2 && G.S.pitches.g2.st; out.sightAt = [+e.x.toFixed(1), +e.z.toFixed(1)]; } }
+    Object.assign(out, { ok, seen: seen.join('>'), back: Math.hypot(e.x - e.p.x, e.z - e.p.z), stay: e.g.stay === stay, fee: G.Guests.fee(e) === fee, wet, offRoad, saved });
+    // 3 对头：一辆去旧镇，一辆同时进营地，120 秒内都到
+    const a = G.Guests.list.find(e => e.p.id === 'g1'), b = G.Guests.list.find(e => e.p.id === 'g3'); Vanilo.tour('g1', 'town'); a.t = 9000;
+    b.st = 'empty'; b.t = 0; G.Guests.update(0.1); const sb = b.st;
+    for (let i = 0; i < 1200 && !(b.st === 'parked' && a.st !== 'touring'); i++) G.Guests.update(0.1);
+    Object.assign(out, { bArr: sb, bNow: b.st, aNow: a.st });
+    // 4 离线回放：观光中的车按停着处理
+    a.st = 'touring'; G.Guests.sim(1); out.simOk = !G.Guests.list.some(e => e.st === 'touring' || e.st === 'sight' || e.st === 'returning');
+    return out;
+  });
+  expect(r.route_lake && r.route_town, '路网寻路不对 ' + JSON.stringify(r));
+  expect(r.ok && r.seen === 'touring>sight>returning>parked' && r.back < 0.3, '观光往返不对 ' + JSON.stringify(r));
+  expect(r.wet === 0 && r.offRoad === 0, '观光车下水或离开路面 ' + JSON.stringify(r));
+  expect(r.stay && r.fee && r.saved === 'parked', '观光改了停车费或存档状态 ' + JSON.stringify(r));
+  expect(r.bArr === 'arriving' && r.bNow === 'parked' && r.aNow !== 'touring', '对头卡住了 ' + JSON.stringify(r));
+  expect(r.simOk, '离线回放后还有观光状态');
+  // 截图：镜湖停车点
+  await ev(() => { const e = G.Guests.list.find(e => e.p.id === 'g2'); e.st = 'parked'; Vanilo.tour('g2', 'lake'); e.t = 9000; for (let i = 0; i < 3000 && e.st !== 'sight'; i++) G.Guests.update(0.1);
+    G.Me.mode = 'walk'; G.Me.x = e.x + 7; G.Me.z = e.z + 5; G.Cam.mode = 0; G.Cam.yaw = Math.atan2(e.x - G.Me.x, e.z - G.Me.z); G.Cam.snap = true; });
+  await page.waitForTimeout(600); await shot('35-npc-tour-lake');
+});
+
 // —— v0.5：字体与英文版 ——
 await step('字体：标题换成思源宋体，不再加载旧的两款', async () => {
   const r = await ev(() => ({ d: getComputedStyle(document.documentElement).getPropertyValue('--display'), links: [...document.querySelectorAll('link[href*="fonts.googleapis"]')].map(l => l.href).join(' ') }));

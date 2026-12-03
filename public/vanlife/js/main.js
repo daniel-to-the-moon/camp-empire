@@ -71,6 +71,9 @@
     time: (h) => { if (!G.SANDBOX) return false; G.S.clock = ((+h % 24) + 24) % 24; return G.Env.label(G.S.clock); },
     view: (v) => { G.Cam.mode = v === 'first' ? 1 : v === 'far' ? 2 : 0; G.Cam.snap = true; return G.Cam.names[G.Cam.mode]; },
     skipGuide: () => { if (!G.SANDBOX) return false; G.endGuide(true); return true; },
+    // #178：让某个车位的露营者马上开车去观光（沙盒）；车位空着就先让一位停进来
+    tour: (pitch, sight) => { if (!G.SANDBOX) return false; const e = G.Guests.list.find(e => e.p.id === pitch); if (!e) return false;
+      if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.pop = 1; } return G.Guests.startTour(e, sight); },
     state: () => { const S = G.S, P = G.Me.mode === 'drive' ? G.Car : G.Me, q = G.quest(); return { sandbox: G.SANDBOX, playing: G.playing, mode: G.Me.mode, x: +P.x.toFixed(1), z: +P.z.toFixed(1), kmh: Math.round(Math.abs(G.Car.v) * 3.6), day: S.day, clock: +S.clock.toFixed(2), gold: S.gold, jar: S.pending, wood: S.wood, fuel: Math.round(S.fuel), guide: q ? q.t : null, wishes: (S.wish.list || []).map(id => (G.WISHES.find(w => w.id === id) || {}).t + (S.wish.done[id] ? ' ✓' : '')), nav: G.navTo && G.navTo.label, modal: G.UI.modal }; }
   };
   function urlHooks() {
