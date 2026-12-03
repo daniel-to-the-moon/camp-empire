@@ -651,7 +651,7 @@ await ev(rideInit);
 await step('搭车 a-1：F 朝观光车招手 → 靠边停下等人 → 副驾门边出现 E；leaving 的车不载（#178）', async () => {
   const r = await ev(() => {
     const T = window.__ride, W = G.W, R = G.Ride, Me = G.Me, out = {}; T.reset(); Vanilo.goto('fire');
-    out.ok = Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.offered = true; window.__e = e;
+    out.ok = Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.offered = true; e.t = 9000; window.__e = e;
     Object.assign(out, { gold0: G.S.gold, greets0: G.S.stats.greets }); window.__goldA = G.S.gold;
     T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2.5);
     // leaving 的车：只回一句话，不靠边
@@ -720,7 +720,7 @@ await step('搭车 a-3：到镜湖 E 下车走走 → 喇叭提醒 → E 坐回�
 await step('搭车 a-4：没赶上返程，车自己回去，路书记「只去」；R 搭便车回到自己车门边，免费（#178）', async () => {
   const r = await ev(() => {
     const T = window.__ride, W = G.W, R = G.Ride, Me = G.Me, C = G.Car, out = {}; T.reset(); Vanilo.goto('fire'); G.S.diary = G.S.diary.filter(n => n.k !== 'ride');
-    Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.offered = true;
+    Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.offered = true; e.t = 9000;
     T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2);
     let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1]; Me.wave = 0; Me.doWave(); T.tick(8, () => e.hold && e.hold.ph === 'wait');
     p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; out.board = R.board(e);
@@ -739,7 +739,7 @@ await step('搭车 a-4：没赶上返程，车自己回去，路书记「只去�
 await step('拼车 b-1：露营者走到路边举手 → 车停到 8 m 内停稳 1 秒 → 自己走来上副驾，导航标到镜湖（#178）', async () => {
   const r = await ev(() => {
     const T = window.__ride, R = G.Ride, Me = G.Me, C = G.Car, out = {}; T.reset(); G.S.diary = G.S.diary.filter(n => n.k !== 'ride');
-    out.ok = Vanilo.carpool('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'), b = R.b; window.__e = e; window.__gold0 = G.S.gold;
+    out.ok = Vanilo.carpool('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'), b = R.b; window.__e = e; window.__gold0 = G.S.gold; e.t = 9000;   // 车位空着时会新来一位，停靠时长拉满，免得中途到点
     out.tourBlocked = G.Guests.startTour(e, 'town') === false;
     T.tick(20, () => b.hand === 1); T.tick(0.5);
     Object.assign(out, { ph: b.ph, hand: b.hand, x: e.hx, z: e.hz, st: e.st, far: Math.hypot(C.x - e.hx, C.z - e.hz) });
@@ -814,7 +814,7 @@ await step('搭车与拼车：英文版的提示、气泡、通知、路书、�
   const t = await e.evaluate(() => {
     const T = window.__ride, W = G.W, R = G.Ride, Me = G.Me, C = G.Car, out = [], P = (l) => l.forEach(x => out.push(x.t, x.s || ''));
     const o1 = G.UI.toast.bind(G.UI), o2 = G.UI.sayAt.bind(G.UI); G.UI.toast = (t, k) => { out.push(t); o1(t, k); }; G.UI.sayAt = (f, t, s) => { out.push(t); o2(f, t, s); };
-    T.reset(); Vanilo.goto('fire'); Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2');
+    T.reset(); Vanilo.goto('fire'); Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.t = 9000;
     T.tick(3);   // 站在旁边：出发前先问「一起？」
     e.offered = true; e.hold = null; T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2);
     let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1];
@@ -827,7 +827,7 @@ await step('搭车与拼车：英文版的提示、气泡、通知、路书、�
     Me.mode = 'walk'; Me.x = 20; Me.z = -60; C.place(70, -60, 0); l = []; R.walkPrompts([], l); P(l); R.liftStart(); T.tick(1);
     { const hp = W.pitches[0]; C.place(hp.x, hp.z, hp.yaw); Me.x = 60; Me.z = -60; l = []; R.walkPrompts([], l); P(l); R.liftStart(); T.tick(1); }
     // b：请求、婉拒、上车、中途下车、到达付费、回程、走回去
-    T.reset(); Vanilo.carpool('g2', 'lake'); let b = R.b; T.tick(20, () => b.hand === 1); T.tick(1); b.t = 80; T.tick(0.2); T.tick(60, () => !R.b);
+    T.reset(); Vanilo.carpool('g2', 'lake'); e.t = 9000; let b = R.b; T.tick(20, () => b.hand === 1); T.tick(1); b.t = 80; T.tick(0.2); T.tick(60, () => !R.b);
     R.cool = 0; e.asked = false; Vanilo.carpool('g2', 'lake'); b = R.b; C.place(-1.4, e.p.z - 4, 0); T.tick(30, () => b.ph === 'in'); T.tick(1); b.out = 30; Me.mode = 'walk'; Me.x = C.x + 3; Me.z = C.z; T.tick(0.2); T.tick(1); R.endB();
     for (const card of ['coffee', 'sunrise', 'stars', 'fixer', 'carfan', 'none']) { T.reset(); e.g.cards = [card]; Vanilo.carpool('g2', card === 'stars' ? 'town' : 'lake'); b = R.b; C.place(-1.4, e.p.z - 4, 0); T.tick(30, () => b.ph === 'in'); T.tick(1); const at = G.SIGHTS[b.s].at(); T.drive(at.x + 3, at.z - 3); T.tick(1.5);
       if (card === 'coffee') { T.tick(40, () => b.ph === 'ask'); T.tick(0.5); T.tick(30, () => b.ph === 'in'); T.tick(1); T.drive(1.4, -12); T.tick(2); }
