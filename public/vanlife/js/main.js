@@ -92,6 +92,7 @@
       keys[k] = true; G.A.init(); G.UI.keyVis(k, true);
       if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
       const UI = G.UI;
+      if (UI.wheel && ['Shift', 'Control', 'Alt', 'Meta'].includes(k)) return;   // 只按修饰键不关轮盘（Shift+Tab 反向选，Codex）
       if (UI.wheel && !UI.modal && (k === 'Tab' || k === 'Enter' || k === ' ')) { e.preventDefault(); UI.wheelKey(k, e.shiftKey); return; }
       if (UI.wheel) { const n = +k; if (n >= 1 && n <= G.EMOTES.length) G.Me.emote(G.EMOTES[n - 1].k); UI.closeWheel(); if (n >= 1 || k === 'Escape' || k === 'f') return; }
       if (keys.f && /^[1-9]$/.test(k) && +k <= G.EMOTES.length && !UI.modal && G.playing && G.Me.mode !== 'drive') { fHeld = false; clearTimeout(fTimer); G.Me.emote(G.EMOTES[+k - 1].k); UI.closeWheel(); return; }   // F+数字：直接做表情，松开 F 不再招手
