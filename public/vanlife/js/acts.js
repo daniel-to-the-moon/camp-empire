@@ -73,7 +73,7 @@
   G.actCancel = function (soft) {
     const A = G.Act; if (!A || A.ph === 'home') return;
     if (!A.noted) { A.e.inviteCool = 20; G.UI.sayAt(() => [A.e.hx, (A.e.cyy || 0) + 1.75, A.e.hz], tt('下次吧', 'Another time'), 1.6); }
-    A.ph = 'home'; A.props = []; A.e.gpose = null;
+    A.ph = 'home'; A.props = []; A.e.gpose = null; A.e.wBest = null;
     if (G.Me.sitAt && G.Me.sitAt.act && !soft) { A.ph = 'home'; G.Me.stand(); }
   };
   // 玩家起身：do 的前 3 秒算没开始，回到 gather 等；之后起身就提前收尾
@@ -144,7 +144,9 @@
   }
 
   function walkTo(e, tx, tz, dt) {
-    const dx = tx - e.hx, dz = tz - e.hz, d = Math.hypot(dx, dz); if (d < 0.08) return true;
+    const dx = tx - e.hx, dz = tz - e.hz, d = Math.hypot(dx, dz); if (d < 0.08) { e.wBest = null; return true; }
+    // 被车或建筑卡住：3 秒没走近 0.5 m 就直接到位，别让人原地踏步
+    if (e.wBest == null || d < e.wBest - 0.5) { e.wBest = d; e.wT = 0; } else if ((e.wT += dt) > 3) { e.hx = tx; e.hz = tz; e.wBest = null; G.A.play('pop'); return true; }
     const sp = d > 20 ? 4.5 : 3, st = Math.min(d, sp * dt); let nx = e.hx + dx / d * st, nz = e.hz + dz / d * st;
     if (d > 1.2) {   // 快到了就别推，免得被落点旁的车身推开
       const p = G.W.push(nx, nz, 0.36); nx += p[0]; nz += p[1];
@@ -191,7 +193,7 @@
         if (!mr[rid] && !G.snapReq) { mr[rid] = S.day; G.snapDuo = { ax: Me.x, az: Me.z, bx: e.hx, bz: e.hz }; G.takePhoto('phMeet', e.story); }
       }
       A.props = []; A.gpose = A.t < 1.6 ? pose(STAND, waveP(A.t)) : pose(STAND); A.ppose = null;
-      if (A.t > 2.5) A.ph = 'home';
+      if (A.t > 2.5) { A.ph = 'home'; A.t = 0; e.wBest = null; }
     } else if (A.ph === 'home') {
       A.props = []; A.gpose = null; A.ppose = null;
       const cp = G.Guests.charPos(e); if (walkTo(e, cp[0], cp[1], dt) || A.t > 40) { e.act = null; G.Act = null; if (A.noted) e.invite = null; }
