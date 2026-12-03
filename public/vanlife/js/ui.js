@@ -190,7 +190,7 @@
       }
     },
     /* —— 面板 —— */
-    open(name, html, clear, bare) { this.modal = name; const sh = $('sheet'); sh.innerHTML = html; sh.classList.toggle('bare', !!bare); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = 0; G.inp.th = G.inp.st = 0; },
+    open(name, html, clear, bare) { this.modal = name; const sh = $('sheet'); sh.innerHTML = html; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = 0; G.inp.th = G.inp.st = 0; },
     close() { this.modal = null; $('modal').hidden = true; document.body.classList.remove('memory'); $('stage').focus(); },
     pickers() {
       const S = G.S, v = G.VAN.VARIANTS[S.variant];
@@ -256,7 +256,7 @@
     /* —— 路书：一本画册。日记是手写的，照片是到一处盖章时自动拍的 —— */
     openBook(tab) {
       const S = G.S; if (tab != null) this.bookTab = tab; const T = this.bookTab, names = [tt('画册', 'Album'), tt('来访', 'Visitors'), tt('贴纸与印章', 'Stickers & stamps'), tt('技能卡', 'Skill cards'), tt('车型', 'Models'), tt('卡片', 'Card'), tt('说明', 'About')];
-      let h = tt('<div class="head"><h2>路书</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><div class="tabs">', '<div class="head"><h2>Logbook</h2><button class="x" id="xClose" aria-label="Close">×</button></div><div class="tabs">') + names.map((n, i) => '<button data-tab="' + i + '" class="' + (i === T ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
+      let h = tt('<div class="head"><h2>路书</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><div class="tabs">', '<div class="head"><h2>Logbook</h2><button class="x" id="xClose" aria-label="Close">×</button></div><div class="tabs">') + names.map((n, i) => '<button data-tab="' + i + '" class="' + (i === T ? 'on' : '') + '">' + n + '</button>').join('') + '</div><div class="scroll" id="bookBody">';
       if (T === 0) {
         const days = []; for (const n of S.diary) { let d = days.find(x => x.d === n.d); if (!d) days.push(d = { d: n.d, notes: [] }); d.notes.push(n); }
         if (!days.find(x => x.d === S.day)) days.push({ d: S.day, notes: [] });
@@ -298,7 +298,9 @@
           tt('<h3>来自 camp-empire 讨论的做法</h3><p>开局 1000 金、侧边帐 800 金、停靠费 10 金/小时、单次 12 小时封顶、待收取上限 1300 金、7 日连登梯度、爱心车位只计公益时长、邀请与收据取代贴条和没收、技能卡规则表、放心离开和期待再见的回访。</p>', '<h3>Ideas taken from the camp-empire discussions</h3><p>1000 starting gold, an 800-gold side awning, a parking fee of 10 gold/hour capped at 12 hours per stay, a 1300-gold cap on uncollected fees, a 7-day return ladder, a kindness pitch that only counts goodwill hours, invitations and receipts instead of tickets and confiscation, a skill-card rule table, and return visits built on leaving at ease and looking forward to coming back.</p>') +
           tt('<h3>还没做的</h3><p>真人好友代客停靠与双方收据、托管中的自己继续旅行并带回见闻、天气与「雨天搭帐」、更远的山路。</p><p class="note">所有数值都是提案值，等试玩后再定。山谷里 1 小时等于现实 20 秒；打开面板时时间会停。</p>', '<h3>Not built yet</h3><p>Real friends parking as guests with receipts on both sides, a hosted self that keeps travelling and brings back stories, weather and the “Rain shelter” card, and mountain roads farther out.</p><p class="note">All numbers are proposals, to be settled after playtests. One hour in the valley is 20 real seconds; time stops while a panel is open.</p>');
       }
+      h += '</div>';
       this.open('book', h); $('xClose').onclick = () => this.close();
+      const on = document.querySelector('#sheet .tabs .on'); if (on) on.parentNode.scrollLeft = Math.max(0, on.offsetLeft - on.parentNode.offsetLeft - 24);   // 手机上标签栏横向滚动，当前页签要露出来
       document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.openBook(+b.dataset.tab));
       document.querySelectorAll('[data-eq]').forEach(b => b.onclick = () => { const id = b.dataset.eq, i = S.equip.indexOf(id); if (i >= 0) S.equip.splice(i, 1); else if (S.equip.length < 3) S.equip.push(id); else this.toast(tt('最多带 3 张。先卸下一张。', 'You can carry 3 at most. Unequip one first.')); G.A.play('pop'); this.openBook(3); });
       const mk = $('mkCard'); if (mk) mk.onclick = () => { mk.disabled = true; G.snapReq = (cv) => { this.makeCard(cv); mk.disabled = false; }; };
