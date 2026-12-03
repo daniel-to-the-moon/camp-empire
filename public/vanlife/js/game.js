@@ -118,7 +118,7 @@
       if (S.receipts.length > 24) S.receipts.length = 24;
     },
     arrive(e, sum) {
-      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.story = '';
+      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.story = ''; e.invite = null; e.act = null; e.calledCar = 0;
       const k = e.g.variant + '-' + e.g.paint; const isNew = !S.dex[k]; S.dex[k] = (S.dex[k] || 0) + 1; S.stats.guests++;
       if (sum) sum.arrivals++; if (isNew && !sum && S.diary.filter(n => n.d === S.day && n.k === 'dex').length < 2) G.note('dex', 'dex', { paint: e.g.paint, variant: e.g.variant });   // 一天最多记两款新车，免得日记被刷屏
       if (Object.keys(S.dex).length >= 5 && !S.cards.carfan) G.grantCard('carfan');
@@ -156,6 +156,7 @@
       const C = G.Car, M = G.Me;
       if (Math.hypot(C.x - nx, C.z - nz) < 4.6 && Math.hypot(C.x - e.x, C.z - e.z) > Math.hypot(C.x - nx, C.z - nz) - 0.01) return true;
       if (M.mode !== 'drive' && Math.hypot(M.x - nx, M.z - nz) < 2.6) return true;
+      for (const o of this.list) if (o.act && Math.hypot(o.hx - nx, o.hz - nz) < 2.6) return true;
       for (const o of this.list) {
         if (o === e || o.st === 'empty' || o.st === 'parked') continue;
         if (!this.ahead(e, nx, nz, o)) continue;
@@ -185,8 +186,8 @@
           }
         }
         else if (e.st === 'parked') {
-          e.t -= dm; e.v = 0;
-          if (e.t <= 0) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toast(e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar')); G.UI.dirty = true; }
+          if (!e.act) e.t -= dm; e.v = 0;   // 一起做事的时候不会开走
+          if (e.t <= 0 && !e.act) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toast(e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar')); G.UI.dirty = true; }
         }
         if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); }
       }
@@ -203,6 +204,7 @@
         G.drawVan(v);
         const ch = G.MD.chars[g.ch];
         if (moving) { G.drawChar(ch, M.chain(v.bodyM, M.trans(0.45, 0.58, 0.85)), { legL: -1.4, legR: -1.4, handL: [0.2, 0.8, 0.55], handR: [-0.2, 0.8, 0.55] }, 0.12 + night * 0.2); }
+        else if (e.act) G.actDrawGuest(e, ch, night);
         else {
           const cp = this.charPos(e), fy = G.W.h(cp[0], cp[1]); let yaw = e.yaw + Math.PI / 2 + Math.sin(e.tw * 0.3) * 0.5;
           const P = G.Me.mode === 'drive' ? G.Car : G.Me, dd = Math.hypot(P.x - cp[0], P.z - cp[1]);
@@ -238,8 +240,9 @@
     const S = G.S, P = G.Me.mode === 'drive' ? G.Car : G.Me; if (!G.W.inCamp(P.x, P.z)) return;
     const mine = S.equip;
     for (const e of G.Guests.list) {
-      if (e.st !== 'parked' || e.met || !e.g) continue;
-      const theirs = e.g.cards;
+      if (e.st !== 'parked' || e.met || !e.g) { e.invite = null; continue; }
+      if (e.act) continue;   // 正在一起做，别换题
+      const theirs = e.g.cards; let inv = null;
       for (const r of RULES) {
         if (!r.when()) continue; let c = 0;   // 1 你的卡 × 对方的卡，2 对方的卡 × 你的卡，3 只因为你的卡，4 只因为对方的卡
         if (r.two) {
@@ -248,15 +251,19 @@
         } else if (mine.includes(r.one)) c = 3;
         else if (!r.mine && theirs.includes(r.one)) c = 4;
         if (c) {
-          const p = { r: RULES.indexOf(r), c, n: e.g.name };
-          e.met = true; e.story = p; e.wave = 2.5; G.note('meet', 'meet', p);
-          G.UI.toast(G.storyText(p), 'story'); G.A.play('chime');
-          for (let k = 0; k < 8; k++) G.P.spawn({ x: e.cx + (rnd() - 0.5), y: (e.cyy || 0) + 1.6, z: e.cz + (rnd() - 0.5), vy: 0.8 + rnd() * 0.6, life: 1.6, s0: 0.14, s1: 0.05, col: [1, 0.55, 0.6], a: 0.9, add: true, wob: 0.6 });
-          return;
+          // A4 c=4：露营者要来看你的车，车得停在营地里
+          if (r.id === 'A4' && c === 4 && !(G.W.inCamp(G.Car.x, G.Car.z) && Math.abs(G.Car.v) < 0.4)) continue;
+          inv = { r: RULES.indexOf(r), c }; break;
         }
       }
+      // #174：不再直接结算。先招手邀请，你走过去按 E，两个人一起做完才记进路书（acts.js）
+      const was = e.invite; e.invite = inv;
+      if (inv) { e.wave = 2; if (!was || was.r !== inv.r) { G.A.play('chime'); for (let k = 0; k < 8; k++) G.P.spawn({ x: (e.cx || e.x) + (rnd() - 0.5), y: (e.cyy || 0) + 1.6, z: (e.cz || e.z) + (rnd() - 0.5), vy: 0.8 + rnd() * 0.6, life: 1.6, s0: 0.14, s1: 0.05, col: [1, 0.55, 0.6], a: 0.9, add: true, wob: 0.6 }); } }
     }
   };
+  G.RULES = RULES;
+  // 两人一起做完（演到第 3 秒）才记：和以前的结算一样写 met / story / 路书
+  G.meetNote = function (e, inv) { const p = { r: inv.r, c: inv.c, n: e.g.name }; e.met = true; e.story = p; G.note('meet', 'meet', p); G.A.play('chime'); G.UI.dirty = true; return p; };
   G.grantCard = function (id) {
     const S = G.S; if (S.cards[id]) return; S.cards[id] = true; if (S.equip.length < 3) S.equip.push(id);
     G.UI.toast(tt('学会技能卡「', 'Learned the skill card “') + G.CARDS[id].name + tt('」。', '”. ') + (S.equip.includes(id) ? tt('已装上，路书里可以换。', 'It is equipped; you can swap it in the logbook.') : tt('去路书里装上它。', 'Equip it in the logbook.')), 'good'); G.A.play('chime'); G.UI.dirty = true;
@@ -282,7 +289,8 @@
     fireout: () => tt('火塘的火自己灭了，灰还是温的。', 'The fire in the fire pit went out by itself; the ashes are still warm.'),
     start: (p) => tt('把', 'Parked my ') + G.vanName(p) + tt('停进了暮色山谷的家位。', ' at the home pitch in Dusk Valley.'),
     phStamp: (p) => tt('在', 'At ') + G.stampName(p.id),
-    phFirst: () => tt('第一天的家位', 'The home pitch, day one')
+    phFirst: () => tt('第一天的家位', 'The home pitch, day one'),
+    phMeet: (p) => G.say('meet', p)
   };
   G.say = (m, p) => G.MSG[m] ? G.MSG[m](p || {}) : '';
   G.noteText = (n) => n.m ? G.say(n.m, n.p) : (n.t || '');

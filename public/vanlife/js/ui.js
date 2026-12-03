@@ -51,6 +51,7 @@
       mk(tt('铁皮罐', 'Tin jar'), () => [W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.2, W.JAR.z], 22);
       mk(tt('火塘', 'Fire pit'), () => [W.FIRE.x, W.FIRE.y + 1.9, W.FIRE.z], 30);
       mk(tt('你的家位', 'Your home pitch'), () => [W.pitches[0].x + 4.3, W.h(9, 6) + 2.2, W.pitches[0].z + 1.6], 34);
+      for (let i = 0; i < 4; i++) mk(tt('想一起做点什么', 'Fancy doing something together?'), () => { const e = G.Guests.list[i]; return e && e.st === 'parked' && e.invite && !e.act && !(e.inviteCool > 0) && e.cx != null ? [e.cx, (e.cyy || 0) + 2.2, e.cz] : null; }, 30);
       mk(tt('爱心车位', 'Kindness pitch'), () => [W.pitches[4].x + 4.3, W.h(9, -6) + 2.2, W.pitches[4].z + 1.6], 26);
       mk(tt('路口　往东：旧镇补给站　往西：日出坡', 'Junction  East: Old Town Supply  West: Sunrise Hill'), () => [0, W.h(0, -44) + 3.2, -44], 36);
       mk(tt('路口　往北：营地　往东：旧镇补给站', 'Junction  North: Camp  East: Old Town Supply'), () => [70, W.h(70, -58) + 3.2, -58], 36);

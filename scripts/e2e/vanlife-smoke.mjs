@@ -287,6 +287,60 @@ await step('拍卡片：机位不落进车里，整台车和背景都在裁切�
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
+// —— #174：技能卡相遇演出来 ——
+await step('技能卡相遇：先邀请不结算，按 E 后两人走到位一起做，做到第 3 秒才记路书，金币不变（#174）', async () => {
+  const setup = await ev(() => {
+    const S = G.S; G.UI.close && G.UI.close(); Vanilo.goto('home'); const C = G.Car; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.Me.exitVan();
+    G.Act = null; S.equip = ['coffee']; S.fireUntil = G.now() + 1e9; S.clock = 21; G.env = G.Env.compute(21);
+    const L = G.Guests.list.filter(e => e.p.id !== 'love');
+    for (const e of G.Guests.list) { if (e.st === 'parked') e.met = true; e.invite = null; e.act = null; }
+    const prep = (e, cards) => { if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; } e.g.cards = cards; e.met = false; e.invite = null; e.act = null; e.t = 600; const cp = G.Guests.charPos(e); e.cx = cp[0]; e.cz = cp[1]; e.cyy = G.W.h(cp[0], cp[1]); };
+    prep(L[0], ['fixer']); window.__g = L[0]; window.__g2 = L[1];
+    window.__base = { gold: S.gold, pending: S.pending, meets: S.diary.filter(n => n.k === 'meet').length, photos: S.photos.length };
+    G.encounters(10); const g = L[0];
+    const Me = G.Me; Me.x = g.cx + 2.5; Me.z = g.cz; Me.vel = 0;
+    return { id: g.invite && G.RULES[g.invite.r].id, met: g.met, meets: S.diary.filter(n => n.k === 'meet').length - window.__base.meets };
+  });
+  expect(setup.id === 'A6' && !setup.met && setup.meets === 0, '邀请阶段就结算了或规则不对 ' + JSON.stringify(setup));
+  await page.waitForTimeout(400); await shot('30-meet-invite');
+  const pr = await ev(() => { const p = (G.UI.prompts || []).find(p => p.k === 'E' && /煮/.test(p.t)); if (p) p.fn(); return { t: p && p.t, ph: G.Act && G.Act.ph }; });
+  expect(pr.t && pr.ph === 'gather', '没有「煮一杯」提示或没进入 gather ' + JSON.stringify(pr));
+  const go = await ev(() => {
+    const A = G.Act, g = window.__g, Me = G.Me; Me.x = A.pm.x; Me.z = A.pm.z; G.actTake();
+    for (let i = 0; i < 300 && A.ph === 'gather'; i++) G.actTick(0.1);
+    const cp = G.Guests.charPos(g);
+    for (let i = 0; i < 40; i++) G.actTick(0.1);
+    g.t = 0; G.Guests.update(0.1);
+    return { ph: A.ph, dSeat: Math.hypot(g.hx - A.gm.x, g.hz - A.gm.z), dHome: Math.hypot(g.hx - cp[0], g.hz - cp[1]), met: g.met, meets: G.S.diary.filter(n => n.k === 'meet').length - window.__base.meets, props: A.props.length, sit: Me.mode, st: g.st };
+  });
+  expect(go.ph === 'do' && go.dSeat < 0.6 && go.dHome > 10, '露营者没走到火塘对面 ' + JSON.stringify(go));
+  expect(go.met && go.meets === 1 && go.props > 0 && go.sit === 'sit', '做到第 3 秒没记路书或没道具 ' + JSON.stringify(go));
+  expect(go.st === 'parked', '一起做事时露营者开走了');
+  await ev(() => { G.Act.t = 6; }); await page.waitForTimeout(500); await shot('31-meet-fire-coffee');
+  const end = await ev(() => { const g = window.__g; for (let i = 0; i < 900 && G.Act; i++) G.actTick(0.1); g.t = 600; const cp = G.Guests.charPos(g), b = window.__base;
+    return { act: G.Act, back: Math.hypot(g.hx - cp[0], g.hz - cp[1]), gold: G.S.gold - b.gold, pending: G.S.pending - b.pending, invite: g.invite }; });
+  expect(end.act === null && end.back < 0.6 && end.gold === 0 && end.pending === 0 && !end.invite, '收尾不对 ' + JSON.stringify(end));
+  await page.waitForTimeout(400);
+  expect(await ev(() => G.S.photos.length - window.__base.photos) === 1, '第一次做完没有合影');
+  // 取消无痕：车边修车（A4 c=3），在 gather 中走远
+  const cancel = await ev(() => {
+    const S = G.S, g = window.__g2; S.equip = ['fixer'];
+    if (g.st !== 'parked') { G.Guests.arrive(g); g.st = 'parked'; g.x = g.p.x; g.z = g.p.z; g.yaw = g.p.yaw; } g.g.cards = ['stars']; g.met = false; g.invite = null; g.act = null; g.t = 600; const cp = G.Guests.charPos(g); g.cx = cp[0]; g.cz = cp[1];
+    S.clock = 12; G.encounters(10); const id = g.invite && G.RULES[g.invite.r].id + G.RULES[g.invite.r].one; const m0 = S.diary.filter(n => n.k === 'meet').length;
+    G.actStart(g); G.Me.x = g.cx + 50; G.Me.z = g.cz; G.actTick(0.1);
+    const r = { id, ph: G.Act && G.Act.ph, invite: !!g.invite, met: g.met, meets: S.diary.filter(n => n.k === 'meet').length - m0 };
+    for (let i = 0; i < 600 && G.Act; i++) G.actTick(0.1); r.cleared = G.Act === null; return r;
+  });
+  expect(cancel.id === 'A4fixer' && cancel.ph === 'home' && cancel.invite && !cancel.met && cancel.meets === 0 && cancel.cleared, '走开后不是礼貌取消 ' + JSON.stringify(cancel));
+  // 再接受一次，看车边蹲下敲轮胎
+  const van = await ev(() => { const g = window.__g2, Me = G.Me; g.inviteCool = 0; Me.x = g.cx + 2; Me.z = g.cz; G.actStart(g); const A = G.Act; Me.x = A.pm.x; Me.z = A.pm.z; G.actTake();
+    for (let i = 0; i < 300 && A.ph === 'gather'; i++) G.actTick(0.1); for (let i = 0; i < 50; i++) G.actTick(0.1); return { ph: A.ph, role: A.youRole, met: g.met }; });
+  expect(van.ph === 'do' && van.role === 'fix' && van.met, '车边修车没演起来 ' + JSON.stringify(van));
+  await page.waitForTimeout(500); await shot('32-meet-van-fixer');
+  await ev(() => { for (let i = 0; i < 900 && G.Act; i++) G.actTick(0.1); });
+  expect(await ev(() => G.RULES.every(r => !!r.id)), 'RULES 缺 id');
+});
+
 // —— v0.5：字体与英文版 ——
 await step('字体：标题换成思源宋体，不再加载旧的两款', async () => {
   const r = await ev(() => ({ d: getComputedStyle(document.documentElement).getPropertyValue('--display'), links: [...document.querySelectorAll('link[href*="fonts.googleapis"]')].map(l => l.href).join(' ') }));
@@ -309,7 +363,7 @@ await step('英文版：开场、驾驶、路书七页、补给站、说明、�
   await e.evaluate(() => { const o = G.UI.toast.bind(G.UI); window.__t = []; G.UI.toast = (t, k) => { window.__t.push(t); o(t, k); };
     const C = G.Car, S = G.S; for (let i = 0; i < 200; i++) { C.update(0.033, { th: 1, st: i % 60 < 30 ? 1 : -1, brake: false }, true); G.questTick(0.033); } C.horn(); G.cycleNav(); G.navShop(); G.Cam.cycle(); G.Cam.cycle(); C.toggleAwning(); G.goHome();
     for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.endGuide(true); G.Me.exitVan(); S.wood = 5; S.clock = 20.5; G.lightFire(); S.pending = 90; G.collect(); G.collect(); S.gold = 5000; G.buy('awning'); G.grantCard('stars'); G.W.STAMPS.forEach(s => G.stamp(s)); C.fob(); G.Me.doWave(); G.Me.emote('like');
-    for (const g of G.Guests.list) if (g.st === 'empty') g.t = 0; for (let i = 0; i < 300; i++) G.Guests.update(0.5); G.encounters(10); for (const g of G.Guests.list) if (g.st === 'parked') g.t = 0; for (let i = 0; i < 200; i++) G.Guests.update(0.5); G.rollWishes(); G.UI.dirty = true; });
+    for (const g of G.Guests.list) if (g.st === 'empty') g.t = 0; for (let i = 0; i < 300; i++) G.Guests.update(0.5); G.encounters(10); for (const g of G.Guests.list) if (g.invite) G.meetNote(g, g.invite); for (const g of G.Guests.list) if (g.st === 'parked') g.t = 0; for (let i = 0; i < 200; i++) G.Guests.update(0.5); G.rollWishes(); G.UI.dirty = true; });
   await e.waitForTimeout(500); await scan('画面'); await e.screenshot({ path: join(out, '27-en-hud.png') });
   for (let i = 0; i < 7; i++) { await e.evaluate((i) => G.UI.openBook(i), i); await e.waitForTimeout(120); await scan('路书第 ' + (i + 1) + ' 页'); if (i === 0) await e.screenshot({ path: join(out, '28-en-album.png') }); }
   await e.evaluate(() => { G.UI.close(); G.UI.openShop(); }); await scan('补给站');
