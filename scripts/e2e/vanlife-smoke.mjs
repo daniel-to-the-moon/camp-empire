@@ -604,7 +604,7 @@ await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、�
       if (W.inCamp(x, z) && vans.every(v => far(v, 5.2)) && far(W.FIRE, 5.5) && far(W.JAR, 4) && far(W.HOOK, 3.5)) { const p = W.push(x, z, 0.5); if (!p[0] && !p[1]) { if (seen) at = [x, z, a, 1]; else if (!at2) at2 = [x, z, a, 0]; } } }
     at = at || at2;   // 找不到看得见的站位就退回隔着车的：E 提示和气泡照样要有，只是截图里人被车挡着
     if (!at) return { at: null };
-    Me.mode = 'walk'; Me.x = at[0]; Me.z = at[1]; Me.vel = 0; Me.yaw = at[2] + Math.PI; G.Cam.mode = 0; G.Cam.dist = 7; G.Cam.pitch = 0.45; G.Cam.yaw = at[2] + Math.PI + 0.3; G.Cam.snap = true;
+    Me.mode = 'walk'; Me.x = at[0]; Me.z = at[1]; Me.vel = 0; Me.yaw = at[2] + Math.PI; G.Cam.mode = 0; G.Cam.dist = 7; G.Cam.pitch = 0.12; G.Cam.yaw = at[2] + Math.PI + 0.3; G.Cam.snap = true;
     for (const b of G.UI.bubbles) b.el.remove(); G.UI.bubbles = []; document.getElementById('plist').innerHTML = '';   // 上一步留下的气泡和通知
     G.encounters(10); return { at, id: g.invite && G.RULES[g.invite.r].id, d: Math.hypot(Me.x - g.cx, Me.z - g.cz), hold: g.invHold };
   });
@@ -613,6 +613,11 @@ await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、�
   const said = await ev(() => { const g = window.__g, P = G.UI.prompts || []; return { top: P[0] && P[0].k + ' ' + P[0].t, inv: !!P[0] && P[0].inv === g, tag: [...document.querySelectorAll('#bubbles .tag')].some(el => el.style.display !== 'none' && el.textContent === '想一起做点什么') }; });
   expect(said.inv && /日出/.test(said.top), '露营者说「来呀，一起」时底部没有对应的 E 提示 ' + JSON.stringify(said)); expect(said.tag, '邀请标签没在画面里');
   await shot('30b-invite-far-prompt');
+  // 镜头俯得深、人高出画面：标签钉在上边，带 ↑
+  await ev(() => { G.Cam.pitch = 0.75; G.Cam.snap = true; }); await page.waitForTimeout(400);
+  const top = await ev(() => { const el = [...document.querySelectorAll('#bubbles .tag')].find(el => el.style.display !== 'none' && el.textContent.includes('想一起做点什么')); return el ? { t: el.textContent, y: parseFloat(el.style.top) } : null; });
+  expect(top && (top.t === '想一起做点什么' || (/^↑ /.test(top.t) && top.y < 200)), '镜头俯得深时邀请标签没有留在画面里 ' + JSON.stringify(top));
+  await ev(() => { G.Cam.pitch = 0.12; G.Cam.snap = true; });
   // 背对邀请者：标签钉到屏幕边上
   await ev(() => { window.__yaw0 = G.Cam.yaw; G.Cam.yaw += 2.1; G.Cam.snap = true; }); await page.waitForTimeout(500);
   const pin = await ev(() => { const el = [...document.querySelectorAll('#bubbles .tag')].find(el => el.style.display !== 'none' && el.textContent.includes('想一起做点什么')); return el ? { t: el.textContent, x: parseFloat(el.style.left) } : null; });

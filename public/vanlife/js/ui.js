@@ -212,9 +212,10 @@
       const P = driving ? C : G.Me;
       const pinN = [0, 0];   // 左右两边各钉了几枚邀请标签：往下错开，不叠在一起
       for (const t of this.tags) { const p = this.modal ? null : t.fn(); let show = false; if (p && Math.hypot(p[0] - P.x, p[2] - P.z) < t.r) { const s = R.project(p[0], p[1], p[2]);
-          if (t.edge) {   // 邀请标签：在画面里就跟着人，不在就钉到左右边上，带一个箭头
+          if (t.edge) {   // 邀请标签：在画面里就跟着人；在正前方但高出画面（镜头俯得深）就钉在上边；其余钉到左右边上。都带箭头
             const cw = R.canvas.clientWidth, ch = R.canvas.clientHeight, on = !!s && s[0] > 70 && s[0] < cw - 70 && s[1] > 60 && s[1] < ch - 40; let txt = t.base;
             if (on) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; show = true; }
+            else if (s && s[0] > 70 && s[0] < cw - 70) { const up = s[1] <= 60; txt = (up ? '↑ ' : '↓ ') + t.base; t.el.style.left = s[0] + 'px'; t.el.style.top = (up ? 124 : ch - 150) + 'px'; show = true; }
             else if (Math.hypot(p[0] - P.x, p[2] - P.z) < 16) {
               let left; if (s) left = s[0] < cw / 2; else { const m = R.project(2 * P.x - p[0], p[1], 2 * P.z - p[2]); left = m ? m[0] > cw / 2 : false; }   // 在背后：拿它关于玩家的对称点判断左右
               txt = left ? '← ' + t.base : t.base + ' →'; t.el.style.left = (left ? 120 : cw - 120) + 'px'; t.el.style.top = Math.round(ch * 0.44 + 26 * pinN[left ? 0 : 1]++) + 'px'; show = true; }
