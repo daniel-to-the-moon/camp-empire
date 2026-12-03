@@ -142,6 +142,22 @@
     }
     return out;
   };
+  // NPC 观光的寻路（#178）：所有路的采样点连成一张图，坐标相同的点就是路口；涉水的点不走（浅滩自动排除）
+  let RG = null;
+  function roadGraph() {
+    const pts = [], adj = [], key = new Map();
+    const id = (p) => { const k = Math.round(p[0] * 100) + ',' + Math.round(p[1] * 100); if (key.has(k)) return key.get(k); key.set(k, pts.length); pts.push(p); adj.push([]); return pts.length - 1; };
+    for (const r of ROADS) { let prev = -1; for (const p of r) { const i = id(p); if (W.surface(p[0], p[1]).type === 'water') { prev = -1; continue; } if (prev >= 0 && prev !== i) { const d = Math.hypot(p[0] - pts[prev][0], p[1] - pts[prev][1]); adj[prev].push([i, d]); adj[i].push([prev, d]); } prev = i; } }
+    return { pts, adj };
+  }
+  // 从离 a 最近的路点走到离 b 最近的路点，返回中心线点列 [[x,z]...]；走不通返回 null
+  W.route = (ax, az, bx, bz) => {
+    const g = RG || (RG = roadGraph()), n = g.pts.length, near = (x, z) => { let bi = -1, bd = 1e9; for (let i = 0; i < n; i++) { if (!g.adj[i].length) continue; const d = Math.hypot(g.pts[i][0] - x, g.pts[i][1] - z); if (d < bd) { bd = d; bi = i; } } return bi; };
+    const s = near(ax, az), t = near(bx, bz); if (s < 0 || t < 0) return null;
+    const dist = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), done = new Uint8Array(n); dist[s] = 0;
+    for (;;) { let u = -1, ud = Infinity; for (let i = 0; i < n; i++) if (!done[i] && dist[i] < ud) { ud = dist[i]; u = i; } if (u < 0 || u === t) break; done[u] = 1; for (const [v, w] of g.adj[u]) if (ud + w < dist[v]) { dist[v] = ud + w; from[v] = u; } }
+    if (!isFinite(dist[t])) return null; const out = []; for (let i = t; i >= 0; i = from[i]) { out.push(g.pts[i].slice()); if (i === s) break; } return out.reverse();
+  };
   W.inWheat = (x, z) => W.across(x, z) && W.riverDist(x, z) > 8 && Math.max(Math.abs(x), Math.abs(z)) < 112 && Math.hypot(x - MILL.x, z - MILL.z) > 13;
   W.inCamp = (x, z) => Math.hypot(x - CAMP.x, z - CAMP.z - 6) < 27;
   W.inTown = (x, z) => Math.hypot(x - TOWN.x - 4, z - TOWN.z + 6) < 21;

@@ -94,6 +94,23 @@
     }
     return pts;
   }
+  /* NPC 观光（#178）：车位 → 景点 → 车位。出入车位复用 arcPath 的弧线，中间沿路网走，按营地的靠右分道偏 LANE */
+  G.SIGHTS = {
+    lake: { name: () => tt('镜湖', 'Mirror Lake'), at: () => { const s = W().STAMPS.find(s => s.id === 'lake'); return { x: s.x, z: s.z }; } },
+    town: { name: () => tt('旧镇', 'Old Town'), at: () => ({ x: W().SHOP.x, z: W().SHOP.z }) }
+  };
+  const laneOf = (pts) => pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [p[0] - dz / l * LANE, p[1] + dx / l * LANE, 0]; });
+  function tourPaths(p, id) {
+    const sg = G.SIGHTS[id]; if (!sg) return null; const at = sg.at(), w = W();
+    const go = w.route(0, p.z + 1.5, at.x, at.z), back = go && w.route(go[go.length - 1][0], go[go.length - 1][1], 0, p.z - 5); if (!go || !back || go.length < 4) return null;
+    // 停车点：路边朝景点一侧挪出去，不进水、不撞房子
+    const L = go[go.length - 1], vx = at.x - L[0], vz = at.z - L[1], vl = Math.hypot(vx, vz) || 1; let park = [L[0], L[1]];
+    for (const k of [3.6, 2.4]) { const x = L[0] + vx / vl * k, z = L[1] + vz / vl * k, q = w.push(x, z, 1.3); if (!q[0] && !q[1] && w.surface(x, z).type !== 'water') { park = [x, z]; break; } }
+    const out = arcPath(p, true).slice(0, -1).concat(laneOf(go).slice(1, -1), [[park[0], park[1], 0]]);
+    const ret = [[park[0], park[1], 0]].concat(laneOf(back).slice(1), arcPath(p, false).slice(1));
+    return { out, ret, len: go.reduce((s, q, i) => i ? s + Math.hypot(q[0] - go[i - 1][0], q[1] - go[i - 1][1]) : 0, 0) };
+  }
+  const TOURING = { touring: 1, sight: 1, returning: 1 };
   G.Guests = {
     list: [],
     init() {
@@ -105,7 +122,7 @@
         this.list.push(e);
       }
     },
-    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = (e.st === 'parked' || e.st === 'arriving') ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
+    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = (e.st === 'parked' || e.st === 'arriving' || TOURING[e.st]) ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
     hours(e) { return Math.round(Math.min(e.g.stay, G.STAY_CAP_H * 60) / 6) / 10; },
     fee(e) { return Math.round(this.hours(e) * (G.FEE + (G.S.up.solar ? 2 : 0))); },
     settle(e, sum) {
@@ -118,7 +135,7 @@
       if (S.receipts.length > 24) S.receipts.length = 24;
     },
     arrive(e, sum) {
-      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.story = ''; e.invite = null; e.act = null; e.calledCar = 0;
+      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.story = ''; e.invite = null; e.act = null; e.calledCar = 0; e.tourAt = e.g.stay * (0.6 + rnd() * 0.2); e.toured = false;
       const k = e.g.variant + '-' + e.g.paint; const isNew = !S.dex[k]; S.dex[k] = (S.dex[k] || 0) + 1; S.stats.guests++;
       if (sum) sum.arrivals++; if (isNew && !sum && S.diary.filter(n => n.d === S.day && n.k === 'dex').length < 2) G.note('dex', 'dex', { paint: e.g.paint, variant: e.g.variant });   // 一天最多记两款新车，免得日记被刷屏
       if (Object.keys(S.dex).length >= 5 && !S.cards.carfan) G.grantCard('carfan');
@@ -130,7 +147,7 @@
       for (const e of this.list) {
         let left = minutes;
         while (left > 0) {
-          if (e.st === 'arriving') { e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; }
+          if (e.st === 'arriving' || TOURING[e.st]) { e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; }   // 离线不模拟观光
           if (e.st === 'leaving') { e.st = 'empty'; e.t = expRand(waitMean()); }
           const d = Math.min(left, e.t); e.t -= d; left -= d;
           if (e.t > 0.001) break;
@@ -158,11 +175,11 @@
       if (M.mode !== 'drive' && Math.hypot(M.x - nx, M.z - nz) < 2.6) return true;
       for (const o of this.list) if (o.act && Math.hypot(o.hx - nx, o.hz - nz) < 2.6) return true;
       for (const o of this.list) {
-        if (o === e || o.st === 'empty' || o.st === 'parked') continue;
+        if (o === e || o.st === 'empty' || o.st === 'parked' || o.st === 'sight') continue;
         if (!this.ahead(e, nx, nz, o)) continue;
         const on = this.nextStep(o), mutual = on && this.ahead(o, on[0], on[1], e);
         if (!mutual) return true;
-        const pe = e.st === 'leaving' ? 0 : 1, po = o.st === 'leaving' ? 0 : 1;
+        const out = (x) => x.st === 'leaving' || x.st === 'touring' ? 0 : 1, pe = out(e), po = out(o);   // 往外走的先走
         if (pe > po || (pe === po && e.p.id > o.p.id)) return true;   // 让对方先走
       }
       return false;
@@ -172,10 +189,11 @@
       G.dynCircles.length = 0;
       for (const e of this.list) {
         e.tw += dt; e.wave = Math.max(0, e.wave - dt); e.pop = Math.min(1, e.pop + dt * 2.5);
-        if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving') && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast((isNew ? tt('新车型！', 'New model! ') : '') + e.g.name + tt(' 的', '’s ') + G.vanName(e.g) + tt('到了，往 ', ' has arrived, heading to ') + G.pitchName(e.p.id) + tt(' 去', '.'), isNew ? 'good' : ''); if (isNew) G.ev('dex'); } }
-        else if (e.st === 'arriving' || e.st === 'leaving') {
-          const tgt = e.path[e.pi + 1]; if (!tgt) { if (e.st === 'arriving') { e.st = 'parked'; e.v = 0; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; G.A.play('pop'); } else { e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); } continue; }
-          const rev = e.path[e.pi][2] === 1 && tgt[2] === 1, sp = rev ? 2.2 : 4.2, dx = tgt[0] - e.x, dz = tgt[1] - e.z, d = Math.hypot(dx, dz);
+        if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving' || TOURING[o.st]) && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast((isNew ? tt('新车型！', 'New model! ') : '') + e.g.name + tt(' 的', '’s ') + G.vanName(e.g) + tt('到了，往 ', ' has arrived, heading to ') + G.pitchName(e.p.id) + tt(' 去', '.'), isNew ? 'good' : ''); if (isNew) G.ev('dex'); } }
+        else if (e.st === 'arriving' || e.st === 'leaving' || e.st === 'touring' || e.st === 'returning') {
+          if (TOURING[e.st]) e.t -= dm;   // 观光时车位照样留着、照样计时；到点了回到车位再结算
+          const tgt = e.path[e.pi + 1]; if (!tgt) { if (e.st === 'arriving' || e.st === 'returning') { e.st = 'parked'; e.v = 0; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; G.A.play('pop'); } else if (e.st === 'touring') { e.st = 'sight'; e.v = 0; e.tourT = 25 + rnd() * 15; } else { e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); } continue; }
+          const rev = e.path[e.pi][2] === 1 && tgt[2] === 1, sp = rev ? 2.2 : TOURING[e.st] && !W().inCamp(e.x, e.z) ? 7 : 4.2, dx = tgt[0] - e.x, dz = tgt[1] - e.z, d = Math.hypot(dx, dz);
           const step = sp * dt, nx = e.x + dx / (d || 1) * Math.min(step, d), nz = e.z + dz / (d || 1) * Math.min(step, d);
           if (this.blocked(e, nx, nz)) { e.v = 0; e.brake = true; }
           else {
@@ -185,21 +203,33 @@
             if (rnd() < dt * 5) { const s = G.W.surface(e.x, e.z); if (s.type !== 'water') G.P.spawn({ x: e.x - Math.sin(e.yaw) * 2 * Math.sign(e.v), y: G.W.h(e.x, e.z) + 0.2, z: e.z - Math.cos(e.yaw) * 2 * Math.sign(e.v), vx: (rnd() - 0.5), vy: 0.5 + rnd() * 0.5, vz: (rnd() - 0.5), life: 1.1, s0: 0.3, s1: 1.1, col: [0.86, 0.75, 0.6], a: 0.35, drag: 1 }); }
           }
         }
+        else if (e.st === 'sight') { e.t -= dm; e.v = 0; e.tourT -= dt; if (e.tourT <= 0) { e.st = 'returning'; e.path = e.backPath; e.pi = 0; } }
         else if (e.st === 'parked') {
+          if (e.tourAt == null) e.tourAt = e.t * 0.8;
+          if (!e.toured && !e.act && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
           if (!e.act) e.t -= dm; e.v = 0;   // 一起做事的时候不会开走
           if (e.t <= 0 && !e.act) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toast(e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar')); G.UI.dirty = true; }
         }
         if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); }
       }
     },
+    // 开车去营地附近转一圈；全场同时只放一辆出去
+    startTour(e, id) {
+      if (e.st !== 'parked' || e.act || this.list.some(o => TOURING[o.st])) return false;
+      if (!id) { const dusk = G.S.clock > 16.8 && G.S.clock < 19.7; id = rnd() < (dusk ? 0.75 : 0.5) ? 'lake' : 'town'; }
+      const tp = tourPaths(e.p, id); if (!tp) return false;
+      e.st = 'touring'; e.path = tp.out; e.pi = 0; e.backPath = tp.ret; e.tour = { id, len: tp.len }; e.toured = true; e.invite = null;
+      if (e.cx != null) G.UI.sayAt(() => [e.x, G.W.h(e.x, e.z) + 2.6, e.z], tt('去', 'Off to ') + G.SIGHTS[id].name() + tt('转转', ' for a look'), 2);
+      return true;
+    },
     charPos(e) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); return [e.x - c * 2.6 + s * 1.5, e.z + s * 2.6 + c * 1.5]; },
     draw(env) {
       const M = G.M, night = env.night;
       for (const e of this.list) {
-        if (e.st === 'empty') continue; const g = e.g, moving = e.st !== 'parked';
+        if (e.st === 'empty') continue; const g = e.g, moving = e.st !== 'parked' && e.st !== 'sight', home = e.st === 'parked';
         const hy = G.W.h(e.x, e.z), k = e.pop < 1 ? 0.6 + 0.4 * e.pop : 1;
         const bob = moving ? Math.sin(e.tw * 9) * 0.012 : 0;
-        const v = { x: e.x, y: hy, z: e.z, yaw: e.yaw, bodyY: bob + (k - 1) * 0.4, pitch: 0, roll: moving ? Math.sin(e.tw * 5) * 0.006 : 0, spin: e.spin, steer: 0, variant: g.variant, paint: G.paintOf(g.paint), up: g.up, awning: moving ? 0 : 1, campSet: true, night,
+        const v = { x: e.x, y: hy, z: e.z, yaw: e.yaw, bodyY: bob + (k - 1) * 0.4, pitch: 0, roll: moving ? Math.sin(e.tw * 5) * 0.006 : 0, spin: e.spin, steer: 0, variant: g.variant, paint: G.paintOf(g.paint), up: g.up, awning: home ? 1 : 0, campSet: home, night,
           lights: { head: moving && night > 0.35, tail: moving && night > 0.35, brake: moving && e.brake, rev: moving && e.rev && !e.brake, tl: false, tr: false, dome: !moving && night > 0.5 ? 1 : 0 } };
         G.drawVan(v);
         const ch = G.MD.chars[g.ch];
