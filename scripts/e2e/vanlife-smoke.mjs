@@ -754,6 +754,227 @@ await step('英文版：开场、驾驶、路书七页、补给站、说明、�
   expect(sw && back.en === false && back.lang === 'zh-CN' && back.btn === 'EN', '选过的语言没记住 ' + JSON.stringify(back));
 });
 
+// —— #178 PR-B：搭车（a）、拼车（b）、R 搭便车、存档 ——
+// 页面里的小工具：清场、按步推进、沿路网把自己的车「开」过去（每步 1 m，不触发传送判定）
+const rideInit = () => {
+  window.__ride = {
+    reset() {
+      const R = G.Ride; G.UI.close && G.UI.close(); Vanilo.goto('home'); const C = G.Car; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true);
+      G.S.clock = 12; G.env = G.Env.compute(12); G.Act = null; G.setNav(null);
+      for (const e of G.Guests.list) { e.act = null; e.rb = null; e.hold = null; e.invite = null; if (e.st !== 'empty' && e.st !== 'parked') { e.st = 'empty'; e.g = null; } if (e.st === 'empty') e.t = 9999; else e.t = 9000; }
+      R.a = null; R.b = null; R.on = null; R.hop = null; R.lift = null; R.cool = 0; R.q.length = 0; G.Cam.mode = 0; G.Cam.off = 0;
+      for (const b of G.UI.bubbles) b.t = 0;   // 上一段留下的气泡不带进下一张截图
+    },
+    tick(sec, until, dt) { dt = dt || 0.05; let t = 0; for (; t < sec && !(until && until()); t += dt) { G.Guests.update(dt); G.Ride.tick(dt); } return t; },
+    loc(v, lx, lz) { const c = Math.cos(v.yaw), s = Math.sin(v.yaw); return [v.x + lx * c + lz * s, v.z - lx * s + lz * c]; },
+    drive(bx, bz) {
+      const C = G.Car, r = (G.W.route(C.x, C.z, bx, bz) || []).concat([[bx, bz]]); let n = 0, max = 0;
+      for (const q of r) for (;;) { const dx = q[0] - C.x, dz = q[1] - C.z, d = Math.hypot(dx, dz); if (d < 0.05) break; const st = Math.min(1, d); C.x += dx / d * st; C.z += dz / d * st; C.yaw = Math.atan2(dx, dz); C.v = 8; max = Math.max(max, st); G.Guests.update(0.1); G.Ride.tick(0.1); n++; }
+      C.v = 0; C.place(C.x, C.z, C.yaw); return n;
+    },
+    rideNotes: () => G.S.diary.filter(n => n.k === 'ride').map(n => G.noteText(n))
+  };
+};
+await ev(rideInit);
+await step('搭车 a-1：F 朝观光车招手 → 靠边停下等人 → 副驾门边出现 E；leaving 的车不载（#178）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, W = G.W, R = G.Ride, Me = G.Me, out = {}; T.reset(); Vanilo.goto('fire');
+    out.ok = Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.offered = true; e.t = 9000; window.__e = e;
+    Object.assign(out, { gold0: G.S.gold, greets0: G.S.stats.greets }); window.__goldA = G.S.gold;
+    T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2.5);
+    // leaving 的车：只回一句话，不靠边
+    e.st = 'leaving'; let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1]; Me.wave = 0; out.leaving = R.hail([]); out.leavingHold = !!e.hold; e.st = 'touring';
+    const before = [e.x, e.z]; Me.wave = 0; Me.doWave();
+    out.hailed = !!e.hold; out.greets = G.S.stats.greets - out.greets0;
+    out.pullT = T.tick(8, () => e.hold && e.hold.ph === 'wait'); T.tick(0.3);
+    Object.assign(out, { ph: e.hold && e.hold.ph, v: e.v, moved: Math.hypot(e.x - before[0], e.z - before[1]), wet: W.surface(e.x, e.z).type === 'water' });
+    const far = []; R.walkPrompts(far, []); out.farPrompt = far.length;
+    p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; Me.y = Me.groundY(Me.x, Me.z); Me.yaw = Math.atan2(e.x - Me.x, e.z - Me.z);
+    const cand = [], list = []; R.walkPrompts(cand, list); out.prompt = cand[0] && cand[0][1].t; out.name = G.nm(e.g.name);
+    G.Cam.mode = 0; G.Cam.dist = 13; G.Cam.pitch = 0.45; G.Cam.yaw = e.yaw + 2.5; G.Cam.snap = true;
+    return out;
+  });
+  expect(r.ok && r.leaving === 2 && !r.leavingHold, 'leaving 的车不该靠边 ' + JSON.stringify(r));
+  expect(r.hailed && r.ph === 'wait' && r.v === 0 && r.moved > 2 && r.moved < 7 && !r.wet && r.greets === 1, '招手后没有靠边停稳，或招手多记了 ' + JSON.stringify(r));
+  expect(r.farPrompt === 0 && r.prompt === `坐上 ${r.name} 的副驾（去镜湖，再送你回营地）`, '上车提示不对 ' + JSON.stringify(r));
+  await page.waitForTimeout(700); await shot('50-ride-hail');
+});
+await step('搭车 a-2：E 坐上副驾，mode = ride，人跟着车走，V 是副驾第一人称；路上存档按停着存（#178）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, R = G.Ride, Me = G.Me, e = window.__e, out = {};
+    const cand = []; R.walkPrompts(cand, []); cand[0][1].fn();
+    Object.assign(out, { mode: Me.mode, on: R.on === e });
+    T.tick(2.5); const p = T.loc(e, -0.45, 0.85);
+    Object.assign(out, { v: e.v, hold: !!e.hold, seat: Math.hypot(Me.x - p[0], Me.z - p[1]), st: e.st });
+    // 坐在副驾上的我不会拦住这辆车；按 F 不招手、表情轮打不开
+    const w0 = G.S.stats.waves || 0; Me.doWave(); G.UI.openWheel(); out.noWave = (G.S.stats.waves || 0) === w0 && !G.UI.wheel;
+    const list = []; R.ridePrompts(list); out.keys = list.map(x => x.k).join('');
+    G.save(); const sv = JSON.parse(localStorage.getItem('manmankai.sandbox.v1')), hp = G.W.pitches[0];
+    out.saved = sv.pitches.g2 && sv.pitches.g2.st; out.savedPos = Math.hypot(sv.pos.x - hp.x, sv.pos.z - hp.z) < 1; out.savedKeys = Object.keys(sv.pitches.g2).sort().join(',');
+    G.Cam.mode = 0; G.Cam.dist = 8.5; G.Cam.pitch = 0.3; G.Cam.off = 2.3; G.Cam.snap = true;   // 从副驾一侧的车头前方看：司机和副驾上的我都在画面里
+    return out;
+  });
+  expect(r.mode === 'ride' && r.on && r.seat < 0.01 && r.st === 'touring' && r.v > 3 && !r.hold, '没坐上副驾或车没再走 ' + JSON.stringify(r));
+  expect(r.noWave && r.keys === 'VK', '车上的按键不对 ' + JSON.stringify(r));
+  expect(r.saved === 'parked' && r.savedPos && !/rb|hold|ride/.test(r.savedKeys), '搭车时的存档不对 ' + JSON.stringify(r));
+  await page.waitForTimeout(900); await shot('50-ride-passenger');
+  await page.keyboard.press('v'); await page.waitForTimeout(700);
+  const cam = await ev(() => { const e = window.__e, c = G.Cam, b = e.bodyM; return { mode: c.mode, d: b ? Math.hypot(c.pos[0] - e.x, c.pos[2] - e.z) : -1, me: G.Me.mode }; });
+  await shot('50-ride-first-person'); await page.keyboard.press('v');
+  expect(cam.me === 'ride' && cam.mode === 1 && cam.d >= 0 && cam.d < 1.2, '副驾第一人称机位不在车里 ' + JSON.stringify(cam));
+});
+await step('搭车 a-3：到镜湖 E 下车走走 → 喇叭提醒 → E 坐回去 → 回到车位 E 下车；路书一条、金币不变（#178）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, W = G.W, R = G.Ride, Me = G.Me, e = window.__e, out = {}, seen = [e.st]; let wet = 0, gap = 0;
+    const watch = () => { if (seen[seen.length - 1] !== e.st) seen.push(e.st); if (W.surface(e.x, e.z).type === 'water') wet++; if (Me.mode === 'ride') gap = Math.max(gap, Math.hypot(Me.x - e.x, Me.z - e.z)); return false; };
+    T.tick(300, () => watch() || e.st === 'sight'); T.tick(0.2);
+    Object.assign(out, { at: e.st, tourT: e.tourT, half: !!(R.a && R.a.said.half) });
+    let list = []; R.ridePrompts(list); out.sightE = list[0] && list[0].t; list[0].fn();
+    Object.assign(out, { offMode: Me.mode, off: !!(R.a && R.a.off), offWet: W.surface(Me.x, Me.z).type === 'water', offD: Math.hypot(Me.x - e.x, Me.z - e.z) });
+    T.tick(19, () => watch()); out.honk = !!(R.a && R.a.honk); out.stillSight = e.st === 'sight';
+    const cand = []; R.walkPrompts(cand, []); out.backE = cand[0] && cand[0][1].t; if (cand[0]) cand[0][1].fn(); out.reMode = Me.mode;
+    T.tick(400, () => watch() || e.st === 'parked'); T.tick(0.3, watch);
+    list = []; R.ridePrompts(list); out.homeE = list[0] && list[0].t; out.homeMode = Me.mode; if (list[0]) list[0].fn();
+    Object.assign(out, { seen: seen.join('>'), wet, gap, endMode: Me.mode, a: !!R.a, on: !!R.on, back: Math.hypot(e.x - e.p.x, e.z - e.p.z), meBack: Math.hypot(Me.x - e.p.x, Me.z - e.p.z), notes: T.rideNotes(), name: G.nm(e.g.name), dGold: G.S.gold - window.__goldA, car: Math.hypot(G.Car.x - W.pitches[0].x, G.Car.z - W.pitches[0].z) });
+    return out;
+  });
+  expect(r.at === 'sight' && r.tourT > 25 && r.half && r.sightE === '下车走走' && r.offMode === 'walk' && r.off && !r.offWet && r.offD < 4, '到景点下车不对 ' + JSON.stringify(r));
+  expect(r.honk && r.stillSight && r.backE === `坐上 ${r.name} 的副驾（回营地）` && r.reMode === 'ride', '返程提醒或再上车不对 ' + JSON.stringify(r));
+  expect(r.seen === 'touring>sight>returning>parked' && r.wet === 0 && r.gap < 1.2 && r.back < 0.3, '往返状态不对 ' + JSON.stringify(r));
+  expect(r.homeE === '下车' && r.homeMode === 'ride' && r.endMode === 'walk' && !r.a && !r.on && r.meBack < 6 && r.car < 0.5, '回到车位下车不对，或自己的车被挪了 ' + JSON.stringify(r));
+  expect(r.notes.length === 1 && r.notes[0] === `搭 ${r.name} 的车去了镜湖，又被送回营地。`, '路书不对 ' + JSON.stringify(r.notes));
+  expect(r.dGold === 0, '搭车不该动金币 ' + r.dGold);
+});
+await step('搭车 a-4：没赶上返程，车自己回去，路书记「只去」；R 搭便车回到自己车门边，免费（#178）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, W = G.W, R = G.Ride, Me = G.Me, C = G.Car, out = {}; T.reset(); Vanilo.goto('fire'); G.S.diary = G.S.diary.filter(n => n.k !== 'ride');
+    Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.offered = true; e.t = 9000;
+    T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2);
+    let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1]; Me.wave = 0; Me.doWave(); T.tick(8, () => e.hold && e.hold.ph === 'wait');
+    p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; out.board = R.board(e);
+    T.tick(300, () => e.st === 'sight'); T.tick(0.2); R.exit(); const g0 = G.S.gold;
+    out.waited = T.tick(200, () => e.st === 'returning', 0.1); T.tick(0.3);
+    Object.assign(out, { a: !!R.a, notes: T.rideNotes(), name: G.nm(e.g.name), mode: Me.mode });
+    // R：人在镜湖，车在家位
+    const list = []; R.walkPrompts([], list); out.rT = list.find(x => x.k === 'R') && list.find(x => x.k === 'R').t; out.can = R.canLift();
+    const d0 = Math.hypot(C.x - Me.x, C.z - Me.z), car0 = [C.x, C.z]; list.find(x => x.k === 'R').fn(); out.lifting = !!R.lift; T.tick(0.25); out.midFade = +R.fadeEl.style.opacity; T.tick(0.6);
+    Object.assign(out, { d0, d1: Math.hypot(C.x - Me.x, C.z - Me.z), lift: !!R.lift, fade: R.fadeEl.style.opacity, carMoved: Math.hypot(C.x - car0[0], C.z - car0[1]), gold: G.S.gold - g0, again: R.canLift(), mode2: Me.mode });
+    return out;
+  });
+  expect(r.board && r.waited > 100 && r.waited < 135 && !r.a && r.notes.length === 1 && r.notes[0] === `搭 ${r.name} 的车去了镜湖。`, '没赶上的处理不对（应多等 90 秒再走）' + JSON.stringify(r));
+  expect(r.can && r.rT === '搭便车回营地' && r.lifting && r.midFade > 0.9 && r.d0 > 60 && r.d1 < 3 && !r.lift && +r.fade === 0 && r.carMoved === 0 && r.gold === 0 && !r.again && r.mode2 === 'walk', 'R 搭便车不对 ' + JSON.stringify(r));
+});
+await step('拼车 b-1：露营者走到路边举手 → 车停到 8 m 内停稳 1 秒 → 自己走来上副驾，导航标到镜湖（#178）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, R = G.Ride, Me = G.Me, C = G.Car, out = {}; T.reset(); G.S.diary = G.S.diary.filter(n => n.k !== 'ride');
+    out.ok = Vanilo.carpool('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'), b = R.b; window.__e = e; window.__gold0 = G.S.gold; e.t = 9000;   // 车位空着时会新来一位，停靠时长拉满，免得中途到点
+    out.tourBlocked = G.Guests.startTour(e, 'town') === false;
+    T.tick(20, () => b.hand === 1); T.tick(0.5);
+    Object.assign(out, { ph: b.ph, hand: b.hand, x: e.hx, z: e.hz, st: e.st, far: Math.hypot(C.x - e.hx, C.z - e.hz) });
+    T.tick(3); out.notYet = b.ph === 'ask';   // 车还在家位，离得远：不算答应
+    C.place(-1.4, e.hz - 9.5, 0); Me.mode = 'drive'; G.Cam.mode = 0; G.Cam.dist = 11; G.Cam.pitch = 0.42; G.Cam.off = 0; G.Cam.yaw = 0.25; G.Cam.snap = true;
+    return out;
+  });
+  expect(r.ok && r.tourBlocked && r.ph === 'ask' && r.hand === 1 && Math.abs(Math.abs(r.x) - 3.8) < 0.3 && r.st === 'parked' && r.far > 8 && r.notYet, '举手请求不对 ' + JSON.stringify(r));
+  await page.waitForTimeout(900); await shot('51-carpool-ask');
+  const s = await ev(() => {
+    const T = window.__ride, R = G.Ride, C = G.Car, e = window.__e, b = R.b, out = {};
+    C.place(-1.4, e.hz - 1, 0); out.d = Math.hypot(C.x - e.hx, C.z - e.hz);
+    T.tick(0.8); out.early = b.ph; T.tick(0.5); out.agreed = b.ph;
+    out.boardT = T.tick(20, () => b.ph === 'in'); T.tick(0.7);
+    const at = G.SIGHTS.lake.at();
+    Object.assign(out, { ph: b.ph, nav: G.navTo && G.navTo.label, navAt: G.navTo && Math.hypot(G.navTo.x - at.x, G.navTo.z - at.z), len: b.len, gold: G.S.gold - window.__gold0, seat: Math.hypot(e.hx - T.loc(C, -0.45, 0.85)[0], e.hz - T.loc(C, -0.45, 0.85)[1]) });
+    G.Cam.dist = 7; G.Cam.pitch = 0.3; G.Cam.off = 2.4; G.Cam.snap = true;
+    return out;
+  });
+  expect(s.d < 8 && s.early === 'ask' && s.agreed !== 'ask' && s.ph === 'in' && s.boardT < 12 && s.seat < 0.05, '停过去后没上车 ' + JSON.stringify(s));
+  expect(s.nav === '镜湖' && s.navAt < 1 && s.len > 60 && s.gold === 0, '导航或计费起点不对 ' + JSON.stringify(s));
+  await page.waitForTimeout(900); await shot('51-carpool-seat');
+  await page.keyboard.press('v'); await page.waitForTimeout(700); await shot('51-carpool-cockpit'); await page.keyboard.press('v');
+});
+await step('拼车 b-2：开到镜湖停稳才付，一趟只付一次，金额 = 8 + 每 10 m 1 金（封顶 30），直接进金币；路书一条（#178）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, R = G.Ride, C = G.Car, e = window.__e, b = R.b, out = {}, at = G.SIGHTS.lake.at(), pend = G.S.pending, earned = G.S.stats.earned;
+    const half = (G.W.route(C.x, C.z, at.x, at.z) || [])[8]; if (half) T.drive(half[0], half[1]);
+    T.tick(3); out.midGold = G.S.gold - window.__gold0; out.midPh = b.ph;   // 半路停车：不付
+    T.drive(at.x + 4, at.z - 3); out.d = Math.hypot(C.x - at.x, C.z - at.z); out.halfSaid = !!b.said.half;
+    T.tick(0.4); out.early = G.S.gold - window.__gold0; T.tick(0.6);
+    const fare = G.S.gold - window.__gold0; T.tick(6);
+    Object.assign(out, { fare, later: G.S.gold - window.__gold0, want: Math.min(30, 8 + Math.floor(b.len / 10)), len: b.len, ph: b.ph, pend: G.S.pending - pend, earned: G.S.stats.earned - earned, notes: T.rideNotes(), name: G.nm(e.g.name), npcWet: G.W.surface(e.hx, e.hz).type === 'water', npcD: Math.hypot(e.hx - C.x, e.hz - C.z), nav: G.navTo && G.navTo.k });
+    window.__fare1 = fare; G.Cam.mode = 0; G.Cam.dist = 9; G.Cam.pitch = 0.4; G.Cam.off = 2.4; G.Cam.snap = true;
+    return out;
+  });
+  expect(r.midGold === 0 && r.midPh === 'in' && r.d < 14 && r.early === 0, '没到就付了，或没停稳就付了 ' + JSON.stringify(r));
+  expect(r.fare === r.want && r.fare >= 8 && r.fare <= 30 && r.later === r.fare && r.pend === 0 && r.earned === r.fare, '车费不对 ' + JSON.stringify(r));
+  expect(r.ph === 'look' && !r.npcWet && r.npcD < 9 && r.halfSaid && r.nav !== 'ride', '下车后不对 ' + JSON.stringify(r));
+  expect(r.notes.length === 1 && r.notes[0] === `捎 ${r.name} 去了镜湖，收了 ${r.fare} 金车费。`, '路书不对 ' + JSON.stringify(r.notes));
+  await page.waitForTimeout(700); await shot('51-carpool-fare');
+});
+await step('拼车 b-3：逛 30 秒后问回程，车还停在旁边就上车；回营地停稳再付一次；之后冷却、不重复（#178）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, R = G.Ride, C = G.Car, e = window.__e, b = R.b, out = {};
+    out.lookT = T.tick(40, () => b.ph !== 'look'); out.leg = b.leg; out.ph1 = b.ph;
+    out.boardT = T.tick(25, () => b.ph === 'in'); T.tick(0.7); out.nav = G.navTo && G.navTo.label; const g1 = G.S.gold;
+    T.drive(1.4, -12); T.tick(1.2);
+    const fare2 = G.S.gold - g1; T.tick(5);
+    Object.assign(out, { fare2, want: Math.min(30, 8 + Math.floor(b.len / 10)), total: G.S.gold - window.__gold0, fare1: window.__fare1, ph: b.ph, notes: T.rideNotes(), name: G.nm(e.g.name) });
+    out.homeT = T.tick(60, () => !R.b); Object.assign(out, { rb: !!e.rb, cool: R.cool, st: e.st });
+    // 婉拒：举手时把车开出营地，露营者自己回去，不付钱
+    R.cool = 0; const g2 = G.S.gold; const e3 = G.Guests.list.find(x => x.p.id === 'g3' && x.st === 'parked') || e; e3.asked = false;
+    out.ask3 = !!R.ask(e3, 'town'); T.tick(4); T.drive(0, -60); T.tick(60, () => !R.b); out.declEnd = !R.b && !e3.rb; out.declGold = G.S.gold - g2;
+    // 载着人被传送（回家位）：不算到达，不付费
+    R.cool = 0; Vanilo.goto('home'); out.ask4 = !!R.ask(e, 'lake'); C.place(-1.4, e.p.z - 4, 0); T.tick(30, () => R.b && R.b.ph === 'in'); out.in4 = R.b && R.b.ph; const g3 = G.S.gold;
+    T.drive(0, -70); G.goHome(); T.tick(2); out.tele = { b: !!R.b, gold: G.S.gold - g3 };
+    Vanilo.goto('home');
+    return out;
+  });
+  expect(r.lookT > 10 && r.lookT < 31 && r.leg === 2 && r.boardT < 20 && r.nav === '家位', '回程请求不对 ' + JSON.stringify(r));
+  expect(r.fare2 === r.want && r.fare2 >= 8 && r.fare2 <= 30 && r.total === r.fare1 + r.fare2 && r.ph === 'home', '回程车费不对 ' + JSON.stringify(r));
+  expect(r.notes.length === 2 && r.notes[1] === `把 ${r.name} 从镜湖捎回了营地，收了 ${r.fare2} 金车费。`, '回程路书不对 ' + JSON.stringify(r.notes));
+  expect(r.homeT < 60 && !r.rb && r.cool > 100 && r.st === 'parked', '结束后没收尾 ' + JSON.stringify(r));
+  expect(r.ask3 && r.declEnd && r.declGold === 0, '婉拒不该付钱 ' + JSON.stringify(r));
+  expect(r.ask4 && r.in4 === 'in' && !r.tele.b && r.tele.gold === 0, '传送不该算到达 ' + JSON.stringify(r));
+});
+await step('搭车与拼车：英文版的提示、气泡、通知、路书、闲聊和按键提示里没有漏翻的中文（#178）', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
+  const e = await ctx.newPage(); e.on('pageerror', (x) => errors.push(`pageerror(en-ride): ${x.message}`)); await e.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  await e.goto(url + '?auto=1&skip=1'); await e.waitForTimeout(1500); await e.evaluate(rideInit);
+  const t = await e.evaluate(() => {
+    const T = window.__ride, W = G.W, R = G.Ride, Me = G.Me, C = G.Car, out = [], P = (l) => l.forEach(x => out.push(x.t, x.s || ''));
+    const o1 = G.UI.toast.bind(G.UI), o2 = G.UI.sayAt.bind(G.UI); G.UI.toast = (t, k) => { out.push(t); o1(t, k); }; G.UI.sayAt = (f, t, s) => { out.push(t); o2(f, t, s); };
+    T.reset(); Vanilo.goto('fire'); Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.t = 9000;
+    T.tick(3);   // 站在旁边：出发前先问「一起？」
+    e.offered = true; e.hold = null; T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2);
+    let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1];
+    for (const st of ['leaving', 'arriving']) { e.st = st; R.hail([]); } e.st = 'touring'; Me.wave = 0; Me.doWave(); T.tick(8, () => e.hold && e.hold.ph === 'wait');
+    p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; let c = [], l = []; R.walkPrompts(c, l); P(c.map(x => x[1])); R.board(e); T.tick(1.5); G.Cam.cycle(); G.Cam.cycle(); G.UI.keyMode = ''; G.UI.renderKeys(); out.push(document.getElementById('keys').innerText);
+    R.still = 9; l = []; R.ridePrompts(l); P(l); R.still = 0; R.exit();
+    T.tick(300, () => e.st === 'sight'); T.tick(0.3); l = []; R.ridePrompts(l); P(l); R.exit(); T.tick(20); c = []; l = []; R.walkPrompts(c, l); P(c.map(x => x[1])); P(l);
+    T.tick(200, () => e.st === 'returning', 0.1); T.tick(0.3); c = []; l = []; R.walkPrompts(c, l); P(l);
+    Me.wave = 0; Me.doWave(); T.tick(8, () => e.hold && e.hold.ph === 'wait'); p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; R.board(e); T.tick(400, () => e.st === 'parked'); T.tick(0.5); l = []; R.ridePrompts(l); P(l); R.exit();
+    Me.mode = 'walk'; Me.x = 20; Me.z = -60; C.place(70, -60, 0); l = []; R.walkPrompts([], l); P(l); R.liftStart(); T.tick(1);
+    { const hp = W.pitches[0]; C.place(hp.x, hp.z, hp.yaw); Me.x = 60; Me.z = -60; l = []; R.walkPrompts([], l); P(l); R.liftStart(); T.tick(1); }
+    // b：请求、婉拒、上车、中途下车、到达付费、回程、走回去
+    T.reset(); Vanilo.carpool('g2', 'lake'); e.t = 9000; let b = R.b; T.tick(20, () => b.hand === 1); T.tick(1); b.t = 80; T.tick(0.2); T.tick(60, () => !R.b);
+    R.cool = 0; e.asked = false; Vanilo.carpool('g2', 'lake'); b = R.b; C.place(-1.4, e.p.z - 4, 0); T.tick(30, () => b.ph === 'in'); T.tick(1); b.out = 30; Me.mode = 'walk'; Me.x = C.x + 3; Me.z = C.z; T.tick(0.2); T.tick(1); R.endB();
+    for (const card of ['coffee', 'sunrise', 'stars', 'fixer', 'carfan', 'none']) { T.reset(); e.g.cards = [card]; Vanilo.carpool('g2', card === 'stars' ? 'town' : 'lake'); b = R.b; C.place(-1.4, e.p.z - 4, 0); T.tick(30, () => b.ph === 'in'); T.tick(1); const at = G.SIGHTS[b.s].at(); T.drive(at.x + 3, at.z - 3); T.tick(1.5);
+      if (card === 'coffee') { T.tick(40, () => b.ph === 'ask'); T.tick(0.5); T.tick(30, () => b.ph === 'in'); T.tick(1); T.drive(1.4, -12); T.tick(2); }
+      else if (card === 'sunrise') { T.tick(40, () => b.ph === 'ask'); T.tick(0.5); Me.mode = 'walk'; b.t = 50; T.tick(0.5); T.tick(3); Me.mode = 'drive'; }
+      R.endB(); R.cool = 0;
+      // a 方向的三句：直接走一趟观光
+      Vanilo.goto('fire'); Vanilo.tour('g2', card === 'stars' ? 'town' : 'lake'); e.offered = true; T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2); R.pull(e, 15); T.tick(8, () => e.hold && e.hold.ph === 'wait'); p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; R.board(e); T.tick(400, () => e.st === 'parked', 0.1); T.tick(0.5); R.exit(); }
+    for (const p2 of [{ d: 'a', w: 0 }, { d: 'a', w: 1 }, { d: 'a', w: 2 }, { d: 'b', w: 1, f: 21 }, { d: 'b', w: 2, f: 22 }]) for (const s of ['lake', 'town']) out.push(G.say('ride', Object.assign({ n: '阿树', s }, p2)));
+    for (let i = 0; i < 7; i++) { G.UI.openBook(i); out.push(document.body.innerText); G.UI.close(); } G.UI.openHelp(); out.push(document.body.innerText); G.UI.close();
+    // 截图：英文版的举手请求
+    T.reset(); Vanilo.carpool('g2', 'lake'); b = R.b; T.tick(20, () => b.hand === 1); T.tick(0.5); C.place(-1.4, e.hz - 8.5, 0); Me.mode = 'drive'; G.Cam.mode = 0; G.Cam.dist = 10; G.Cam.pitch = 0.42; G.Cam.off = 0; G.Cam.snap = true;
+    return out;
+  });
+  await e.waitForTimeout(900); await e.screenshot({ path: join(out, '52-ride-en.png') }); await ctx.close();
+  const cjk = /[㐀-鿿　-〿＀-￯]/, bad = []; for (const x of t) for (const l of String(x).split('\n')) if (cjk.test(l) && l.trim() !== '中文') bad.push(l.slice(0, 70));
+  expect(t.length > 60, '英文扫描没跑到多少文字：' + t.length);
+  expect(!bad.length, '漏翻 ' + bad.length + ' 处：' + bad.slice(0, 6).join(' ｜ '));
+});
+
 await step('重新开始：点两次清空存档，重载后只剩「出发」，不会被 pagehide 写回旧档', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' }), p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`pageerror(重新开始): ${e.message}`)); await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
