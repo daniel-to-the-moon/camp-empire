@@ -133,6 +133,27 @@ await step('倒车雷达能测到车尾障碍', async () => {
   const d = await ev(() => { const C = G.Car; C.place(0, -10, 0); const keep = G.dynCircles.slice(); G.dynCircles.length = 0; G.dynCircles.push({ x: 0, z: -10 - 2.85 - 1.5, r: 0.5 }); const d = G.Dash.scanRear(); G.dynCircles.length = 0; keep.forEach(o => G.dynCircles.push(o)); return d; });
   expect(d > 0.5 && d < 1.4, '雷达读数 ' + d);
 });
+await step('E 上下车：开舱门、进出、关门，整段不拖沓，推摇杆可提前接管', async () => {
+  const r = await ev(() => {
+    const C = G.Car, Me = G.Me, idle = { th: 0, st: 0, run: false }, dt = 1 / 60; C.place(0, -10, 0); Me.mode = 'drive';
+    Me.exitVan(); const mode0 = Me.mode; let t = 0, open = 0, ctrl = null, shut = null;
+    for (let i = 0; i < 90; i++) { t += dt; Me.update(dt, idle); C.doorTick(dt); open = Math.max(open, C.door[0]); if (ctrl == null && !Me.tr) ctrl = t; if (shut == null && ctrl != null && C.door[0] === 0) shut = t; }
+    const outD = Math.hypot(Me.x - C.x, Me.z - C.z);
+    Me.enterVan(); let t2 = 0, open2 = 0, drive = null, shut2 = null;
+    for (let i = 0; i < 120; i++) { t2 += dt; if (Me.mode !== 'drive') Me.update(dt, idle); C.doorTick(dt); open2 = Math.max(open2, C.door[0]); if (drive == null && Me.mode === 'drive') drive = t2; if (shut2 == null && drive != null && C.door[0] === 0) shut2 = t2; }
+    Me.exitVan(); let t3 = 0; while (t3 < 0.32) { t3 += dt; Me.update(dt, idle); C.doorTick(dt); } Me.update(dt, { th: 1, st: 0, run: false }); const early = !Me.tr && Me.mode === 'walk';
+    for (let i = 0; i < 60; i++) C.doorTick(dt); const shut3 = C.door[0] === 0;
+    C.place(0, -10, 0); Me.mode = 'drive'; return { mode0, open, ctrl, shut, outD, open2, drive, shut2, early, shut3 };
+  });
+  expect(r.mode0 === 'walk', '按 E 后没进入下车');
+  expect(r.open > 0.95 && r.open2 > 0.95, '上下车时舱门没有完全打开 ' + r.open + ' / ' + r.open2);
+  expect(r.ctrl < 0.6, '下车太拖沓：' + r.ctrl.toFixed(2) + ' s 才交还操作');
+  expect(r.shut != null && r.shut < 0.95, '下车后舱门没关上或太慢');
+  expect(r.outD > 1.6, '下车站位离车太近，会被门扫到 ' + r.outD.toFixed(2));
+  expect(r.drive != null && r.drive < 0.8, '上车太拖沓：' + r.drive + ' s 才坐进驾驶位');
+  expect(r.shut2 != null && r.shut2 < 1.1, '上车后舱门没关上或太慢');
+  expect(r.early && r.shut3, '跨出车门后推摇杆不能立刻接管，或门没关');
+});
 await step('步行起停与奔跑', async () => {
   const r = await ev(() => { const Me = G.Me, C = G.Car; C.place(0, -10, 0); Me.mode = 'walk'; Me.x = 4; Me.z = -10; Me.vel = 0; for (let i = 0; i < 30; i++) Me.update(0.033, { th: 1, st: 0, run: false }); const walk = Me.sp; for (let i = 0; i < 40; i++) Me.update(0.033, { th: 1, st: 0, run: true }); const run = Me.sp; for (let i = 0; i < 40; i++) Me.update(0.033, { th: 0, st: 0, run: false }); const stop = Me.sp; Me.mode = 'drive'; return { walk, run, stop }; });
   expect(r.walk > 2 && r.run > 5.5 && r.stop < 0.1, JSON.stringify(r));
