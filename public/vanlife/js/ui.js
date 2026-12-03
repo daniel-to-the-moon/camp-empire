@@ -224,7 +224,7 @@
       }
     },
     /* —— 面板 —— */
-    open(name, html, clear, bare) { this.modal = name; const sh = $('sheet'); sh.innerHTML = html; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = 0; G.inp.th = G.inp.st = 0; },
+    open(name, html, clear, bare) { this.closeWheel(); this.modal = name; const sh = $('sheet'); sh.innerHTML = html; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = 0; G.inp.th = G.inp.st = 0; },
     close() { this.modal = null; $('modal').hidden = true; document.body.classList.remove('memory'); $('stage').focus(); },
     pickers() {
       const S = G.S, v = G.VAN.VARIANTS[S.variant];
