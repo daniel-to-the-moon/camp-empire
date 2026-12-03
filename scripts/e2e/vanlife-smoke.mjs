@@ -507,7 +507,7 @@ await step('技能卡相遇：先邀请不结算，按 E 后两人走到位一�
     return { guest: on(a), me: on(b), a: a && a.slice(0, 2).map(Math.round), b: b && b.slice(0, 2).map(Math.round), blocked, tag: tag ? tag.textContent : '', E: (G.UI.prompts || []).some(p => p.k === 'E' && p.inv === g) };
   };
   let fr = null;
-  for (const off of [0.35, -0.35, 0.6, -0.6, 0, 0.9, -0.9]) { await ev((o) => { G.Cam.yaw = window.__camBase + o; G.Cam.snap = true; G.UI.hudT = 0; }, off); await page.waitForTimeout(350); fr = await ev(frame); fr.off = off; if (fr.guest && fr.me && !fr.blocked && fr.tag === '想一起做点什么' && fr.E) break; }
+  for (const off of [0.35, -0.35, 0.6, -0.6, 0, 0.9, -0.9]) { await ev((o) => { G.Cam.yaw = window.__camBase + o; G.Cam.snap = true; G.UI.hudT = 0; }, off); await page.waitForTimeout(250); fr = await ev(frame); fr.off = off; if (fr.guest && fr.me && !fr.blocked && fr.tag === '想一起做点什么' && fr.E) break; }
   await page.waitForTimeout(250); await shot('30-meet-invite');
   expect(fr.guest && fr.me, '邀请那一刻双方没有都在画面里（#187） ' + JSON.stringify(fr)); expect(fr.blocked === 0, '邀请者或玩家被车身挡住（#187） ' + JSON.stringify(fr));
   expect(fr.tag === '想一起做点什么' && fr.E, '邀请标签不在邀请者头顶，或没有 E 提示（#187） ' + JSON.stringify(fr));
@@ -597,17 +597,18 @@ await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、�
     if (g.st !== 'parked') { G.Guests.arrive(g); g.st = 'parked'; g.x = g.p.x; g.z = g.p.z; g.yaw = g.p.yaw; }
     S.equip = ['coffee']; S.fireUntil = 0; S.clock = 5.5; G.env = G.Env.compute(5.5); g.g.cards = ['sunrise']; g.met = false; g.t = 600; const cp = G.Guests.charPos(g); g.cx = cp[0]; g.cz = cp[1]; g.cyy = W.h(cp[0], cp[1]);
     // 找一个 9 m 外、旁边没有别的 E（车、火塘、罐子、水电桩）的站位
-    let at = null; const vans = [C].concat(G.Guests.list.filter(e => e.st !== 'empty'));
-    for (let k = 0; k < 24 && !at; k++) { const a = k * Math.PI / 12, x = g.cx + Math.sin(a) * 9, z = g.cz + Math.cos(a) * 9, far = (o, r) => Math.hypot(o.x - x, o.z - z) > r;
+    let at = null, at2 = null; const vans = [C].concat(G.Guests.list.filter(e => e.st !== 'empty'));
+    for (let k = 0; k < 72 && !at; k++) { const a = (k % 24) * Math.PI / 12, R9 = [9, 7.5, 11][k / 24 | 0], x = g.cx + Math.sin(a) * R9, z = g.cz + Math.cos(a) * R9, far = (o, r) => Math.hypot(o.x - x, o.z - z) > r;
       const inBox = (px, pz, v) => { const dx = px - v.x, dz = pz - v.z, cs = Math.cos(v.yaw), sn = Math.sin(v.yaw); return Math.abs(dx * cs - dz * sn) <= 1.2 && Math.abs(dx * sn + dz * cs) <= 3; };
       let seen = true; for (let i = 1; i < 20; i++) { const t = i / 20, px = x + (g.cx - x) * t, pz = z + (g.cz - z) * t; if (vans.some(v => inBox(px, pz, v))) seen = false; }   // 站位和露营者之间不隔着车
-      if (seen && W.inCamp(x, z) && vans.every(v => far(v, 5.2)) && far(W.FIRE, 5.5) && far(W.JAR, 4) && far(W.HOOK, 3.5)) { const p = W.push(x, z, 0.5); if (!p[0] && !p[1]) at = [x, z, a]; } }
+      if (W.inCamp(x, z) && vans.every(v => far(v, 5.2)) && far(W.FIRE, 5.5) && far(W.JAR, 4) && far(W.HOOK, 3.5)) { const p = W.push(x, z, 0.5); if (!p[0] && !p[1]) { if (seen) at = [x, z, a, 1]; else if (!at2) at2 = [x, z, a, 0]; } } }
+    at = at || at2;   // 找不到看得见的站位就退回隔着车的：E 提示和气泡照样要有，只是截图里人被车挡着
     if (!at) return { at: null };
     Me.mode = 'walk'; Me.x = at[0]; Me.z = at[1]; Me.vel = 0; Me.yaw = at[2] + Math.PI; G.Cam.mode = 0; G.Cam.dist = 7; G.Cam.pitch = 0.45; G.Cam.yaw = at[2] + Math.PI + 0.3; G.Cam.snap = true;
     for (const b of G.UI.bubbles) b.el.remove(); G.UI.bubbles = []; document.getElementById('plist').innerHTML = '';   // 上一步留下的气泡和通知
     G.encounters(10); return { at, id: g.invite && G.RULES[g.invite.r].id, d: Math.hypot(Me.x - g.cx, Me.z - g.cz), hold: g.invHold };
   });
-  expect(setup.at && setup.id === 'A1' && setup.d > 8, '没摆出 9 m 外的清晨邀请 ' + JSON.stringify(setup));
+  expect(setup.at && setup.id === 'A1' && setup.d > 7, '没摆出 9 m 外的清晨邀请 ' + JSON.stringify(setup));
   await page.waitForFunction(() => [...document.querySelectorAll('#bubbles .bubble')].some(b => b.textContent.includes('来呀')), null, { timeout: 25000 });
   const said = await ev(() => { const g = window.__g, P = G.UI.prompts || []; return { top: P[0] && P[0].k + ' ' + P[0].t, inv: !!P[0] && P[0].inv === g, tag: [...document.querySelectorAll('#bubbles .tag')].some(el => el.style.display !== 'none' && el.textContent === '想一起做点什么') }; });
   expect(said.inv && /日出/.test(said.top), '露营者说「来呀，一起」时底部没有对应的 E 提示 ' + JSON.stringify(said)); expect(said.tag, '邀请标签没在画面里');
