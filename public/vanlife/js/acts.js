@@ -6,7 +6,7 @@
 (function () {
   const M = G.M, clamp = G.clamp, rnd = Math.random;
   const STAND = { legL: 0, legR: 0, h: 0, handL: [0.31, 0.36, 0.02], handR: [-0.31, 0.36, 0.02], headPitch: 0, pitch: 0 };
-  const CROUCH = { legL: -1.35, legR: -1.35, h: 0.05, pitch: 0.45, headPitch: 0.2, handL: [0.15, 0.3, 0.4], handR: [-0.15, 0.3, 0.4] };
+  const CROUCH = { legL: -1.35, legR: -1.35, h: 0.05, pitch: 0.18, headPitch: 0.3, handL: [0.15, 0.3, 0.4], handR: [-0.15, 0.3, 0.4] };
   const SEAT = { legL: -1.35, legR: -1.35, handL: [0.2, 0.42, 0.28], handR: [-0.2, 0.42, 0.28] };
   const pose = (...ps) => Object.assign({}, ...ps);
   const like = (k) => ({ handR: [-0.3, 0.86 + k * 0.22, 0.3] });
@@ -37,7 +37,7 @@
     if (kind === 'van') {
       // A4 c=4：露营者来看你的车；其余看露营者的车
       const v = r.id === 'A4' && inv.c === 4 ? { x: C.x, z: C.z, yaw: C.yaw } : { x: e.x, z: e.z, yaw: e.yaw };
-      const crouch = vanPt(v, -1.75, 1.95), stand = vanPt(v, -2.9, 2.75), face = v.yaw + Math.PI / 2;
+      const crouch = vanPt(v, -2.05, 1.95), stand = vanPt(v, -2.9, 2.75), face = v.yaw + Math.PI / 2;
       // 谁蹲：持修车手卡的那位；老车迷单卡时两人都站
       const youFix = r.id === 'A5' ? inv.c === 2 : r.one === 'fixer' && inv.c === 3, themFix = r.id === 'A5' ? inv.c === 1 : r.one === 'fixer' && inv.c === 4;
       const youFan = r.id === 'A5' ? inv.c === 1 : r.one === 'carfan' && inv.c === 3;
@@ -46,7 +46,7 @@
       A.pm = { x: youSpot[0], z: youSpot[1], yaw: youFix ? face : yawTo(youSpot[0], youSpot[1], crouch[0], crouch[1]) + 0.3, h: 0, act: 1 };
       A.gm = { x: themSpot[0], z: themSpot[1], yaw: themFix ? face : yawTo(themSpot[0], themSpot[1], crouch[0], crouch[1]) - 0.3, h: 0 };
       if (!youFix && !themFix) { A.pm.yaw = face; A.gm.yaw = face; }
-      A.van = v; A.wheel = vanPt(v, -1.05, 1.85); A.dur = r.id === 'A5' ? 14 : r.one === 'fixer' ? 12 : 10;
+      A.van = v; A.wheel = vanPt(v, -1.1, 1.85); A.dur = r.id === 'A5' ? 14 : r.one === 'fixer' ? 12 : 10;
       A.take = youFix ? tt('蹲下看看', 'Crouch and look') : tt('站过来', 'Stand here');
     } else if (kind === 'fire') {
       const F = W.FIRE; A.pm = Object.assign({}, W.SEAT, { act: 1 }); A.gm = { x: F.x + 2.75, z: F.z + 0.6, yaw: -Math.PI / 2, h: 0.27 };
