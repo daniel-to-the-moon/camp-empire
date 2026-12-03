@@ -186,6 +186,15 @@ await step('表情轮：长按 F 打开，数字键选表情（#158）', async (
   await page.keyboard.up('f'); await page.keyboard.press('5'); const r = await ev(() => ({ emo: G.Me.emo && G.Me.emo.k, closed: !G.UI.wheel })); await ev(() => { G.Me.emo = null; G.Me.mode = 'drive'; });
   expect(open === 6, '表情轮没打开 ' + open); expect(r.emo === 'jump' && r.closed, JSON.stringify(r));
 });
+await step('表情轮是六格扇形；F+数字不开轮盘直接做表情，松开 F 不再招手', async () => {
+  await ev(() => { const C = G.Car, Me = G.Me; C.place(0, -10, 0); Me.mode = 'walk'; Me.x = 4; Me.z = -10; Me.emo = null; Me.wave = 0; G.UI.closeWheel(); });
+  await page.keyboard.down('f'); await page.keyboard.press('3'); const a = await ev(() => ({ emo: G.Me.emo && G.Me.emo.k, wheel: !!G.UI.wheel, cam: G.Cam.mode }));
+  await page.waitForTimeout(500); const b = await ev(() => !!G.UI.wheel); await page.keyboard.up('f'); const c = await ev(() => ({ wave: G.Me.wave }));
+  const s = await ev(() => { G.UI.openWheel(); const n = document.querySelectorAll('#wheel .sec path.bg').length, ic = document.querySelectorAll('#wheel .sec .ic path, #wheel .sec .ic circle').length; G.UI.closeWheel(); return { n, ic }; });
+  await ev(() => { G.Me.emo = null; G.Me.mode = 'drive'; });
+  expect(a.emo === 'laugh' && !a.wheel && a.cam !== 2, 'F+3 没触发大笑 ' + JSON.stringify(a)); expect(!b, 'F+数字后轮盘还是弹出来了'); expect(!(c.wave > 0), 'F+数字后松开 F 又招手了');
+  expect(s.n === 6 && s.ic >= 6, '扇形或图标缺失 ' + JSON.stringify(s));
+});
 await step('风车：四片叶绕轴心摆开、转子在塔身外面，转起来叶尖不扫进塔（#168）', async () => {
   const r = await ev(() => {
     const W = G.W, WM = W.WINDMILL, M = G.M; let minGap = 1e9, maxOff = 0;
