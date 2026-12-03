@@ -8,7 +8,8 @@
  *   优先占用提示词预算，讨论全文用剩余预算截断（见 PROMPT_BUDGET）。这样两条 @gpt 先后排队时，各自回答各自的点名，不会都去回答最新那条。
  *
  * 用法：node discuss-build.mjs --issue issue.json --comments comments.jsonl --mode first|mention|manual
- *        [--trigger <评论 id>] --header discuss-prompt.md --out prompt.md
+ *        [--trigger <评论 id>] [--agent gpt|grok] --header discuss-prompt.md --out prompt.md
+ * --agent 决定去重标记：gpt → `<!-- gpt-discuss:review `，grok → `<!-- grok-discuss:review `（各自工作流发评论时追加），两方互不去重。
  * 结果写 $GITHUB_OUTPUT：skip=true|false、reason=…
  */
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,14 +24,18 @@ export const THREAD_LIMIT = 110_000;
 export const PROMPT_BUDGET = 130_000;
 export const THREAD_MIN = 40_000;
 
-/** gpt-discuss.yml 发评论步骤确定性追加的标记 */
-export const REVIEW_MARKER = '<!-- gpt-discuss:review ';
+/** <agent>-discuss.yml 发评论步骤确定性追加的标记 */
+export const reviewMarker = (agent = 'gpt') => {
+  if (!/^[a-z]+$/.test(agent)) throw new Error(`讨论方名无效：${agent}`);
+  return `<!-- ${agent}-discuss:review `;
+};
+export const REVIEW_MARKER = reviewMarker('gpt');
 export const BOT_LOGIN = 'github-actions[bot]';
 
 /** 已有真实的 GPT 云端评审：必须由 github-actions[bot] 发出且带标记；普通用户照抄前缀或标记都不算 */
-export function alreadyReviewed(comments) {
+export function alreadyReviewed(comments, marker = REVIEW_MARKER) {
   return comments.some(
-    (c) => c.user?.login === BOT_LOGIN && c.user?.type === 'Bot' && String(c.body ?? '').includes(REVIEW_MARKER),
+    (c) => c.user?.login === BOT_LOGIN && c.user?.type === 'Bot' && String(c.body ?? '').includes(marker),
   );
 }
 
@@ -73,11 +78,12 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   const issue = JSON.parse(readFileSync(arg('issue'), 'utf8'));
   const comments = readFileSync(arg('comments'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const mode = arg('mode');
+  const agent = arg('agent') ?? 'gpt';
   let skip = false;
   let reason = '';
-  if (mode === 'first' && alreadyReviewed(comments)) {
+  if (mode === 'first' && alreadyReviewed(comments, reviewMarker(agent))) {
     skip = true;
-    reason = '已有 GPT 云端评审，首次评审不重复发言（之后用 @gpt 点名）';
+    reason = `已有 ${agent} 云端评审，首次评审不重复发言（之后用 @${agent} 点名）`;
   } else {
     writeFileSync(arg('out'), buildPrompt({ header: readFileSync(arg('header'), 'utf8'), issue, comments, mode, triggerId: arg('trigger') }));
     reason = `已生成提示词（${mode}）`;

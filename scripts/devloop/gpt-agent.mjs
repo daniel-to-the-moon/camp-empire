@@ -15,7 +15,8 @@
  * 用法：node gpt-agent.mjs --mode write|read --root DIR --prompt FILE --schema FILE --out FILE [--feedback FILE] [--diff-dir DIR]
  *   --diff-dir：目录里有工作流预先生成的 stat.txt / diff.patch / log.txt（模型不能跑 git），并进提示词，另给只读的 read_diff 工具；
  *              审核（read）用来看完整改动，修复（write）用来知道本 PR 相对 main 改了什么（撤回超范围改动时要用）
- * 环境：OPENAI_API_KEY；GPT_RESPONSES_ENDPOINT（完整地址，可空 = 官方）；MODEL；EFFORT（默认 high）
+ * 环境：OPENAI_API_KEY；GPT_RESPONSES_ENDPOINT（完整地址，可空 = 官方）；MODEL；EFFORT（默认 high；none = 不发 reasoning 参数，
+ *       给不接受 reasoning.effort 的兼容端点用，如 grok-discuss.yml 走的 xAI Responses API）
  */
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -188,7 +189,7 @@ export async function runAgent({ mode, root, prompt, schema, env, diffText = nul
   let previous;
   for (let turn = 1; turn <= maxTurns; turn++) {
     if (now() > deadline) throw new Error('超出总时限');
-    const body = { model: env.MODEL, input, tools: defs, reasoning: { effort: env.EFFORT || 'high' }, ...(previous ? { previous_response_id: previous } : {}) };
+    const body = { model: env.MODEL, input, tools: defs, ...(env.EFFORT === 'none' ? {} : { reasoning: { effort: env.EFFORT || 'high' } }), ...(previous ? { previous_response_id: previous } : {}) };
     const r = await call(fetchImpl, url, env, body, { deadline, now, sleep });
     previous = r.id;
     const calls = (r.output ?? []).filter((o) => o.type === 'function_call');

@@ -171,3 +171,17 @@ test('runAgent：429 / 5xx / 网络错误重试后成功；重试用尽报错；
   assert.equal(n, 1);
   assert.deepEqual(slept, []);
 });
+
+test('runAgent：EFFORT=none 时不发 reasoning 参数，端点可换成兼容地址（grok-discuss.yml 走 xAI）', async () => {
+  const root = repo();
+  const bodies = [];
+  const fetchImpl = async (url, init) => {
+    bodies.push({ url, body: JSON.parse(init.body) });
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'r1', output: [{ type: 'function_call', call_id: 'c1', name: 'finish', arguments: '{"reply":"x"}' }] }) };
+  };
+  const env = { OPENAI_API_KEY: 'k', MODEL: 'grok-x', EFFORT: 'none', GPT_RESPONSES_ENDPOINT: 'https://api.x.ai/v1/responses' };
+  const r = await runAgent({ mode: 'read', root, prompt: 'P', schema: { type: 'object' }, env, fetchImpl });
+  assert.deepEqual(r.result, { reply: 'x' });
+  assert.equal(bodies[0].url, 'https://api.x.ai/v1/responses');
+  assert.ok(!('reasoning' in bodies[0].body));
+});

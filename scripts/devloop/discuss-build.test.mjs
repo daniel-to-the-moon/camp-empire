@@ -146,3 +146,16 @@ test('gpt-discuss.yml：取数走 discuss-fetch.sh，发评论时追加去重标
   assert.doesNotMatch(yml, / -c >/);
   assert.match(yml, /<!-- gpt-discuss:review run=%s -->/);
 });
+
+test('去重标记按讨论方区分：GPT 已评审不挡 Grok 首评，反之亦然', async () => {
+  const { reviewMarker } = await import('./discuss-build.mjs');
+  const bot = { login: 'github-actions[bot]', type: 'Bot' };
+  const gptDone = [{ id: 1, body: `执行者：GPT\n\n${reviewMarker('gpt')}run=1 -->`, user: bot }];
+  const grokDone = [{ id: 2, body: `执行者：Grok\n\n${reviewMarker('grok')}run=2 -->`, user: bot }];
+  assert.equal(reviewMarker('gpt'), REVIEW_MARKER);
+  assert.equal(alreadyReviewed(gptDone, reviewMarker('grok')), false);
+  assert.equal(alreadyReviewed(grokDone, reviewMarker('grok')), true);
+  assert.equal(alreadyReviewed(grokDone), false);
+  assert.equal(alreadyReviewed([{ ...grokDone[0], user: { login: 'someone', type: 'User' } }], reviewMarker('grok')), false);
+  assert.throws(() => reviewMarker('a b'));
+});
