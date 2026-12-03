@@ -43,7 +43,13 @@
       $('bLang').onclick = () => G.setLang(G.EN ? 'zh' : 'en');
       $('bMore').onclick = () => $('btns').classList.toggle('open'); $('btns').addEventListener('click', (e) => { if (e.target.closest('.x2')) $('btns').classList.remove('open'); });
       $('cJar').onclick = () => { if (G.W.inCamp(G.Car.x, G.Car.z) || (G.Me.mode !== 'drive' && G.W.inCamp(G.Me.x, G.Me.z))) G.collect(); else { G.setNav(G.W.pitches[0], tt('家位', 'Home pitch'), 'home'); this.toast(tt('罐子在营地，人或车回到营地才能收。导航已经指向家位。', 'The jar is at camp; you or the van must be back at camp to collect. The nav now points to the home pitch.')); } };
-      $('modal').addEventListener('pointerdown', (e) => { if (e.target.id === 'modal' && this.modal && this.modal !== 'start' && this.modal !== 'return') this.close(); });
+      // 点空白关面板；车厢面板（#186）背后是车厢画面：在空白处拖动是环顾车厢，松手时没怎么动才算「点空白 = 下车」
+      { let dr = null; const md = $('modal');
+        md.addEventListener('pointerdown', (e) => { if (e.target.id !== 'modal' || !this.modal || this.modal === 'start' || this.modal === 'return') return;
+          if (this.modal !== 'rv') { this.close(); return; } dr = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, id: e.pointerId, moved: false }; md.setPointerCapture(e.pointerId); });
+        md.addEventListener('pointermove', (e) => { if (!dr || e.pointerId !== dr.id) return; if (Math.hypot(e.clientX - dr.x, e.clientY - dr.y) > 6) dr.moved = true; if (dr.moved) G.Cam.drag(e.clientX - dr.lx, e.clientY - dr.ly); dr.lx = e.clientX; dr.ly = e.clientY; });
+        const up = (e) => { if (!dr || e.pointerId !== dr.id) return; const tap = !dr.moved && e.type === 'pointerup'; dr = null; if (tap && this.modal === 'rv') this.close(); };
+        md.addEventListener('pointerup', up); md.addEventListener('pointercancel', up); }
       this.buildMini();
       // 世界里的小标签
       const W = G.W, mk = (text, fn, r) => { const el = document.createElement('div'); el.className = 'tag'; el.textContent = text; el.style.display = 'none'; $('bubbles').appendChild(el); this.tags.push({ el, fn, r: r || 30 }); };
