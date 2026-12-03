@@ -205,7 +205,7 @@
     },
     enterVan() { this.mode = 'drive'; this.sitAt = null; G.A.play('pop'); },
     sit(spot) { this.mode = 'sit'; this.sitAt = spot; this.x = spot.x; this.z = spot.z; this.yaw = spot.yaw; },
-    stand() { this.mode = 'walk'; this.sitAt = null; },
+    stand() { const was = this.sitAt; this.mode = 'walk'; this.sitAt = null; if (was && was.act && G.actOnStand) G.actOnStand(); },
     // 招手（#141）：13 米内停着的露营者都会回应；每次成功都记进路书并给一句提示，没人时说清楚为什么不算
     doWave() {
       if (this.wave > 0.4) return; this.wave = 1.6; const names = []; G.S.stats.waves = (G.S.stats.waves || 0) + 1;
@@ -258,7 +258,8 @@
       const ch = G.MD.chars[0], night = env.night; let pose, y = this.y, base;
       if (this.mode === 'sit') {
         pose = { legL: -1.35, legR: -1.35, headYaw: Math.sin(this.t * 0.5) * 0.35, headPitch: -0.12 + Math.sin(this.t * 0.8) * 0.05, bob: Math.sin(this.t * 1.6) * 0.008, blink: this.blink > 0, handL: [0.2, 0.42, 0.28], handR: [-0.2, 0.42, 0.28] };
-        base = M.chain(M.trans(this.x, y + (this.sitAt.h || 0.3), this.z), M.rotY(this.yaw));
+        const ap = this.sitAt.act && G.actPlayerPose(); if (ap) Object.assign(pose, ap);   // 一起做事时的动作（acts.js）
+        base = M.chain(M.trans(this.x, y + (ap && ap.h != null ? ap.h : this.sitAt.h != null ? this.sitAt.h : 0.3), this.z), M.rotY(this.yaw));
       } else {
         const mv = this.sp > 0.1, w = mv ? Math.sin(this.walkT) : 0, c2 = mv ? Math.cos(this.walkT) : 0, k = clamp(this.sp / 3.4, 0, 2.2), kk = Math.min(k, 1.5), run = this.running || 0;
         const lean = clamp(0.13 * Math.min(k, 1) + run * 0.46 + clamp(this.acc || 0, -12, 10) * 0.024, -0.32, 0.78);   // 跑起来整个人往前扑
@@ -372,6 +373,11 @@
         if (own && y < C.rootY + H + 0.1 && inBox(x, z, C.x, C.z, C.yaw, 1.2, 2.95)) return false; }
       return true; };
     const mk = (pos, target, tier, F) => (G.lastPhotoCam = { pos, target, fov, near: 0.3, focus: [F.x, F.rootY, F.z], shadowExt: 46, tier });
+    const duo = G.snapDuo; G.snapDuo = null;
+    if (duo) {   // 一起做完的合影（#174）：两人中点为目标，机位在连线的垂直方向
+      const mx = (duo.ax + duo.bx) / 2, mz = (duo.az + duo.bz) / 2, my = ground(mx, mz), base = Math.atan2(duo.bx - duo.ax, duo.bz - duo.az) + Math.PI / 2, tgt = [mx, my + 0.9, mz], F = { x: mx, z: mz, rootY: my };
+      for (const r of [5.5, 7]) for (const s of [0, Math.PI, 0.5, -0.5, Math.PI + 0.5, Math.PI - 0.5]) { const pos = camAt(mx, mz, base + s, r, 1.8); if (okPos(pos) && clear(pos, tgt, true)) return mk(pos, tgt, 'duo', F); }
+    }
     if (!driving && Math.hypot(Me.x - C.x, Me.z - C.z) > 30) {   // 人像退路
       const F = { x: Me.x, z: Me.z, rootY: Me.y - 0.4 }, tgt = [Me.x, Me.y + 0.9, Me.z];
       for (const th of [0.75, -0.75, 2.4, -2.4, Math.PI]) { const pos = camAt(Me.x, Me.z, Me.yaw + th, 6.5, 2.2); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'portrait', F); }
