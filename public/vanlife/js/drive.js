@@ -14,7 +14,18 @@
     s: { abs: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0, init: false }, wheelY: [0.38, 0.38, 0.38, 0.38], rootY: 0, pT: 0, rT: 0,
     lightMode: 'auto', headOn: false, blinkT: 0, sigL: false, sigR: false, blinkOn: false, braking: false, reversing: false,
     awning: 0, awningOpen: false, atHome: false, bumpCool: 0, dustAcc: 0, hornT: 0, headYaw: 0, blinkEye: 0, eyeT: 2, charm: { x: 0, vx: 0, z: 0, vz: 0 }, bob: { x: 0, vx: 0, z: 0, vz: 0 }, toastCool: 0, surf: 'dirt', moved: 0, wasAcross: false, sigHold: 0,
-    place(x, z, yaw) { this.x = x; this.z = z; this.yaw = yaw; this.v = 0; this.steer = 0; this.s.init = false; },
+    door: [0, 0], doorTgt: [0, 0],   // 驾驶舱门开合 0..1：[驾驶侧(+x), 副驾侧(-x)]
+    place(x, z, yaw) { this.x = x; this.z = z; this.yaw = yaw; this.v = 0; this.steer = 0; this.s.init = false; this.door = [0, 0]; this.doorTgt = [0, 0]; if (G.Me) { G.Me.tr = null; G.Me.hopPose = null; } },
+    // 开门约 0.18 s、关门约 0.22 s：动作要有，但不能拖
+    openDoor(i) { if (this.doorTgt[i] !== 1) { this.doorTgt[i] = 1; G.A.play('doorOpen'); } },
+    closeDoor(i) { this.doorTgt[i] = 0; },
+    doorTick(dt) {
+      for (let i = 0; i < 2; i++) {
+        const k = this.door[i], t = this.doorTgt[i]; if (k === t) continue;
+        const n = t > k ? Math.min(t, k + dt / 0.18) : Math.max(t, k - dt / 0.22); this.door[i] = n;
+        if (n === 0 && k > 0) G.A.play('doorShut');
+      }
+    },
     wheelsWorld() {
       const c = Math.cos(this.yaw), s = Math.sin(this.yaw), out = [];
       for (const w of [[VAN.TRACK, VAN.FA], [-VAN.TRACK, VAN.FA], [VAN.TRACK, VAN.RA], [-VAN.TRACK, VAN.RA]]) out.push([this.x + w[0] * c + w[1] * s, this.z - w[0] * s + w[1] * c]);
@@ -155,7 +166,7 @@
       const S = G.S, s = this.s, night = env.night;
       const rev = this.reversing, tail = this.headOn, fob = this.fobT > 0 && (this.fobT * 2.6) % 1 < 0.5;
       const v = this.rs = { x: this.x, y: this.rootY, z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, night,
-        lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: night > 0.3 ? night : (this.fobT > 0 ? 0.6 : 0) } };
+        door: this.door, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: night > 0.3 ? night : (this.fobT > 0 ? 0.6 : 0) } };
       const body = G.drawVan(v), R = G.R, MD = G.MD, T = MD.vans[S.variant].H - 0.08;
       // 方向盘：打多少，转多少
       const sv = clamp(this.steer / 0.62, -1, 1) * 1.45; this.steerVis = sv;
@@ -192,16 +203,68 @@
       if (Math.abs(lx) < P.hw && Math.abs(lz) < P.hd) return P.y;
       return W.h(x, z);
     },
+    /* 上下车：开驾驶舱门 → 人进出 → 关门。整段压在半秒上下：
+       下车 = 坐着等门开 0.14 s → 跨出到门和车身之间 0.14 s → 往后走开 0.16 s（这一段一推摇杆就交还操作）→ 门自己关上；
+       上车 = 走到门后（约 8 m/s，最多 0.4 s，快到时门开）→ 跨进门缝 0.1 s → 坐进驾驶位 0.14 s → 立刻能开，门在起步时自己关上。
+       站位都在车身坐标里：SEAT 驾驶座，GAP 门和车身之间，OUT 门扇扫不到的门后。 */
+    vl(lx, lz) { const C = G.Car, c = Math.cos(C.yaw), s = Math.sin(C.yaw); return [C.x + lx * c + lz * s, C.z - lx * s + lz * c]; },
+    seatW() { const C = G.Car; return C.rs && C.rs.bodyM ? M.tp(C.rs.bodyM, 0.45, 0.58, 0.85) : (() => { const p = this.vl(0.45, 0.85); return [p[0], C.rootY + 0.58, p[1]]; })(); },
     exitVan() {
       const C = G.Car; if (Math.abs(C.v) > 0.4) { G.UI.toast(tt('停稳了再下车。', 'Come to a stop before getting out.')); return; }
-      const c = Math.cos(C.yaw), s = Math.sin(C.yaw);
+      if (this.tr) return;
       for (const side of [1, -1]) {
-        const x = C.x + side * 1.95 * c + 0.85 * s, z = C.z - side * 1.95 * s + 0.85 * c, p = G.W.push(x, z, 0.4);
-        if (Math.hypot(p[0], p[1]) < 0.3 && G.W.WATER - G.W.h(x, z) < 0.2) { this.x = x + p[0]; this.z = z + p[1]; this.yaw = C.yaw + side * Math.PI / 2; this.mode = 'walk'; C.v = 0; G.A.play('pop'); this.hop = 0.25; G.Cam.yaw = Math.atan2(C.x - this.x, C.z - this.z) + 0.5; G.Cam.snap = true; return; }
+        const o = this.vl(side * 1.85, 0.3), p = G.W.push(o[0], o[1], 0.4);
+        if (Math.hypot(p[0], p[1]) < 0.3 && G.W.WATER - G.W.h(o[0], o[1]) < 0.2) {
+          const st = this.seatW(), out = [o[0] + p[0], o[1] + p[1]];
+          this.mode = 'walk'; this.sitAt = null; this.emo = null; C.v = 0; this.vel = 0; this.hop = 0; this.x = st[0]; this.z = st[2]; this.yaw = C.yaw;
+          this.tr = { k: 'out', s: side, i: side > 0 ? 0 : 1, t: 0, gap: this.vl(side * 1.5, 1.0), out };
+          C.openDoor(this.tr.i); this.trTick(0);
+          G.Cam.yaw = Math.atan2(C.x - out[0], C.z - out[1]) + 0.5; G.Cam.snap = true; return;
+        }
       }
       G.UI.toast(tt('车门被挡住了，挪一下车再下。', 'The door is blocked. Move the van a little, then get out.'));
     },
-    enterVan() { this.mode = 'drive'; this.sitAt = null; G.A.play('pop'); },
+    enterVan() {
+      if (this.tr) return; const C = G.Car, dx = this.x - C.x, dz = this.z - C.z, c = Math.cos(C.yaw), s = Math.sin(C.yaw), lx = dx * c - dz * s, lz = dx * s + dz * c;
+      const side = lx < 0 ? -1 : 1, path = [[this.x, this.z]];
+      if (Math.abs(lx) < 1.5) path.push(this.vl(side * 1.8, clamp(lz, -3.2, 3.3)));   // 在车头或车尾：先绕到这一侧，别穿车身
+      path.push(this.vl(side * 1.85, 0.3));
+      let len = 0; for (let k = 1; k < path.length; k++) len += Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]);
+      this.mode = 'walk'; this.sitAt = null; this.emo = null; this.vel = 0;
+      this.tr = { k: 'in', s: side, i: side > 0 ? 0 : 1, t: 0, path, len, walk: clamp(len / 8, 0.08, 0.4), gap: this.vl(side * 1.5, 1.0) };
+    },
+    // 每帧推进上下车动作；返回 true 表示这一帧由动作接管（不读摇杆）
+    trTick(dt, inp) {
+      const T = this.tr, C = G.Car; if (!T) return false;
+      if (this.mode !== 'walk' || Math.abs(C.v) > 0.6) { this.tr = null; this.hopPose = null; C.closeDoor(0); C.closeDoor(1); return false; }   // 被别处改了状态（回营地、传送等）就放弃动作
+      T.t += dt; const t = T.t, ease = (k) => k * k * (3 - 2 * k), Y = (x, z) => this.groundY(x, z);
+      const walkTo = (a, b, k, d) => { this.x = lerp(a[0], b[0], k); this.z = lerp(a[1], b[1], k); this.y = Y(this.x, this.z); this.yaw = Math.atan2(b[0] - a[0], b[1] - a[1]); this.sp = Math.min(d, 5.5); this.walkT += dt * (5 + d * 1.25); this.hopPose = null; };
+      const hop = (a, b, k, legs, yaw) => {   // a/b：[x,y,z]，中间抬一点
+        const x = lerp(a[0], b[0], k), z = lerp(a[2], b[2], k), y = lerp(a[1], b[1], k) + Math.sin(k * Math.PI) * 0.14;
+        this.x = x; this.z = z; this.y = Y(x, z); this.sp = 0; this.hopPose = { x, y, z, yaw, legs };
+      };
+      const out = C.yaw + T.s * Math.PI / 2, gW = () => [T.gap[0], Y(T.gap[0], T.gap[1]), T.gap[1]];
+      if (T.k === 'out') {
+        const A = 0.14, B = 0.28, E = 0.44;
+        if (t < A) hop(this.seatW(), this.seatW(), 0, -1.42, C.yaw);
+        else if (t < B) { const k = ease((t - A) / (B - A)); hop(this.seatW(), gW(), k, -1.42 * (1 - k), lerp(C.yaw, C.yaw + G.angDiff(C.yaw, out), k)); }
+        else if (t < E && !(inp && (Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3))) { walkTo(T.gap, T.out, (t - B) / (E - B), Math.hypot(T.out[0] - T.gap[0], T.out[1] - T.gap[1]) / (E - B)); if (t > B + 0.06) C.closeDoor(T.i); }
+        else { if (t < E) { this.x = lerp(T.gap[0], T.out[0], (t - B) / (E - B)); this.z = lerp(T.gap[1], T.out[1], (t - B) / (E - B)); } else { this.x = T.out[0]; this.z = T.out[1]; } this.y = Y(this.x, this.z); this.vel = this.sp; this.hopPose = null; this.tr = null; C.closeDoor(T.i); return false; }
+        return true;
+      }
+      // 上车
+      const W0 = T.walk, P = T.path;
+      if (t < W0) {
+        if (W0 - t < 0.16) C.openDoor(T.i);
+        let d = (t / W0) * T.len, k = 1; while (k < P.length - 1 && d > Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1])) { d -= Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); k++; }
+        const seg = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]) || 1; walkTo(P[k - 1], P[k], Math.min(1, d / seg), T.len / W0); return true;
+      }
+      C.openDoor(T.i); if (!T.at) { if (C.door[T.i] < 0.7) { this.sp = 0; this.hopPose = null; return true; } T.at = t; }   // 门还没开到位就在门后等一下（通常不到一帧）
+      const u = t - T.at, A = 0.1, B = 0.24, last = P[P.length - 1];
+      if (u < A) { walkTo(last, T.gap, u / A, Math.hypot(T.gap[0] - last[0], T.gap[1] - last[1]) / A); return true; }
+      if (u < B) { const k = ease((u - A) / (B - A)); hop(gW(), this.seatW(), k, -1.42 * k, lerp(out + Math.PI, out + Math.PI + G.angDiff(out + Math.PI, C.yaw), k)); return true; }
+      this.tr = null; this.hopPose = null; this.mode = 'drive'; C.closeDoor(T.i); return false;
+    },
     sit(spot) { this.mode = 'sit'; this.sitAt = spot; this.x = spot.x; this.z = spot.z; this.yaw = spot.yaw; },
     stand() { this.mode = 'walk'; this.sitAt = null; },
     // 招手（#141）：13 米内停着的露营者都会回应；每次成功都记进路书并给一句提示，没人时说清楚为什么不算
@@ -214,7 +277,7 @@
     },
     // #158：长按 F 打开表情轮。表情只是动作和气泡，附近的露营者会回应，不影响收入
     emote(k) {
-      const E = G.EMOTES.find(e => e.k === k); if (!E || this.mode === 'drive') return;
+      const E = G.EMOTES.find(e => e.k === k); if (!E || this.mode === 'drive' || this.tr) return;
       if (k === 'wave') { this.doWave(); return; }
       if (this.mode === 'sit') this.stand();
       this.emo = { k, t: E.dur, dur: E.dur }; G.UI.say('driver', E.say, 1.6); G.A.play(k === 'laugh' || k === 'jump' ? 'chime' : 'pop');
@@ -222,6 +285,8 @@
       if (k === 'heart') for (let i = 0; i < 6; i++) G.P.spawn({ x: this.x + (rnd() - 0.5) * 0.6, y: this.y + 1.6, z: this.z + (rnd() - 0.5) * 0.6, vy: 0.8 + rnd() * 0.5, life: 1.4, s0: 0.13, s1: 0.04, col: [1, 0.5, 0.58], a: 0.95, add: true, wob: 0.6 });
     },
     update(dt, inp) {
+      if (this.tr && this.trTick(dt, inp)) { this.t += dt; this.wave = Math.max(0, this.wave - dt); return; }
+      if (this.mode === 'drive') return;
       this.t += dt; if (this.emo) { this.emo.t -= dt; if (this.emo.t <= 0 || Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.emo = null; } this.wave = Math.max(0, this.wave - dt); this.hop = Math.max(0, (this.hop || 0) - dt);
       this.eyeT -= dt; if (this.eyeT < 0) { this.blink = 0.13; this.eyeT = 2 + rnd() * 3; } this.blink -= dt;
       if (this.mode === 'sit') { this.sp = 0; this.y = this.groundY(this.x, this.z); if (Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.stand(); return; }
@@ -252,7 +317,10 @@
     draw(env) {
       if (this.mode === 'drive') return;
       const ch = G.MD.chars[0], night = env.night; let pose, y = this.y, base;
-      if (this.mode === 'sit') {
+      if (this.hopPose) {   // 上下车时跨进跨出：坐姿 ↔ 站姿之间过渡
+        const h = this.hopPose; pose = { legL: h.legs, legR: h.legs, blink: this.blink > 0, handL: [0.22, 0.62, 0.3], handR: [-0.22, 0.62, 0.3], headYaw: 0, headPitch: -0.05 };
+        base = M.chain(M.trans(h.x, h.y, h.z), M.rotY(h.yaw));
+      } else if (this.mode === 'sit') {
         pose = { legL: -1.35, legR: -1.35, headYaw: Math.sin(this.t * 0.5) * 0.35, headPitch: -0.12 + Math.sin(this.t * 0.8) * 0.05, bob: Math.sin(this.t * 1.6) * 0.008, blink: this.blink > 0, handL: [0.2, 0.42, 0.28], handR: [-0.2, 0.42, 0.28] };
         base = M.chain(M.trans(this.x, y + (this.sitAt.h || 0.3), this.z), M.rotY(this.yaw));
       } else {
