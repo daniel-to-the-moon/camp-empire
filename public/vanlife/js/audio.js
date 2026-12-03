@@ -36,6 +36,8 @@
       try {
         switch (name) {
           case 'horn': this.tone(466, 0.16, 'square', 0.07); this.tone(587, 0.16, 'square', 0.06); this.tone(466, 0.22, 'square', 0.07, 0.2); this.tone(587, 0.22, 'square', 0.06, 0.2); break;
+          case 'doorOpen': this.tone(1250, 0.035, 'square', 0.025); this.noise(0.07, 2600, 0.07); break;   // 门锁“咔”
+          case 'doorShut': this.noise(0.16, 420, 0.42); this.tone(105, 0.15, 'sine', 0.2, 0, 62); break;     // 关门“砰”
           case 'tick': this.tone(1400, 0.03, 'square', 0.02); break;
           case 'pop': this.tone(420, 0.09, 'sine', 0.12, 0, 700); break;
           case 'fob': this.tone(1900, 0.07, 'square', 0.05); this.tone(1900, 0.07, 'square', 0.05, 0.16); break;

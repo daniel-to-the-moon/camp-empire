@@ -79,3 +79,44 @@ test('gpt-discuss.yml：评审任务只读、发评论任务不跑模型，并�
   assert.match(post, /^ {6}issues: write$/m);
   assert.doesNotMatch(post, /uses: openai\/codex-action/);
 });
+
+test('Grok（--agent grok）：grok 标签首评；@grok 点名在讨论或 grok 标签 issue 下有效；不随 discussion 自动跑', () => {
+  const g = (ev, e) => gate(ev, e, 'grok');
+  assert.equal(g('issues', { action: 'labeled', label: { name: 'grok' }, issue: issue(['grok']) }).mode, 'first');
+  assert.equal(g('issues', { action: 'labeled', label: { name: 'discussion' }, issue: issue(['discussion']) }).run, false);
+  const ev = (body, labels = ['discussion'], user) => ({ action: 'created', issue: issue(labels), comment: { ...comment(body, user), id: 7 } });
+  const m = g('issue_comment', ev('@grok 算一下停靠费'));
+  assert.equal(m.mode, 'mention');
+  assert.equal(m.comment, 7);
+  assert.equal(g('issue_comment', ev('请 @Grok 看看', ['grok'])).run, true);
+  assert.equal(g('issue_comment', ev('@grok', ['bug'])).run, false);
+  assert.equal(g('issue_comment', ev('@gpt 看看')).run, false); // 点名 GPT 不触发 Grok
+  assert.equal(g('issue_comment', ev('a@grok.com')).run, false);
+  assert.equal(g('issue_comment', ev('执行者：Grok（以 daniel-to-the-moon 身份）\n… @grok')).run, false);
+  assert.equal(g('issue_comment', ev('@grok', ['discussion'], { login: 'github-actions[bot]', type: 'Bot' })).run, false);
+  // GPT 的判定不受影响：@grok 不触发 GPT，grok 标签也不触发 GPT 首评
+  assert.equal(gate('issue_comment', ev('@grok 看看')).run, false);
+  assert.equal(gate('issues', { action: 'labeled', label: { name: 'grok' }, issue: issue(['grok']) }).run, false);
+  assert.throws(() => gate('issues', {}, 'nobody'));
+});
+
+test('grok-discuss.yml：只读评审、走 xAI 端点、按 grok 去重标记发帖', () => {
+  const yml = readFileSync(join(HERE, '../../.github/workflows/grok-discuss.yml'), 'utf8');
+  const job = (name) => yml.match(new RegExp(`^  ${name}:\\n((?:(?: {4,}.*)?\\n)*)`, 'm'))?.[1] ?? '';
+  const review = job('review');
+  const post = job('post');
+  assert.ok(review && post, '缺少 review 或 post 任务');
+  assert.match(review, /^ {6}contents: read$/m);
+  assert.doesNotMatch(review, /: write$/m);
+  assert.match(review, /discuss-gate\.mjs "\$\{\{ github\.event_name \}\}" "\$GITHUB_EVENT_PATH" --agent grok/);
+  assert.match(review, /discuss-build\.mjs .*--agent grok/);
+  assert.match(review, /--header scripts\/devloop\/grok-discuss-prompt\.md/);
+  assert.match(review, /node scripts\/devloop\/gpt-agent\.mjs --mode read /);
+  assert.match(review, /OPENAI_API_KEY: \$\{\{ secrets\.XAI_API_KEY \}\}/);
+  assert.match(review, /GPT_RESPONSES_ENDPOINT: \$\{\{ vars\.GROK_RESPONSES_ENDPOINT \|\| 'https:\/\/api\.x\.ai\/v1\/responses' \}\}/);
+  assert.match(review, /MODEL: \$\{\{ vars\.GROK_MODEL \}\}/);
+  assert.match(yml, /^concurrency:\n {2}group: grok-discuss-/m);
+  assert.match(post, /^ {6}issues: write$/m);
+  assert.match(post, /<!-- grok-discuss:review run=%s -->/);
+  assert.match(post, /\^执行者：Grok/);
+});
