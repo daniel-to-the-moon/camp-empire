@@ -272,12 +272,12 @@
     drawWorld(env, dt); C.draw(env, driving); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
     let cam = G.Cam.update(dt);
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
-    if (!G.playing || G.snapReq) {
-      // 开场展示 / 拍卡片：绕着车的前侧方
-      showT += dt; const foot = G.snapReq && !driving, F = foot ? { x: Me.x, z: Me.z, yaw: Me.yaw, rootY: Me.y - 0.4 } : C;
-      const a = G.snapReq ? F.yaw + 0.75 : C.yaw + 0.9 + Math.sin(showT * 0.25) * 0.5, r = foot ? 6.5 : G.snapReq ? 10.5 : 12, px = F.x + Math.sin(a) * r, pz = F.z + Math.cos(a) * r;
-      const wide = innerWidth > 760 && !G.snapReq, rx = Math.cos(a), rz = -Math.sin(a), sh = wide ? -3.2 : 0;
-      cam = { pos: [px, Math.max(F.rootY, G.W.h(px, pz)) + (foot ? 2.6 : G.snapReq ? 3.4 : 4.2), pz], target: [F.x + rx * sh, F.rootY + 1.3, F.z + rz * sh], fov: 0.8, near: 0.3, focus: [F.x, F.rootY, F.z], shadowExt: 46 };
+    if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）
+    else if (!G.playing) {
+      // 开场展示：绕着车的前侧方
+      showT += dt; const a = C.yaw + 0.9 + Math.sin(showT * 0.25) * 0.5, r = 12, px = C.x + Math.sin(a) * r, pz = C.z + Math.cos(a) * r;
+      const wide = innerWidth > 760, rx = Math.cos(a), rz = -Math.sin(a), sh = wide ? -3.2 : 0;
+      cam = { pos: [px, Math.max(C.rootY, G.W.h(px, pz)) + 4.2, pz], target: [C.x + rx * sh, C.rootY + 1.3, C.z + rz * sh], fov: 0.8, near: 0.3, focus: [C.x, C.rootY, C.z], shadowExt: 46 };
     }
     G.R.flush(cam, env, G.P, time);
     if (G.snapReq) { const cb = G.snapReq; G.snapReq = null; try { cb(G.R.canvas); } catch (e) { console.error(e); } }

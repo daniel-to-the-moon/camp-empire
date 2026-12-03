@@ -347,6 +347,60 @@
     }
   };
 
+  /* ---------- 拍卡片的机位（#167 第 1 点）----------
+     主体是车：机位放在车背离陪衬物（火塘、镜湖、补给站……）的一侧，陪衬物当背景；逐个候选做遮挡检测，取第一个通过的。
+     检测：机位不在自己车里、不在建筑或来访车里；视线不被地形、建筑、来访车挡住；陪衬物不被自己的车挡住。
+     人离车 30 m 以外才退回以人为中心。裁切框的水平半角固定 0.5 rad，竖屏也能装下整台车。 */
+  G.photoAnchors = function () { const W = G.W; return [
+    { id: 'camp', x: W.FIRE.x, z: W.FIRE.z, r: 32 }, { id: 'lake', x: W.LAKE.x, z: W.LAKE.z, r: 60 }, { id: 'town', x: W.SHOP.x, z: W.SHOP.z, r: 40 },
+    { id: 'mill', x: W.WINDMILL.x, z: W.WINDMILL.z, r: 45 }, { id: 'hill', x: W.HILL.x, z: W.HILL.z, r: 30 }, { id: 'woods', x: W.WOODS.x, z: W.WOODS.z, r: 30 }]; };
+  G.photoCam = function () {
+    const C = G.Car, Me = G.Me, W = G.W, S = G.S, cv = G.R.canvas, driving = Me.mode === 'drive';
+    const fov = 2 * Math.atan(Math.tan(0.5) / Math.min(1.31, cv.width / Math.max(1, cv.height)));
+    const hint = G.snapHint; G.snapHint = null;
+    const H = G.MD.vans[S.variant].H, guests = G.Guests.list.filter(e => e.st !== 'empty');
+    const inBox = (x, z, cx, cz, yaw, hw, hd) => { const dx = x - cx, dz = z - cz, c = Math.cos(yaw), s = Math.sin(yaw); return Math.abs(dx * c - dz * s) <= hw && Math.abs(dx * s + dz * c) <= hd; };
+    const ground = (x, z) => Math.max(W.h(x, z), W.WATER + 0.3);
+    const camAt = (cx, cz, a, r, hc) => { const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; return [x, ground(x, z) + hc, z]; };
+    const okPos = (p) => { if (inBox(p[0], p[2], C.x, C.z, C.yaw, 1.65, 3.4)) return false; const q = W.push(p[0], p[2], 0.8); if (q[0] || q[1]) return false; return !guests.some(e => inBox(p[0], p[2], e.x, e.z, e.yaw, 1.65, 3.4)); };
+    const clear = (p, q, own) => {
+      const skip = W.boxes.filter(b => inBox(q[0], q[2], b.x, b.z, b.rot, b.hw, b.hd));   // 目标本身是建筑时，别让它挡自己
+      for (let i = 1; i <= 12; i++) { const t = i / 12 * 0.9, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t, z = p[2] + (q[2] - p[2]) * t;
+        if (y < W.h(x, z) + 0.25) return false;
+        if (y < 5 && W.boxes.some(b => skip.indexOf(b) < 0 && inBox(x, z, b.x, b.z, b.rot, b.hw, b.hd))) return false;
+        if (y < 3.1 && guests.some(e => inBox(x, z, e.x, e.z, e.yaw, 1.05, 2.8))) return false;
+        if (own && y < C.rootY + H + 0.1 && inBox(x, z, C.x, C.z, C.yaw, 1.2, 2.95)) return false; }
+      return true; };
+    const mk = (pos, target, tier, F) => (G.lastPhotoCam = { pos, target, fov, near: 0.3, focus: [F.x, F.rootY, F.z], shadowExt: 46, tier });
+    if (!driving && Math.hypot(Me.x - C.x, Me.z - C.z) > 30) {   // 人像退路
+      const F = { x: Me.x, z: Me.z, rootY: Me.y - 0.4 }, tgt = [Me.x, Me.y + 0.9, Me.z];
+      for (const th of [0.75, -0.75, 2.4, -2.4, Math.PI]) { const pos = camAt(Me.x, Me.z, Me.yaw + th, 6.5, 2.2); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'portrait', F); }
+      return mk([Me.x + 0.5, Me.y + 14, Me.z + 0.5], [Me.x, Me.y, Me.z], 'top', F);
+    }
+    const V = { x: C.x, z: C.z, yaw: C.yaw, rootY: C.rootY }, all = G.photoAnchors();
+    let O = hint && all.find(a => a.id === hint) || null;
+    if (!O) { let best = 1; for (const a of all) { const k = Math.hypot(V.x - a.x, V.z - a.z) / a.r; if (k <= best) { best = k; O = a; } } }
+    const fx = Math.sin(V.yaw), fz = Math.cos(V.yaw), rx = Math.cos(V.yaw), rz = -Math.sin(V.yaw);
+    const corners = [[2.8, 1.05], [2.8, -1.05], [-2.8, 1.05], [-2.8, -1.05]].map(([f, r]) => [V.x + fx * f + rx * r, V.z + fz * f + rz * r]);
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    if (O) {
+      O.y = O.id === 'lake' ? W.WATER : W.h(O.x, O.z);
+      const d = Math.hypot(V.x - O.x, V.z - O.z), phi = Math.atan2(V.x - O.x, V.z - O.z);
+      const s0 = Math.cos(phi + 0.6 - V.yaw) >= Math.cos(phi - 0.6 - V.yaw) ? 1 : -1;
+      for (const dl of (d < 12 ? [1.25, 0.95, 1.57, 0.6] : [0.6, 0.95, 0.35, 1.25])) for (const s of [s0, -s0]) for (const r of [8, 9.5, 11, 13, 15]) {
+        const pos = camAt(V.x, V.z, phi + s * dl, r, 2.2), bc = Math.atan2(V.x - pos[0], V.z - pos[2]);
+        let lo = 0, hi = 0; for (const p of corners.concat([[O.x, O.z]])) { const b = wrap(Math.atan2(p[0] - pos[0], p[1] - pos[2]) - bc); lo = Math.min(lo, b); hi = Math.max(hi, b); }
+        if (hi - lo > 0.88) continue;
+        const aim = bc + (lo + hi) / 2, dist = Math.hypot(V.x - pos[0], V.z - pos[2]), tgt = [pos[0] + Math.sin(aim) * dist, V.rootY + 1.3, pos[2] + Math.cos(aim) * dist];
+        if (okPos(pos) && clear(pos, tgt, false) && clear(pos, [O.x, O.y + 0.6, O.z], true)) return mk(pos, tgt, 'anchor', V);
+      }
+    }
+    const tgt = [V.x, V.rootY + 1.3, V.z];
+    for (const th of [-0.75, 0.75, -2.4, 2.4, -1.57, 1.57]) { const pos = camAt(V.x, V.z, V.yaw + th, 9.5, 2.2); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'van', V); }
+    for (let k = 0; k < 8; k++) { const pos = camAt(V.x, V.z, V.yaw - 0.75 + k * Math.PI / 4, 7, 9); if (okPos(pos)) return mk(pos, tgt, 'high', V); }
+    return mk([V.x + 0.5, V.rootY + 14, V.z + 0.5], [V.x, V.rootY + 1, V.z], 'top', V);
+  };
+
   /* ---------- 鸟 ---------- */
   G.Birds = {
     list: [], init() { for (let i = 0; i < 7; i++) this.list.push({ a: rnd() * 6.28, r: 26 + rnd() * 30, h: 14 + rnd() * 8, sp: 0.16 + rnd() * 0.1, cx: -10 + rnd() * 30, cz: rnd() * 30, scare: 0, ph: rnd() * 6 }); },

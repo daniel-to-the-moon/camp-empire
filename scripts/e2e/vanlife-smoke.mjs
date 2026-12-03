@@ -248,6 +248,45 @@ await step('直达入口（#159 提案）：带参数的链接进沙盒，不读
   expect(r.formal === before, '沙盒动了正式存档');
 });
 
+// —— v0.6：拍卡片机位（#167 第 1 点）——
+await step('拍卡片：机位不落进车里，整台车和背景都在裁切框里（家位 / 补给站 / 镜湖 × 开车 / 下车，#167）', async () => {
+  const { writeFileSync } = await import('node:fs');
+  for (const vp of [{ width: 1280, height: 800 }, { width: 360, height: 740 }]) {
+    await page.setViewportSize(vp); await page.waitForTimeout(400);
+    for (const id of ['home', 'shop', 'lake']) for (const foot of [false, true]) {
+      if (vp.width < 400 && (id !== 'home' || foot)) continue;   // 竖屏只拍家位开车一张
+      const r = await ev(([id, foot]) => {
+        G.UI.close && G.UI.close(); Vanilo.goto(id); const C = G.Car; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true);
+        if (foot) {   // 复现原 bug：人在车旁约 6 m，朝向 +0.75 rad 正好指向车
+          G.Me.exitVan(); const a = C.yaw - 1.2, Me = G.Me; Me.x = C.x + Math.sin(a) * 6; Me.z = C.z + Math.cos(a) * 6;
+          Me.yaw = Math.atan2(C.x - Me.x, C.z - Me.z) - 0.75;
+        }
+        const cam = G.photoCam(), H = G.MD.vans[G.S.variant].H, p = cam.pos, t = cam.target;
+        const dx = p[0] - C.x, dz = p[2] - C.z, c = Math.cos(C.yaw), s = Math.sin(C.yaw), lx = dx * c - dz * s, lz = dx * s + dz * c;
+        const inside = Math.abs(lx) <= 1.05 && Math.abs(lz) <= 2.8 && p[1] <= C.rootY + H;
+        // 投影：裁切框 680:520，水平半角 0.5 rad
+        let f = [t[0] - p[0], t[1] - p[1], t[2] - p[2]]; const fl = Math.hypot(...f); f = f.map(v => v / fl);
+        let rr = [-f[2], 0, f[0]]; const rl = Math.hypot(...rr); rr = rr.map(v => v / rl); const up = [rr[1] * f[2] - rr[2] * f[1], rr[2] * f[0] - rr[0] * f[2], rr[0] * f[1] - rr[1] * f[0]];
+        const tx = Math.tan(0.5), ty = tx / 1.31, out = [];
+        const fx = Math.sin(C.yaw), fz = Math.cos(C.yaw), rx = Math.cos(C.yaw), rz = -Math.sin(C.yaw), pts = [];
+        for (const a of [2.8, -2.8]) for (const b of [1.05, -1.05]) for (const y of [0.1, H]) pts.push([C.x + fx * a + rx * b, C.rootY + y, C.z + fz * a + rz * b]);
+        if (id === 'home') pts.push([G.W.FIRE.x, G.W.FIRE.y + 0.3, G.W.FIRE.z]);
+        for (const q of pts) { const v = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], d = v[0] * f[0] + v[1] * f[1] + v[2] * f[2], x = (v[0] * rr[0] + v[2] * rr[2]) / d, y = (v[0] * up[0] + v[1] * up[1] + v[2] * up[2]) / d;
+          if (!(d > 0 && Math.abs(x) <= tx * 0.98 && Math.abs(y) <= ty * 0.98)) out.push(q.map(n => n.toFixed(1)).join(',')); }
+        window.__ph = null; G.snapReq = (cv) => { window.__ph = cv.toDataURL('image/jpeg', 0.8); };
+        return { tier: cam.tier, inside, out, pos: p.map(n => +n.toFixed(1)) };
+      }, [id, foot]);
+      await page.waitForFunction(() => window.__ph, null, { timeout: 5000 });
+      const u = await ev(() => window.__ph); writeFileSync(join(out, `28-photo-${id}-${foot ? 'foot' : 'drive'}${vp.width < 400 ? '-portrait' : ''}.jpg`), Buffer.from(u.split(',')[1], 'base64'));
+      const tag = `${id}/${foot ? '下车' : '开车'}/${vp.width}`;
+      expect(!r.inside, tag + ' 机位在车里 ' + JSON.stringify(r.pos));
+      expect(r.tier === 'anchor' || r.tier === 'van', tag + ' 掉到了 ' + r.tier);
+      expect(!r.out.length, tag + ' 有点出框 ' + r.out.join(' ｜ '));
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
 // —— v0.5：字体与英文版 ——
 await step('字体：标题换成思源宋体，不再加载旧的两款', async () => {
   const r = await ev(() => ({ d: getComputedStyle(document.documentElement).getPropertyValue('--display'), links: [...document.querySelectorAll('link[href*="fonts.googleapis"]')].map(l => l.href).join(' ') }));
