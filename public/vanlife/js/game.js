@@ -1,5 +1,6 @@
 /* Vanilo · 养成：存档、时钟、露营者停靠与待收取、升级、第一天引导、今天想做的事、路书日记、技能卡、图鉴、印章
    v0.4：没有主线。引导只有第一天、可跳过、不给金币；之后只有可做可不做的小事。金币只来自铁皮罐和每日礼物，只用来买装备。
+   #178（用户拍板）：金币多了第三个来处：捎露营者去景点的拼车费（ride.js：8 金起步 + 每 10 m 1 金，单程封顶 30 金，到达才付，直接加金币）。
    数值全部是提案值；结构沿用 camp-empire 的讨论：开局 1000 金、停靠费 10 金/小时、12 小时封顶、
    离开后进“待收取”、上限 1300 金、7 日连登梯度、不没收不催促。游戏内 1 小时 = 现实 20 秒。 */
 'use strict';
@@ -137,7 +138,7 @@
       if (S.receipts.length > 24) S.receipts.length = 24;
     },
     arrive(e, sum) {
-      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.teaed = false; e.story = ''; e.invite = null; e.act = null; e.calledCar = 0; e.tourAt = e.g.stay * (0.6 + rnd() * 0.2); e.toured = false;
+      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.teaed = false; e.story = ''; e.invite = null; e.act = null; e.rb = null; e.hold = null; e.asked = false; e.calledCar = 0; e.tourAt = e.g.stay * (0.6 + rnd() * 0.2); e.toured = false;
       const k = e.g.variant + '-' + e.g.paint; const isNew = !S.dex[k]; S.dex[k] = (S.dex[k] || 0) + 1; S.stats.guests++;
       if (sum) sum.arrivals++; if (isNew && !sum && S.diary.filter(n => n.d === S.day && n.k === 'dex').length < 2) G.note('dex', 'dex', { paint: e.g.paint, variant: e.g.variant });   // 一天最多记两款新车，免得日记被刷屏
       if (Object.keys(S.dex).length >= 5 && !S.cards.carfan) G.grantCard('carfan');
@@ -174,7 +175,7 @@
     blocked(e, nx, nz) {
       const C = G.Car, M = G.Me;
       if (Math.hypot(C.x - nx, C.z - nz) < 4.6 && Math.hypot(C.x - e.x, C.z - e.z) > Math.hypot(C.x - nx, C.z - nz) - 0.01) return true;
-      if (M.mode !== 'drive' && Math.hypot(M.x - nx, M.z - nz) < 2.6) return true;
+      if (M.mode !== 'drive' && M.mode !== 'ride' && Math.hypot(M.x - nx, M.z - nz) < 2.6) return true;   // 坐在副驾上的你不会拦住载你的车（#178）
       for (const o of this.list) if (o.act && Math.hypot(o.hx - nx, o.hz - nz) < 2.6) return true;
       for (const o of this.list) {
         if (o === e || o.st === 'empty' || o.st === 'parked' || o.st === 'sight') continue;
@@ -197,7 +198,8 @@
           const tgt = e.path[e.pi + 1]; if (!tgt) { if (e.st === 'arriving' || e.st === 'returning') { e.st = 'parked'; e.v = 0; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; G.A.play('pop'); } else if (e.st === 'touring') { e.st = 'sight'; e.v = 0; e.tourT = 25 + rnd() * 15; } else { e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); } continue; }
           const rev = e.path[e.pi][2] === 1 && tgt[2] === 1, sp = rev ? 2.2 : TOURING[e.st] && !W().inCamp(e.x, e.z) ? 7 : 4.2, dx = tgt[0] - e.x, dz = tgt[1] - e.z, d = Math.hypot(dx, dz);
           const step = sp * dt, nx = e.x + dx / (d || 1) * Math.min(step, d), nz = e.z + dz / (d || 1) * Math.min(step, d);
-          if (this.blocked(e, nx, nz)) { e.v = 0; e.brake = true; }
+          if (e.hold && G.Ride.holdTick(e, dt)) { /* 靠边打双闪等搭车的人（ride.js） */ }
+          else if (this.blocked(e, nx, nz)) { e.v = 0; e.brake = true; }
           else {
             e.brake = false; e.v = rev ? -sp : sp; e.rev = rev;
             if (d > 0.01) { const want = Math.atan2(dx, dz) + (rev ? Math.PI : 0); e.yaw += G.angDiff(e.yaw, want) * Math.min(1, dt * 6); }
@@ -208,16 +210,16 @@
         else if (e.st === 'sight') { e.t -= dm; e.v = 0; e.tourT -= dt; if (e.tourT <= 0) { e.st = 'returning'; e.path = e.backPath; e.pi = 0; } }
         else if (e.st === 'parked') {
           if (e.tourAt == null) e.tourAt = e.t * 0.8;
-          if (!e.toured && !e.act && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
+          if (!e.toured && !e.act && !e.rb && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
           if (!e.act) e.t -= dm; e.v = 0;   // 一起做事的时候不会开走
-          if (e.t <= 0 && !e.act) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toast(e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar')); G.UI.dirty = true; }
+          if (e.t <= 0 && !e.act && !G.Ride.busy(e)) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toast(e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar')); G.UI.dirty = true; }
         }
         if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); }
       }
     },
     // 开车去营地附近转一圈；全场同时只放一辆出去
     startTour(e, id) {
-      if (e.st !== 'parked' || e.act || this.list.some(o => TOURING[o.st])) return false;
+      if (e.st !== 'parked' || e.act || G.Ride.busy(e) || this.list.some(o => TOURING[o.st])) return false; e.hold = null;
       if (!id) { const dusk = G.S.clock > 16.8 && G.S.clock < 19.7; id = rnd() < (dusk ? 0.75 : 0.5) ? 'lake' : 'town'; }
       const tp = tourPaths(e.p, id); if (!tp) return false;
       e.st = 'touring'; e.path = tp.out; e.pi = 0; e.backPath = tp.ret; e.tour = { id, len: tp.len }; e.toured = true; e.invite = null;
@@ -232,11 +234,13 @@
         const hy = G.W.h(e.x, e.z), k = e.pop < 1 ? 0.6 + 0.4 * e.pop : 1;
         const bob = moving ? Math.sin(e.tw * 9) * 0.012 : 0;
         const v = { x: e.x, y: hy, z: e.z, yaw: e.yaw, bodyY: bob + (k - 1) * 0.4, pitch: 0, roll: moving ? Math.sin(e.tw * 5) * 0.006 : 0, spin: e.spin, steer: 0, variant: g.variant, paint: G.paintOf(g.paint), up: g.up, awning: home ? 1 : 0, campSet: home, night,
-          lights: { head: moving && night > 0.35, tail: moving && night > 0.35, brake: moving && e.brake, rev: moving && e.rev && !e.brake, tl: false, tr: false, dome: !moving && night > 0.5 ? 1 : 0 } };
-        G.drawVan(v);
+          lights: { head: moving && night > 0.35, tail: moving && night > 0.35, brake: moving && e.brake, rev: moving && e.rev && !e.brake, tl: !!e.hold && moving && Math.sin(e.tw * 9) > 0, tr: !!e.hold && moving && Math.sin(e.tw * 9) > 0, dome: !moving && night > 0.5 ? 1 : 0 } };
+        G.drawVan(v); e.bodyM = v.bodyM;
+        if (G.Ride.on === e) G.Ride.drawRider(v.bodyM, night);   // 搭车的你坐在副驾（#178）
         const ch = G.MD.chars[g.ch];
         if (moving) { G.drawChar(ch, M.chain(v.bodyM, M.trans(0.45, 0.58, 0.85)), { legL: -1.4, legR: -1.4, handL: [0.2, 0.8, 0.55], handR: [-0.2, 0.8, 0.55] }, 0.12 + night * 0.2); }
         else if (e.act) G.actDrawGuest(e, ch, night);
+        else if (e.rb) G.Ride.drawGuest(e, ch, night);   // 想搭你车的露营者：走到路边、上你的副驾（#178）
         else {
           const cp = this.charPos(e), fy = G.W.h(cp[0], cp[1]); let yaw = e.yaw + Math.PI / 2 + Math.sin(e.tw * 0.3) * 0.5;
           const P = G.Me.mode === 'drive' ? G.Car : G.Me, dd = Math.hypot(P.x - cp[0], P.z - cp[1]);
@@ -273,7 +277,7 @@
     const mine = S.equip;
     for (const e of G.Guests.list) {
       if (e.st !== 'parked' || e.met || !e.g) { e.invite = null; continue; }
-      if (e.act) continue;   // 正在一起做，别换题
+      if (e.act || e.rb) continue;   // 正在一起做，别换题；搭你车的时候也不邀请
       const theirs = e.g.cards; let inv = null;
       for (const r of RULES) {
         if (!r.when()) continue; let c = 0;   // 1 你的卡 × 对方的卡，2 对方的卡 × 你的卡，3 只因为你的卡，4 只因为对方的卡
