@@ -278,23 +278,25 @@ await step('水电 2：驾驶 60 秒、开关路书、离线 9 小时，三项�
     G.UI.openBook(0); G.UI.close(); G.catchUp(9 * 3600); const o = { ...S.rv }; if (sol) S.up.solar = sol; S.fuel = f0; return o; });
   expect(r.fresh === 50 && r.grey === 20 && r.batt === 60, '自己变了 ' + JSON.stringify(r));
 });
-await step('水电 3：洗杯子 −3/+3，烧水 −1 L/−2%，同一夜暖灯只扣一次（#177）', async () => {
+await step('水电 3：车厢里洗澡、做饭按事计量；火塘煮咖啡用清水；天黑车里暖灯自己亮、一晚只算一次（#186）', async () => {
   await rvSet({ fresh: 50, grey: 10, batt: 50, lampDay: 0 });
-  const r = await ev(() => { G.S.clock = 21; const o = []; G.rvAct('wash'); o.push([G.S.rv.fresh, G.S.rv.grey, G.S.rv.batt]); G.rvAct('kettle'); o.push([G.S.rv.fresh, G.S.rv.grey, G.S.rv.batt]); G.rvAct('lamp'); G.rvAct('lamp'); G.S.clock = 2; G.S.day++; G.rvAct('lamp'); G.S.day--; o.push([G.S.rv.fresh, G.S.rv.grey, G.S.rv.batt]); G.S.clock = 10; return o; });
-  expect(JSON.stringify(r) === '[[47,13,50],[46,13,48],[46,13,44]]', JSON.stringify(r));
+  const r = await ev(() => { const rv = G.S.rv, o = [], snap = () => o.push([rv.fresh, rv.grey, rv.batt]); G.S.clock = 15; G.rvAct('shower'); snap(); G.rvAct('cook'); snap(); G.rvAct('coffee'); snap();
+    G.Me.mode = 'drive'; G.rvAutoLamp(); G.S.clock = 21; G.rvAutoLamp(); G.rvAutoLamp(); G.S.clock = 2; G.S.day++; G.rvAutoLamp(); G.S.day--; snap(); const last = G.rvLast; G.S.clock = 10; return { o, last: last && last.k }; });
+  expect(JSON.stringify(r.o) === '[[38,22,48],[36,23,45],[35,24,45],[35,24,41]]' && r.last === 'lamp', JSON.stringify(r));
 });
-await step('水电 4：归零也不禁用：三个按钮都能按、数值不越界、车照常开（#177）', async () => {
+await step('水电 4：归零也不禁用：车厢里两件事都能做、按钮不写扣量、数值不越界、车照常开（#186）', async () => {
   await parkHome(); await rvSet({ fresh: 0, grey: 80, batt: 0, lampDay: 0 });
   await ev(() => { G.S.clock = 21; G.UI.openRV(); const o = G.UI.toast.bind(G.UI); window.__rvT = []; window.__rvToast = o; G.UI.toast = (t, k) => { window.__rvT.push(t); o(t, k); }; });
-  const a = await ev(() => ({ n: document.querySelectorAll('[data-rv]').length, dis: document.querySelectorAll('[data-rv][disabled]').length, red: [...document.querySelectorAll('.gauge .gb i')].some(i => /rgb\(2[0-9]{2}, [0-9]{1,2}, /.test(getComputedStyle(i).backgroundColor)), lamp: document.querySelector('[data-rv="lamp"]').closest('.item').querySelector('h4').textContent, kettle: document.querySelector('[data-rv="kettle"]').textContent }));
+  const a = await ev(() => ({ n: document.querySelectorAll('[data-rv]').length, dis: document.querySelectorAll('[data-rv][disabled]').length, red: [...document.querySelectorAll('.gauge .gb i')].some(i => /rgb\(2[0-9]{2}, [0-9]{1,2}, /.test(getComputedStyle(i).backgroundColor)), nums: /[−+-]\s?\d/.test(document.querySelector('#sheet .list').textContent), cook: document.querySelector('[data-rv="cook"]').closest('.item').querySelector('p').textContent }));
   await shot('40-rv-empty');
-  for (const k of ['wash', 'kettle', 'lamp']) await page.click(`[data-rv="${k}"]`);
+  for (const k of ['shower', 'cook']) await page.click(`[data-rv="${k}"]`);
+  await ev(() => G.rvAutoLamp());
   const b = await ev(() => ({ rv: { f: G.S.rv.fresh, g: G.S.rv.grey, b: G.S.rv.batt, k: G.S.rv.lampK }, t: window.__rvT.join('|'), open: G.UI.modal }));   // 软件渲染下点击慢，早的通知可能已经消失，改为记下发过的通知
   await ev(() => { G.UI.toast = window.__rvToast; });
   const c = await ev(() => { G.UI.close(); G.S.clock = 10; const C = G.Car; if (G.S.fuel < 20) G.S.fuel = 100; for (let i = 0; i < 60; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); const v = C.v; for (let i = 0; i < 40; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); return v; });
-  expect(a.n === 3 && a.dis === 0 && !a.red, '按钮被禁用或用了红色 ' + JSON.stringify(a)); expect(a.lamp === '点一盏蜡烛灯' && a.kettle === '用火塘的余火烧', '见底文案不对 ' + JSON.stringify(a));
+  expect(a.n === 2 && a.dis === 0 && !a.red && !a.nums, '按钮被禁用、用了红色或写了扣量 ' + JSON.stringify(a)); expect(a.cook === '电不够，用卡式炉。', '见底文案不对 ' + JSON.stringify(a));
   expect(b.rv.f === 0 && b.rv.g === 80 && b.rv.b === 0 && b.rv.k === 0.35 && b.open === 'rv', '越界或面板关了 ' + JSON.stringify(b));
-  expect(/灰水箱满了/.test(b.t) && /余火/.test(b.t) && /蜡烛灯/.test(b.t), '到头的文案没出来 ' + b.t); expect(c > 3, '车开不动 ' + c);
+  expect(/随车那桶水/.test(b.t) && /卡式炉/.test(b.t) && /蜡烛灯/.test(b.t), '到头的文案没出来 ' + b.t); expect(c > 3, '车开不动 ' + c);
 });
 await step('水电 5：家位水电桩按顺序：接电 → 添水 → 倒灰水 → 都好了；安顿进日记，开车自动拔线（#177）', async () => {
   expect(await parkHome(), '车没停进家位'); await rvSet({ fresh: 60, grey: 30, batt: 50, plug: false });
@@ -323,16 +325,26 @@ await step('水电 7：岸电在线 +20%/时、离线回来直接满；太阳能
     if (sol) S.up.solar = sol; S.clock = c0; r.batt = 70; return o; });
   expect(r.shore === 60 && r.shoreAway === 100 && r.day === 42 && r.night === 42 && r.away === 46 && r.noSolar === 40, JSON.stringify(r));
 });
-await step('水电 8：滑门边按 E 开水电面板（压过上车），面板里能上车；车左侧 E 还是上车（#177）', async () => {
+await step('水电 8：中门按 E：门滑开、镜头进车厢、面板在车厢画面上打开；洗澡后读数变；下车关门；去驾驶座能上车；车左侧 E 还是上车（#186）', async () => {
   await parkHome(); await rvSet({ fresh: 72, grey: 18, batt: 64 });
-  await ev(() => { const C = G.Car, Me = G.Me, c = Math.cos(C.yaw), s = Math.sin(C.yaw); G.S.clock = 15; Me.mode = 'walk'; Me.x = C.x - 1.45 * c - 0.2 * s; Me.z = C.z + 1.45 * s - 0.2 * c; });
-  const t = await prompt0(); await page.keyboard.press('e'); await page.waitForTimeout(200);
-  const m = await ev(() => ({ modal: G.UI.modal, g: document.querySelectorAll('.gauge').length, w: document.getElementById('sheet').scrollWidth <= document.getElementById('sheet').clientWidth + 1 })); await shot('40-rv-panel');
-  await page.click('#rvIn'); await page.waitForFunction(() => G.Me.mode === 'drive', null, { timeout: 4000 }).catch(() => {}); const inVan = await ev(() => ({ modal: G.UI.modal, mode: G.Me.mode }));
+  await ev(() => { const C = G.Car, Me = G.Me, c = Math.cos(C.yaw), s = Math.sin(C.yaw); G.S.clock = 15; G.rvLast = null; Me.mode = 'walk'; Me.x = C.x - 1.45 * c - 0.2 * s; Me.z = C.z + 1.45 * s - 0.2 * c; });
+  const t = await prompt0(); await page.keyboard.press('e'); await page.waitForFunction(() => G.UI.modal === 'rv', null, { timeout: 6000 }).catch(() => {}); await page.waitForTimeout(300);
+  const inCam = () => { const C = G.Car, p = G.Cam.pos, c = Math.cos(C.yaw), s = Math.sin(C.yaw), dx = p[0] - C.x, dz = p[2] - C.z; return Math.abs(c * dx - s * dz) < 1.0 && Math.abs(s * dx + c * dz) < 2.7 && p[1] - C.rootY > 1 && p[1] - C.rootY < 2.4; };
+  const m = await ev((f) => { const inCam = eval(f); return { modal: G.UI.modal, g: document.querySelectorAll('.gauge').length, w: document.getElementById('sheet').scrollWidth <= document.getElementById('sheet').clientWidth + 1, inside: G.Cam.inside, slide: G.Car.slide, gauge: !!(G.Car.rs && G.Car.rs.gauge), cam: inCam(), hud: getComputedStyle(document.getElementById('note')).display === 'none', prompts: G.UI.prompts.length }; }, '(' + inCam + ')');
+  await shot('40-rv-panel');
+  await page.click('[data-rv="shower"]'); await page.waitForTimeout(400); const mid = await ev(() => ({ modal: G.UI.modal, busy: !!(G.rvIn && G.rvIn.busy), inside: G.Cam.inside })); await shot('40-rv-shower');
+  await page.waitForFunction(() => G.UI.modal === 'rv', null, { timeout: 30000 }).catch(() => {});
+  const sh = await ev(() => ({ f: Math.round(G.S.rv.fresh), g: Math.round(G.S.rv.grey), b: Math.round(G.S.rv.batt), last: (document.getElementById('rvLast') || {}).textContent || '' }));
+  await page.click('#rvOut'); await page.waitForTimeout(700); const out = await ev(() => ({ modal: G.UI.modal, inside: G.Cam.inside, tgt: G.Car.slideTgt, hud: getComputedStyle(document.getElementById('note')).display !== 'none' }));
+  await page.keyboard.press('e'); await page.waitForFunction(() => G.UI.modal === 'rv', null, { timeout: 6000 }).catch(() => {});
+  await page.click('#rvDrive'); await page.waitForFunction(() => G.Me.mode === 'drive', null, { timeout: 4000 }).catch(() => {}); const inVan = await ev(() => ({ modal: G.UI.modal, mode: G.Me.mode, inside: G.Cam.inside }));
   await ev(() => { const C = G.Car, Me = G.Me, c = Math.cos(C.yaw), s = Math.sin(C.yaw); Me.mode = 'walk'; Me.x = C.x + 1.6 * c + 0.85 * s; Me.z = C.z - 1.6 * s + 0.85 * c; });
   const left = await prompt0(); await ev(() => { G.Me.mode = 'drive'; });
-  expect(t === '拉开中门看看水电', '门边的 E 是 ' + t); expect(m.modal === 'rv' && m.g === 3 && m.w, '面板没打开或横向溢出 ' + JSON.stringify(m));
-  expect(inVan.modal === null && inVan.mode === 'drive', '面板里的上车没用 ' + JSON.stringify(inVan)); expect(left === '上车', '车左侧的 E 是 ' + left);
+  expect(t === '拉开中门进车里', '门边的 E 是 ' + t); expect(m.modal === 'rv' && m.g === 3 && m.w && m.inside && m.slide > 0.9 && m.gauge && m.cam && m.hud && m.prompts === 0, '没进车厢或面板不对 ' + JSON.stringify(m));
+  expect(mid.modal === null && mid.busy && mid.inside, '洗澡时面板没收起 ' + JSON.stringify(mid));
+  expect(sh.f === 60 && sh.g === 30 && sh.b === 62 && /刚洗完澡/.test(sh.last), '洗澡后读数不对 ' + JSON.stringify(sh));
+  expect(out.modal === null && !out.inside && out.tgt === 0 && out.hud, '下车没关门或镜头没出来 ' + JSON.stringify(out));
+  expect(inVan.modal === null && inVan.mode === 'drive' && !inVan.inside, '去驾驶座没用 ' + JSON.stringify(inVan)); expect(left === '上车', '车左侧的 E 是 ' + left);
 });
 await step('水电 9：补给动机日志按低量区记 low / want，上限 60 条（#177）', async () => {
   const r = await ev(() => { const r = G.S.rv; r.log = []; r.plug = false; r.batt = 20; G.rvPlug(); r.fresh = 90; G.rvFill(); r.grey = 70; G.rvDrain(); const s = G.rvStats(); r.plug = false; for (let i = 0; i < 70; i++) G.rvLog('fill'); const n = r.log.length; r.log = []; return { s: { visits: s.visits, want: s.want, low: s.low, ks: s.rows.map(x => x.k + ':' + x.why).join(',') }, n }; });
@@ -513,7 +525,7 @@ await step('英文版：开场、驾驶、路书七页、补给站、说明、�
     const C = G.Car, S = G.S; for (let i = 0; i < 200; i++) { C.update(0.033, { th: 1, st: i % 60 < 30 ? 1 : -1, brake: false }, true); G.questTick(0.033); } C.horn(); G.cycleNav(); G.navShop(); G.Cam.cycle(); G.Cam.cycle(); C.toggleAwning(); G.goHome();
     for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.endGuide(true); G.Me.exitVan(); S.wood = 5; S.clock = 20.5; G.lightFire(); S.pending = 90; G.collect(); G.collect(); S.gold = 5000; G.buy('awning'); G.grantCard('stars'); G.W.STAMPS.forEach(s => G.stamp(s)); C.fob(); G.Me.doWave(); G.Me.emote('like');
     for (const g of G.Guests.list) if (g.st === 'empty') g.t = 0; for (let i = 0; i < 300; i++) G.Guests.update(0.5); G.encounters(10); for (const g of G.Guests.list) if (g.invite) G.meetNote(g, g.invite); for (const g of G.Guests.list) if (g.st === 'parked') g.t = 0; for (let i = 0; i < 200; i++) G.Guests.update(0.5); G.rollWishes(); G.UI.dirty = true;
-    Object.assign(S.rv, { fresh: 1, grey: 79, batt: 1, lampDay: 0 }); G.rvAct('wash'); G.rvAct('kettle'); G.rvAct('lamp'); G.rvAct('lamp'); G.rvPlug(); G.rvFill(); G.rvDrain(); G.rvUnplug(); G.hookPrompt().fn(); });
+    Object.assign(S.rv, { fresh: 1, grey: 79, batt: 1, lampDay: 0 }); G.rvAct('shower'); G.rvAct('cook'); G.rvAct('coffee'); G.rvAct('lamp'); G.rvAct('lamp'); G.rvEnter(); G.rvLeave(); G.rvPlug(); G.rvFill(); G.rvDrain(); G.rvUnplug(); G.hookPrompt().fn(); });
   await e.waitForTimeout(500); await scan('画面'); await e.screenshot({ path: join(out, '27-en-hud.png') });
   for (let i = 0; i < 7; i++) { await e.evaluate((i) => G.UI.openBook(i), i); await e.waitForTimeout(120); await scan('路书第 ' + (i + 1) + ' 页'); if (i === 0) await e.screenshot({ path: join(out, '28-en-album.png') }); }
   await e.evaluate(() => { G.UI.close(); G.UI.openShop(); }); await scan('补给站');

@@ -15,7 +15,11 @@
     lightMode: 'auto', headOn: false, blinkT: 0, sigL: false, sigR: false, blinkOn: false, braking: false, reversing: false,
     awning: 0, awningOpen: false, atHome: false, bumpCool: 0, dustAcc: 0, hornT: 0, headYaw: 0, blinkEye: 0, eyeT: 2, charm: { x: 0, vx: 0, z: 0, vz: 0 }, bob: { x: 0, vx: 0, z: 0, vz: 0 }, toastCool: 0, surf: 'dirt', moved: 0, wasAcross: false, sigHold: 0,
     door: [0, 0], doorTgt: [0, 0],   // 驾驶舱门开合 0..1：[驾驶侧(+x), 副驾侧(-x)]
-    place(x, z, yaw) { this.x = x; this.z = z; this.yaw = yaw; this.v = 0; this.steer = 0; this.s.init = false; this.door = [0, 0]; this.doorTgt = [0, 0]; if (G.Me) { G.Me.tr = null; G.Me.hopPose = null; } },
+    slide: 0, slideTgt: 0,           // 中门（右侧滑门）开合 0..1（#186）
+    place(x, z, yaw) { this.x = x; this.z = z; this.yaw = yaw; this.v = 0; this.steer = 0; this.s.init = false; this.door = [0, 0]; this.doorTgt = [0, 0]; this.slide = this.slideTgt = 0; if (G.Cam && G.Cam.inside) G.rvLeave(); if (G.Me) { G.Me.tr = null; G.Me.hopPose = null; } },
+    // 中门滑开约 0.45 s、关上约 0.4 s
+    openSlide() { if (this.slideTgt !== 1) { this.slideTgt = 1; G.A.play('doorOpen'); } },
+    closeSlide() { this.slideTgt = 0; },
     // 开门约 0.18 s、关门约 0.22 s：动作要有，但不能拖
     openDoor(i) { if (this.doorTgt[i] !== 1) { this.doorTgt[i] = 1; G.A.play('doorOpen'); } },
     closeDoor(i) { this.doorTgt[i] = 0; },
@@ -25,6 +29,8 @@
         const n = t > k ? Math.min(t, k + dt / 0.18) : Math.max(t, k - dt / 0.22); this.door[i] = n;
         if (n === 0 && k > 0) G.A.play('doorShut');
       }
+      const k = this.slide, t = this.slideTgt;
+      if (k !== t) { const n = t > k ? Math.min(t, k + dt / 0.45) : Math.max(t, k - dt / 0.4); this.slide = n; if (n === 0 && k > 0) G.A.play('doorShut'); }
     },
     wheelsWorld() {
       const c = Math.cos(this.yaw), s = Math.sin(this.yaw), out = [];
@@ -170,7 +176,7 @@
       // 水电（#177）：电 < 30% 顶灯变暗但不全灭；接着岸电满亮、帐下桌灯 17 点就亮；开了暖灯（蜡烛灯 0.35）今晚不低于它
       const rv = S.rv, bk = rv.plug ? 1 : lerp(0.45, 1, clamp(rv.batt / 30, 0, 1)), lk = G.rvLampOn() ? rv.lampK : 0, eve = S.clock >= 17 || S.clock < 5;
       const v = this.rs = { x: this.x, y: this.rootY, z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, campLit: rv.plug && eve ? Math.max(night, 0.9) : night, night,
-        door: this.door, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0) } };
+        door: this.door, slide: this.slide, gauge: this.slide > 0.01 || G.Cam.inside ? [rv.fresh / G.RV.FRESH, rv.grey / G.RV.GREY, rv.batt / G.RV.BATT] : null, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0) } };
       const body = G.drawVan(v), R = G.R, MD = G.MD, T = MD.vans[S.variant].H - 0.08;
       // 方向盘：打多少，转多少
       const sv = clamp(this.steer / 0.62, -1, 1) * 1.45; this.steerVis = sv;
@@ -337,7 +343,7 @@
       this.sp = sp; this.y = this.groundY(this.x, this.z);
     },
     draw(env) {
-      if (this.mode === 'drive') return;
+      if (this.mode === 'drive' || G.Cam.inside) return;   // 进了车厢（中门里）就不画站在门外的自己
       const ch = G.MD.chars[0], night = env.night; let pose, y = this.y, base;
       if (this.hopPose) {   // 上下车时跨进跨出：坐姿 ↔ 站姿之间过渡
         const h = this.hopPose; pose = { legL: h.legs, legR: h.legs, blink: this.blink > 0, handL: [0.22, 0.62, 0.3], handR: [-0.22, 0.62, 0.3], headYaw: 0, headPitch: -0.05 };
@@ -389,6 +395,7 @@
       G.UI.toast(this.mode ? (foot ? tt('视角：第一人称（A / D 转身，拖动画面左右看；再按 V 回到跟随）', 'View: first person (A / D to turn, drag to look around; press V again for follow)') : tt('视角：驾驶位第一人称（再按 V 回到跟随）', 'View: first person from the driver’s seat (press V again for follow)')) : (foot ? tt('视角：跟随（拖动画面可以绕着人看）', 'View: follow (drag to look around)') : tt('视角：跟随（拖动画面可以绕着车看）', 'View: follow (drag to look around the van)')));
     },
     drag(dx, dy) {
+      if (this.inside) { this.look = clamp((this.look || 0) - dx * 0.004, -0.5, 0.5); this.lookP = clamp((this.lookP || 0) - dy * 0.003, -0.3, 0.3); return; }
       if (this.mode === 1) { if (Me.mode === 'drive') return; if (Me.mode === 'walk') Me.yaw += dx * 0.005; else this.look = clamp((this.look || 0) + dx * 0.005, -1.4, 1.4); this.lookP = clamp((this.lookP || 0) - dy * 0.004, -0.6, 0.5); return; }
       this.off += dx * 0.006; this.yaw += dx * 0.006; this.pitch = clamp(this.pitch + dy * 0.004, 0.16, 1.3);
     },
@@ -398,7 +405,13 @@
       const C = G.Car, W = G.W; this.t += dt; this.shake = Math.max(0, this.shake - dt * 1.6);
       const driving = Me.mode === 'drive';
       let near = 0.3, fov, pos, tgt;
-      if (this.mode === 1 && driving && C.rs && C.rs.bodyM) {
+      if (this.inside && C.rs && C.rs.bodyM) {
+        // 车厢里（#186）：站在厨台前、朝中门看，门洞、门顶的水电仪表盘和淋浴间都在画面里；拖动可以左右看一点
+        const b = C.rs.bodyM, IN = G.R.canvas.clientWidth < G.R.canvas.clientHeight * 0.9 ? G.VAN.INSIDE.tall : G.VAN.INSIDE, lk = this.look = clamp(this.look || 0, -0.5, 0.5), lp = this.lookP = clamp(this.lookP || 0, -0.3, 0.3);
+        pos = M.tp(b, IN.pos[0], IN.pos[1], IN.pos[2]); const t0 = IN.tgt, dx = t0[0] - IN.pos[0], dz = t0[2] - IN.pos[2], cl = Math.cos(lk), sl = Math.sin(lk);
+        tgt = M.tp(b, IN.pos[0] + dx * cl + dz * sl, t0[1] + lp * 2, IN.pos[2] - dx * sl + dz * cl); fov = IN.fov; near = 0.05;
+        this.pos = pos.slice(); this.target = tgt.slice(); this.focus = [C.x, C.rootY, C.z];
+      } else if (this.mode === 1 && driving && C.rs && C.rs.bodyM) {
         const b = C.rs.bodyM, kick = clamp(C.aLong, -9, 9) * 0.012; this.ck = damp(this.ck || 0, kick, 7, dt);
         pos = M.tp(b, 0.3, 2.02 - this.ck * 0.4, 0.22 - this.ck); tgt = M.tp(b, 0.36 + C.steer * 2.2, 1.12 + this.ck * 1.5, 9); fov = 1.02 + Math.abs(C.v) * 0.005 + (C.boost || 0) * 0.12; near = 0.05;
         this.pos = pos; this.target = tgt; this.focus = [C.x, C.rootY, C.z];
