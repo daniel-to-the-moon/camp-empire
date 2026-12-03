@@ -19,6 +19,7 @@ const shot = (n) => page.screenshot({ path: join(out, n + '.png') });
 const ev = (fn, a) => page.evaluate(fn, a);
 async function step(name, fn) { try { await fn(); steps.push('✓ ' + name); } catch (e) { steps.push('✗ ' + name + '：' + e.message); } }
 const expect = (c, msg) => { if (!c) throw new Error(msg); };
+const G_ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 await page.goto(url); await page.waitForTimeout(1500);
 await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); await shot('01-start'); });
@@ -184,6 +185,42 @@ await step('表情轮：长按 F 打开，数字键选表情（#158）', async (
   await page.keyboard.down('f'); await page.waitForFunction(() => !!G.UI.wheel, null, { timeout: 8000 }).catch(() => {}); const open = await ev(() => !!G.UI.wheel && document.querySelectorAll('#wheel [data-e]').length); await shot('12-emote-wheel');
   await page.keyboard.up('f'); await page.keyboard.press('5'); const r = await ev(() => ({ emo: G.Me.emo && G.Me.emo.k, closed: !G.UI.wheel })); await ev(() => { G.Me.emo = null; G.Me.mode = 'drive'; });
   expect(open === 6, '表情轮没打开 ' + open); expect(r.emo === 'jump' && r.closed, JSON.stringify(r));
+});
+await step('风车：四片叶绕轴心摆开、转子在塔身外面，转起来叶尖不扫进塔（#168）', async () => {
+  const r = await ev(() => {
+    const W = G.W, WM = W.WINDMILL, M = G.M; let minGap = 1e9, maxOff = 0;
+    for (let k = 0; k < 24; k++) {   // 转一圈，取叶片网格每个顶点的世界坐标，量离塔轴的水平距离与该高度塔身半径之差
+      const m = M.chain(M.trans(WM.hub[0], WM.hub[1], WM.hub[2]), M.rotY(Math.PI), M.rotX(-WM.tilt), M.rotZ(k / 24 * 6.283));
+      for (const p of W.dyn.bladeVerts) { const q = M.tp(m, p[0], p[1], p[2]), y = q[1] - WM.y; if (y < 0 || y > 7.2) continue; const rad = 2.0 - 0.75 * y / 7.2, gap = Math.hypot(q[0] - WM.x, q[2] - WM.z) - rad; if (gap < minGap) minGap = gap; }
+    }
+    // 叶片的十字中心必须在轴心上：四根桨杆的平均位置 ≈ 原点
+    for (const p of W.dyn.bladeVerts) maxOff = Math.max(maxOff, Math.hypot(p[0], p[1]));
+    return { minGap, maxOff };
+  });
+  expect(r.minGap > 0.3, '叶片离塔身太近或扫进塔身：最小间隙 ' + r.minGap.toFixed(2) + ' m');
+  expect(r.maxOff < 5.4, '叶片没有绕轴心摆开：最远顶点离轴 ' + r.maxOff.toFixed(2) + ' m');
+});
+await step('撞树：树晃、掉叶子，越高的树越明显（#169）', async () => {
+  const r = await ev(() => {
+    const W = G.W, C = G.Car, T = W.TREES.filter(t => !t.pine && Math.max(Math.abs(t.x), Math.abs(t.z)) < 100 && W.roadDist(t.x, t.z) > 7 && W.treesNear(t.x, t.z, 6).length === 1).sort((a, b) => a.h - b.h);
+    const hitTree = (t) => { G.P.list.length = 0; C.place(t.x - 6, t.z, Math.PI / 2); let amp = 0; for (let i = 0; i < 90 && !t.sh; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); if (t.sh) amp = t.sh.amp; const leaves = G.P.list.filter(p => p.floor > -1e8).length; for (let i = 0; i < 200 && t.dyn; i++) W.updateTrees(0.05); return { amp, leaves, restored: !t.dyn && W.shaking.indexOf(t) < 0 }; };
+    const lo = hitTree(T[0]), hi = hitTree(T[T.length - 1]); G.goHome(); return { lo, hi };
+  });
+  expect(r.lo.amp > 0 && r.hi.amp > 0, '撞上去树没晃 ' + JSON.stringify(r));
+  expect(r.hi.amp > r.lo.amp * 1.5 && r.hi.leaves > r.lo.leaves * 1.5, '高树反馈没有明显大于矮树 ' + JSON.stringify(r));
+  expect(r.lo.restored && r.hi.restored, '晃完没放回静态网格 ' + JSON.stringify(r));
+});
+await step('下车后 V 进人物第一人称，再按 V 回跟随并恢复拖好的角度（#170）', async () => {
+  await ev(() => { const C = G.Car; C.v = 0; G.Me.exitVan(); G.Cam.mode = 0; G.Cam.drag(150, 50); G.Cam.zoom(1.2); });
+  const before = await ev(() => ({ yaw: G.Cam.yaw, pitch: G.Cam.pitch, dist: G.Cam.dist, mode: G.Me.mode }));
+  expect(before.mode === 'walk', '没下车');
+  await page.keyboard.press('v'); await page.waitForTimeout(300);
+  const fp = await ev(() => { const c = G.Cam.update(0.016), d = Math.hypot(c.pos[0] - G.Me.x, c.pos[2] - G.Me.z), f = [Math.sin(G.Me.yaw), Math.cos(G.Me.yaw)], v = [c.target[0] - c.pos[0], c.target[2] - c.pos[2]], l = Math.hypot(v[0], v[1]); return { mode: G.Cam.mode, d, dot: (v[0] * f[0] + v[1] * f[1]) / l }; });
+  expect(fp.mode === 1 && fp.d < 0.8 && fp.dot > 0.95, '人物第一人称不在正后方朝前看 ' + JSON.stringify(fp));
+  await page.keyboard.press('v'); await page.waitForTimeout(300);
+  const after = await ev(() => ({ mode: G.Cam.mode, yaw: G.Cam.yaw, pitch: G.Cam.pitch, dist: G.Cam.dist }));
+  expect(after.mode === 0 && Math.abs(after.pitch - before.pitch) < 1e-6 && Math.abs(after.dist - before.dist) < 1e-6 && Math.abs(G_ang(after.yaw - before.yaw)) < 1e-6, '回跟随后没恢复拖好的角度 ' + JSON.stringify({ before, after }));
+  await ev(() => { G.Me.enterVan(); G.Cam.reset(); });
 });
 await step('太阳东升西落（#161）', async () => {
   const r = await ev(() => ({ rise: G.Env.compute(6.2).sunDir[0], set: G.Env.compute(18.6).sunDir[0], noonZ: G.Env.compute(12.4).sunDir[2] }));
