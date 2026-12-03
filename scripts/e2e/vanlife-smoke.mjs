@@ -291,7 +291,7 @@ await step('拍卡片：机位不落进车里，整台车和背景都在裁切�
 await step('技能卡相遇：先邀请不结算，按 E 后两人走到位一起做，做到第 3 秒才记路书，金币不变（#174）', async () => {
   const setup = await ev(() => {
     const S = G.S; G.UI.close && G.UI.close(); Vanilo.goto('home'); const C = G.Car; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.Me.exitVan();
-    G.Act = null; S.equip = ['coffee']; S.fireUntil = G.now() + 1e9; S.clock = 21; G.env = G.Env.compute(21);
+    G.Act = null; G.Cam.mode = 0; G.Cam.dist = 7; S.equip = ['coffee']; S.fireUntil = G.now() + 1e9; S.clock = 21; G.env = G.Env.compute(21);
     const L = G.Guests.list.filter(e => e.p.id !== 'love');
     for (const e of G.Guests.list) { if (e.st === 'parked') e.met = true; e.invite = null; e.act = null; }
     const prep = (e, cards) => { if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; } e.g.cards = cards; e.met = false; e.invite = null; e.act = null; e.t = 600; const cp = G.Guests.charPos(e); e.cx = cp[0]; e.cz = cp[1]; e.cyy = G.W.h(cp[0], cp[1]); };
@@ -316,7 +316,7 @@ await step('技能卡相遇：先邀请不结算，按 E 后两人走到位一�
   expect(go.ph === 'do' && go.dSeat < 0.6 && go.dHome > 10, '露营者没走到火塘对面 ' + JSON.stringify(go));
   expect(go.met && go.meets === 1 && go.props > 0 && go.sit === 'sit', '做到第 3 秒没记路书或没道具 ' + JSON.stringify(go));
   expect(go.st === 'parked', '一起做事时露营者开走了');
-  await ev(() => { G.Act.t = 6; }); await page.waitForTimeout(500); await shot('31-meet-fire-coffee');
+  await ev(() => { G.Act.t = 6; G.Cam.yaw = G.Me.yaw + 0.5; G.Cam.snap = true; }); await page.waitForTimeout(500); await shot('31-meet-fire-coffee');
   const end = await ev(() => { const g = window.__g; for (let i = 0; i < 900 && G.Act; i++) G.actTick(0.1); g.t = 600; const cp = G.Guests.charPos(g), b = window.__base;
     return { act: G.Act, back: Math.hypot(g.hx - cp[0], g.hz - cp[1]), gold: G.S.gold - b.gold, pending: G.S.pending - b.pending, invite: g.invite }; });
   expect(end.act === null && end.back < 0.6 && end.gold === 0 && end.pending === 0 && !end.invite, '收尾不对 ' + JSON.stringify(end));
@@ -334,7 +334,7 @@ await step('技能卡相遇：先邀请不结算，按 E 后两人走到位一�
   expect(cancel.id === 'A4fixer' && cancel.ph === 'home' && cancel.invite && !cancel.met && cancel.meets === 0 && cancel.cleared, '走开后不是礼貌取消 ' + JSON.stringify(cancel));
   // 再接受一次，看车边蹲下敲轮胎
   const van = await ev(() => { const g = window.__g2, Me = G.Me; g.inviteCool = 0; Me.x = g.cx + 2; Me.z = g.cz; G.actStart(g); const A = G.Act; Me.x = A.pm.x; Me.z = A.pm.z; G.actTake();
-    for (let i = 0; i < 300 && A.ph === 'gather'; i++) G.actTick(0.1); for (let i = 0; i < 50; i++) G.actTick(0.1); return { ph: A.ph, role: A.youRole, met: g.met }; });
+    for (let i = 0; i < 300 && A.ph === 'gather'; i++) G.actTick(0.1); for (let i = 0; i < 50; i++) G.actTick(0.1); G.Cam.yaw = Me.yaw + 1.1; G.Cam.snap = true; return { ph: A.ph, role: A.youRole, met: g.met }; });
   expect(van.ph === 'do' && van.role === 'fix' && van.met, '车边修车没演起来 ' + JSON.stringify(van));
   await page.waitForTimeout(500); await shot('32-meet-van-fixer');
   await ev(() => { for (let i = 0; i < 900 && G.Act; i++) G.actTick(0.1); });
