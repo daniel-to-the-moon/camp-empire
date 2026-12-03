@@ -453,6 +453,47 @@ await step('技能卡相遇：先邀请不结算，按 E 后两人走到位一�
   await ev(() => { for (let i = 0; i < 900 && G.Act; i++) G.actTick(0.1); });
   expect(await ev(() => G.RULES.every(r => !!r.id)), 'RULES 缺 id');
 });
+// —— #188：和车友在帐下坐下喝杯茶、聊会天 ——
+await step('帐下喝茶：带帐车友才有提示，两人隔桌坐下、倒茶、轮流聊天，记路书一次、首次合影，金币不变，起身礼貌收尾（#188）', async () => {
+  const setup = await ev(() => {
+    const S = G.S; G.UI.close && G.UI.close(); Vanilo.goto('home'); const C = G.Car; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.Me.exitVan(); for (let k = 0; k < 200 && G.Me.tr; k++) G.Me.trTick(0.05, { th: 0, st: 0 });
+    G.Act = null; G.Cam.mode = 0; S.clock = 16.5; G.env = G.Env.compute(16.5); S.teaPhoto = 0;
+    const L = G.Guests.list.filter(e => e.p.id !== 'love');
+    const prep = (e, awn) => { if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; } e.g.up.awning = awn; e.g.cards = ['stars']; e.invite = null; e.act = null; e.teaed = false; e.t = 600; const cp = G.Guests.charPos(e); e.cx = cp[0]; e.cz = cp[1]; e.cyy = G.W.h(cp[0], cp[1]); };
+    for (const e of G.Guests.list) { e.invite = null; e.act = null; }
+    prep(L[0], 1); prep(L[1], 0); window.__t = L[0]; window.__t2 = L[1];
+    window.__tb = { gold: S.gold, pending: S.pending, teas: S.diary.filter(n => n.k === 'tea').length, photos: S.photos.length, rv: JSON.stringify(S.rv) };
+    const has = (e) => { const tp = G.teaSpot(e), Me = G.Me; Me.x = tp[0] - 1; Me.z = tp[1] - 1; Me.vel = 0; const c = []; G.actPrompts(c); return c.some(x => /喝杯茶/.test(x[1].t)); };
+    const no = has(L[1]), yes = has(L[0]); return { no, yes };
+  });
+  expect(setup.yes && !setup.no, '帐下喝茶提示不对（有帐 / 没帐）' + JSON.stringify(setup));
+  await page.waitForTimeout(400);
+  const go = await ev(() => {
+    const p = (G.UI.prompts || []).find(p => p.k === 'E' && /喝杯茶/.test(p.t)); if (!p) return { none: (G.UI.prompts || []).map(p => p.t) };
+    p.fn(); const A = G.Act, g = window.__t, Me = G.Me, sat = Me.mode;
+    for (let i = 0; i < 300 && A.ph === 'gather'; i++) G.actTick(0.1);
+    for (let i = 0; i < 50; i++) G.actTick(0.1);
+    g.t = 0; G.Guests.update(0.1);
+    const cups = A.props.filter(q => q.s && q.s[0] < 0.1).length, pot = A.props.some(q => q.parts);
+    return { sat, ph: A.ph, dSeat: Math.hypot(g.hx - A.gm.x, g.hz - A.gm.z), across: Math.hypot(A.pm.x - A.gm.x, A.pm.z - A.gm.z), lines: A.lines.length, who: [...new Set(A.lines.map(l => l[0]))].join(), teas: G.S.diary.filter(n => n.k === 'tea').length - window.__tb.teas, cups, pot, st: g.st, sitAct: !!(Me.sitAt && Me.sitAt.act) };
+  });
+  expect(go.sat === 'sit' && go.sitAct && go.ph === 'do' && go.dSeat < 0.6 && go.across > 1.2 && go.across < 2, '两人没有隔桌坐下 ' + JSON.stringify(go));
+  expect(go.lines >= 8 && go.who === 'them,you' && go.cups === 2 && go.pot, '没有茶具或对话 ' + JSON.stringify(go));
+  expect(go.teas === 1 && go.st === 'parked', '没记路书或喝茶时车友开走了 ' + JSON.stringify(go));
+  await ev(() => { const g = window.__t; G.Act.t = 7; G.Cam.yaw = g.yaw + Math.PI / 2 + 0.25; G.Cam.dist = 7; G.Cam.pitch = 0.05; G.Cam.snap = true; }); await page.waitForTimeout(600); await shot('33-tea-chat');
+  await page.setViewportSize({ width: 390, height: 844 }); await ev(() => { G.Cam.snap = true; }); await page.waitForTimeout(600); await shot('34-tea-chat-mobile'); await page.setViewportSize({ width: 1280, height: 800 });
+  const end = await ev(() => { const g = window.__t, b = window.__tb; for (let i = 0; i < 900 && G.Act; i++) G.actTick(0.1); g.t = 600; const cp = G.Guests.charPos(g);
+    return { act: G.Act, back: Math.hypot(g.hx - cp[0], g.hz - cp[1]), gold: G.S.gold - b.gold, pending: G.S.pending - b.pending, rv: JSON.stringify(G.S.rv) === b.rv, mode: G.Me.mode, teas: G.S.diary.filter(n => n.k === 'tea').length - b.teas }; });
+  expect(end.act === null && end.back < 0.6 && end.mode === 'walk', '收尾不对 ' + JSON.stringify(end));
+  expect(end.gold === 0 && end.pending === 0 && end.rv, '喝茶改了金币或车上水电 ' + JSON.stringify(end));
+  await page.waitForTimeout(400);
+  expect(await ev(() => G.S.photos.length - window.__tb.photos) === 1, '第一次喝茶没有合影');
+  // 再喝一次：路书不重复记；坐下就起身算「下次再喝」，车友走回原位
+  const again = await ev(() => { const g = window.__t, tp = G.teaSpot(g), Me = G.Me; Me.x = tp[0] - 1; Me.z = tp[1] - 1; const ok = G.teaStart(g); for (let i = 0; i < 5; i++) G.actTick(0.1); Me.stand();
+    const ph = G.Act && G.Act.ph; for (let i = 0; i < 600 && G.Act; i++) G.actTick(0.1); const cp = G.Guests.charPos(g);
+    return { ok, ph, cleared: G.Act === null, back: Math.hypot(g.hx - cp[0], g.hz - cp[1]), teas: G.S.diary.filter(n => n.k === 'tea').length - window.__tb.teas }; });
+  expect(again.ok && again.ph === 'home' && again.cleared && again.back < 0.6 && again.teas === 1, '起身收尾或路书去重不对 ' + JSON.stringify(again));
+});
 // —— #178：NPC 营地观光 ——
 await step('NPC 观光：沿路网去镜湖 / 旧镇再回车位，不涉水、不改停车费、存档按停着存（#178）', async () => {
   const r = await ev(() => {
@@ -551,7 +592,7 @@ await step('英文版：开场、驾驶、路书七页、补给站、说明、�
   await e.evaluate(() => { const o = G.UI.toast.bind(G.UI); window.__t = []; G.UI.toast = (t, k) => { window.__t.push(t); o(t, k); };
     const C = G.Car, S = G.S; for (let i = 0; i < 200; i++) { C.update(0.033, { th: 1, st: i % 60 < 30 ? 1 : -1, brake: false }, true); G.questTick(0.033); } C.horn(); G.cycleNav(); G.navShop(); G.Cam.cycle(); G.Cam.cycle(); C.toggleAwning(); G.goHome();
     for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.endGuide(true); G.Me.exitVan(); S.wood = 5; S.clock = 20.5; G.lightFire(); S.pending = 90; G.collect(); G.collect(); S.gold = 5000; G.buy('awning'); G.grantCard('stars'); G.W.STAMPS.forEach(s => G.stamp(s)); C.fob(); G.Me.doWave(); G.Me.emote('like');
-    for (const g of G.Guests.list) if (g.st === 'empty') g.t = 0; for (let i = 0; i < 300; i++) G.Guests.update(0.5); G.encounters(10); for (const g of G.Guests.list) if (g.invite) G.meetNote(g, g.invite); for (const g of G.Guests.list) if (g.st === 'parked') g.t = 0; for (let i = 0; i < 200; i++) G.Guests.update(0.5); G.rollWishes(); G.UI.dirty = true;
+    for (const g of G.Guests.list) if (g.st === 'empty') g.t = 0; for (let i = 0; i < 300; i++) G.Guests.update(0.5); G.encounters(10); for (const g of G.Guests.list) if (g.invite) G.meetNote(g, g.invite); { const tg = G.Guests.list.find(g => g.g); if (tg) G.note('tea', 'tea', { n: tg.g.name, tea: 2, from: 1 }); } for (const g of G.Guests.list) if (g.st === 'parked') g.t = 0; for (let i = 0; i < 200; i++) G.Guests.update(0.5); G.rollWishes(); G.UI.dirty = true;
     Object.assign(S.rv, { fresh: 1, grey: 79, batt: 1, lampDay: 0 }); G.rvAct('wash'); G.rvAct('kettle'); G.rvAct('lamp'); G.rvAct('lamp'); G.rvPlug(); G.rvFill(); G.rvDrain(); G.rvUnplug(); G.hookPrompt().fn(); });
   await e.waitForTimeout(500); await scan('画面'); await e.screenshot({ path: join(out, '27-en-hud.png') });
   for (let i = 0; i < 7; i++) { await e.evaluate((i) => G.UI.openBook(i), i); await e.waitForTimeout(120); await scan('路书第 ' + (i + 1) + ' 页'); if (i === 0) await e.screenshot({ path: join(out, '28-en-album.png') }); }
