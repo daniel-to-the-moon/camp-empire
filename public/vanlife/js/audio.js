@@ -59,6 +59,7 @@
           case 'horn': this.playHorn(); break;
           case 'tick': this.tone(1400, 0.03, 'square', 0.02); break;
           case 'pop': this.tone(420, 0.09, 'sine', 0.12, 0, 700); break;
+          case 'fob': this.tone(1900, 0.07, 'square', 0.05); this.tone(1900, 0.07, 'square', 0.05, 0.16); break;
           case 'step': this.noise(0.05, 900, 0.035); break;
           case 'bump': this.noise(0.22, 320, 0.5); this.tone(90, 0.18, 'sine', 0.25, 0, 50); break;
           case 'coin': this.tone(988, 0.09, 'triangle', 0.12); this.tone(1319, 0.22, 'triangle', 0.12, 0.08); break;
@@ -67,6 +68,7 @@
           case 'quest': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.09, i * 0.1)); break;
           case 'stamp': this.noise(0.08, 500, 0.35); this.tone(392, 0.5, 'sine', 0.1, 0.06); this.tone(587, 0.6, 'sine', 0.08, 0.16); break;
           case 'fire': this.noise(0.5, 1800, 0.2); break;
+          case 'rustle': this.noise(0.7, 2600, 0.1); this.noise(0.45, 4200, 0.05); break;   // 撞树：树冠沙沙一下
           case 'splash': this.noise(0.3, 2400, 0.12); break;
         }
       } catch (e) { /* 忽略 */ }

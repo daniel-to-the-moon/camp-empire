@@ -4,20 +4,42 @@
 'use strict';
 (function () {
   const M = G.M, hex = G.hex;
-  // NAV：中控屏中心与朝向（a<0 = 屏幕转向左侧驾驶位）；MIR：外后视镜镜面中心（x 取绝对值，左右对称）与尺寸
-  const VAN = G.VAN = { L: 5.6, W: 2.1, WB: 3.4, FA: 1.75, RA: -1.65, TRACK: 0.97, R: 0.38, SILL: 1.42, NAV: { x: 0.04, y: 1.58, z: 1.68, a: -0.2 }, MIR: { x: 1.35, y: 1.7, z: 1.81, w: 0.22, h: 0.31 }, VARIANTS: [{ id: 'low', name: '低顶', H: 2.5 }, { id: 'high', name: '高顶', H: 2.8 }, { id: 'brow', name: '眉檐', H: 3.05 }] };
+  // NAV：中控屏中心与朝向（#149：a = 0 摆正，x 往副驾侧挪开，不再压住仪表罩）；MIR：外后视镜镜面中心（x 取绝对值，左右对称）与尺寸
+  const VAN = G.VAN = { L: 5.6, W: 2.1, WB: 3.4, FA: 1.75, RA: -1.65, TRACK: 0.97, R: 0.38, SILL: 1.42, NAV: { x: -0.17, y: 1.56, z: 1.68, a: 0 }, MIR: { x: 1.35, y: 1.7, z: 1.81, w: 0.22, h: 0.31 }, VARIANTS: [
+    { id: 'low', name: tt('低顶', 'Low-top'), H: 2.5, roll: 0.8, d: tt('重心低，过弯侧倾最小，钻树下、过门架都从容。车里得弯腰。', 'Low centre of gravity and the least body roll; slips under trees and gantries with ease. You have to stoop inside.') },
+    { id: 'high', name: tt('高顶', 'High-top'), H: 2.8, roll: 1, d: tt('车里能站直，侧窗更高，是最常见的房车样子。', 'You can stand up inside and the side windows sit higher. The classic camper shape.') },
+    { id: 'brow', name: tt('眉檐', 'Alcove'), H: 3.05, roll: 1.2, d: tt('车头上方多出一段睡铺和三面小窗，最好认；最高，过弯晃得也最明显。', 'A sleeping bunk and three little windows above the cab: the easiest to recognise. Tallest, and it sways the most in corners.') }] };
   const PAINTS = G.PAINTS = [
-    { id: 'mist', name: '雾蓝', c: '#6a98b8' }, { id: 'sage', name: '鼠尾草绿', c: '#8fb08a' }, { id: 'persimmon', name: '柿子橙', c: '#e58a4e' },
-    { id: 'butter', name: '奶油黄', c: '#ecc866' }, { id: 'berry', name: '莓果红', c: '#cf6a6a' }, { id: 'lilac', name: '暮紫', c: '#9a8fc0' }, { id: 'teal', name: '湖青', c: '#5fa6a2' }, { id: 'sand', name: '沙米', c: '#d8c3a0' }
+    { id: 'mist', name: tt('雾蓝', 'Mist Blue'), c: '#6a98b8' }, { id: 'sage', name: tt('鼠尾草绿', 'Sage Green'), c: '#8fb08a' }, { id: 'persimmon', name: tt('柿子橙', 'Persimmon'), c: '#e58a4e' },
+    { id: 'butter', name: tt('奶油黄', 'Butter Yellow'), c: '#ecc866' }, { id: 'berry', name: tt('莓果红', 'Berry Red'), c: '#cf6a6a' }, { id: 'lilac', name: tt('暮紫', 'Dusk Lilac'), c: '#9a8fc0' }, { id: 'teal', name: tt('湖青', 'Lake Teal'), c: '#5fa6a2' }, { id: 'sand', name: tt('沙米', 'Sand Beige'), c: '#d8c3a0' }
   ];
   const cream = hex('#f6ead2'), creamD = hex('#e9dabd'), dark = hex('#35313a'), grey = hex('#8a8f96'), greyL = hex('#c5c8cc'), wood = hex('#c99a66'), woodD = hex('#a67c52'), orange = hex('#ea7a3c'), seat = hex('#7c9a92'), dash = hex('#5a5560');
 
-  function buildVan(H) {
+  /* 驾驶舱门（两侧各一扇，前铰链）：车门打开时单独画、绕铰链转；关着时直接并进车身网格，不多花绘制次数。
+     DOOR.z0..z1 是门的前后沿，铰链在前沿 (s·hw, z1)。 */
+  const DOOR = VAN.DOOR = { z0: 0.42, z1: 1.95, hz: 1.93, hw: 1.05, open: 1.15 };
+  const pw = [0.94, 0.94, 0.94];
+  function doorParts(s, P, F, GL) {
+    const S = VAN.SILL, hw = DOOR.hw, zc = (DOOR.z0 + DOOR.z1) / 2, zl = DOOR.z1 - DOOR.z0;
+    P.box(s * (hw - 0.03), (0.5 + S) / 2, zc, 0.06, S - 0.5, zl, pw);                                  // 门板（车漆）
+    F.box(s * (hw - 0.068), 0.98, zc - 0.02, 0.016, 0.56, zl - 0.14, creamD);                           // 门内饰板，开门时看得见
+    F.box(s * (hw - 0.075), 1.3, zc - 0.05, 0.03, 0.05, 0.8, wood);                                     // 内拉手扶条
+    F.box(s * hw, S - 0.05, zc, 0.03, 0.09, zl, orange);                                                // 腰线（门上那段）
+    F.box(s * (hw + 0.01), 1.0, 0.42, 0.02, 0.9, 0.025, dark); F.box(s * (hw + 0.01), 1.0, 1.9, 0.02, 0.9, 0.025, dark); // 门缝
+    F.box(s * (hw + 0.02), 1.22, 0.62, 0.03, 0.05, 0.2, greyL);                                         // 门把
+    F.box(s * (hw - 0.01), 2.21, 0.99, 0.045, 0.04, 1.0, cream); F.box(s * (hw - 0.01), (S + 2.22) / 2, 0.5, 0.045, 2.22 - S, 0.04, cream); // 窗框
+    F.m = M.seg([s * (hw - 0.01), S, 1.92], [s * (hw - 0.03), 2.22, 1.5], 0.045, 0.04); F.box(0, 0, 0, 1, 1, 1, cream); F.m = null;
+    GL.quad([s * hw, S, 0.49], [s * hw, S, 1.93], [s * (hw - 0.03), 2.22, 1.5], [s * hw, 2.22, 0.49], hex('#cfeef2')); // 驾驶舱侧窗
+  }
+  function buildDoor(s) { const P = new Geo(), F = new Geo(), GL = new Geo(); doorParts(s, P, F, GL); return { paint: P.build(), fixed: F.build(), glass: GL.build() }; }
+
+  function buildVan(H, doors) {
     const P = new Geo(), F = new Geo(), GL = new Geo();
-    const S = VAN.SILL, T = H - 0.08, hw = 1.05, pw = [0.94, 0.94, 0.94], pd = [0.84, 0.84, 0.84];
+    const S = VAN.SILL, T = H - 0.08, hw = 1.05, pd = [0.84, 0.84, 0.84];
     /* —— 车漆件（顶点为浅灰，靠 uTint 上色）—— */
     for (const s of [-1, 1]) {
-      P.box(s * (hw - 0.03), (0.5 + S) / 2, -0.425, 0.06, S - 0.5, 4.75, pw);
+      P.box(s * (hw - 0.03), (0.5 + S) / 2, (-2.8 + DOOR.z0) / 2, 0.06, S - 0.5, DOOR.z0 + 2.8, pw);   // 侧板（舱门以后）
+      if (doors) doorParts(s, P, F, GL);
       // 前翼子板随机盖下斜
       P.quad([s * hw, 0.5, 1.95], [s * hw, S, 1.95], [s * hw, 1.14, 2.76], [s * hw, 0.5, 2.76], pd);
     }
@@ -33,11 +55,9 @@
     F.box(0, 1.02, 2.8, 0.34, 0.1, 0.04, greyL);                                 // 通用空椭圆环位
     F.box(0, 0.62, 2.94, 0.5, 0.16, 0.02, cream); F.box(0, 0.7, -2.94, 0.5, 0.16, 0.02, cream); // 牌照位（空白）
     for (const s of [-1, 1]) {
-      F.box(s * hw, S - 0.05, -0.425, 0.03, 0.09, 4.75, orange);                 // 腰线
+      F.box(s * hw, S - 0.05, (-2.8 + DOOR.z0) / 2, 0.03, 0.09, DOOR.z0 + 2.8, orange); // 腰线（舱门那段在门上）
       F.box(s * (hw + 0.002), 0.64, VAN.FA, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 }); // 轮拱
       F.box(s * (hw + 0.002), 0.64, VAN.RA, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 });
-      F.box(s * (hw + 0.01), 1.0, 0.42, 0.02, 0.9, 0.025, dark); F.box(s * (hw + 0.01), 1.0, 1.9, 0.02, 0.9, 0.025, dark); // 门缝
-      F.box(s * (hw + 0.02), 1.22, 0.62, 0.03, 0.05, 0.2, greyL);                // 门把
       // 后视镜：镜臂接 A 柱底端，镜壳竖长、镜面朝后（玩家车上镜面会换成实时后视画面）
       const MR = VAN.MIR; F.box(s * (hw + 0.1), S + 0.12, 1.88, 0.2, 0.05, 0.05, dark); F.box(s * MR.x, MR.y, MR.z + 0.045, MR.w + 0.04, MR.h + 0.05, 0.08, dark); F.box(s * MR.x, MR.y, MR.z, MR.w, MR.h, 0.01, hex('#9fb9c0'));
       // 上车身：窗上梁 + 立柱
@@ -81,7 +101,6 @@
     const gc = hex('#cfeef2');
     GL.quad([-0.97, S, 1.95], [0.97, S, 1.95], [0.94, T - 0.02, 1.45], [-0.94, T - 0.02, 1.45], gc);                      // 风挡
     for (const s of [-1, 1]) {
-      GL.quad([s * hw, S, 0.49], [s * hw, S, 1.93], [s * (hw - 0.03), 2.22, 1.5], [s * hw, 2.22, 0.49], gc);                // 驾驶舱侧窗
       GL.quad([s * hw, S, -2.4], [s * hw, S, -0.86], [s * hw, 2.22, -0.86], [s * hw, 2.22, -2.4], gc);
       GL.quad([s * hw, S, -0.64], [s * hw, S, 0.27], [s * hw, 2.22, 0.27], [s * hw, 2.22, -0.64], gc);
     }
@@ -92,7 +111,8 @@
 
   G.buildModels = function () {
     const MD = G.MD = {}; let g;
-    MD.vans = VAN.VARIANTS.map(v => buildVan(v.H));
+    MD.vans = VAN.VARIANTS.map(v => { const m = buildVan(v.H, true); m.cut = buildVan(v.H, false); return m; });
+    MD.doors = [buildDoor(1), buildDoor(-1)];   // [驾驶侧(+x), 副驾侧(-x)]
     // 车轮（轴沿 X）
     g = new Geo(); g.cyl(0, 0, 0, VAN.R, VAN.R, 0.26, 14, hex('#2e2b32'), { axis: 'x', cap: hex('#3b3840') });
     g.cyl(0, 0, 0, 0.23, 0.23, 0.28, 10, greyL, { axis: 'x', cap: cream });
@@ -179,7 +199,7 @@
   G.drawChar = function (ch, base, pose, glow) {
     const R = G.R, MD = G.MD, o = { emitAdd: glow || 0 };
     const hipY = 0.34 + (pose.bob || 0);
-    const body = M.chain(base, M.trans(0, hipY, 0), M.rotZ(pose.lean || 0), M.rotX(pose.pitch || 0));
+    const body = M.chain(base, M.trans(0, hipY, 0), M.rotY(pose.twist || 0), M.rotZ(pose.lean || 0), M.rotX(pose.pitch || 0));
     R.draw(ch.torso, body, o);
     const head = M.chain(body, M.trans(0, 0.44, 0), M.rotY(pose.headYaw || 0), M.rotX(pose.headPitch || 0), M.rotZ(pose.headRoll || 0));
     if (!pose.noHead) R.draw(ch.head, head, o);
@@ -191,20 +211,33 @@
       const sh = M.tp(body, s * 0.27, 0.36, 0), hd = hand ? M.tp(base, hand[0], hand[1], hand[2]) : M.tp(body, s * 0.31, 0.02, 0.03);
       R.draw(MD.unit, M.seg(sh, hd, 0.13, 0.13), { tint: ch.top, emitAdd: glow || 0 });
       R.draw(MD.unit, M.chain(M.trans(hd[0], hd[1], hd[2]), M.scale(0.12, 0.12, 0.12)), { tint: ch.skin, emitAdd: glow || 0 });
+      if (pose.thumbs) {   // 握方向盘：拇指从内侧搭在轮圈上，四指一道指缝
+        const th = M.tp(base, (hand ? hand[0] : 0) - s * 0.062, (hand ? hand[1] : 0) + 0.052, (hand ? hand[2] : 0) - 0.012);
+        R.draw(MD.unit, M.chain(M.trans(th[0], th[1], th[2]), M.rotY(base ? Math.atan2(base[8], base[10]) : 0), M.rotZ(s * 0.5), M.scale(0.05, 0.11, 0.055)), { tint: [ch.skin[0] * 1.05, ch.skin[1] * 1.03, ch.skin[2] * 1.0], emitAdd: glow || 0 });
+        const kn = M.tp(base, (hand ? hand[0] : 0) + s * 0.012, (hand ? hand[1] : 0) + 0.02, (hand ? hand[2] : 0) + 0.063);
+        R.draw(MD.unit, M.chain(M.trans(kn[0], kn[1], kn[2]), M.rotY(base ? Math.atan2(base[8], base[10]) : 0), M.scale(0.1, 0.012, 0.01)), { tint: [ch.skin[0] * 0.78, ch.skin[1] * 0.72, ch.skin[2] * 0.7], emitAdd: glow || 0 });
+      }
     }
   };
 
   /* ---------- 画一辆房车 ----------
-     v：{x,y,z,yaw, bodyY,pitch,roll, wheelY[4], steer, spin, variant, paint[3], up{}, awning(0..1), lights{head,tail,brake,rev,tl,tr,dome}, glow} */
+     v：{x,y,z,yaw, bodyY,pitch,roll, wheelY[4], steer, spin, variant, paint[3], up{}, awning(0..1), door[2](0..1，驾驶侧/副驾侧), lights{head,tail,brake,rev,tl,tr,dome}, glow} */
   G.drawVan = function (v) {
     const R = G.R, MD = G.MD, mdl = MD.vans[v.variant], H = mdl.H, dH = H - 2.5;
     const root = M.chain(M.trans(v.x, v.y, v.z), M.rotY(v.yaw));
     const body = M.chain(root, M.trans(0, v.bodyY || 0, 0), M.rotX(-(v.pitch || 0)), M.rotZ(v.roll || 0));
     v.bodyM = body; v.rootM = root;
     const L = v.lights || {}, night = v.night || 0;
-    R.draw(mdl.paint, body, { tint: v.paint });
-    R.draw(mdl.fixed, body, { emitMul: 0.25 + 0.75 * (L.dome || 0) });
-    R.draw(mdl.glass, body, { pass: 'a', alpha: 0.26 + 0.1 * night, shadow: false });
+    // 舱门：关着就画整车一份网格；任一扇开着才换成“挖掉门”的车身 + 单独的门，门绕前沿铰链往外转
+    const dr = v.door, opened = dr && (dr[0] > 0.001 || dr[1] > 0.001), shell = opened ? mdl.cut : mdl, emit = 0.25 + 0.75 * (L.dome || 0), ga = 0.26 + 0.1 * night;
+    R.draw(shell.paint, body, { tint: v.paint });
+    R.draw(shell.fixed, body, { emitMul: emit });
+    R.draw(shell.glass, body, { pass: 'a', alpha: ga, shadow: false });
+    if (opened) for (let i = 0; i < 2; i++) {
+      const s = i ? -1 : 1, k = dr[i], a = VAN.DOOR.open * (1 - (1 - k) * (1 - k)), hx = s * VAN.DOOR.hw, hz = VAN.DOOR.hz;   // 开门先快后缓，关门先缓后“砰”
+      const m = k > 0.001 ? M.chain(body, M.trans(hx, 0, hz), M.rotY(-s * a), M.trans(-hx, 0, -hz)) : body, D = G.MD.doors[i];
+      R.draw(D.paint, m, { tint: v.paint }); R.draw(D.fixed, m, { emitMul: emit }); R.draw(D.glass, m, { pass: 'a', alpha: ga, shadow: false });
+    }
     // 车轮：贴地，不跟车身摇
     const wp = [[VAN.TRACK, VAN.FA, 1], [-VAN.TRACK, VAN.FA, 1], [VAN.TRACK, VAN.RA, 0], [-VAN.TRACK, VAN.RA, 0]];
     for (let i = 0; i < 4; i++) {
@@ -228,7 +261,7 @@
         R.draw(U.awningCloth, M.chain(line, M.scale(2.5 * k, k, 1)));
         if (k > 0.6) {
           for (const z of [-1.9, 0.6]) { const top = M.tp(line, -2.5 * k, -0.5 * k, z), gy = G.W.h(top[0], top[2]); R.draw(MD.unit, M.seg([top[0], gy, top[2]], top, 0.05, 0.05), { tint: [0.77, 0.78, 0.8] }); }
-          if (k > 0.98 && v.campSet) { const c = M.tp(root, -2.35, 0, -0.65); R.draw(U.campSet, M.chain(M.trans(c[0], G.W.h(c[0], c[2]), c[2]), M.rotY(v.yaw)), { emitMul: night }); }
+          if (k > 0.98 && v.campSet) { const c = M.tp(root, -2.35, 0, -0.65); R.draw(U.campSet, M.chain(M.trans(c[0], G.W.h(c[0], c[2]), c[2]), M.rotY(v.yaw)), { emitMul: v.campLit != null ? v.campLit : night }); }
         }
       }
     }

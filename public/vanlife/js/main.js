@@ -4,14 +4,15 @@
   const $ = (id) => document.getElementById(id), M = G.M, clamp = G.clamp, rnd = Math.random;
   const inp = G.inp = { th: 0, st: 0, brake: false, run: false };
   const keys = {}, stick = { on: false, x: 0, y: 0, id: -1 };
-  let hiddenSim = 0, last = 0, time = 0, saveT = 6, comeBackSum = null, fpsEma = 16, frames = 0, woodCool = 0, showT = 0;
+  let fHeld = false, fTimer = 0, hiddenSim = 0, last = 0, time = 0, saveT = 6, comeBackSum = null, fpsEma = 16, frames = 0, woodCool = 0, showT = 0;
+  let PIER_SEAT = null, fireAcc = 0;
   G.playing = false; G.snapReq = null;
 
   function boot() {
     const cv = $('stage');
     let ok = false; try { ok = G.R.init(cv); } catch (e) { ok = false; console.error(e); }
-    if (!ok) { const el = $('err'); el.style.display = 'flex'; el.textContent = '这台设备的浏览器不支持 WebGL2，画面开不起来。换一个新一点的浏览器再试试。'; return; }
-    G.W.build(); G.W.buildDynamic(); G.buildModels();
+    if (!ok) { const el = $('err'); el.style.display = 'flex'; el.textContent = tt('这台设备的浏览器不支持 WebGL2，画面开不起来。换一个新一点的浏览器再试试。', 'This device’s browser does not support WebGL2, so the game cannot draw. Please try a newer browser.'); return; }
+    G.W.build(); G.W.buildDynamic(); G.buildModels(); G.Gar.build();
     const had = G.load() && G.S.started;
     G.Guests.init(); G.Birds.init();
     const S = G.S, hp = G.W.pitches[0];
@@ -20,52 +21,101 @@
     if (had) comeBackSum = G.comeBack();
     G.env = G.Env.compute(S.clock);
     G.UI.init(); G.Dash.init(); bindInput(cv);
-    document.body.classList.add('pre'); G.UI.openStart(had);
+    document.body.classList.add('pre'); G.UI.openStart(had); urlHooks();
     requestAnimationFrame(loop);
   }
   G.begin = function () {
     G.A.init(); const S = G.S, first = !S.started; S.started = true; G.playing = true; document.body.classList.remove('pre'); G.UI.close(); G.Cam.snap = true; G.Cam.reset();
     const gift = G.dailyGift();
-    if (!first && (gift || (comeBackSum && comeBackSum.minutes > 3))) G.UI.openReturn(comeBackSum, gift);
-    else if (first) { G.UI.toast('欢迎来到暮色山谷。第一天的见面礼：' + (gift ? gift.gold : 30) + ' 金。', 'good'); setTimeout(() => G.UI.toast('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。'), 2600); }
+    if (first) {
+      G.note('moment', 'start', { paint: S.paint, variant: S.variant }); setTimeout(() => G.takePhoto('phFirst'), 1500);
+      G.UI.toast(tt('欢迎来到暮色山谷。第一天的见面礼：', 'Welcome to Dusk Valley. Your day-one welcome gift: ') + (gift ? gift.gold : 30) + tt(' 金。', ' gold.'), 'good'); setTimeout(() => G.UI.toast(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.')), 2600);
+    } else if (gift || (comeBackSum && comeBackSum.minutes > 3)) {
+      // 回访：先拍一张“回来时的营地”，再翻开日历
+      const sum = comeBackSum; comeBackSum = null; G.UI.openReturn(sum, gift, null);
+      G.snapReq = (cv) => { try { const c = document.createElement('canvas'); c.width = 420; c.height = 300; const x = c.getContext('2d'), ar = 420 / 300; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 420, 300); G.UI.setMemoryPhoto(c.toDataURL('image/jpeg', 0.82)); } catch (e) { /* 拍不了就不放照片 */ } };
+    }
     G.UI.dirty = true; G.save();
   };
   G.goHome = function () {
-    if (!G.playing) return; const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast('回到家位了。'); G.A.play('pop');
+    if (!G.playing) return; const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Car.tele = 8; G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast(tt('回到家位了。', 'Back at the home pitch.')); G.A.play('pop');
   };
 
   // 不在补给站门口按 B：把补给站标进导航，告诉玩家方向和距离（#142）
   G.navShop = function () {
     const W = G.W, P = G.Me.mode === 'drive' ? G.Car : G.Me, d = Math.round(Math.hypot(W.SHOP.x - P.x, W.SHOP.z - P.z));
-    if (G.navTo && G.navTo.label === '补给站') { G.setNav(null); G.UI.toast('导航：已取消补给站'); return; }
-    G.setNav(W.SHOP, '补给站'); G.UI.toast('补给站在旧镇，还有 ' + d + ' 米。已标在小地图和车机上，跟着橙色光柱开。到门口再按 B（手机点「进补给站」）。');
+    if (G.navTo && G.navTo.label === tt('补给站', 'Supply stop')) { G.setNav(null); G.UI.toast(tt('导航：已取消补给站', 'Nav: supply stop cancelled')); return; }
+    G.setNav(W.SHOP, tt('补给站', 'Supply stop')); G.UI.toast(tt('补给站在旧镇，还有 ', 'The supply stop is in Old Town, ') + d + tt(' 米。已标在小地图和车机上，跟着橙色光柱开。到门口再按 B（手机点「进补给站」）。', ' m away. It is marked on the minimap and the dash screen; follow the orange beam. Press B at the door (tap “Enter supply” on a phone).'));
   };
+  /* ---------- 给 agent 和试玩复现用的直达入口（#159 讨论中的提案，结论出来前随时可以改或撤）----------
+     沙盒：地址栏带参数打开，例如 /vanlife/?auto=1&skip=1&goto=hill&time=6&view=first
+       每次从新档开始，只写沙盒键，不碰正式存档；HUD 上有「沙盒」标记。auto=1 跳过开场面板。
+       控制台：Vanilo.goto('lake') 直接到达 / Vanilo.time(6) / Vanilo.view('first') / Vanilo.skipGuide()
+     正式存档：Vanilo.places() 和 Vanilo.state() 只读；Vanilo.goto('lake') 只把导航标到那儿，不传送；time 和 skipGuide 不生效。 */
+  G.PLACES = () => { const W = G.W, hp = W.pitches[0], st = (id) => W.STAMPS.find(s => s.id === id); return {
+    home: { x: hp.x, z: hp.z, yaw: hp.yaw, name: tt('家位', 'Home pitch') }, shop: { x: 78, z: -65.5, yaw: Math.PI, name: tt('旧镇补给站', 'Old Town Supply') }, gate: { x: 0, z: -38, yaw: 0, name: tt('营地大门', 'Camp gate') },
+    lake: { x: st('lake').x + 4, z: st('lake').z - 3, yaw: -1.9, name: tt('镜湖', 'Mirror Lake') }, hill: { x: W.HILL.x + 2, z: W.HILL.z + 2, yaw: Math.PI / 2, name: tt('日出坡', 'Sunrise Hill') },
+    woods: { x: W.WOODS.x, z: W.WOODS.z - 4, yaw: 0, name: tt('松林空地', 'Pine Clearing') }, mill: { x: W.MILL.x - 5, z: W.MILL.z - 3, yaw: 0.6, name: tt('麦田风车', 'Wheatfield Windmill') }, ford: { x: W.FORD.x - 8, z: W.FORD.z - 13, yaw: 0.55, name: tt('浅滩', 'The Ford') },
+    garage: { x: W.GAR.x + 11.5, z: W.GAR.z, yaw: -Math.PI / 2, name: tt('山口修车厂', 'Hillfoot Garage') }, garagein: { x: W.GAR.x + 3.5, z: W.GAR.z + 0.5, yaw: -Math.PI / 2, name: tt('修车厂车间里', 'Inside the garage'), foot: true },
+    fire: { x: W.FIRE.x + 2.4, z: W.FIRE.z - 2.4, yaw: -0.8, name: tt('火塘', 'Fire pit'), foot: true }, jar: { x: W.JAR.x + 1.4, z: W.JAR.z, yaw: -1.57, name: tt('铁皮罐', 'Tin jar'), foot: true } }; };
+  G.goto = function (id) {
+    const p = G.PLACES()[id]; if (!p || !G.playing) return false; const C = G.Car, Me = G.Me;
+    if (!G.SANDBOX) { G.setNav(p, p.name, 'p_' + id); return 'nav'; }
+    Me.tr = null; Me.hopPose = null;
+    if (p.foot) { if (Me.mode === 'drive') { const hp = G.W.pitches[0]; C.place(hp.x, hp.z, hp.yaw); } Me.mode = 'walk'; Me.sitAt = null; Me.x = p.x; Me.z = p.z; Me.yaw = p.yaw; Me.vel = 0; G.Cam.mode = 0; G.Cam.yaw = p.yaw; }
+    else { Me.mode = 'drive'; Me.sitAt = null; C.place(p.x, p.z, p.yaw); C.tele = 8; C.awningOpen = false; G.Cam.off = 0; }
+    G.Cam.snap = true; G.UI.dirty = true; return true;
+  };
+  window.Vanilo = {
+    sandbox: G.SANDBOX,
+    places: () => Object.entries(G.PLACES()).map(([id, p]) => id + tt('：', ': ') + p.name),
+    goto: (id) => G.goto(id),
+    time: (h) => { if (!G.SANDBOX) return false; G.S.clock = ((+h % 24) + 24) % 24; return G.Env.label(G.S.clock); },
+    view: (v) => { G.Cam.mode = v === 'first' ? 1 : v === 'far' ? 2 : 0; G.Cam.snap = true; return G.Cam.names[G.Cam.mode]; },
+    skipGuide: () => { if (!G.SANDBOX) return false; G.endGuide(true); return true; },
+    // #178：让某个车位的露营者马上开车去观光（沙盒）；车位空着就先让一位停进来
+    tour: (pitch, sight) => { if (!G.SANDBOX) return false; const e = G.Guests.list.find(e => e.p.id === pitch); if (!e) return false;
+      if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.pop = 1; } return G.Guests.startTour(e, sight); },
+    state: () => { const S = G.S, P = G.Me.mode === 'drive' ? G.Car : G.Me, q = G.quest(); return { sandbox: G.SANDBOX, playing: G.playing, mode: G.Me.mode, x: +P.x.toFixed(1), z: +P.z.toFixed(1), kmh: Math.round(Math.abs(G.Car.v) * 3.6), day: S.day, clock: +S.clock.toFixed(2), gold: S.gold, jar: S.pending, wood: S.wood, fuel: Math.round(S.fuel), guide: q ? q.t : null, wishes: (S.wish.list || []).map(id => (G.WISHES.find(w => w.id === id) || {}).t + (S.wish.done[id] ? ' ✓' : '')), nav: G.navTo && G.navTo.label, modal: G.UI.modal, rv: { fresh: Math.round(S.rv.fresh), grey: Math.round(S.rv.grey), batt: Math.round(S.rv.batt), plug: S.rv.plug } }; }
+  };
+  function urlHooks() {
+    if (!G.SANDBOX) return; const q = new URLSearchParams(location.search);
+    const chip = document.createElement('span'); chip.className = 'chip sand'; chip.id = 'cSand'; chip.title = tt('从带参数的链接打开：从新档开始，不读也不写你的正式存档', 'Opened from a link with parameters: starts from a new save and never reads or writes your real save'); chip.textContent = tt('沙盒 · 不动存档', 'Sandbox · save untouched'); document.getElementById('stats').appendChild(chip);
+    if (q.get('auto') === '1' && !G.playing) G.begin();
+    if (!G.playing) return;
+    if (q.get('skip') === '1') G.endGuide(true); if (q.get('time') != null) window.Vanilo.time(q.get('time'));
+    if (q.get('goto')) G.goto(q.get('goto')); if (q.get('view')) window.Vanilo.view(q.get('view'));
+  }
   /* ---------- 输入 ---------- */
   function bindInput(cv) {
     window.addEventListener('keydown', (e) => {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.repeat && k !== 'Shift') { keys[k] = true; if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); return; }
-      keys[k] = true; G.A.init();
+      keys[k] = true; G.A.init(); G.UI.keyVis(k, true);
       if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
       const UI = G.UI;
+      if (UI.wheel) { const n = +k; if (n >= 1 && n <= G.EMOTES.length) G.Me.emote(G.EMOTES[n - 1].k); UI.closeWheel(); if (n >= 1 || k === 'Escape' || k === 'f') return; }
       if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start') G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
       if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
       else if (k === 'b') { const p = UI.prompts.find(x => x.k === 'B'); if (p) p.fn(); else G.navShop(); }
+      else if (k === 'n') G.cycleNav();
+      else if (k === '/' || k === '?') UI.toggleKeys();
       else if (k === 'h') { if (driving) G.Car.horn(); }
-      else if (k === 'f') { if (driving) G.Car.horn(); else G.Me.doWave(); }
+      else if (k === 'f') { if (driving) G.Car.horn(); else { fHeld = true; clearTimeout(fTimer); fTimer = setTimeout(() => { if (fHeld) { fHeld = false; UI.openWheel(); } }, 380); } }   // 短按招手，长按表情轮（#158）
       else if (k === 'l') G.Car.cycleLights();
-      else if (k === 't') { if (driving) G.Car.toggleAwning(); else UI.toast('回车上再支帐子。'); }
+      else if (k === 't') { if (driving) G.Car.toggleAwning(); else UI.toast(tt('回车上再支帐子。', 'Get back in the van to open the awning.')); }
       else if (k === 'v') G.Cam.cycle();
       else if (k === 'r') { if (driving) G.Dash.togglePip(); }
       else if (k === 'c') { G.Cam.reset(); G.Cam.yaw = G.Car.yaw; }
-      else if (k === '1' || k === '2' || k === '3') { G.Cam.mode = (+k + 1) % 3; G.Cam.cycle(); }
+      else if (k === '1') { G.Cam.mode = 1; G.Cam.cycle(); } else if (k === '2') { G.Cam.mode = 0; G.Cam.cycle(); } else if (k === '3') { G.Cam.mode = 2; G.Cam.snap = true; UI.toast(tt('视角：远眺（按 V 回到跟随）', 'View: far (press V for follow)')); }
       else if (k === 'j') UI.openBook();
-      else if (k === 'k') { G.S.assist = !G.S.assist; UI.toast(G.S.assist ? '车道保持：开（松开方向时帮你沿着路走）' : '车道保持：关'); }
-      else if (k === 'm') { G.A.setMute(!G.S.mute); UI.toast(G.S.mute ? '声音已关' : '声音已开'); }
+      else if (k === 'k' && !driving) G.Car.fob();
+      else if (k === 'k') { G.S.assist = !G.S.assist; UI.toast(G.S.assist ? tt('车道保持：开（松开方向时帮你沿着路走）', 'Lane keeping: on (follows the road when you let go of the steering)') : tt('车道保持：关', 'Lane keeping: off')); }
+      else if (k === 'm') { G.A.setMute(!G.S.mute); UI.toast(G.S.mute ? tt('声音已关', 'Sound off') : tt('声音已开', 'Sound on')); }
     });
-    window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys[k] = false; });
-    window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+    window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys[k] = false; G.UI.keyVis(k, false); if (k === 'f' && fHeld) { fHeld = false; clearTimeout(fTimer); if (G.playing && !G.UI.modal && G.Me.mode !== 'drive') G.Me.doWave(); } });
+    window.addEventListener('blur', () => { for (const k in keys) { keys[k] = false; G.UI.keyVis(k, false); } });
     // 拖动环绕、滚轮与双指缩放
     const pts = new Map(); let pinch = 0;
     cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; G.A.init(); });
@@ -87,7 +137,8 @@
     const su = () => { stick.on = false; stick.x = stick.y = 0; knob.style.transform = ''; };
     st.addEventListener('pointerup', su); st.addEventListener('pointercancel', su);
     $('tE').onclick = () => { G.A.init(); const p = G.UI.prompts[0]; if (p) p.fn(); };
-    $('tF').onclick = () => { G.A.init(); if (G.Me.mode === 'drive') G.Car.horn(); else G.Me.doWave(); };
+    { const tf = $('tF'); let lp = 0, long = false; tf.addEventListener('pointerdown', () => { long = false; lp = setTimeout(() => { if (G.Me.mode !== 'drive') { long = true; G.UI.openWheel(); } }, 420); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tf.addEventListener(ev, () => clearTimeout(lp));
+      tf.onclick = () => { G.A.init(); if (long) { long = false; return; } if (G.Me.mode === 'drive') G.Car.horn(); else G.Me.doWave(); }; }
     $('tT').onclick = () => G.Car.toggleAwning(); const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
     // 切到后台：浏览器会停掉动画帧，营地时间也跟着停。回来时把这段时间补回放（Codex：否则切后台的停车费会丢）
     let hiddenAt = 0;
@@ -95,7 +146,7 @@
       if (document.hidden) { G.save(); hiddenAt = Date.now(); hiddenSim = 0; return; }
       last = 0; if (!hiddenAt || !G.playing) return;
       const sec = (Date.now() - hiddenAt) / 1000 - hiddenSim; hiddenAt = 0;
-      const sum = G.catchUp(sec); if (sum.arrivals > 0 || sum.gold > 0) G.UI.toast('你离开的这 ' + Math.max(1, sum.realMin) + ' 分钟：来了 ' + sum.arrivals + ' 位露营者，铁皮罐多了 ' + sum.gold + ' 金。', 'good');
+      const sum = G.catchUp(sec); if (sum.arrivals > 0 || sum.gold > 0) G.UI.toast(tt('你离开的这 ', 'In the ') + Math.max(1, sum.realMin) + tt(' 分钟：来了 ', ' min you were away, ') + sum.arrivals + tt(' 位露营者，铁皮罐多了 ', ' campers came and the tin jar gained ') + sum.gold + tt(' 金。', ' gold.'), 'good');
       G.UI.dirty = true; G.save();
     });
     window.addEventListener('pagehide', () => G.save());
@@ -108,6 +159,16 @@
   }
 
   /* ---------- 互动 ---------- */
+  // 家位水电桩（#177）：一次只出一个 E，顺序：未接电 → 清水不满 → 灰水 > 0 → 已安顿；车不在家位停稳时只提示
+  function hookPrompt() {
+    const r = G.S.rv, C = G.Car, Me = G.Me;
+    if (!(C.atHome && Math.abs(C.v) < 0.3)) { const t = tt('把车停回家位，就能接上水电', 'Park the van at the home pitch to hook up water and power'); return { k: 'E', t, s: tt('水电', 'Hookup'), fn: () => G.UI.toast(t) }; }
+    if (!r.plug) return { k: 'E', t: tt('接上岸电', 'Plug in shore power'), s: tt('接电', 'Plug in'), fn: () => { G.rvPlug(); Me.ritual('plug'); } };
+    if (r.fresh < G.RV.FRESH) return { k: 'E', t: tt('添满清水', 'Fill the fresh tank'), s: tt('添水', 'Fill'), fn: () => { G.rvFill(); Me.ritual('fill'); } };
+    if (r.grey > 0) return { k: 'E', t: tt('倒灰水', 'Empty the grey tank'), s: tt('倒水', 'Empty'), fn: () => { G.rvDrain(); Me.ritual('drain'); } };
+    return { k: 'E', t: tt('都好了', 'All set'), s: tt('都好了', 'All set'), fn: () => G.UI.toast(tt('都接好了，今晚住下。', 'All hooked up. Staying put tonight.'), 'story') };
+  }
+  G.hookPrompt = hookPrompt;
   function interactions(dt) {
     const S = G.S, W = G.W, C = G.Car, Me = G.Me, driving = Me.mode === 'drive', P = driving ? C : Me, list = [];
     woodCool -= dt;
@@ -116,7 +177,7 @@
     for (const w of W.woodSpots) {
       if (w.gone) { if (now > w.back) w.gone = false; continue; }
       if (Math.hypot(w.x - P.x, w.z - P.z) < (driving ? 2.5 : 1.8)) {
-        if (S.wood >= G.woodCap()) { if (woodCool <= 0) { woodCool = 5; G.UI.toast('柴火带满了（' + G.woodCap() + ' 捆）。' + (S.up.rack ? '' : '装了车顶架能多带。')); } continue; }
+        if (S.wood >= G.woodCap()) { if (woodCool <= 0) { woodCool = 5; G.UI.toast(tt('柴火带满了（', 'Firewood is full (') + G.woodCap() + tt(' 捆）。', ' bundles). ') + (S.up.rack ? '' : tt('装了车顶架能多带。', 'A roof rack lets you carry more.'))); } continue; }
         w.gone = true; w.back = now + 9; S.wood++; G.ev('wood'); G.A.play('wood'); G.UI.dirty = true;
         const y = W.h(w.x, w.z) + 0.5; for (let k = 0; k < 10; k++) G.P.spawn({ x: w.x, y, z: w.z, vx: (rnd() - 0.5) * 3, vy: 1.5 + rnd() * 2, vz: (rnd() - 0.5) * 3, grav: 5, life: 0.8, s0: 0.14, s1: 0.04, col: [1, 0.85, 0.45], a: 1, add: true });
       }
@@ -124,25 +185,34 @@
     // 印章亭：靠近就盖
     for (const s of W.STAMPS) if (Math.hypot(s.x - P.x, s.z - P.z) < (driving ? 4.6 : 2.8)) { if (!S.stamps[s.id]) G.stamp(s); else G.dawnCheck(s); }
     if (G.navTo && Math.hypot(G.navTo.x - P.x, G.navTo.z - P.z) < 12) { G.setNav(null); }
-    if (W.inTown(P.x, P.z) && Math.hypot(W.SHOP.x - P.x, W.SHOP.z - P.z) < 12) { G.ev('shop'); list.push({ k: 'B', t: '进补给站', fn: () => G.UI.openShop() }); }
+    if (G.isDawn() && !S.today.dawnhill && Math.hypot(W.HILL.x - P.x, W.HILL.z - P.z) < 13) G.ev('dawnhill');
+    if (W.inTown(P.x, P.z) && Math.hypot(W.SHOP.x - P.x, W.SHOP.z - P.z) < 12) { G.ev('shop'); list.push({ k: 'B', t: tt('进补给站', 'Enter supply'), s: tt('进站', 'Shop'), fn: () => G.UI.openShop() }); }
     if (driving) {
-      if (Math.abs(C.v) < 0.4) list.unshift({ k: 'E', t: '下车', fn: () => Me.exitVan() });
-      if (S.up.awning && Math.abs(C.v) < 0.3) list.push({ k: 'T', t: C.awningOpen ? '收起侧边帐' : '支开侧边帐', fn: () => C.toggleAwning() });
+      if (Math.abs(C.v) < 0.4) list.unshift({ k: 'E', t: tt('下车', 'Get out'), s: tt('下车', 'Out'), fn: () => Me.exitVan() });
+      G.Gar.prompts(list, null);   // #191：没油停下时「叫道路救援」排第一
+      if (S.up.awning && Math.abs(C.v) < 0.3) list.push({ k: 'T', t: C.awningOpen ? tt('收起侧边帐', 'Fold the side awning') : tt('支开侧边帐', 'Open the side awning'), fn: () => C.toggleAwning() });
     } else if (Me.mode === 'sit') {
-      list.push({ k: 'E', t: '起身', fn: () => Me.stand() });
-      if (Me.sitAt === W.SEAT && G.fireLit() && G.isNight()) { G.ev('sit'); if (!S.cards.stars) G.grantCard('stars'); }
+      list.push(Me.sitAt.act ? { k: 'E', t: tt('先走了', 'Head off'), s: tt('先走', 'Go'), fn: () => Me.stand() } : { k: 'E', t: tt('起身', 'Stand up'), s: tt('起身', 'Up'), fn: () => Me.stand() });
+      if (Me.sitAt === W.SEAT && G.fireLit()) { if (!S.today.sitfire) G.ev('sitfire'); if (G.isNight()) { G.ev('sit'); if (!S.cards.stars) G.grantCard('stars'); } }
+      else if (Me.sitAt.pier) { if (!S.today.sitpier) G.ev('sitpier'); if (!S.today.duskpier && S.clock > 16.8 && S.clock < 19.7) G.ev('duskpier'); }
     } else {
       const cand = [];
-      const dv = Math.hypot(C.x - Me.x, C.z - Me.z); if (dv < 3.4) cand.push([dv - 0.8, { k: 'E', t: '上车', fn: () => { Me.enterVan(); G.Cam.off = 0; } }]);
+      const dv = Math.hypot(C.x - Me.x, C.z - Me.z); if (dv < 3.4) cand.push([dv - 0.8, { k: 'E', t: tt('上车', 'Get in'), s: tt('上车', 'In'), fn: () => { Me.enterVan(); G.Cam.off = 0; } }]);
+      // 中门：站在滑门外（车身本地 lx −1.45、lz −0.2）1.1 m 内，E 先开水电面板，排在「上车」前面
+      { const c = Math.cos(C.yaw), s = Math.sin(C.yaw), dd = Math.hypot(C.x - 1.45 * c - 0.2 * s - Me.x, C.z + 1.45 * s - 0.2 * c - Me.z); if (dd < 1.1) cand.push([dd - 1, { k: 'E', t: tt('拉开中门看看水电', 'Slide the door open: water and power'), s: tt('水电', 'Water'), fn: () => { G.A.play('pop'); G.UI.openRV(); } }]); }
+      const dk = Math.hypot(W.HOOK.x - Me.x, W.HOOK.z - Me.z); if (dk < 2.2) cand.push([dk - 2, hookPrompt()]);
       const df = Math.hypot(W.FIRE.x - Me.x, W.FIRE.z - Me.z);
-      if (df < 4.2) { if (!G.fireLit()) cand.push([df - 1.5, { k: 'E', t: '生火（用 3 捆柴，现有 ' + S.wood + '）', fn: () => G.lightFire() }]); else cand.push([df - 1.5, { k: 'E', t: '在火边坐下', fn: () => Me.sit(W.SEAT) }]); }
-      const dj = Math.hypot(W.JAR.x - Me.x, W.JAR.z - Me.z); if (dj < 2.8) cand.push([dj - 1, { k: 'E', t: S.pending > 0 ? '收取 ' + S.pending + ' 金' : '看看铁皮罐', fn: () => G.collect() }]);
-      const dp = Math.hypot(W.PIER_END.x - Me.x, W.PIER_END.z - Me.z); if (dp < 2.2) cand.push([dp, { k: 'E', t: '在栈桥边坐下', fn: () => Me.sit({ x: W.PIER_END.x, z: W.PIER_END.z, yaw: W.PIER.rot, h: -0.28 }) }]);
+      if (df < 4.2) { if (!G.fireLit()) cand.push([df - 1.5, { k: 'E', t: tt('生火（用 3 捆柴，现有 ', 'Light a fire (uses 3 bundles, you have ') + S.wood + tt('）', ')'), s: tt('生火', 'Light fire'), fn: () => G.lightFire() }]); else cand.push([df - 1.5, { k: 'E', t: tt('在火边坐下', 'Sit by the fire'), s: tt('坐下', 'Sit'), fn: () => Me.sit(W.SEAT) }]); }
+      const dj = Math.hypot(W.JAR.x - Me.x, W.JAR.z - Me.z); if (dj < 2.8) cand.push([dj - 1, { k: 'E', t: S.pending > 0 ? tt('收取 ', 'Collect ') + S.pending + tt(' 金', ' gold') : tt('看看铁皮罐', 'Check the tin jar'), s: S.pending > 0 ? tt('收取', 'Collect') : tt('罐子', 'Jar'), fn: () => G.collect() }]);
+      const dp = Math.hypot(W.PIER_END.x - Me.x, W.PIER_END.z - Me.z); if (dp < 2.2) cand.push([dp, { k: 'E', t: tt('在栈桥边朝西坐下', 'Sit on the pier facing west'), s: tt('坐下', 'Sit'), fn: () => Me.sit(PIER_SEAT || (PIER_SEAT = { x: W.PIER_END.x, z: W.PIER_END.z, yaw: W.PIER.rot, h: -0.28, pier: 1 })) }]);
+      const dh = Math.hypot(W.HILL.x - 3.5 - Me.x, W.HILL.z - 1.5 - Me.z); if (dh < 2.6) cand.push([dh, { k: 'E', t: tt('在长椅上朝东坐下', 'Sit on the bench facing east'), s: tt('坐下', 'Sit'), fn: () => Me.sit({ x: W.HILL.x - 3.5, z: W.HILL.z - 1.5, yaw: 2.2, h: 0.47, hill: 1 }) }]);
+      G.actPrompts(cand); G.Gar.prompts(list, cand);
+      if (dv > 14) list.push({ k: 'K', t: tt('钥匙找车', 'Find van'), fn: () => C.fob() });
       cand.sort((a, b) => a[0] - b[0]); if (cand.length) list.unshift(cand[0][1]);
-      let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 13) near = true;
-      if (near) list.push({ k: 'F', t: '招手', fn: () => Me.doWave() });
+      let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
+      if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), fn: () => Me.doWave() });
     }
-    G.UI.setPrompts(G.UI.modal || !G.playing ? [] : list);
+    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
   }
 
   /* ---------- 场景里会动的东西 ---------- */
@@ -152,16 +222,31 @@
     R.draw(W.mesh, null, { emitMul: glow });
     R.draw(W.waterMesh, M.trans(0, Math.sin(time * 0.8) * 0.025, 0), { pass: 'a', alpha: 0.7, shadow: false, order: -1e9 });
     R.draw(D.clouds, M.trans(Math.sin(time * 0.012) * 70, 0, Math.cos(time * 0.009) * 40), { tint: env.cloud, emitAdd: 0.5, fog: 0.22, shadow: false });
-    R.draw(D.blades, M.chain(M.trans(W.WINDMILL.hub[0], W.WINDMILL.hub[1], W.WINDMILL.hub[2]), M.rotZ(time * 0.55)));
+    // 风车：转子在塔身外、挂在帽子伸出来的风轴上；轴口朝 −z 并往上仰一点，叶片下端离塔身有余量；面对转子看是逆时针转，帆布在桨杆的后缘
+    const WM = W.WINDMILL; R.draw(D.blades, M.chain(M.trans(WM.hub[0], WM.hub[1], WM.hub[2]), M.rotY(Math.PI), M.rotX(-WM.tilt), M.rotZ(time * 0.55 + Math.sin(time * 0.13) * 0.6)));
+    W.updateTrees(dt); W.drawTrees();
     // 火塘
     const F = W.FIRE, lit = G.fireLit();
     R.draw(D.fireLogs, M.trans(F.x, F.y + 0.08, F.z));
     if (lit) {
-      const fl = 0.85 + Math.sin(time * 17) * 0.08 + Math.sin(time * 29.3) * 0.07;
-      R.draw(D.flame, M.chain(M.trans(F.x, F.y + 0.12, F.z), M.rotY(time * 1.3), M.scale(fl, 0.8 + fl * 0.35, fl)), { shadow: false });
+      const fl = 0.85 + Math.sin(time * 17) * 0.08 + Math.sin(time * 29.3) * 0.07 + Math.sin(time * 43.7) * 0.04;
+      R.draw(D.flame, M.chain(M.trans(F.x, F.y + 0.1, F.z), M.rotY(time * 1.3), M.scale(fl * 0.62, 0.45 + fl * 0.3, fl * 0.62)), { shadow: false });
       env.fire = [F.x, F.y + 0.9, F.z, (0.5 + night * 1.5) * fl];
-      if (rnd() < dt * 10) G.P.spawn({ x: F.x + (rnd() - 0.5) * 0.5, y: F.y + 0.7, z: F.z + (rnd() - 0.5) * 0.5, vx: (rnd() - 0.5) * 0.5, vy: 1.2 + rnd() * 1.3, vz: (rnd() - 0.5) * 0.5, life: 1.3, s0: 0.07, s1: 0.02, col: [1, 0.65, 0.25], a: 1, add: true, wob: 0.7 });
-      if (rnd() < dt * 4) G.P.spawn({ x: F.x, y: F.y + 1.2, z: F.z, vx: 0.2, vy: 0.9, vz: 0.1, life: 3.2, s0: 0.25, s1: 1.3, col: [0.8, 0.78, 0.8], a: 0.16, wob: 0.3 });
+      const near = Math.hypot(P.x - F.x, P.z - F.z) < 60, sp = G.P.spawn.bind(G.P);
+      if (near) {
+        // 火苗三层：芯（亮黄，矮）、身（橙）、梢（红，高而细），都往上收尖；软边圆片叠出火焰的形
+        fireAcc += dt * 46; while (fireAcc >= 1) {
+          fireAcc -= 1; const a = rnd() * 6.283, r0 = rnd() * rnd() * 0.42, layer = rnd();
+          const col = layer < 0.3 ? [1, 0.93, 0.62] : layer < 0.75 ? [1, 0.6, 0.2] : [0.95, 0.3, 0.12];
+          sp({ x: F.x + Math.cos(a) * r0, y: F.y + 0.22 + rnd() * 0.15, z: F.z + Math.sin(a) * r0, vx: -Math.cos(a) * r0 * 0.9, vy: (layer < 0.3 ? 1.2 : layer < 0.75 ? 1.9 : 2.6) + rnd() * 0.6, vz: -Math.sin(a) * r0 * 0.9, life: (layer < 0.3 ? 0.42 : 0.6) + rnd() * 0.25, s0: (layer < 0.3 ? 0.3 : 0.26) + rnd() * 0.1, s1: 0.04, col, a: layer < 0.3 ? 0.75 : 0.6, add: true, wob: 0.25 });
+        }
+        // 炭火：贴着柴的一团暖光，跟着火苗一起呼吸
+        if (rnd() < dt * 12) sp({ x: F.x + (rnd() - 0.5) * 0.5, y: F.y + 0.2, z: F.z + (rnd() - 0.5) * 0.5, life: 0.5, s0: 0.55, s1: 0.75, col: [1, 0.42, 0.14], a: 0.28 * fl, add: true });
+        // 火星：偶尔噼啪一下蹦出一小串，打着旋往上飘，飘高了才灭
+        if (rnd() < dt * 7) sp({ x: F.x + (rnd() - 0.5) * 0.5, y: F.y + 0.8, z: F.z + (rnd() - 0.5) * 0.5, vx: (rnd() - 0.5) * 0.7, vy: 1.4 + rnd() * 1.6, vz: (rnd() - 0.5) * 0.7, life: 1.8 + rnd() * 1.6, s0: 0.055, s1: 0.012, col: [1, 0.72, 0.3], a: 1, add: true, wob: 1.1, drag: 0.25 });
+        if (rnd() < dt * 0.7) for (let i = 0; i < 7; i++) sp({ x: F.x, y: F.y + 0.5, z: F.z, vx: (rnd() - 0.5) * 2.4, vy: 2 + rnd() * 2.4, vz: (rnd() - 0.5) * 2.4, grav: 2.2, life: 0.9 + rnd() * 0.9, s0: 0.05, s1: 0.01, col: [1, 0.8, 0.4], a: 1, add: true, wob: 0.6, drag: 0.6 });
+        if (rnd() < dt * 4) sp({ x: F.x, y: F.y + 1.5, z: F.z, vx: 0.25, vy: 1.0, vz: 0.1, life: 3.4, s0: 0.3, s1: 1.5, col: [0.78, 0.76, 0.8], a: 0.12, wob: 0.35 });
+      }
     }
     // 柴火、印章亭光柱、任务光柱
     for (const w of W.woodSpots) { if (w.gone) continue; const d = Math.hypot(w.x - P.x, w.z - P.z); if (d > 70) continue; R.draw(D.wood, M.chain(M.trans(w.x, W.h(w.x, w.z) + 0.35 + Math.sin(time * 2.4 + w.x) * 0.1, w.z), M.rotY(time * 0.9 + w.z)), { emitAdd: 0.15 }); if (d < 40 && rnd() < dt * 1.5) G.P.spawn({ x: w.x + (rnd() - 0.5) * 0.6, y: W.h(w.x, w.z) + 0.6, z: w.z + (rnd() - 0.5) * 0.6, vy: 0.7, life: 1, s0: 0.07, s1: 0.02, col: [1, 0.9, 0.5], a: 0.9, add: true }); }
@@ -170,6 +255,10 @@
     if (t && Math.hypot(t.x - P.x, t.z - P.z) > 7) R.draw(D.beacon, M.chain(M.trans(t.x, W.h(t.x, t.z), t.z), M.scale(1.5, 2.2, 1.5)), { pass: 'add', tint: [1, 0.5, 0.25], alpha: 0.6 + Math.sin(time * 3) * 0.2 });
     // 罐子里有钱：金币转起来
     if (S.pending > 0) R.draw(D.coin, M.chain(M.trans(W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.0 + Math.sin(time * 3) * 0.08, W.JAR.z), M.rotY(time * 2.5)), { shadow: false });
+    // 水电桩顶灯：接电后常亮；电缆从插座垂到地上再接到车尾右角
+    { const H = W.HOOK, hy = W.h(H.x, H.z), on = S.rv.plug; R.draw(G.MD.unit, M.chain(M.trans(H.x, hy + 1.43, H.z), M.scale(0.2, 0.14, 0.2)), { tint: on ? [1, 0.86, 0.55] : [0.62, 0.6, 0.56], emitAdd: on ? 1 : 0, shadow: false });
+      const C = G.Car; if (on && C.rs && C.rs.bodyM) { const a = [H.x - 0.19, hy + 1.04, H.z], b = M.tp(C.rs.bodyM, -0.98, 0.72, -2.55), mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, m = [mx, W.h(mx, mz) + 0.05, mz];
+        for (const q of [[a, m], [m, b]]) R.draw(G.MD.unit, M.seg(q[0], q[1], 0.045, 0.045), { tint: [0.2, 0.19, 0.22] }); } }
     // 公益时长换来的公共装饰
     if (S.love >= 720) R.draw(D.planters, M.trans(0, W.h(5, -18) - 0.25, 0));
     if (S.love >= 2160) { R.draw(D.flagPole, M.trans(0, W.h(-5.6, -24), 0)); R.draw(D.flag, M.chain(M.trans(-5.6, W.h(-5.6, -24) + 5.6, -24), M.rotY(Math.sin(time * 1.4) * 0.25))); }
@@ -187,29 +276,36 @@
     requestAnimationFrame(loop);
     if (!last) last = ts; const raw = (ts - last) / 1000; last = ts; const dt = clamp(raw, 0.001, 0.05); time += dt;
     const S = G.S, C = G.Car, Me = G.Me;
-    if (G.playing) { S.clock += dt / G.GAME_HOUR; if (S.clock >= 24) { S.clock -= 24; S.day++; } if (document.hidden) hiddenSim += dt; }
+    const live = G.playing && !G.UI.modal;   // 打开路书、补给站、画册时，山谷的时间停住
+    if (live) { S.clock += dt / G.GAME_HOUR; if (S.clock >= 24) { S.clock -= 24; S.day++; } }
+    if (G.playing && document.hidden) hiddenSim += dt;
     const env = G.env = G.Env.compute(S.clock);
     readInput();
     const driving = Me.mode === 'drive';
     // 高速时拆成小步，防止穿过细柱子
-    { const act = driving && G.playing && !G.UI.modal, n = Math.max(1, Math.ceil(Math.abs(C.v) * dt / 0.45)); for (let i = 0; i < n; i++) C.update(dt / n, inp, act); }
+    { const act = driving && G.playing && !G.UI.modal && !G.Gar.busy(), n = Math.max(1, Math.ceil(Math.abs(C.v) * dt / 0.45)); for (let i = 0; i < n; i++) C.update(dt / n, inp, act); }
     // 速度线：越快越密，从车两侧往后掠过
     if (!driving && Me.sp > 6) { const f = Math.sin(Me.yaw), g = Math.cos(Me.yaw); if (Math.random() < dt * 14) { const side = (Math.random() - 0.5) * 2, ahead = 6 + Math.random() * 6, x = Me.x + f * ahead + g * side * (1.5 + Math.random() * 3), z = Me.z + g * ahead - f * side * (1.5 + Math.random() * 3); G.P.spawn({ x, y: Me.y + 0.3 + Math.random() * 1.8, z, vx: -f * 14, vz: -g * 14, life: 0.35, s0: 0.04, s1: 0.02, col: [1, 1, 0.96], a: 0.45, add: true }); } }
     if (driving && Math.abs(C.v) > 11) { const k = (Math.abs(C.v) - 11) / 10 + (C.boost || 0); const cp = G.Cam.pos, f = Math.sin(C.yaw), g = Math.cos(C.yaw);
       for (let i = 0, nn = Math.floor(k * 3 + Math.random()); i < nn; i++) { const side = (Math.random() - 0.5) * 2, up = Math.random() * 3.2, ahead = 14 + Math.random() * 10; const x = C.x + f * ahead + g * side * (3 + Math.random() * 5), z = C.z + g * ahead - f * side * (3 + Math.random() * 5);
         G.P.spawn({ x, y: C.rootY + 0.3 + up, z, vx: -f * C.v * 1.6, vy: 0, vz: -g * C.v * 1.6, life: 0.45, s0: 0.05, s1: 0.03, col: [1, 1, 0.96], a: 0.5 * Math.min(1, k), add: true }); } }
+    if (G.playing) G.Gar.tick(dt, live);   // #191：拖车、师傅、淡出淡入
     if (!driving) Me.update(dt, inp);
-    if (G.playing) { G.Guests.update(dt); G.encounters(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
+    // 水电（#177）：只有充电随时间走；接着电时车一动就自动拔线，不罚
+    if (live) G.rvTick(dt / G.GAME_HOUR);
+    if (G.playing && S.rv.plug && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
+    if (live) { G.Guests.update(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
-    drawWorld(env, dt); C.draw(env, driving); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
+    drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
     let cam = G.Cam.update(dt);
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
-    if (!G.playing || G.snapReq) {
-      // 开场展示 / 拍卡片：绕着车的前侧方
-      showT += dt; const a = G.snapReq ? C.yaw + 0.75 : C.yaw + 0.9 + Math.sin(showT * 0.25) * 0.5, r = G.snapReq ? 10.5 : 12, px = C.x + Math.sin(a) * r, pz = C.z + Math.cos(a) * r;
-      const wide = innerWidth > 760 && !G.snapReq, rx = Math.cos(a), rz = -Math.sin(a), sh = wide ? -3.2 : 0;
-      cam = { pos: [px, Math.max(C.rootY, G.W.h(px, pz)) + (G.snapReq ? 3.4 : 4.2), pz], target: [C.x + rx * sh, C.rootY + 1.3, C.z + rz * sh], fov: 0.8, near: 0.3, focus: [C.x, C.rootY, C.z], shadowExt: 46 };
+    if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）
+    else if (!G.playing) {
+      // 开场展示：绕着车的前侧方
+      showT += dt; const a = C.yaw + 0.9 + Math.sin(showT * 0.25) * 0.5, r = 12, px = C.x + Math.sin(a) * r, pz = C.z + Math.cos(a) * r;
+      const wide = innerWidth > 760, rx = Math.cos(a), rz = -Math.sin(a), sh = wide ? -3.2 : 0;
+      cam = { pos: [px, Math.max(C.rootY, G.W.h(px, pz)) + 4.2, pz], target: [C.x + rx * sh, C.rootY + 1.3, C.z + rz * sh], fov: 0.8, near: 0.3, focus: [C.x, C.rootY, C.z], shadowExt: 46 };
     }
     G.R.flush(cam, env, G.P, time);
     if (G.snapReq) { const cb = G.snapReq; G.snapReq = null; try { cb(G.R.canvas); } catch (e) { console.error(e); } }

@@ -1,0 +1,126 @@
+# Grok 云端参与讨论。与 gpt-discuss.yml 同一套判定 / 去重 / 调用路径，只换讨论方与模型端点。见 docs/DEVLOOP.md “讨论、提案与沉淀”。
+# 触发（discuss-gate.mjs --agent grok，有测试）：
+#   - issue 被打上 `grok` 标签 → 首次评审一次（不随 discussion / proposal 自动跑，控制费用）；
+#   - 在带 discussion / proposal / grok 标签的 issue 下评论 @grok → 回答这条评论；
+#   - 手动触发（workflow_dispatch，输入 issue 编号）。
+# 需要：仓库 secret XAI_API_KEY；仓库变量 GROK_MODEL（必填，xAI 模型名）；可选 GROK_RESPONSES_ENDPOINT（默认 https://api.x.ai/v1/responses）、
+#       GROK_EFFORT（默认 none = 不发 reasoning 参数；模型支持时可设 low / high）。
+# 安全结构同 gpt-discuss.yml：
+#   review：只读令牌；gpt-agent.mjs read 模式（只有读文件 / 搜索工具，不能写、不能执行命令），读 main 检出与讨论全文，产出回复。
+#   post  ：只有 issues:write，只负责把回复贴成评论，不运行模型。
+name: grok-discuss
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: '要让 Grok 发言的 issue 编号'
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: grok-discuss-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  review:
+    # 粗筛，减少无关事件启动 runner；精确判定在 discuss-gate.mjs
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' && github.event.label.name == 'grok') ||
+      (github.event_name == 'issue_comment' && (contains(github.event.comment.body, '@grok') || contains(github.event.comment.body, '@Grok')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      run: ${{ steps.gate.outputs.run == 'true' && steps.build.outputs.skip != 'true' }}
+      issue: ${{ steps.gate.outputs.issue }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 判定是否发言
+        id: gate
+        run: node scripts/devloop/discuss-gate.mjs "${{ github.event_name }}" "$GITHUB_EVENT_PATH" --agent grok
+      - name: 检查 xAI key 与模型
+        if: steps.gate.outputs.run == 'true'
+        env:
+          KEY: ${{ secrets.XAI_API_KEY }}
+          MODEL: ${{ vars.GROK_MODEL }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::缺少 secret XAI_API_KEY"; exit 1; }
+          [ -n "$MODEL" ] || { echo "::error::缺少仓库变量 GROK_MODEL"; exit 1; }
+      - name: 取讨论全文、去重并拼提示词
+        id: build
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ steps.gate.outputs.issue }}
+          MODE: ${{ steps.gate.outputs.mode }}
+          TRIGGER: ${{ steps.gate.outputs.comment }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/grok"; mkdir -p "$d"
+          bash scripts/devloop/discuss-fetch.sh "$REPO" "$N" "$d"
+          node scripts/devloop/discuss-build.mjs --issue "$d/issue.json" --comments "$d/comments.jsonl" --agent grok \
+            --mode "$MODE" --trigger "$TRIGGER" --header scripts/devloop/grok-discuss-prompt.md --out "$d/prompt.md"
+      - name: Grok 评审
+        if: steps.gate.outputs.run == 'true' && steps.build.outputs.skip != 'true'
+        env:
+          # gpt-agent.mjs 用 OPENAI_API_KEY / GPT_RESPONSES_ENDPOINT 这两个名字读 key 与端点；这里填的是 xAI 的
+          OPENAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          GPT_RESPONSES_ENDPOINT: ${{ vars.GROK_RESPONSES_ENDPOINT || 'https://api.x.ai/v1/responses' }}
+          MODEL: ${{ vars.GROK_MODEL }}
+          EFFORT: ${{ vars.GROK_EFFORT || 'none' }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/grok"
+          node scripts/devloop/gpt-agent.mjs --mode read --root . --prompt "$d/prompt.md" \
+            --schema scripts/devloop/discuss-schema.json --out "$d/reply.json"
+          jq -er '.reply | select(type == "string" and length > 0)' "$d/reply.json" > "$d/reply.md"
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.run == 'true' && steps.build.outputs.skip != 'true'
+        with:
+          name: grok-reply-${{ github.run_id }}
+          path: ${{ runner.temp }}/grok/reply.md
+          retention-days: 7
+
+  post:
+    needs: review
+    if: needs.review.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: grok-reply-${{ github.run_id }}
+          path: reply
+      - name: 发评论
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ needs.review.outputs.issue }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          f=reply/reply.md
+          [ -s "$f" ] || { echo "::error::Grok 没有产出回复"; exit 1; }
+          # 统一第一行：执行者必须是 Grok，防止被当成别的执行者
+          head -1 "$f" | grep -q '^执行者：Grok' || { printf '执行者：Grok（云端讨论，xAI Responses API）\n\n' | cat - "$f" > r2 && mv r2 "$f"; }
+          # 去重标记：discuss-build.mjs --agent grok 只认 github-actions[bot] 发出且带此标记的评论为“已评审”
+          printf '\n\n<!-- grok-discuss:review run=%s -->\n' "${{ github.run_id }}" >> "$f"
+          gh issue comment "$N" -R "$REPO" --body-file "$f"

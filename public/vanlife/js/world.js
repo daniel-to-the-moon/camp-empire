@@ -26,7 +26,7 @@
       for (const k of ['zen', 'hor', 'sun', 'sky', 'gnd', 'fog', 'cloud']) e[k] = G.mix3(a[k], b[k], t);
       e.fogDen = lerp(a.den, b.den, t); e.night = lerp(a.night, b.night, t); e.hour = hour;
       // 太阳：5.4 时升、19.4 时落
-      const u = (hour - 5.4) / 14, el = Math.sin(Math.PI * clamp(u, 0, 1)) * 1.02, az = Math.PI * (1.08 - u * 1.16) + 0.5;
+      const u = (hour - 5.4) / 14, el = Math.sin(Math.PI * clamp(u, 0, 1)) * 1.02, az = -0.3 - u * (Math.PI - 0.6);   // #161：+x 是东。太阳从东偏南升起，过正南（−z），在西偏南落下
       const elS = Math.max(el, -0.2);
       e.sunDir = [Math.cos(elS) * Math.cos(az), Math.sin(elS), Math.cos(elS) * Math.sin(az)];
       if (u < 0 || u > 1) e.sunDir = [Math.cos(az), -0.25, Math.sin(az)];
@@ -41,12 +41,17 @@
       e.spotPos = [0, -100, 0]; e.spotDir = [0, 0, 1]; e.spotCol = [1, 0.9, 0.7]; e.spotOn = 0; e.spotWide = 0.8; e.fire = [0, -100, 0, 0];
       return e;
     },
-    label(h) { return h < 4.8 ? '深夜' : h < 6.8 ? '清晨' : h < 11 ? '上午' : h < 13.5 ? '中午' : h < 16.5 ? '午后' : h < 19.2 ? '黄昏' : h < 21 ? '入夜' : '深夜'; }
+    part(h) { return h < 4.8 ? 'late' : h < 6.8 ? 'dawn' : h < 11 ? 'am' : h < 13.5 ? 'noon' : h < 16.5 ? 'pm' : h < 19.2 ? 'dusk' : h < 21 ? 'eve' : 'late'; },
+    label(h) { return ({ late: tt('深夜', 'Late night'), dawn: tt('清晨', 'Early morning'), am: tt('上午', 'Morning'), noon: tt('中午', 'Noon'), pm: tt('午后', 'Afternoon'), dusk: tt('黄昏', 'Dusk'), eve: tt('入夜', 'Nightfall') })[this.part(h)]; }
   };
 
   /* ---------- 地形 ---------- */
   const W = G.W = { SIZE: 132, N: 120, CELL: 2.2, WATER: -1.2, LIMIT: 110 };
   const CAMP = W.CAMP = { x: 0, z: 2 }, TOWN = W.TOWN = { x: 76, z: -62 }, LAKE = W.LAKE = { x: -70, z: 38 }, HILL = W.HILL = { x: -80, z: -70 }, MILL = W.MILL = { x: 84, z: 76 }, WOODS = W.WOODS = { x: -12, z: 86 }, FORD = W.FORD = { x: 68, z: 37 };
+  // 山口修车厂（#191）：地图最西边靠山脚。x/z 是车间中心，朝 +x 开门；f* 是整平圆心，r0 内全平、r1 外不动
+  const GAR = W.GAR = { x: -95, z: -24, yaw: Math.PI / 2, fx: -91, fz: -24, r0: 16, r1: 23, R: 26 };
+  // 修车厂这一圈：整平、换地面、散布植被里的东西不放进来（只删几何，不改随机数序列，别处的树一棵不动）
+  W.inGarage = (x, z, m) => Math.hypot(x - GAR.fx, z - GAR.fz) < GAR.R + (m || 0);
   const gauss = (dx, dz, s) => Math.exp(-(dx * dx + dz * dz) / (2 * s * s));
 
   function catmull(pts, step) {
@@ -81,7 +86,7 @@
     return false;
   };
   const flat = (h, cx, cz, r0, r1, target, x, z) => lerp(h, target, smooth(r1, r0, Math.hypot(x - cx, z - cz)));
-  function rawH(x, z) {
+  function rawH0(x, z) {
     let h = G.fbm(x * 0.013 + 3.1, z * 0.013 - 1.7) * 2.6 - 0.75;
     h += 5.6 * gauss(x - HILL.x, z - HILL.z, 14);
     h = flat(h, HILL.x, HILL.z, 5, 11, 5.6, x, z);
@@ -100,13 +105,18 @@
     if (d > 104) h += Math.pow((d - 104) / 14, 2) * 10 * smooth(5, 14, dr);
     return h;
   }
-  const N = W.N, CELL = W.CELL, SIZE = W.SIZE, HG = new Float32Array((N + 1) * (N + 1));
-  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) HG[j * (N + 1) + i] = rawH(-SIZE + i * CELL, -SIZE + j * CELL);
-  W.h = (x, z) => {
+  GAR.h = rawH0(GAR.fx, GAR.fz);
+  const rawH = (x, z) => flat(rawH0(x, z), GAR.fx, GAR.fz, GAR.r0, GAR.r1, GAR.h, x, z);
+  const N = W.N, CELL = W.CELL, SIZE = W.SIZE;
+  const grid = (f) => { const A = new Float32Array((N + 1) * (N + 1)); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) A[j * (N + 1) + i] = f(-SIZE + i * CELL, -SIZE + j * CELL); return A; };
+  const sampler = (A) => (x, z) => {
     const fx = clamp((x + SIZE) / CELL, 0, N - 0.001), fz = clamp((z + SIZE) / CELL, 0, N - 0.001);
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * (N + 1) + i;
-    return HG[o] * (1 - u) * (1 - v) + HG[o + 1] * u * (1 - v) + HG[o + N + 1] * (1 - u) * v + HG[o + N + 2] * u * v;
+    return A[o] * (1 - u) * (1 - v) + A[o + 1] * u * (1 - v) + A[o + N + 1] * (1 - u) * v + A[o + N + 2] * u * v;
   };
+  const HG = grid(rawH);
+  W.h = sampler(HG);
+  W.h0 = sampler(grid(rawH0));   // 没整平修车厂以前的地形：只给散布植被做判断用，保证别处的树、石头、花一样不变
   W.normal = (x, z) => { const e = 0.8, dx = W.h(x + e, z) - W.h(x - e, z), dz = W.h(x, z + e) - W.h(x, z - e); const l = Math.hypot(dx, 2 * e, dz); return [-dx / l, 2 * e / l, -dz / l]; };
 
   /* ---------- 道路 ---------- */
@@ -119,19 +129,26 @@
     [[-12, 84], [10, 72], [26, 46], [40, 29], [60, 24]],
     [[0, -26], [-20, -21], [-36, -4], [-44, 16]]
   ].map(r => catmull(r, 1.4));
+  // 修车厂支路（#191）：从西线 (-74,-24) 的路口往西进院子。放在最后，路面缎带由 garage.js 画；原来的几条路照旧
+  const NR0 = W.NR0 = ROADS.length; ROADS.push(catmull([[-74, -24], [-80, -24], [-86.5, -24]], 1.4));
   W.roads = ROADS; W.ROADHW = 2.9;
-  const DFN = 266, DF = new Float32Array(DFN * DFN).fill(99);
-  for (const r of ROADS) for (const p of r) {
-    const ci = Math.round(p[0] + 133), cj = Math.round(p[1] + 133);
-    for (let j = cj - 10; j <= cj + 10; j++) for (let i = ci - 10; i <= ci + 10; i++) {
-      if (i < 0 || j < 0 || i >= DFN || j >= DFN) continue;
-      const d = Math.hypot(i - 133 - p[0], j - 133 - p[1]); if (d < DF[j * DFN + i]) DF[j * DFN + i] = d;
+  const DFN = 266;
+  const distField = (list) => {
+    const DF = new Float32Array(DFN * DFN).fill(99);
+    for (const r of list) for (const p of r) {
+      const ci = Math.round(p[0] + 133), cj = Math.round(p[1] + 133);
+      for (let j = cj - 10; j <= cj + 10; j++) for (let i = ci - 10; i <= ci + 10; i++) {
+        if (i < 0 || j < 0 || i >= DFN || j >= DFN) continue;
+        const d = Math.hypot(i - 133 - p[0], j - 133 - p[1]); if (d < DF[j * DFN + i]) DF[j * DFN + i] = d;
+      }
     }
-  }
-  W.roadDist = (x, z) => {
-    const fx = clamp(x + 133, 0, DFN - 1.001), fz = clamp(z + 133, 0, DFN - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * DFN + i;
-    return DF[o] * (1 - u) * (1 - v) + DF[o + 1] * u * (1 - v) + DF[o + DFN] * (1 - u) * v + DF[o + DFN + 1] * u * v;
+    return (x, z) => {
+      const fx = clamp(x + 133, 0, DFN - 1.001), fz = clamp(z + 133, 0, DFN - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * DFN + i;
+      return DF[o] * (1 - u) * (1 - v) + DF[o + 1] * u * (1 - v) + DF[o + DFN] * (1 - u) * v + DF[o + DFN + 1] * u * v;
+    };
   };
+  W.roadDist = distField(ROADS);
+  W.roadDist0 = distField(ROADS.slice(0, NR0));   // 没有支路时的路距：同 W.h0，只给散布植被用
   // 最近的路段：返回到路中心的距离、最近点和路的走向（车道保持用）
   W.roadDir = (x, z) => {
     if (W.roadDist(x, z) > 9) return null; let best = 1e9, out = null;
@@ -141,6 +158,22 @@
     }
     return out;
   };
+  // NPC 观光的寻路（#178）：所有路的采样点连成一张图，坐标相同的点就是路口；涉水的点不走（浅滩自动排除）
+  let RG = null;
+  function roadGraph() {
+    const pts = [], adj = [], key = new Map();
+    const id = (p) => { const k = Math.round(p[0] * 100) + ',' + Math.round(p[1] * 100); if (key.has(k)) return key.get(k); key.set(k, pts.length); pts.push(p); adj.push([]); return pts.length - 1; };
+    for (const r of ROADS) { let prev = -1; for (const p of r) { const i = id(p); if (W.surface(p[0], p[1]).type === 'water') { prev = -1; continue; } if (prev >= 0 && prev !== i) { const d = Math.hypot(p[0] - pts[prev][0], p[1] - pts[prev][1]); adj[prev].push([i, d]); adj[i].push([prev, d]); } prev = i; } }
+    return { pts, adj };
+  }
+  // 从离 a 最近的路点走到离 b 最近的路点，返回中心线点列 [[x,z]...]；走不通返回 null
+  W.route = (ax, az, bx, bz) => {
+    const g = RG || (RG = roadGraph()), n = g.pts.length, near = (x, z) => { let bi = -1, bd = 1e9; for (let i = 0; i < n; i++) { if (!g.adj[i].length) continue; const d = Math.hypot(g.pts[i][0] - x, g.pts[i][1] - z); if (d < bd) { bd = d; bi = i; } } return bi; };
+    const s = near(ax, az), t = near(bx, bz); if (s < 0 || t < 0) return null;
+    const dist = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), done = new Uint8Array(n); dist[s] = 0;
+    for (;;) { let u = -1, ud = Infinity; for (let i = 0; i < n; i++) if (!done[i] && dist[i] < ud) { ud = dist[i]; u = i; } if (u < 0 || u === t) break; done[u] = 1; for (const [v, w] of g.adj[u]) if (ud + w < dist[v]) { dist[v] = ud + w; from[v] = u; } }
+    if (!isFinite(dist[t])) return null; const out = []; for (let i = t; i >= 0; i = from[i]) { out.push(g.pts[i].slice()); if (i === s) break; } return out.reverse();
+  };
   W.inWheat = (x, z) => W.across(x, z) && W.riverDist(x, z) > 8 && Math.max(Math.abs(x), Math.abs(z)) < 112 && Math.hypot(x - MILL.x, z - MILL.z) > 13;
   W.inCamp = (x, z) => Math.hypot(x - CAMP.x, z - CAMP.z - 6) < 27;
   W.inTown = (x, z) => Math.hypot(x - TOWN.x - 4, z - TOWN.z + 6) < 21;
@@ -149,14 +182,14 @@
     const depth = W.WATER - W.h(x, z);
     if (depth > 0.04) return { type: 'water', depth };
     if (W.roadDist(x, z) < W.ROADHW) return { type: 'road', depth };
-    if (W.inCamp(x, z) || W.inTown(x, z)) return { type: 'dirt', depth };
+    if (W.inCamp(x, z) || W.inTown(x, z) || W.inGarage(x, z, -8)) return { type: 'dirt', depth };
     if (depth > -0.4) return { type: 'sand', depth };
     if (W.inWheat(x, z)) return { type: 'wheat', depth };
     return { type: 'grass', depth };
   };
 
   /* ---------- 碰撞体 ---------- */
-  const CG = new Map(), boxes = W.boxes = [];
+  const CG = new Map(), boxes = W.boxes = [], TG = new Map(); W.TREES = [];
   const ckey = (x, z) => (Math.floor(x / 10) + 50) * 100 + Math.floor(z / 10) + 50;
   W.addCircle = (x, z, r) => { const k = ckey(x, z); if (!CG.has(k)) CG.set(k, []); CG.get(k).push({ x, z, r }); };
   W.addBox = (x, z, hw, hd, rot) => boxes.push({ x, z, hw, hd, rot: rot || 0 });
@@ -177,6 +210,46 @@
       }
     }
     return [ox, oz];
+  };
+
+  /* ---------- 撞树：晃一晃，掉叶子 ----------
+     树都烘在一张静态网格里。被撞的那棵：把它的顶点区间在静态网格里压成退化三角形，单独做一个小网格，
+     以树根为支点按阻尼振荡往撞击方向点头；晃完把原顶点写回去。越高的树晃得越大、越慢，掉的叶子越多。 */
+  W.treesNear = (x, z, r) => { const out = []; for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) { const L = TG.get(ckey(x + gx * 10, z + gz * 10)); if (L) for (const t of L) if (Math.hypot(t.x - x, t.z - z) < r) out.push(t); } return out; };
+  const shaking = W.shaking = [];
+  const hideStatic = (t, hide) => { const gl = G.R.gl; gl.bindBuffer(gl.ARRAY_BUFFER, W.mesh.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, t.v0 * 40, hide ? new Float32Array(t.data.length) : t.data); gl.bindBuffer(gl.ARRAY_BUFFER, null); };
+  W.treeK = (t) => t.pine ? clamp((t.h - 4.6) / 3.3, 0, 1) : clamp((t.h - 4) / 2.3, 0, 1);   // 同一树种里 0 = 最矮，1 = 最高（阔叶 4–6.3 m，松 4.6–7.9 m）
+  W.bumpTree = (t, dx, dz, speed) => {
+    const hk = W.treeK(t), sk = clamp(speed / 7, 0.45, 1.4), l = Math.hypot(dx, dz) || 1;
+    const amp = (0.05 + 0.1 * hk) * sk * (t.pine ? 0.8 : 1);
+    if (t.sh && t.sh.t < 0.35) return;   // 刚撞过，别连着触发
+    if (!t.dyn) {
+      const d = t.data.slice(); for (let i = 0; i < d.length; i += 10) { d[i] -= t.x; d[i + 1] -= t.y; d[i + 2] -= t.z; }
+      t.dyn = G.R.mesh(d); hideStatic(t, true); shaking.push(t);
+    }
+    t.sh = { t: 0, amp: Math.max(amp, t.sh ? t.sh.amp * Math.exp(-t.sh.t * 1.6) : 0), dir: Math.atan2(dx / l, dz / l), w: 7.5 / Math.sqrt(t.h / 4), trickle: 0 };
+    // 落叶：颜色跟着这棵树走（秋色树掉橙黄叶，松树掉深绿针叶），越高越多
+    const n = Math.round(((t.pine ? 6 : 10) + (t.pine ? 14 : 30) * hk) * sk), crownY = t.y + t.h * 0.62;
+    for (let i = 0; i < n; i++) W.leaf(t, crownY, 1);
+    G.A.play('rustle');
+  };
+  W.leaf = (t, crownY, burst) => {
+    const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * t.r, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
+    const y = crownY + (Math.random() - 0.3) * t.h * 0.3, fy = W.h(x, z) + 0.04, k = 0.82 + Math.random() * 0.3, c = t.col;
+    const col = [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
+    G.P.spawn({ x, y, z, vx: Math.cos(a) * (0.4 + Math.random()) * burst, vy: burst * (0.3 + Math.random() * 0.8), vz: Math.sin(a) * (0.4 + Math.random()) * burst, grav: 2.2, drag: 1.6,
+      wob: t.pine ? 0.5 : 1.3, life: Math.max(2.2, (y - fy) / 1.2 + 1.8 + Math.random()), s0: t.pine ? 0.11 : 0.19, s1: t.pine ? 0.1 : 0.16, col, a: 0.95, floor: fy });
+  };
+  W.updateTrees = (dt) => {
+    for (let i = shaking.length - 1; i >= 0; i--) {
+      const t = shaking[i], s = t.sh; s.t += dt;
+      const env = Math.exp(-s.t * 1.6); t.ang = s.amp * env * Math.sin(s.t * s.w);
+      s.trickle += dt * 10 * env * (0.4 + W.treeK(t)) * (t.pine ? 0.5 : 1); while (s.trickle >= 1) { s.trickle -= 1; W.leaf(t, t.y + t.h * 0.6, 0.2); }
+      if (env * s.amp < 0.002) { hideStatic(t, false); const gl = G.R.gl; gl.deleteBuffer(t.dyn.vbo); gl.deleteVertexArray(t.dyn.vao); t.dyn = null; t.sh = null; t.ang = 0; shaking.splice(i, 1); }
+    }
+  };
+  W.drawTrees = () => {
+    for (const t of shaking) G.R.draw(t.dyn, M.chain(M.trans(t.x, t.y, t.z), M.rotY(t.sh.dir), M.rotX(t.ang), M.rotY(-t.sh.dir)));
   };
 
   /* ---------- 调色 ---------- */
@@ -222,7 +295,7 @@
       else { g.tri(p00, p01, p10, col((x0 * 2 + x1) / 3, (z0 * 2 + z1) / 3)); g.tri(p10, p01, p11, col((x0 + x1 * 2) / 3, (z0 + z1 * 2) / 3)); }
     }
     /* 路面缎带 */
-    ROADS.forEach((r, ri) => {
+    ROADS.slice(0, NR0).forEach((r, ri) => {
       const off = 0.07 + ri * 0.012, hw = W.ROADHW;
       for (let i = 0; i < r.length - 1; i++) {
         const a = r[i], b = r[i + 1], pa = r[Math.max(0, i - 1)], nb = r[Math.min(r.length - 1, i + 2)];
@@ -243,15 +316,17 @@
     }
 
     /* 道具 */
-    const pine = (x, z, s) => { at(x, z, rr(0, 6.28)); g.cyl(0, 0.6 * s, 0, 0.24 * s, 0.17 * s, 1.3 * s, 5, C.trunk); let y = 1.0 * s; const cols = [C.pine1, C.pine2, C.pine3]; for (let k = 0; k < 3; k++) { const r = (1.95 - 0.45 * k) * s, hh = 2.1 * s; g.cyl(0, y + hh / 2, 0, r, 0, hh, 6, jc(cols[k], 0.06), { phase: k * 0.5 }); y += 1.15 * s; } end(); };
+    // 每棵树记下自己在静态网格里的顶点区间：被车撞到时单独拎出来晃，晃完放回去（见 W.bumpTree）
+    const tagTree = (x, z, v0, h, r, col, pine) => { const t = { x, z, y: W.h(x, z), h, r, col, pine, v0: v0 / 10, v1: g.d.length / 10 }; W.TREES.push(t); const k = ckey(x, z); if (!TG.has(k)) TG.set(k, []); TG.get(k).push(t); };
+    const pine = (x, z, s) => { const v0 = g.d.length; at(x, z, rr(0, 6.28)); g.cyl(0, 0.6 * s, 0, 0.24 * s, 0.17 * s, 1.3 * s, 5, C.trunk); let y = 1.0 * s; const cols = [C.pine1, C.pine2, C.pine3]; for (let k = 0; k < 3; k++) { const r = (1.95 - 0.45 * k) * s, hh = 2.1 * s; g.cyl(0, y + hh / 2, 0, r, 0, hh, 6, jc(cols[k], 0.06), { phase: k * 0.5 }); y += 1.15 * s; } end(); tagTree(x, z, v0, 5.45 * s, 1.7 * s, C.pine2, true); };
     const tree = (x, z, s, ci) => {
-      at(x, z, rr(0, 6.28)); g.cyl(0, 0.9 * s, 0, 0.28 * s, 0.2 * s, 1.9 * s, 5, C.trunk);
+      const v0 = g.d.length; at(x, z, rr(0, 6.28)); g.cyl(0, 0.9 * s, 0, 0.28 * s, 0.2 * s, 1.9 * s, 5, C.trunk);
       const c = C.leafs[ci == null ? (rng() < 0.72 ? (rng() * 4 | 0) : 4 + (rng() * 3 | 0)) : ci];
       const blob = (x, y, z, w, h, col) => { const m = M.rotY(rr(0, 1.5)); g.box(x, y - h * 0.3, z, w, h * 0.4, w, G.mul3(col, 0.9), { bx: 0.62, bz: 0.62, m }); g.box(x, y + h * 0.2, z, w, h * 0.6, w, col, { tx: 0.5, tz: 0.5, m }); };
       blob(0, 3.1 * s, 0, 2.9 * s, 2.6 * s, jc(c, 0.05));
       blob(rr(-1.1, 1.1) * s, 2.5 * s, rr(-1.1, 1.1) * s, 1.9 * s, 1.7 * s, jc(G.mul3(c, 0.94), 0.05));
       blob(rr(-0.7, 0.7) * s, 4.2 * s, rr(-0.7, 0.7) * s, 1.7 * s, 1.5 * s, jc(G.mul3(c, 1.06), 0.05));
-      end();
+      end(); tagTree(x, z, v0, 4.95 * s, 1.45 * s, c, false);
     };
     const rock = (x, z, s) => { at(x, z, rr(0, 6.28), -0.15 * s); g.box(0, 0.45 * s, 0, 1.3 * s, 0.95 * s, 1.0 * s, jc(C.rock, 0.06), { tx: 0.7, tz: 0.75, m: M.rotY(rr(0, 1)) }); if (rng() < 0.6) g.box(0.7 * s, 0.25 * s, 0.3 * s, 0.7 * s, 0.55 * s, 0.6 * s, jc(C.rock2, 0.06), { tx: 0.7, tz: 0.7, m: M.rotY(rr(0, 1)) }); end(); };
     const bush = (x, z, s) => { at(x, z, rr(0, 6.28)); g.box(0, 0.42 * s, 0, 1.4 * s, 0.85 * s, 1.2 * s, jc(C.leafs[rng() * 3 | 0], 0.07), { tx: 0.55, tz: 0.55, bx: 0.8, bz: 0.8 }); end(); };
@@ -267,6 +342,9 @@
     const tuft = (x, z) => { g.box(x, W.h(x, z) + 0.16, z, 0.34, 0.36, 0.34, jc(C.grassC, 0.1), { tx: 0.15, tz: 0.15 }); };
 
     /* 散布植被 */
+    // 修车厂（#191）：判断全用没整平、没支路时的地形和路距，随机数一个不多一个不少；落在修车厂一圈里的只把几何删掉
+    const hNew = W.h, rdNew = W.roadDist; W.h = W.h0; W.roadDist = W.roadDist0;
+    const gz = (x, z, f) => { const n = g.d.length; f(); if (W.inGarage(x, z, 2)) g.d.length = n; };
     const clearOf = (x, z, r) => Math.hypot(x - CAMP.x, z - CAMP.z - 6) > 29 + r && Math.hypot(x - TOWN.x - 4, z - TOWN.z + 6) > 23 + r && Math.hypot(x - MILL.x, z - MILL.z) > 15 + r && Math.hypot(x - WOODS.x, z - WOODS.z) > 9 && Math.hypot(x - HILL.x, z - HILL.z) > 9;
     let placed = 0;
     for (let k = 0; k < 5200 && placed < 430; k++) {
@@ -277,13 +355,13 @@
       if (!inWoods && !outer && dens < 0.56) continue;
       if (inWoods && rng() > 0.75) continue;
       if (W.across(x, z) && !outer) continue;
-      if (inWoods || outer || rng() < 0.3) pine(x, z, rr(0.85, 1.45)); else tree(x, z, rr(0.8, 1.25));
+      gz(x, z, () => { if (inWoods || outer || rng() < 0.3) pine(x, z, rr(0.85, 1.45)); else tree(x, z, rr(0.8, 1.25)); });
       if (!outer) W.addCircle(x, z, 0.55);
       placed++;
     }
-    for (let k = 0; k < 260; k++) { const x = rr(-112, 112), z = rr(-112, 112); if (W.roadDist(x, z) < 4.6 || W.WATER - W.h(x, z) > -0.3 || !clearOf(x, z, -3) || W.inWheat(x, z)) continue; if (rng() < 0.35) { const s = rr(0.6, 1.3); rock(x, z, s); W.addCircle(x, z, 0.6 * s); } else bush(x, z, rr(0.7, 1.2)); }
-    for (let k = 0; k < 520; k++) { const x = rr(-110, 110), z = rr(-110, 110); if (W.roadDist(x, z) < 3.2 || W.WATER - W.h(x, z) > -0.45 || W.inWheat(x, z) || W.inTown(x, z)) continue; if (rng() < 0.45) flowers(x, z); else tuft(x, z); }
-    for (const r of ROADS) for (let i = 4; i < r.length; i += 5) { const p = r[i], s = rng() < 0.5 ? 1 : -1, q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1; const x = p[0] - tz / l * s * rr(3.3, 4.3), z = p[1] + tx / l * s * rr(3.3, 4.3); if (W.WATER - W.h(x, z) > -0.3 || W.inCamp(x, z)) continue; if (rng() < 0.5) tuft(x, z); else if (rng() < 0.3) flowers(x, z); }
+    for (let k = 0; k < 260; k++) { const x = rr(-112, 112), z = rr(-112, 112); if (W.roadDist(x, z) < 4.6 || W.WATER - W.h(x, z) > -0.3 || !clearOf(x, z, -3) || W.inWheat(x, z)) continue; gz(x, z, () => { if (rng() < 0.35) { const s = rr(0.6, 1.3); rock(x, z, s); W.addCircle(x, z, 0.6 * s); } else bush(x, z, rr(0.7, 1.2)); }); }
+    for (let k = 0; k < 520; k++) { const x = rr(-110, 110), z = rr(-110, 110); if (W.roadDist(x, z) < 3.2 || W.WATER - W.h(x, z) > -0.45 || W.inWheat(x, z) || W.inTown(x, z)) continue; gz(x, z, () => { if (rng() < 0.45) flowers(x, z); else tuft(x, z); }); }
+    for (const r of ROADS.slice(0, NR0)) for (let i = 4; i < r.length; i += 5) { const p = r[i], s = rng() < 0.5 ? 1 : -1, q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1; const x = p[0] - tz / l * s * rr(3.3, 4.3), z = p[1] + tx / l * s * rr(3.3, 4.3); if (W.WATER - W.h(x, z) > -0.3 || W.inCamp(x, z)) continue; gz(x, z, () => { if (rng() < 0.5) tuft(x, z); else if (rng() < 0.3) flowers(x, z); }); }
     /* 麦田 */
     const wheatCols = ['#e4b656', '#eec466', '#d9a648', '#e9bd5c'].map(hex);
     for (let x = 34; x < 114; x += 2.6) for (let z = 26; z < 114; z += 1.3) {
@@ -292,6 +370,12 @@
     }
     /* 芦苇 */
     for (let k = 0; k < 420; k++) { const a = rr(0, 6.28), r = rr(14, 30), x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r, dp = W.WATER - W.h(x, z); if (dp < -0.25 || dp > 0.3 || W.roadDist(x, z) < 4) continue; g.box(x, W.h(x, z) + 0.55, z, 0.08, 1.1, 0.08, C.grassC); g.box(x, W.h(x, z) + 1.15, z, 0.13, 0.3, 0.13, C.woodD); }
+
+    W.h = hNew; W.roadDist = rdNew;
+    // 修车厂一圈里被删掉几何的树、石头：碰撞圆和树表也一起去掉
+    for (const [k, L] of CG) CG.set(k, L.filter(c => !W.inGarage(c.x, c.z, 2)));
+    for (const [k, L] of TG) TG.set(k, L.filter(t => !W.inGarage(t.x, t.z, 2)));
+    W.TREES = W.TREES.filter(t => !W.inGarage(t.x, t.z, 2));
 
     /* —— 营地 —— */
     W.pitches = [
@@ -305,6 +389,14 @@
       const ex = p.x + p.side * 4.3; at(ex, p.z + 1.6, 0); post(0, 0, 0, 1.3, C.wood, 0.14);
       g.box(0, 1.45, 0, 0.7, 0.5, 0.1, p.id === 'home' ? C.orange : p.id === 'love' ? C.pink : C.cream); end(); W.addCircle(ex, p.z + 1.6, 0.25);
     }
+    // 家位水电桩（#177）：家位牌的镜像位，木桩 + 米色电箱 + 橙色插座盖（朝车）+ 两个蓝色龙头；顶灯在 main.js 里按接电状态画
+    const HOOK = W.HOOK = { x: 13.8, z: 4.4 }, DRAIN = W.DRAIN = { x: 13.8, z: 2.9 };
+    at(HOOK.x, HOOK.z, 0); post(0, 0, 0, 1.3, C.wood, 0.18); g.box(0, 0.98, 0, 0.3, 0.46, 0.42, C.cream); g.box(-0.16, 1.04, 0, 0.04, 0.16, 0.2, C.orange); g.box(-0.17, 0.9, 0, 0.03, 0.05, 0.08, C.dark);
+    for (const s of [-1, 1]) { g.box(-0.13, 0.55, s * 0.11, 0.12, 0.12, 0.1, C.blue); g.box(-0.22, 0.51, s * 0.11, 0.1, 0.04, 0.04, C.stone); }
+    g.box(0, 1.33, 0, 0.36, 0.06, 0.36, C.dark); end(); W.addCircle(HOOK.x, HOOK.z, 0.25);
+    // 灰水口：地面格栅 + 小牌
+    at(DRAIN.x, DRAIN.z, 0); g.box(0, 0.03, 0, 0.6, 0.06, 0.6, C.dark); for (let k = -2; k <= 2; k++) g.box(0, 0.065, k * 0.11, 0.54, 0.02, 0.04, C.stone);
+    post(0.42, 0, 0.32, 0.62, C.wood, 0.06); g.box(0.42, 0.66, 0.32, 0.04, 0.2, 0.3, C.blueD); g.box(0.4, 0.66, 0.32, 0.02, 0.05, 0.2, C.white); end();
     // 入口门架
     at(0, -31, 0); for (const s of [-1, 1]) { post(s * 4.4, 0, 0, 4.4, C.wood, 0.34); g.box(s * 4.4, 4.55, 0, 0.5, 0.3, 0.5, C.dark); g.box(s * 4.4, 4.2, 0.3, 0.3, 0.36, 0.3, C.glassLit, { e: 1 }); }
     g.box(0, 4.0, 0, 9.4, 0.3, 0.3, C.woodD); g.box(0, 3.35, 0, 5.2, 1.0, 0.16, C.cream); g.box(0, 3.35, 0.09, 4.6, 0.16, 0.04, C.orange); g.box(-1.5, 3.6, 0.09, 1.2, 0.14, 0.04, C.tealD); g.box(0.6, 3.6, 0.09, 2.2, 0.14, 0.04, C.tealD); g.box(0, 3.08, 0.09, 3.0, 0.12, 0.04, C.tealD); end();
@@ -350,6 +442,8 @@
     g.box(0, 0.7, 2.42, 1.7, 0.3, 0.1, C.concrete); for (const s of [-1, 1]) { g.box(s * 0.7, 0.95, 2.41, 0.3, 0.2, 0.06, C.glassLit, { e: 0.6 }); for (const zz of [1.5, -1.5]) g.cyl(s * 0.95, 0.4, zz, 0.4, 0.4, 0.28, 9, C.dark, { axis: 'x', cap: hex('#8a8f92') }); }
     end(); W.addBox(64, -72, 1.1, 2.5, 0.5);
     crate(70, -73.2, 1.1, C.green); crate(71.3, -73, 1.0, C.wood); crate(70.5, -73.1, 0.9, C.green, 1.1); crate(86.2, -72.8, 1.0, C.wood); barrel(87.6, -72.6, C.blue); barrel(88.5, -71.8, C.blueD); barrel(60.5, -66, C.blue);
+    // 补给站外墙的装饰龙头（#177，添水在面板里点）
+    at(83.5, -73.6, 0); g.box(0, 0.55, -0.3, 0.08, 1.1, 0.08, C.stone); g.box(0, 0.95, -0.17, 0.07, 0.07, 0.3, C.stone); g.box(0, 0.88, -0.04, 0.06, 0.12, 0.06, C.stone); g.box(0, 1.06, -0.2, 0.16, 0.05, 0.05, C.blue); g.box(0, 0.04, -0.05, 0.5, 0.08, 0.4, C.dark); end(); W.addCircle(83.5, -73.6, 0.25);
     at(85, -70.8, 0); g.cyl(0, 0.38, 0, 0.26, 0.06, 0.7, 7, C.orange); g.cyl(0, 0.42, 0, 0.2, 0.15, 0.16, 7, C.white); g.box(0, 0.04, 0, 0.6, 0.08, 0.6, C.orange); end(); W.addCircle(85, -70.8, 0.3);
     at(90, -55, 0.4); for (const s of [-1, 1]) { g.box(s * 0.9, 0.5, 0, 0.1, 1.0, 0.5, C.orange, { tx: 1, tz: 0.2 }); } g.box(0, 0.8, 0, 2.2, 0.22, 0.08, C.orange); g.box(-0.5, 0.8, 0.01, 0.4, 0.23, 0.08, C.white); g.box(0.5, 0.8, 0.01, 0.4, 0.23, 0.08, C.white); g.box(0, 0.45, 0, 2.2, 0.14, 0.08, C.orange); end(); W.addCircle(90, -55, 1.0);
     at(67, -79, 0); g.box(0, 0.45, 0, 2.6, 0.9, 1.8, C.blueD, { tx: 0.7, tz: 0.7 }); g.box(0.3, 0.95, 0, 1.4, 0.3, 1.1, C.blue, { tx: 0.6, tz: 0.6 }); end(); W.addCircle(67, -79, 1.3);
@@ -370,46 +464,59 @@
     W.PIER_END = { x: W.PIER.x - ldx * 6.3, z: W.PIER.z - ldz * 6.3 };
     W.STAMPS = [];
     const addStamp = (id, name, x, z, rot, line) => { stampPost(x, z, rot); W.STAMPS.push({ id, name, x, z, line }); };
-    addStamp('lake', '镜湖', sx + ldx * 4, sz + ldz * 4 + 3, 2.4, '水面把晚霞又放了一遍。坐一会儿再走也不迟。');
+    addStamp('lake', tt('镜湖', 'Mirror Lake'), sx + ldx * 4, sz + ldz * 4 + 3, 2.4, tt('水面把晚霞又放了一遍。坐一会儿再走也不迟。', 'The water plays the sunset back once more. No harm in sitting a while before you go.'));
     bench(sx + ldx * 3 - 3, sz + ldz * 3 - 4, pierRot + 3.14);
     // 小船
     g.m = M.chain(M.trans(W.PIER.x - ldx * 3 + 2.6, W.WATER + 0.12, W.PIER.z - ldz * 3 + 2.2), M.rotY(pierRot + 0.3)); g.box(0, 0.1, 0, 1.3, 0.5, 3.2, C.red, { tx: 1.15, tz: 1.1 }); g.box(0, 0.26, 0, 1.1, 0.24, 2.8, C.cream); g.box(0, 0.3, 0.3, 1.2, 0.08, 0.3, C.woodL); g.m = null;
     W.DUCKS = [[LAKE.x - 4, LAKE.z + 5], [LAKE.x + 3, LAKE.z - 6], [LAKE.x + 8, LAKE.z + 4]];
     /* —— 日出坡 —— */
-    addStamp('hill', '日出坡', HILL.x + 3.5, HILL.z + 3, 0.8, '风从山谷底下一层一层吹上来。这里看得见整条来路。');
+    addStamp('hill', tt('日出坡', 'Sunrise Hill'), HILL.x + 3.5, HILL.z + 3, 0.8, tt('风从山谷底下一层一层吹上来。这里看得见整条来路。', 'The wind climbs up from the valley floor, layer by layer. From here you can see the whole road you came by.'));
     bench(HILL.x - 3.5, HILL.z - 1.5, 2.2); tree(HILL.x - 1, HILL.z - 6, 1.45, 4); W.addCircle(HILL.x - 1, HILL.z - 6, 0.6);
     at(HILL.x + 4.5, HILL.z - 4, 0); for (let k = 0; k < 4; k++) g.box(0, 0.2 + k * 0.36, 0, 0.9 - k * 0.18, 0.36, 0.8 - k * 0.15, jc(C.stone, 0.08), { m: M.rotY(k * 0.7) }); end(); W.addCircle(HILL.x + 4.5, HILL.z - 4, 0.6);
     /* —— 松林 —— */
-    addStamp('woods', '松林空地', WOODS.x + 4, WOODS.z + 3, -0.6, '松针踩上去是软的。天黑以后，这里会有萤火虫。');
+    addStamp('woods', tt('松林空地', 'Pine Clearing'), WOODS.x + 4, WOODS.z + 3, -0.6, tt('松针踩上去是软的。天黑以后，这里会有萤火虫。', 'The pine needles are soft underfoot. After dark, the fireflies come out here.'));
     at(WOODS.x - 4, WOODS.z + 2, 0); post(0, 0, 0, 2.6, C.woodD, 0.16); g.box(0.4, 2.5, 0, 0.9, 0.1, 0.1, C.woodD); g.box(0.75, 2.15, 0, 0.36, 0.46, 0.36, C.glassLit, { e: 1 }); g.box(0.75, 2.42, 0, 0.46, 0.08, 0.46, C.dark); end(); W.addCircle(WOODS.x - 4, WOODS.z + 2, 0.3);
     for (let k = 0; k < 5; k++) { const x = WOODS.x + rr(-9, 9), z = WOODS.z + rr(-9, 9); if (W.roadDist(x, z) < 4) continue; at(x, z, 0); g.cyl(0, 0.25, 0, 0.42, 0.36, 0.5, 7, C.wood, { cap: C.woodL }); end(); W.addCircle(x, z, 0.5); for (let q = 0; q < 2; q++) { const mx = x + rr(-1.2, 1.2), mz = z + rr(-1.2, 1.2); g.box(mx, W.h(mx, mz) + 0.1, mz, 0.08, 0.2, 0.08, C.cream); g.box(mx, W.h(mx, mz) + 0.24, mz, 0.26, 0.12, 0.26, C.red, { tx: 0.6, tz: 0.6 }); } }
     /* —— 麦田风车 —— */
     const WM = W.WINDMILL = { x: MILL.x + 5, z: MILL.z + 6 }; WM.y = W.h(WM.x, WM.z);
-    at(WM.x, WM.z, 0); g.cyl(0, 3.6, 0, 2.0, 1.25, 7.2, 8, C.cream); g.cyl(0, 7.9, 0, 1.55, 0.2, 1.6, 8, C.red); g.box(0, 1.1, 2.0, 1.0, 2.0, 0.2, C.woodD); g.box(0, 4.6, 1.62, 0.7, 0.8, 0.12, C.glassLit, { e: 1 }); end(); W.addCircle(WM.x, WM.z, 2.3);
-    WM.hub = [WM.x, WM.y + 6.6, WM.z - 1.7];
+    // 塔身 7.2 m，帽子朝 −z 伸出一截「胸板」，风轴从胸板里穿出来、轴头略往上仰（真风车约 5–10°），转子挂在轴头上。
+    // 叶片半径约 5 m：轴心 7.5 m 高、离塔心 2.15 m，最低的叶尖在 2.4 m 高处，离塔壁还有约 0.8 m，不会扫进塔身
+    WM.tilt = 0.12; WM.hub = [WM.x, WM.y + 7.52, WM.z - 2.15];
+    at(WM.x, WM.z, 0); g.cyl(0, 3.6, 0, 2.0, 1.25, 7.2, 8, C.cream); g.cyl(0, 7.9, 0, 1.55, 0.2, 1.6, 8, C.red); g.box(0, 1.1, 2.0, 1.0, 2.0, 0.2, C.woodD); g.box(0, 4.6, 1.62, 0.7, 0.8, 0.12, C.glassLit, { e: 1 });
+    g.box(0, 7.45, -1.2, 1.3, 1.0, 0.9, G.mul3(C.red, 0.86), { tx: 0.8 }); g.box(0, 7.98, -1.2, 1.4, 0.12, 1.0, G.mul3(C.red, 0.7));
+    end();
+    // 风轴单独放：中心在胸板和轴头之间
+    g.m = M.chain(M.trans(WM.x, WM.y + 7.47, WM.z - 1.75), M.rotX(WM.tilt)); g.cyl(0, 0, 0, 0.16, 0.16, 0.85, 8, C.woodD, { axis: 'z' }); end();
+    W.addCircle(WM.x, WM.z, 2.3);
     at(MILL.x + 9, MILL.z - 8, 0.5); g.box(0, 1.6, 0, 5, 3.2, 4, C.red); g.box(0, 3.9, 0, 5.4, 1.5, 4.4, hex('#7a5a52'), { tx: 1, tz: 0.12 }); g.box(0, 1.2, 2.02, 1.8, 2.4, 0.08, C.cream); g.box(0, 1.2, 2.06, 0.12, 2.4, 0.05, C.red); end(); W.addBox(MILL.x + 9, MILL.z - 8, 2.6, 2.1, 0.5);
     for (const p of [[-5, 7], [-7, 4.5], [-3.6, 9.4]]) { at(MILL.x + p[0], MILL.z + p[1], rr(0, 3)); g.cyl(0, 0.6, 0, 0.6, 0.6, 1.3, 9, hex('#e6c468'), { axis: 'x', cap: hex('#d4ae52') }); end(); W.addCircle(MILL.x + p[0], MILL.z + p[1], 0.8); }
     at(MILL.x - 9, MILL.z - 4, 0.4); post(0, 0, 0, 2.0, C.woodD, 0.12); g.box(0, 1.45, 0, 1.7, 0.12, 0.12, C.woodD); g.box(0, 1.35, 0, 0.7, 0.8, 0.3, C.blue); g.box(0, 2.05, 0, 0.5, 0.5, 0.5, hex('#e8cf9a')); g.box(0, 2.38, 0, 0.9, 0.1, 0.9, hex('#d4ae52')); g.box(0, 2.5, 0, 0.5, 0.2, 0.5, hex('#d4ae52')); end(); W.addCircle(MILL.x - 9, MILL.z - 4, 0.4);
-    addStamp('mill', '麦田风车', MILL.x - 2, MILL.z + 1, 0.3, '风车转得很慢。麦子被风按下去，又自己站起来。');
-    addStamp('town', '旧镇补给站', 71.5, -66.5, 0.9, '旧招牌还亮着。老板说，慢慢挑，不着急。');
-    addStamp('camp', '暮色营地', -4.2, 16, -0.4, '这是你的家位。出门多远，都有地方回来。');
+    addStamp('mill', tt('麦田风车', 'Wheatfield Windmill'), MILL.x - 2, MILL.z + 1, 0.3, tt('风车转得很慢。麦子被风按下去，又自己站起来。', 'The windmill turns slowly. The wind presses the wheat down, and it stands back up by itself.'));
+    addStamp('town', tt('旧镇补给站', 'Old Town Supply'), 71.5, -66.5, 0.9, tt('旧招牌还亮着。老板说，慢慢挑，不着急。', 'The old sign is still lit. The owner says: take your time, no rush.'));
+    addStamp('camp', tt('暮色营地', 'Dusk Camp'), -4.2, 16, -0.4, tt('这是你的家位。出门多远，都有地方回来。', 'This is your home pitch. However far you go, there is a place to come back to.'));
     // 浅滩路标
     for (const s of [-1, 1]) { const x = FORD.x - 0.55 * 12 * s + 3.4, z = FORD.z - 0.84 * 12 * s - 2.2; at(x, z, 0); post(0, 0, 0, 1.6, C.wood, 0.16); g.box(0, 1.5, 0, 0.9, 0.5, 0.08, C.cream); g.box(0, 1.5, 0.05, 0.6, 0.12, 0.03, C.blue); g.box(0, 1.34, 0.05, 0.4, 0.08, 0.03, C.blue); end(); W.addCircle(x, z, 0.25); }
     /* 远山 */
     for (let k = 0; k < 26; k++) { const a = k / 26 * 6.28 + rr(-0.05, 0.05), r = rr(190, 240), x = Math.cos(a) * r, z = Math.sin(a) * r, w = rr(60, 110), hh = rr(28, 60); g.box(x, hh / 2 - 6, z, w, hh, w * 0.8, jc(hex('#8fa58a'), 0.06), { tx: rr(0.15, 0.4), tz: rr(0.15, 0.4), m: M.rotY(rr(0, 3)) }); }
 
-    W.mesh = g.build(); W.waterMesh = gw.build(); W.tris = g.d.length / 30;
+    { const data = new Float32Array(g.d); W.mesh = G.R.mesh(data); for (const t of W.TREES) t.data = data.slice(t.v0 * 10, t.v1 * 10); }
+    W.waterMesh = gw.build(); W.tris = g.d.length / 30;
 
     /* 柴火点：沿路均匀撒在路肩内侧 */
     W.woodSpots = [];
-    ROADS.forEach((r, ri) => { for (let i = 12 + (ri * 7) % 9; i < r.length - 6; i += 22) { const p = r[i], q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1, s = (i / 22 | 0) % 2 ? 1 : -1; const x = p[0] - tz / l * s * 1.7, z = p[1] + tx / l * s * 1.7; if (W.inCamp(x, z) && Math.abs(x) < 6) continue; if (W.WATER - W.h(x, z) > -0.3) continue; W.woodSpots.push({ x, z }); } });
+    ROADS.slice(0, NR0).forEach((r, ri) => { for (let i = 12 + (ri * 7) % 9; i < r.length - 6; i += 22) { const p = r[i], q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1, s = (i / 22 | 0) % 2 ? 1 : -1; const x = p[0] - tz / l * s * 1.7, z = p[1] + tx / l * s * 1.7; if (W.inCamp(x, z) && Math.abs(x) < 6) continue; if (W.WATER - W.h(x, z) > -0.3) continue; W.woodSpots.push({ x, z }); } });
   };
 
   /* ---------- 动态小物件网格 ---------- */
   W.buildDynamic = function () {
     const D = W.dyn = {}; let g;
     // 风车叶片（绕 Z 轴转）
-    g = new Geo(); for (let k = 0; k < 4; k++) { const m = M.rotZ(k * Math.PI / 2); g.box(0, 2.6, 0, 0.16, 5.0, 0.12, C.woodD, { m }); g.box(0.55, 3.0, 0, 0.9, 3.6, 0.06, C.cream, { m }); } g.cyl(0, 0, 0, 0.35, 0.35, 0.5, 8, C.red, { axis: 'z' }); D.blades = g.build();
+    // 本地坐标：+z 是转子正面（朝外），绕 +z 逆时针转。桨杆在最前，帆布框在后缘（+x 侧）、略靠塔一侧，框上三道横档
+    g = new Geo(); const sail = hex('#efe2c4');
+    // 注意：box 的 o.m 只转盒子自身、不转它的位置；四片叶要绕轴心摆开，得用 g.m 整体转（旧版就是这里错了：四根桨杆都只在原地转了个向，
+    // 交叉点跑到轴心上方 2.6 m，转起来整个十字绕着一个偏心点甩、扫进塔身）
+    for (let k = 0; k < 4; k++) { g.m = M.rotZ(k * Math.PI / 2); g.box(0, 2.6, 0.06, 0.18, 5.0, 0.14, C.woodD); g.box(0.58, 3.05, -0.04, 0.86, 3.5, 0.04, sail); g.box(1.02, 3.05, -0.02, 0.07, 3.6, 0.08, C.woodD); for (const yy of [1.6, 3.05, 4.5]) g.box(0.55, yy, 0.0, 0.94, 0.06, 0.06, C.woodD); } g.m = null;
+    g.cyl(0, 0, 0.12, 0.34, 0.3, 0.42, 8, C.red, { axis: 'z' }); g.cyl(0, 0, 0.36, 0.14, 0.08, 0.1, 8, C.woodD, { axis: 'z' }); D.bladeVerts = []; for (let i = 0; i < g.d.length; i += 10) D.bladeVerts.push([g.d[i], g.d[i + 1], g.d[i + 2]]); D.blades = g.build();
     // 火焰
     g = new Geo(); g.cyl(0, 0.5, 0, 0.42, 0, 1.0, 5, hex('#ff9a3c'), { e: 1 }); g.cyl(0.12, 0.38, 0.1, 0.26, 0, 0.75, 5, hex('#ffd25a'), { e: 1 }); g.cyl(-0.15, 0.3, -0.1, 0.22, 0, 0.6, 5, hex('#ff6a3c'), { e: 1 }); D.flame = g.build();
     g = new Geo(); for (let k = 0; k < 3; k++) g.cyl(0, 0.16, 0, 0.11, 0.11, 1.1, 6, C.wood, { axis: 'x', cap: C.woodL, phase: k }), g.m = M.chain(M.rotY((k + 1) * 1.05), M.trans(0, 0.06 * (k + 1), 0)); g.m = null; D.fireLogs = g.build();

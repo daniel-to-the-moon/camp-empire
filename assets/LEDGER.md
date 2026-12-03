@@ -16,6 +16,28 @@
 
 CC0 不要求署名；仍建议在游戏「致谢」里写 Kenney、Quaternius。
 
+## 已核实的候选来源（2026-11-28，音效师读取官方页面）
+
+第一批音效。下表来源页 HTTP 均为 200。「已核实」只指引用的页面文字。
+
+| 来源 | 许可证 | 页面原文（摘录） | 是否允许随源码分发 | 状态 |
+|---|---|---|---|---|
+| [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | 「License Creative Commons CC0」 | 是 | 选用（界面轻点 `select_001.ogg`、收取停车费 `confirmation_002.ogg`） |
+| Freesound 6 条（作品页见下） | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 各页标「Creative Commons 0」：「You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author.」 | 是（CC0 明确允许 distribute） | 选用。本次是官方 HQ 预览 MP3（原文件需登录，待补） |
+| [OpenGameArt / PWL / Bell dings/chimes](https://opengameart.org/content/bell-dingschimes) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 「License(s): CC0」；作者写「Releasing as public domain。」作品页提供 `bell_ding3.wav`（327.7 Kb，与入库文件 327748 字节一致） | 是 | 选用（购买成功） |
+| [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | CC0 | 放弃版权；可复制、修改、分发，含商用，不必署名。不放弃专利或商标权。 | 是（版权层面）；商标另论 | 上列各条的许可证依据 |
+
+Freesound 作品页（2026-11-28 再读，均为 Creative Commons 0）：
+
+- GammaGool / Birds in the Slovenian Forest：https://freesound.org/people/GammaGool/sounds/850505/
+- Nox_Sound / Night Cricket Calm Loop：https://freesound.org/people/Nox_Sound/sounds/637083/
+- AndrewAlexander / car_idle_loop：https://freesound.org/people/AndrewAlexander/sounds/369053/
+- KikeVilaplana / Car Engine Start Gravel Idle：https://freesound.org/people/KikeVilaplana/sounds/510828/
+- Qvantor / UI Modal Open Chime：https://freesound.org/people/Qvantor/sounds/878249/
+- MieckevanHoek / Car Stop：https://freesound.org/people/MieckevanHoek/sounds/765141/
+
+CC0 不要求署名；本批致谢建议另写 Kenney、PWL，以及 Freesound 各条作者（GammaGool、Nox_Sound、AndrewAlexander、KikeVilaplana、Qvantor、MieckevanHoek）。
+
 ## 已入库资产
 
 | 文件 | 来源 | 许可证原文（摘录） | 改动 | 入库 |
@@ -26,7 +48,7 @@ CC0 不要求署名；仍建议在游戏「致谢」里写 Kenney、Quaternius�
 
 | 文件 | 用途 | 来源 |
 |---|---|---|
-| [docs/visual/character-reference.png](../docs/visual/character-reference.png) | 人物造型参照，缩至 1200×600 | 用户 2026-11-26 提供；**GPT Image 生成**（用户 2026-11-26 确认）。生成渠道：**OpenAI API**（用户 2026-11-27 确认），适用 OpenAI Services Agreement，见下节。生成者使用服务时的居住地：待用户说明（决定合同方与适用法律）。生成输入（提示词或参考图）：待用户说明（须确认不含 MXGARAGE 旧 GLB、旧 viewer 截图或其渲染图，CHARTER 第三节第 1 条）。条款见下节。只作造型参照，不作贴图、不作 AI 生成输入、不入游戏资源。 |
+| [docs/visual/character-reference.png](../docs/visual/character-reference.png) | 人物造型参照，缩至 1200×600 | 用户 2026-11-26 提供；**GPT Image 生成**（用户 2026-11-26 确认）。生成渠道：**OpenAI API**（用户 2026-11-27 确认），适用 OpenAI Services Agreement，见下节。生成者居住地：**中国大陆**（非 EEA、瑞士、英国；用户 2026-11-27 确认）。实际调用 API 时所在地区：**待核实**（用户确认的是居住地，不据此推定）。生成输入：**不含 MXGARAGE 素材**（用户 2026-11-27 确认，CHARTER 第三节第 1 条）。条款见下节。只作造型参照，不作贴图、不作 AI 生成输入、不入游戏资源。 |
 
 ### GPT Image 条款核实（2026-11-26，Claude 读取官方页面）
 
@@ -49,4 +71,14 @@ CC0 不要求署名；仍建议在游戏「致谢」里写 Kenney、Quaternius�
 - 商用：页面未单独说明。
 - 合同方与适用法律（16.3、16.5）：本次只取得页面摘要、未取得原文，**待核实**。摘要称 EEA 或瑞士客户的合同方为 OpenAI Ireland Ltd.、其余为 OpenAI OpCo, LLC；EEA、瑞士、英国适用爱尔兰法律，其余适用加州法律。
 
-对本图的适用性：**待核实**。渠道已确认为 API，适用 Services Agreement；仍缺生成者居住地、生成输入是否含 MXGARAGE 素材两项，Usage Policies 与 Sharing & Publication Policy 也未读。在补齐前沿用上表限制：只作造型参照，不作贴图、不作 AI 生成输入、不入游戏资源。
+对本图的适用性：**待核实**。渠道（API）、生成者居住地（中国大陆）、生成输入（不含 MXGARAGE 素材）已由用户确认；实际调用 API 时所在地区未确认。仍有三项未核实：一是 OpenAI [API 支持的国家和地区](https://help.openai.com/en/articles/5347006-openai-api-supported-countries-and-territories)是否包含中国大陆、在不支持的地区使用 API 有何后果（本次页面未能读取）；二是本图适用的合同方与适用法律（协议原文未取得，不从生成者居住地推定）；三是 Usage Policies 与 Sharing & Publication Policy。在核实前沿用上表限制：只作造型参照，不作贴图、不作 AI 生成输入、不入游戏资源。若核实为不支持地区，是否把该图撤出仓库或改用其他来源，届时交用户决定。
+
+## 已核实的候选来源（2026-12-02，Claude 用户对话会话，经网页搜索读取 Fontsource 页面摘要）
+
+vanlife 体验版的标题字体。字体文件不入库，由页面从 Google Fonts 加载；「已核实」只指下表引用的页面文字。
+
+| 来源 | 许可证 | 页面原文（摘录） | 是否允许随源码分发 | 状态 |
+|---|---|---|---|---|
+| [Noto Serif SC（思源宋体）· Fontsource 页](https://fontsource.org/fonts/noto-serif-sc/about) | SIL OFL 1.1 | 「License OFL-1.1」；「Designer Google」；页面更新于 2026-03-12 | 页面未说明；OFL 1.1 条文本次未读，**待核实**后再决定是否把子集文件入库自托管 | 选用（vanlife 标题、按钮、数字）。通过 `fonts.googleapis.com` 加载 |
+
+未核实：Google Fonts 官方作品页与其 API 服务条款（本次没有读取）；Google Fonts 在中国大陆的可达性。便签和画册用的楷体、正文用的黑体都是用户设备自带的系统字体，不随游戏分发。v0.4 及之前用过的 ZCOOL KuaiLe、Long Cang 没有登记过，v0.5 起不再使用。
