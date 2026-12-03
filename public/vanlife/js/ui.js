@@ -210,13 +210,14 @@
       this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]); if (s) { b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.el.style.left = (hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]) + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
  b.el.style.top = (s[1] - 8) + 'px'; } else b.el.style.display = 'none'; return true; });
       const P = driving ? C : G.Me;
+      const pinN = [0, 0];   // 左右两边各钉了几枚邀请标签：往下错开，不叠在一起
       for (const t of this.tags) { const p = this.modal ? null : t.fn(); let show = false; if (p && Math.hypot(p[0] - P.x, p[2] - P.z) < t.r) { const s = R.project(p[0], p[1], p[2]);
           if (t.edge) {   // 邀请标签：在画面里就跟着人，不在就钉到左右边上，带一个箭头
             const cw = R.canvas.clientWidth, ch = R.canvas.clientHeight, on = !!s && s[0] > 70 && s[0] < cw - 70 && s[1] > 60 && s[1] < ch - 40; let txt = t.base;
             if (on) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; show = true; }
             else if (Math.hypot(p[0] - P.x, p[2] - P.z) < 16) {
               let left; if (s) left = s[0] < cw / 2; else { const m = R.project(2 * P.x - p[0], p[1], 2 * P.z - p[2]); left = m ? m[0] > cw / 2 : false; }   // 在背后：拿它关于玩家的对称点判断左右
-              txt = left ? '← ' + t.base : t.base + ' →'; t.el.style.left = (left ? 120 : cw - 120) + 'px'; t.el.style.top = Math.round(ch * 0.44) + 'px'; show = true; }
+              txt = left ? '← ' + t.base : t.base + ' →'; t.el.style.left = (left ? 120 : cw - 120) + 'px'; t.el.style.top = Math.round(ch * 0.44 + 26 * pinN[left ? 0 : 1]++) + 'px'; show = true; }
             if (t.txt !== txt) { t.txt = txt; t.el.textContent = txt; } t.off = show && !on;
           } else if (s && s[0] > 0 && s[1] > 40) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; show = true; } } t.el.style.display = show ? '' : 'none'; }
       const cl = (id, on) => { const e = $(id); if (e._on !== on) { e._on = on; e.classList.toggle('on', on); } };

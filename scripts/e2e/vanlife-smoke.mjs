@@ -492,20 +492,23 @@ await step('技能卡相遇：先邀请不结算，按 E 后两人走到位一�
     G.encounters(10); const g = L[0];
     // #187：站到露营者旁边（沿车身方向 2.5 m），镜头从空地一侧朝车看，两个人并排在画面里
     const Me = G.Me, s = Math.sin(g.yaw), c = Math.cos(g.yaw); Me.x = g.cx - s * 2.5; Me.z = g.cz - c * 2.5; Me.vel = 0; Me.yaw = Math.atan2(g.cx - Me.x, g.cz - Me.z);
-    G.Cam.yaw = Math.atan2(g.x - g.cx, g.z - g.cz) - 0.25; G.Cam.pitch = 0.5; G.Cam.snap = true; G.UI.hudT = 0;
+    window.__camBase = Math.atan2(g.x - g.cx, g.z - g.cz); G.Cam.yaw = window.__camBase; G.Cam.pitch = 0.5; G.Cam.snap = true; G.UI.hudT = 0;
     return { id: g.invite && G.RULES[g.invite.r].id, met: g.met, meets: S.diary.filter(n => n.k === 'meet').length - window.__base.meets };
   });
   expect(setup.id === 'A6' && !setup.met && setup.meets === 0, '邀请阶段就结算了或规则不对 ' + JSON.stringify(setup));
-  await page.waitForTimeout(600); await shot('30-meet-invite');
-  const fr = await ev(() => {
-    const g = window.__g, R = G.R, Me = G.Me, C = G.Car, cw = R.canvas.clientWidth, ch = R.canvas.clientHeight, on = (p) => !!p && p[0] > 60 && p[0] < cw - 60 && p[1] > 60 && p[1] < ch - 60;
+  // #187：机位绕着玩家试几个角度，取第一个「双方都在画面里、镜头到两人的连线不穿过车身、标签在头顶」的；都不行就留最后一个，下面的断言会报
+  const frame = () => {
+    const g = window.__g, R = G.R, Me = G.Me, C = G.Car, cw = R.canvas.clientWidth, ch = R.canvas.clientHeight, on = (p) => !!p && p[0] > 150 && p[0] < cw - 150 && p[1] > 80 && p[1] < ch - 80;
     const head = [g.cx, (g.cyy || 0) + 1.2, g.cz], a = R.project(head[0], head[1], head[2]), b = R.project(Me.x, G.W.h(Me.x, Me.z) + 0.9, Me.z), cam = G.Cam.pos;
     const inBox = (x, z, v) => { const dx = x - v.x, dz = z - v.z, cs = Math.cos(v.yaw), sn = Math.sin(v.yaw); return Math.abs(dx * cs - dz * sn) <= 1.1 && Math.abs(dx * sn + dz * cs) <= 2.9; };
     const vans = [C].concat(G.Guests.list.filter(e => e.st !== 'empty')); let blocked = 0;
     for (const q of [head, [Me.x, G.W.h(Me.x, Me.z) + 0.9, Me.z]]) for (let i = 1; i < 24; i++) { const t = i / 24, x = cam[0] + (q[0] - cam[0]) * t, y = cam[1] + (q[1] - cam[1]) * t, z = cam[2] + (q[2] - cam[2]) * t; if (y < 3.1 && vans.some(v => inBox(x, z, v))) blocked++; }
     const tag = [...document.querySelectorAll('#bubbles .tag')].find(el => el.style.display !== 'none' && el.textContent.includes('想一起做点什么'));
     return { guest: on(a), me: on(b), a: a && a.slice(0, 2).map(Math.round), b: b && b.slice(0, 2).map(Math.round), blocked, tag: tag ? tag.textContent : '', E: (G.UI.prompts || []).some(p => p.k === 'E' && p.inv === g) };
-  });
+  };
+  let fr = null;
+  for (const off of [0.35, -0.35, 0.6, -0.6, 0, 0.9, -0.9]) { await ev((o) => { G.Cam.yaw = window.__camBase + o; G.Cam.snap = true; G.UI.hudT = 0; }, off); await page.waitForTimeout(350); fr = await ev(frame); fr.off = off; if (fr.guest && fr.me && !fr.blocked && fr.tag === '想一起做点什么' && fr.E) break; }
+  await page.waitForTimeout(250); await shot('30-meet-invite');
   expect(fr.guest && fr.me, '邀请那一刻双方没有都在画面里（#187） ' + JSON.stringify(fr)); expect(fr.blocked === 0, '邀请者或玩家被车身挡住（#187） ' + JSON.stringify(fr));
   expect(fr.tag === '想一起做点什么' && fr.E, '邀请标签不在邀请者头顶，或没有 E 提示（#187） ' + JSON.stringify(fr));
   const pr = await ev(() => { const p = (G.UI.prompts || []).find(p => p.k === 'E' && /煮/.test(p.t)); if (p) p.fn(); return { t: p && p.t, ph: G.Act && G.Act.ph }; });
@@ -596,9 +599,12 @@ await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、�
     // 找一个 9 m 外、旁边没有别的 E（车、火塘、罐子、水电桩）的站位
     let at = null; const vans = [C].concat(G.Guests.list.filter(e => e.st !== 'empty'));
     for (let k = 0; k < 24 && !at; k++) { const a = k * Math.PI / 12, x = g.cx + Math.sin(a) * 9, z = g.cz + Math.cos(a) * 9, far = (o, r) => Math.hypot(o.x - x, o.z - z) > r;
-      if (W.inCamp(x, z) && vans.every(v => far(v, 5.2)) && far(W.FIRE, 5.5) && far(W.JAR, 4) && far(W.HOOK, 3.5)) { const p = W.push(x, z, 0.5); if (!p[0] && !p[1]) at = [x, z, a]; } }
+      const inBox = (px, pz, v) => { const dx = px - v.x, dz = pz - v.z, cs = Math.cos(v.yaw), sn = Math.sin(v.yaw); return Math.abs(dx * cs - dz * sn) <= 1.2 && Math.abs(dx * sn + dz * cs) <= 3; };
+      let seen = true; for (let i = 1; i < 20; i++) { const t = i / 20, px = x + (g.cx - x) * t, pz = z + (g.cz - z) * t; if (vans.some(v => inBox(px, pz, v))) seen = false; }   // 站位和露营者之间不隔着车
+      if (seen && W.inCamp(x, z) && vans.every(v => far(v, 5.2)) && far(W.FIRE, 5.5) && far(W.JAR, 4) && far(W.HOOK, 3.5)) { const p = W.push(x, z, 0.5); if (!p[0] && !p[1]) at = [x, z, a]; } }
     if (!at) return { at: null };
-    Me.mode = 'walk'; Me.x = at[0]; Me.z = at[1]; Me.vel = 0; Me.yaw = at[2] + Math.PI; G.Cam.mode = 0; G.Cam.dist = 7; G.Cam.yaw = at[2] + Math.PI; G.Cam.snap = true;
+    Me.mode = 'walk'; Me.x = at[0]; Me.z = at[1]; Me.vel = 0; Me.yaw = at[2] + Math.PI; G.Cam.mode = 0; G.Cam.dist = 7; G.Cam.pitch = 0.45; G.Cam.yaw = at[2] + Math.PI + 0.3; G.Cam.snap = true;
+    for (const b of G.UI.bubbles) b.el.remove(); G.UI.bubbles = []; document.getElementById('plist').innerHTML = '';   // 上一步留下的气泡和通知
     G.encounters(10); return { at, id: g.invite && G.RULES[g.invite.r].id, d: Math.hypot(Me.x - g.cx, Me.z - g.cz), hold: g.invHold };
   });
   expect(setup.at && setup.id === 'A1' && setup.d > 8, '没摆出 9 m 外的清晨邀请 ' + JSON.stringify(setup));
@@ -607,10 +613,10 @@ await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、�
   expect(said.inv && /日出/.test(said.top), '露营者说「来呀，一起」时底部没有对应的 E 提示 ' + JSON.stringify(said)); expect(said.tag, '邀请标签没在画面里');
   await shot('30b-invite-far-prompt');
   // 背对邀请者：标签钉到屏幕边上
-  await ev(() => { G.Cam.yaw += Math.PI; G.Cam.snap = true; }); await page.waitForTimeout(500);
+  await ev(() => { window.__yaw0 = G.Cam.yaw; G.Cam.yaw += 2.1; G.Cam.snap = true; }); await page.waitForTimeout(500);
   const pin = await ev(() => { const el = [...document.querySelectorAll('#bubbles .tag')].find(el => el.style.display !== 'none' && el.textContent.includes('想一起做点什么')); return el ? { t: el.textContent, x: parseFloat(el.style.left) } : null; });
   expect(pin && /←|→/.test(pin.t) && (pin.x <= 130 || pin.x >= 1280 - 130), '背对邀请者时标签没有钉在屏幕边 ' + JSON.stringify(pin)); await shot('30c-invite-offscreen-tag');
-  await ev(() => { G.Cam.yaw -= Math.PI; G.Cam.snap = true; });
+  await ev(() => { G.Cam.yaw = window.__yaw0; G.Cam.snap = true; });
   const r = await ev(() => {
     const S = G.S, g = window.__g, Me = G.Me, out = {}, sim = (sec) => { for (let i = 0; i < sec * 10; i++) { G.Guests.update(0.1); G.encounters(0.1); G.actTick(0.1); } }, id = () => g.invite ? G.RULES[g.invite.r].id : null;
     const fee = G.Guests.fee(g);
