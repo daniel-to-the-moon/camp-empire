@@ -157,7 +157,7 @@
   };
 
   /* ---------- 碰撞体 ---------- */
-  const CG = new Map(), boxes = W.boxes = [];
+  const CG = new Map(), boxes = W.boxes = [], TG = new Map(); W.TREES = [];
   const ckey = (x, z) => (Math.floor(x / 10) + 50) * 100 + Math.floor(z / 10) + 50;
   W.addCircle = (x, z, r) => { const k = ckey(x, z); if (!CG.has(k)) CG.set(k, []); CG.get(k).push({ x, z, r }); };
   W.addBox = (x, z, hw, hd, rot) => boxes.push({ x, z, hw, hd, rot: rot || 0 });
@@ -178,6 +178,46 @@
       }
     }
     return [ox, oz];
+  };
+
+  /* ---------- 撞树：晃一晃，掉叶子 ----------
+     树都烘在一张静态网格里。被撞的那棵：把它的顶点区间在静态网格里压成退化三角形，单独做一个小网格，
+     以树根为支点按阻尼振荡往撞击方向点头；晃完把原顶点写回去。越高的树晃得越大、越慢，掉的叶子越多。 */
+  W.treesNear = (x, z, r) => { const out = []; for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) { const L = TG.get(ckey(x + gx * 10, z + gz * 10)); if (L) for (const t of L) if (Math.hypot(t.x - x, t.z - z) < r) out.push(t); } return out; };
+  const shaking = W.shaking = [];
+  const hideStatic = (t, hide) => { const gl = G.R.gl; gl.bindBuffer(gl.ARRAY_BUFFER, W.mesh.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, t.v0 * 40, hide ? new Float32Array(t.data.length) : t.data); gl.bindBuffer(gl.ARRAY_BUFFER, null); };
+  W.treeK = (t) => t.pine ? clamp((t.h - 4.6) / 3.3, 0, 1) : clamp((t.h - 4) / 2.3, 0, 1);   // 同一树种里 0 = 最矮，1 = 最高（阔叶 4–6.3 m，松 4.6–7.9 m）
+  W.bumpTree = (t, dx, dz, speed) => {
+    const hk = W.treeK(t), sk = clamp(speed / 7, 0.45, 1.4), l = Math.hypot(dx, dz) || 1;
+    const amp = (0.05 + 0.1 * hk) * sk * (t.pine ? 0.8 : 1);
+    if (t.sh && t.sh.t < 0.35) return;   // 刚撞过，别连着触发
+    if (!t.dyn) {
+      const d = t.data.slice(); for (let i = 0; i < d.length; i += 10) { d[i] -= t.x; d[i + 1] -= t.y; d[i + 2] -= t.z; }
+      t.dyn = G.R.mesh(d); hideStatic(t, true); shaking.push(t);
+    }
+    t.sh = { t: 0, amp: Math.max(amp, t.sh ? t.sh.amp * Math.exp(-t.sh.t * 1.6) : 0), dir: Math.atan2(dx / l, dz / l), w: 7.5 / Math.sqrt(t.h / 4), trickle: 0 };
+    // 落叶：颜色跟着这棵树走（秋色树掉橙黄叶，松树掉深绿针叶），越高越多
+    const n = Math.round(((t.pine ? 6 : 10) + (t.pine ? 14 : 30) * hk) * sk), crownY = t.y + t.h * 0.62;
+    for (let i = 0; i < n; i++) W.leaf(t, crownY, 1);
+    G.A.play('rustle');
+  };
+  W.leaf = (t, crownY, burst) => {
+    const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * t.r, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
+    const y = crownY + (Math.random() - 0.3) * t.h * 0.3, fy = W.h(x, z) + 0.04, k = 0.82 + Math.random() * 0.3, c = t.col;
+    const col = [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
+    G.P.spawn({ x, y, z, vx: Math.cos(a) * (0.4 + Math.random()) * burst, vy: burst * (0.3 + Math.random() * 0.8), vz: Math.sin(a) * (0.4 + Math.random()) * burst, grav: 2.2, drag: 1.6,
+      wob: t.pine ? 0.5 : 1.3, life: Math.max(2.2, (y - fy) / 1.2 + 1.8 + Math.random()), s0: t.pine ? 0.11 : 0.19, s1: t.pine ? 0.1 : 0.16, col, a: 0.95, floor: fy });
+  };
+  W.updateTrees = (dt) => {
+    for (let i = shaking.length - 1; i >= 0; i--) {
+      const t = shaking[i], s = t.sh; s.t += dt;
+      const env = Math.exp(-s.t * 1.6); t.ang = s.amp * env * Math.sin(s.t * s.w);
+      s.trickle += dt * 10 * env * (0.4 + W.treeK(t)) * (t.pine ? 0.5 : 1); while (s.trickle >= 1) { s.trickle -= 1; W.leaf(t, t.y + t.h * 0.6, 0.2); }
+      if (env * s.amp < 0.002) { hideStatic(t, false); const gl = G.R.gl; gl.deleteBuffer(t.dyn.vbo); gl.deleteVertexArray(t.dyn.vao); t.dyn = null; t.sh = null; t.ang = 0; shaking.splice(i, 1); }
+    }
+  };
+  W.drawTrees = () => {
+    for (const t of shaking) G.R.draw(t.dyn, M.chain(M.trans(t.x, t.y, t.z), M.rotY(t.sh.dir), M.rotX(t.ang), M.rotY(-t.sh.dir)));
   };
 
   /* ---------- 调色 ---------- */
@@ -244,15 +284,17 @@
     }
 
     /* 道具 */
-    const pine = (x, z, s) => { at(x, z, rr(0, 6.28)); g.cyl(0, 0.6 * s, 0, 0.24 * s, 0.17 * s, 1.3 * s, 5, C.trunk); let y = 1.0 * s; const cols = [C.pine1, C.pine2, C.pine3]; for (let k = 0; k < 3; k++) { const r = (1.95 - 0.45 * k) * s, hh = 2.1 * s; g.cyl(0, y + hh / 2, 0, r, 0, hh, 6, jc(cols[k], 0.06), { phase: k * 0.5 }); y += 1.15 * s; } end(); };
+    // 每棵树记下自己在静态网格里的顶点区间：被车撞到时单独拎出来晃，晃完放回去（见 W.bumpTree）
+    const tagTree = (x, z, v0, h, r, col, pine) => { const t = { x, z, y: W.h(x, z), h, r, col, pine, v0: v0 / 10, v1: g.d.length / 10 }; W.TREES.push(t); const k = ckey(x, z); if (!TG.has(k)) TG.set(k, []); TG.get(k).push(t); };
+    const pine = (x, z, s) => { const v0 = g.d.length; at(x, z, rr(0, 6.28)); g.cyl(0, 0.6 * s, 0, 0.24 * s, 0.17 * s, 1.3 * s, 5, C.trunk); let y = 1.0 * s; const cols = [C.pine1, C.pine2, C.pine3]; for (let k = 0; k < 3; k++) { const r = (1.95 - 0.45 * k) * s, hh = 2.1 * s; g.cyl(0, y + hh / 2, 0, r, 0, hh, 6, jc(cols[k], 0.06), { phase: k * 0.5 }); y += 1.15 * s; } end(); tagTree(x, z, v0, 5.45 * s, 1.7 * s, C.pine2, true); };
     const tree = (x, z, s, ci) => {
-      at(x, z, rr(0, 6.28)); g.cyl(0, 0.9 * s, 0, 0.28 * s, 0.2 * s, 1.9 * s, 5, C.trunk);
+      const v0 = g.d.length; at(x, z, rr(0, 6.28)); g.cyl(0, 0.9 * s, 0, 0.28 * s, 0.2 * s, 1.9 * s, 5, C.trunk);
       const c = C.leafs[ci == null ? (rng() < 0.72 ? (rng() * 4 | 0) : 4 + (rng() * 3 | 0)) : ci];
       const blob = (x, y, z, w, h, col) => { const m = M.rotY(rr(0, 1.5)); g.box(x, y - h * 0.3, z, w, h * 0.4, w, G.mul3(col, 0.9), { bx: 0.62, bz: 0.62, m }); g.box(x, y + h * 0.2, z, w, h * 0.6, w, col, { tx: 0.5, tz: 0.5, m }); };
       blob(0, 3.1 * s, 0, 2.9 * s, 2.6 * s, jc(c, 0.05));
       blob(rr(-1.1, 1.1) * s, 2.5 * s, rr(-1.1, 1.1) * s, 1.9 * s, 1.7 * s, jc(G.mul3(c, 0.94), 0.05));
       blob(rr(-0.7, 0.7) * s, 4.2 * s, rr(-0.7, 0.7) * s, 1.7 * s, 1.5 * s, jc(G.mul3(c, 1.06), 0.05));
-      end();
+      end(); tagTree(x, z, v0, 4.95 * s, 1.45 * s, c, false);
     };
     const rock = (x, z, s) => { at(x, z, rr(0, 6.28), -0.15 * s); g.box(0, 0.45 * s, 0, 1.3 * s, 0.95 * s, 1.0 * s, jc(C.rock, 0.06), { tx: 0.7, tz: 0.75, m: M.rotY(rr(0, 1)) }); if (rng() < 0.6) g.box(0.7 * s, 0.25 * s, 0.3 * s, 0.7 * s, 0.55 * s, 0.6 * s, jc(C.rock2, 0.06), { tx: 0.7, tz: 0.7, m: M.rotY(rr(0, 1)) }); end(); };
     const bush = (x, z, s) => { at(x, z, rr(0, 6.28)); g.box(0, 0.42 * s, 0, 1.4 * s, 0.85 * s, 1.2 * s, jc(C.leafs[rng() * 3 | 0], 0.07), { tx: 0.55, tz: 0.55, bx: 0.8, bz: 0.8 }); end(); };
@@ -386,8 +428,15 @@
     for (let k = 0; k < 5; k++) { const x = WOODS.x + rr(-9, 9), z = WOODS.z + rr(-9, 9); if (W.roadDist(x, z) < 4) continue; at(x, z, 0); g.cyl(0, 0.25, 0, 0.42, 0.36, 0.5, 7, C.wood, { cap: C.woodL }); end(); W.addCircle(x, z, 0.5); for (let q = 0; q < 2; q++) { const mx = x + rr(-1.2, 1.2), mz = z + rr(-1.2, 1.2); g.box(mx, W.h(mx, mz) + 0.1, mz, 0.08, 0.2, 0.08, C.cream); g.box(mx, W.h(mx, mz) + 0.24, mz, 0.26, 0.12, 0.26, C.red, { tx: 0.6, tz: 0.6 }); } }
     /* —— 麦田风车 —— */
     const WM = W.WINDMILL = { x: MILL.x + 5, z: MILL.z + 6 }; WM.y = W.h(WM.x, WM.z);
-    at(WM.x, WM.z, 0); g.cyl(0, 3.6, 0, 2.0, 1.25, 7.2, 8, C.cream); g.cyl(0, 7.9, 0, 1.55, 0.2, 1.6, 8, C.red); g.box(0, 1.1, 2.0, 1.0, 2.0, 0.2, C.woodD); g.box(0, 4.6, 1.62, 0.7, 0.8, 0.12, C.glassLit, { e: 1 }); end(); W.addCircle(WM.x, WM.z, 2.3);
-    WM.hub = [WM.x, WM.y + 6.6, WM.z - 1.7];
+    // 塔身 7.2 m，帽子朝 −z 伸出一截「胸板」，风轴从胸板里穿出来、轴头略往上仰（真风车约 5–10°），转子挂在轴头上。
+    // 叶片半径约 5 m：轴心 7.5 m 高、离塔心 2.15 m，最低的叶尖在 2.4 m 高处，离塔壁还有约 0.8 m，不会扫进塔身
+    WM.tilt = 0.12; WM.hub = [WM.x, WM.y + 7.52, WM.z - 2.15];
+    at(WM.x, WM.z, 0); g.cyl(0, 3.6, 0, 2.0, 1.25, 7.2, 8, C.cream); g.cyl(0, 7.9, 0, 1.55, 0.2, 1.6, 8, C.red); g.box(0, 1.1, 2.0, 1.0, 2.0, 0.2, C.woodD); g.box(0, 4.6, 1.62, 0.7, 0.8, 0.12, C.glassLit, { e: 1 });
+    g.box(0, 7.45, -1.2, 1.3, 1.0, 0.9, G.mul3(C.red, 0.86), { tx: 0.8 }); g.box(0, 7.98, -1.2, 1.4, 0.12, 1.0, G.mul3(C.red, 0.7));
+    end();
+    // 风轴单独放：中心在胸板和轴头之间
+    g.m = M.chain(M.trans(WM.x, WM.y + 7.47, WM.z - 1.75), M.rotX(WM.tilt)); g.cyl(0, 0, 0, 0.16, 0.16, 0.85, 8, C.woodD, { axis: 'z' }); end();
+    W.addCircle(WM.x, WM.z, 2.3);
     at(MILL.x + 9, MILL.z - 8, 0.5); g.box(0, 1.6, 0, 5, 3.2, 4, C.red); g.box(0, 3.9, 0, 5.4, 1.5, 4.4, hex('#7a5a52'), { tx: 1, tz: 0.12 }); g.box(0, 1.2, 2.02, 1.8, 2.4, 0.08, C.cream); g.box(0, 1.2, 2.06, 0.12, 2.4, 0.05, C.red); end(); W.addBox(MILL.x + 9, MILL.z - 8, 2.6, 2.1, 0.5);
     for (const p of [[-5, 7], [-7, 4.5], [-3.6, 9.4]]) { at(MILL.x + p[0], MILL.z + p[1], rr(0, 3)); g.cyl(0, 0.6, 0, 0.6, 0.6, 1.3, 9, hex('#e6c468'), { axis: 'x', cap: hex('#d4ae52') }); end(); W.addCircle(MILL.x + p[0], MILL.z + p[1], 0.8); }
     at(MILL.x - 9, MILL.z - 4, 0.4); post(0, 0, 0, 2.0, C.woodD, 0.12); g.box(0, 1.45, 0, 1.7, 0.12, 0.12, C.woodD); g.box(0, 1.35, 0, 0.7, 0.8, 0.3, C.blue); g.box(0, 2.05, 0, 0.5, 0.5, 0.5, hex('#e8cf9a')); g.box(0, 2.38, 0, 0.9, 0.1, 0.9, hex('#d4ae52')); g.box(0, 2.5, 0, 0.5, 0.2, 0.5, hex('#d4ae52')); end(); W.addCircle(MILL.x - 9, MILL.z - 4, 0.4);
@@ -399,7 +448,8 @@
     /* 远山 */
     for (let k = 0; k < 26; k++) { const a = k / 26 * 6.28 + rr(-0.05, 0.05), r = rr(190, 240), x = Math.cos(a) * r, z = Math.sin(a) * r, w = rr(60, 110), hh = rr(28, 60); g.box(x, hh / 2 - 6, z, w, hh, w * 0.8, jc(hex('#8fa58a'), 0.06), { tx: rr(0.15, 0.4), tz: rr(0.15, 0.4), m: M.rotY(rr(0, 3)) }); }
 
-    W.mesh = g.build(); W.waterMesh = gw.build(); W.tris = g.d.length / 30;
+    { const data = new Float32Array(g.d); W.mesh = G.R.mesh(data); for (const t of W.TREES) t.data = data.slice(t.v0 * 10, t.v1 * 10); }
+    W.waterMesh = gw.build(); W.tris = g.d.length / 30;
 
     /* 柴火点：沿路均匀撒在路肩内侧 */
     W.woodSpots = [];
@@ -410,7 +460,12 @@
   W.buildDynamic = function () {
     const D = W.dyn = {}; let g;
     // 风车叶片（绕 Z 轴转）
-    g = new Geo(); for (let k = 0; k < 4; k++) { const m = M.rotZ(k * Math.PI / 2); g.box(0, 2.6, 0, 0.16, 5.0, 0.12, C.woodD, { m }); g.box(0.55, 3.0, 0, 0.9, 3.6, 0.06, C.cream, { m }); } g.cyl(0, 0, 0, 0.35, 0.35, 0.5, 8, C.red, { axis: 'z' }); D.blades = g.build();
+    // 本地坐标：+z 是转子正面（朝外），绕 +z 逆时针转。桨杆在最前，帆布框在后缘（+x 侧）、略靠塔一侧，框上三道横档
+    g = new Geo(); const sail = hex('#efe2c4');
+    // 注意：box 的 o.m 只转盒子自身、不转它的位置；四片叶要绕轴心摆开，得用 g.m 整体转（旧版就是这里错了：四根桨杆都只在原地转了个向，
+    // 交叉点跑到轴心上方 2.6 m，转起来整个十字绕着一个偏心点甩、扫进塔身）
+    for (let k = 0; k < 4; k++) { g.m = M.rotZ(k * Math.PI / 2); g.box(0, 2.6, 0.06, 0.18, 5.0, 0.14, C.woodD); g.box(0.58, 3.05, -0.04, 0.86, 3.5, 0.04, sail); g.box(1.02, 3.05, -0.02, 0.07, 3.6, 0.08, C.woodD); for (const yy of [1.6, 3.05, 4.5]) g.box(0.55, yy, 0.0, 0.94, 0.06, 0.06, C.woodD); } g.m = null;
+    g.cyl(0, 0, 0.12, 0.34, 0.3, 0.42, 8, C.red, { axis: 'z' }); g.cyl(0, 0, 0.36, 0.14, 0.08, 0.1, 8, C.woodD, { axis: 'z' }); D.bladeVerts = []; for (let i = 0; i < g.d.length; i += 10) D.bladeVerts.push([g.d[i], g.d[i + 1], g.d[i + 2]]); D.blades = g.build();
     // 火焰
     g = new Geo(); g.cyl(0, 0.5, 0, 0.42, 0, 1.0, 5, hex('#ff9a3c'), { e: 1 }); g.cyl(0.12, 0.38, 0.1, 0.26, 0, 0.75, 5, hex('#ffd25a'), { e: 1 }); g.cyl(-0.15, 0.3, -0.1, 0.22, 0, 0.6, 5, hex('#ff6a3c'), { e: 1 }); D.flame = g.build();
     g = new Geo(); for (let k = 0; k < 3; k++) g.cyl(0, 0.16, 0, 0.11, 0.11, 1.1, 6, C.wood, { axis: 'x', cap: C.woodL, phase: k }), g.m = M.chain(M.rotY((k + 1) * 1.05), M.trans(0, 0.06 * (k + 1), 0)); g.m = null; D.fireLogs = g.build();

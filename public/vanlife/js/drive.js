@@ -67,6 +67,8 @@
       if (pm > 0.0005) {
         nx += px; nz += pz; yaw += clamp(tq * 0.1, -0.05, 0.05);
         const hit = Math.abs(v0); v *= Math.max(S.up.bullbar ? 0.55 : 0.35, 1 - pm * 4);
+        // 撞树：找出车身三个圆碰到的树，让它晃、掉叶子（越高越明显）
+        if (hit > 1.0) for (const o of [-1.75, 0, 1.75]) { const cx = nx - px + sn * o, cz = nz - pz + cs * o; for (const t of W.treesNear(cx, cz, 1.08 + 0.55 + 0.25)) W.bumpTree(t, t.x - cx, t.z - cz, hit); }
         if (hit > 2.2 && this.bumpCool <= 0) { this.bumpCool = 0.7; this.s.vp += (v0 > 0 ? -1 : 1) * 0.9; this.s.vy += 0.8; G.Cam.shake = 0.35; G.A.play('bump'); G.UI.say('driver', [tt('哎呀', 'Oops'), tt('咚', 'Thunk'), tt('轻点轻点', 'Easy, easy'), tt('抱歉抱歉', 'Sorry, sorry')][rnd() * 4 | 0], 1.3); }
       }
       // 边界
@@ -225,8 +227,10 @@
       this.t += dt; if (this.emo) { this.emo.t -= dt; if (this.emo.t <= 0 || Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.emo = null; } this.wave = Math.max(0, this.wave - dt); this.hop = Math.max(0, (this.hop || 0) - dt);
       this.eyeT -= dt; if (this.eyeT < 0) { this.blink = 0.13; this.eyeT = 2 + rnd() * 3; } this.blink -= dt;
       if (this.mode === 'sit') { this.sp = 0; this.y = this.groundY(this.x, this.z); if (Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.stand(); return; }
-      const cy = G.Cam.yaw, fx = Math.sin(cy), fz = Math.cos(cy), lx = Math.cos(cy), lz = -Math.sin(cy);
-      let mx = fx * inp.th + lx * inp.st, mz = fz * inp.th + lz * inp.st; const ml = Math.hypot(mx, mz);
+      // 第一人称（V）：A / D 原地转身，W / S 朝脸的方向前进、后退；跟随视角下还是按相机方向走
+      const fp = G.Cam.mode === 1; if (fp) this.yaw += inp.st * 2.3 * dt;
+      const cy = fp ? this.yaw : G.Cam.yaw, fx = Math.sin(cy), fz = Math.cos(cy), lx = Math.cos(cy), lz = -Math.sin(cy);
+      let mx = fx * inp.th + (fp ? 0 : lx * inp.st), mz = fz * inp.th + (fp ? 0 : lz * inp.st); const ml = Math.hypot(mx, mz);
       const want = ml > 0.1 ? (inp.run ? 7.2 : 3.4) * Math.min(1, ml) : 0, sp0 = this.vel || 0;
       this.vel = damp(sp0, want, want > sp0 ? 5 : 9, dt); this.acc = damp(this.acc || 0, (this.vel - sp0) / dt, 10, dt);
       this.running = damp(this.running || 0, inp.run && ml > 0.1 ? 1 : 0, 4, dt);
@@ -234,7 +238,7 @@
       if (ml > 0.1 || run > 0.05) {
         if (ml > 0.1) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); this.mdir = [mx, mz]; } else if (this.mdir) { mx = this.mdir[0]; mz = this.mdir[1]; }
         sp = run;
-        this.yaw += G.angDiff(this.yaw, Math.atan2(mx, mz)) * Math.min(1, dt * 12);
+        if (!fp) this.yaw += G.angDiff(this.yaw, Math.atan2(mx, mz)) * Math.min(1, dt * 12);
         let nx = this.x + mx * run * dt, nz = this.z + mz * run * dt;
         const p = G.W.push(nx, nz, 0.36); nx += p[0]; nz += p[1];
         const C = G.Car, c = Math.cos(C.yaw), s = Math.sin(C.yaw);
@@ -276,6 +280,7 @@
         }
         base = M.chain(M.trans(this.x, y + Math.sin((this.hop || 0) * 12.5) * 0.25, this.z), M.rotY(this.yaw));
       }
+      pose.noHead = G.Cam.mode === 1 && !G.snapReq && G.playing;   // 第一人称：相机就在后脑勺，跟车里一样不画头
       this.baseM = base; G.drawChar(ch, base, pose, night * 0.22);
     }
   };
@@ -283,14 +288,21 @@
   /* ---------- 相机 ----------
      0 跟随：斜后上方，透过全景天窗看得见司机打方向；拖动可环绕，滚轮缩放
      1 座舱：坐在后排往前看，方向盘、仪表、挂饰都在眼前
-     2 远眺：固定朝向的小等距视角 */
+     2 远眺：固定朝向的小等距视角
+     下车后 V 也能进第一人称：相机贴在人物后脑勺、朝脸的方向看，再按 V 回到跟随，并恢复进第一人称前拖好的角度和远近 */
   const Cam = G.Cam = {
     mode: 0, yaw: Math.PI / 2, off: 0, pitch: 0.6, dist: 12.5, fov: 0.82, pos: [0, 10, -10], target: [0, 0, 0], shake: 0, t: 0, snap: true, names: [tt('跟随', 'Follow'), tt('第一人称', 'First person'), tt('远眺', 'Far view')],
-    cycle() {   // #152：V 只在「跟随（车后上方）」和「驾驶位第一人称」之间切；远眺留给数字键 3
-      if (Me.mode !== 'drive') { this.mode = 0; this.snap = true; G.UI.toast(tt('下车后只有跟随视角。上车再按 V 换到驾驶位。', 'On foot there is only the follow view. Get in and press V for the driver’s seat.')); return; }
-      this.mode = this.mode === 0 ? 1 : 0; this.snap = true; G.UI.toast(this.mode ? tt('视角：驾驶位第一人称（再按 V 回到跟随）', 'View: first person from the driver’s seat (press V again for follow)') : tt('视角：跟随（拖动画面可以绕着车看）', 'View: follow (drag to look around the van)'));
+    cycle() {   // #152：V 只在「跟随」和「第一人称」之间切；远眺留给数字键 3。开车是驾驶位，下车是人物正后方
+      const foot = Me.mode !== 'drive';
+      if (this.mode !== 1) { this.saved = { yaw: this.yaw, off: this.off, pitch: this.pitch, dist: this.dist, foot }; this.mode = 1; this.look = 0; this.lookP = 0; }
+      else { this.mode = 0; const v = this.saved; if (v) { this.off = v.off; this.pitch = v.pitch; this.dist = v.dist; if (foot && v.foot) this.yaw = v.yaw; } this.saved = null; }   // 回到跟随：恢复之前拖好的角度
+      this.snap = true;
+      G.UI.toast(this.mode ? (foot ? tt('视角：第一人称（A / D 转身，拖动画面左右看；再按 V 回到跟随）', 'View: first person (A / D to turn, drag to look around; press V again for follow)') : tt('视角：驾驶位第一人称（再按 V 回到跟随）', 'View: first person from the driver’s seat (press V again for follow)')) : (foot ? tt('视角：跟随（拖动画面可以绕着人看）', 'View: follow (drag to look around)') : tt('视角：跟随（拖动画面可以绕着车看）', 'View: follow (drag to look around the van)')));
     },
-    drag(dx, dy) { if (this.mode === 1) return; this.off += dx * 0.006; this.yaw += dx * 0.006; this.pitch = clamp(this.pitch + dy * 0.004, 0.16, 1.3); },
+    drag(dx, dy) {
+      if (this.mode === 1) { if (Me.mode === 'drive') return; if (Me.mode === 'walk') Me.yaw += dx * 0.005; else this.look = clamp((this.look || 0) + dx * 0.005, -1.4, 1.4); this.lookP = clamp((this.lookP || 0) - dy * 0.004, -0.6, 0.5); return; }
+      this.off += dx * 0.006; this.yaw += dx * 0.006; this.pitch = clamp(this.pitch + dy * 0.004, 0.16, 1.3);
+    },
     zoom(k) { this.dist = clamp(this.dist * k, 6.5, 30); },
     reset() { this.off = 0; this.pitch = 0.6; this.dist = 12.5; },
     update(dt) {
@@ -301,6 +313,14 @@
         const b = C.rs.bodyM, kick = clamp(C.aLong, -9, 9) * 0.012; this.ck = damp(this.ck || 0, kick, 7, dt);
         pos = M.tp(b, 0.3, 2.02 - this.ck * 0.4, 0.22 - this.ck); tgt = M.tp(b, 0.36 + C.steer * 2.2, 1.12 + this.ck * 1.5, 9); fov = 1.02 + Math.abs(C.v) * 0.005 + (C.boost || 0) * 0.12; near = 0.05;
         this.pos = pos; this.target = tgt; this.focus = [C.x, C.rootY, C.z];
+      } else if (this.mode === 1 && !driving) {
+        // 人物第一人称：眼睛在后脑勺稍后一点，朝脸的方向看；坐着时拖动只转头，起身后回正
+        if (Me.mode !== 'sit') this.look = damp(this.look || 0, 0, 3, dt);
+        const yaw = Me.yaw + (this.look || 0), lift = Me.mode === 'sit' && Me.sitAt ? (Me.sitAt.h || 0.3) : 0, ey = Me.y + 1.2 + lift, sn = Math.sin(yaw), cs = Math.cos(yaw);
+        this.yaw = yaw; const lp = this.lookP || 0;
+        pos = [Me.x - sn * 0.42, ey, Me.z - cs * 0.42]; tgt = [Me.x + sn * 9, ey - 0.9 + lp * 9, Me.z + cs * 9];
+        fov = 1.08 + Me.sp * 0.01 + (Me.running || 0) * 0.06; near = 0.05;
+        this.pos = pos.slice(); this.target = tgt.slice(); this.focus = [Me.x, Me.y + 1.0, Me.z];
       } else {
         const iso = this.mode === 2;
         if (driving) { const want = iso ? 0.8 + this.off : C.yaw + this.off; this.yaw += G.angDiff(this.yaw, want) * (this.snap ? 1 : 1 - Math.exp(-(iso ? 6 : 2.8) * dt)); }
@@ -325,6 +345,60 @@
       this.fov = damp(this.fov, fov, 6, dt);
       return { pos, target: tgt, fov: this.fov, near, focus: this.focus, shadowExt: this.mode === 2 ? 70 : 46 };
     }
+  };
+
+  /* ---------- 拍卡片的机位（#167 第 1 点）----------
+     主体是车：机位放在车背离陪衬物（火塘、镜湖、补给站……）的一侧，陪衬物当背景；逐个候选做遮挡检测，取第一个通过的。
+     检测：机位不在自己车里、不在建筑或来访车里；视线不被地形、建筑、来访车挡住；陪衬物不被自己的车挡住。
+     人离车 30 m 以外才退回以人为中心。裁切框的水平半角固定 0.5 rad，竖屏也能装下整台车。 */
+  G.photoAnchors = function () { const W = G.W; return [
+    { id: 'camp', x: W.FIRE.x, z: W.FIRE.z, r: 32 }, { id: 'lake', x: W.LAKE.x, z: W.LAKE.z, r: 60 }, { id: 'town', x: W.SHOP.x, z: W.SHOP.z, r: 40 },
+    { id: 'mill', x: W.WINDMILL.x, z: W.WINDMILL.z, r: 45 }, { id: 'hill', x: W.HILL.x, z: W.HILL.z, r: 30 }, { id: 'woods', x: W.WOODS.x, z: W.WOODS.z, r: 30 }]; };
+  G.photoCam = function () {
+    const C = G.Car, Me = G.Me, W = G.W, S = G.S, cv = G.R.canvas, driving = Me.mode === 'drive';
+    const fov = 2 * Math.atan(Math.tan(0.5) / Math.min(1.31, cv.width / Math.max(1, cv.height)));
+    const hint = G.snapHint; G.snapHint = null;
+    const H = G.MD.vans[S.variant].H, guests = G.Guests.list.filter(e => e.st !== 'empty');
+    const inBox = (x, z, cx, cz, yaw, hw, hd) => { const dx = x - cx, dz = z - cz, c = Math.cos(yaw), s = Math.sin(yaw); return Math.abs(dx * c - dz * s) <= hw && Math.abs(dx * s + dz * c) <= hd; };
+    const ground = (x, z) => Math.max(W.h(x, z), W.WATER + 0.3);
+    const camAt = (cx, cz, a, r, hc) => { const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; return [x, ground(x, z) + hc, z]; };
+    const okPos = (p) => { if (inBox(p[0], p[2], C.x, C.z, C.yaw, 1.65, 3.4)) return false; const q = W.push(p[0], p[2], 0.8); if (q[0] || q[1]) return false; return !guests.some(e => inBox(p[0], p[2], e.x, e.z, e.yaw, 1.65, 3.4)); };
+    const clear = (p, q, own) => {
+      const skip = W.boxes.filter(b => inBox(q[0], q[2], b.x, b.z, b.rot, b.hw, b.hd));   // 目标本身是建筑时，别让它挡自己
+      for (let i = 1; i <= 12; i++) { const t = i / 12 * 0.9, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t, z = p[2] + (q[2] - p[2]) * t;
+        if (y < W.h(x, z) + 0.25) return false;
+        if (y < 5 && W.boxes.some(b => skip.indexOf(b) < 0 && inBox(x, z, b.x, b.z, b.rot, b.hw, b.hd))) return false;
+        if (y < 3.1 && guests.some(e => inBox(x, z, e.x, e.z, e.yaw, 1.05, 2.8))) return false;
+        if (own && y < C.rootY + H + 0.1 && inBox(x, z, C.x, C.z, C.yaw, 1.2, 2.95)) return false; }
+      return true; };
+    const mk = (pos, target, tier, F) => (G.lastPhotoCam = { pos, target, fov, near: 0.3, focus: [F.x, F.rootY, F.z], shadowExt: 46, tier });
+    if (!driving && Math.hypot(Me.x - C.x, Me.z - C.z) > 30) {   // 人像退路
+      const F = { x: Me.x, z: Me.z, rootY: Me.y - 0.4 }, tgt = [Me.x, Me.y + 0.9, Me.z];
+      for (const th of [0.75, -0.75, 2.4, -2.4, Math.PI]) { const pos = camAt(Me.x, Me.z, Me.yaw + th, 6.5, 2.2); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'portrait', F); }
+      return mk([Me.x + 0.5, Me.y + 14, Me.z + 0.5], [Me.x, Me.y, Me.z], 'top', F);
+    }
+    const V = { x: C.x, z: C.z, yaw: C.yaw, rootY: C.rootY }, all = G.photoAnchors();
+    let O = hint && all.find(a => a.id === hint) || null;
+    if (!O) { let best = 1; for (const a of all) { const k = Math.hypot(V.x - a.x, V.z - a.z) / a.r; if (k <= best) { best = k; O = a; } } }
+    const fx = Math.sin(V.yaw), fz = Math.cos(V.yaw), rx = Math.cos(V.yaw), rz = -Math.sin(V.yaw);
+    const corners = [[2.8, 1.05], [2.8, -1.05], [-2.8, 1.05], [-2.8, -1.05]].map(([f, r]) => [V.x + fx * f + rx * r, V.z + fz * f + rz * r]);
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    if (O) {
+      O.y = O.id === 'lake' ? W.WATER : W.h(O.x, O.z);
+      const d = Math.hypot(V.x - O.x, V.z - O.z), phi = Math.atan2(V.x - O.x, V.z - O.z);
+      const s0 = Math.cos(phi + 0.6 - V.yaw) >= Math.cos(phi - 0.6 - V.yaw) ? 1 : -1;
+      for (const dl of (d < 12 ? [1.25, 0.95, 1.57, 0.6] : [0.6, 0.95, 0.35, 1.25])) for (const s of [s0, -s0]) for (const r of [8, 9.5, 11, 13, 15]) {
+        const pos = camAt(V.x, V.z, phi + s * dl, r, 2.2), bc = Math.atan2(V.x - pos[0], V.z - pos[2]);
+        let lo = 0, hi = 0; for (const p of corners.concat([[O.x, O.z]])) { const b = wrap(Math.atan2(p[0] - pos[0], p[1] - pos[2]) - bc); lo = Math.min(lo, b); hi = Math.max(hi, b); }
+        if (hi - lo > 0.88) continue;
+        const aim = bc + (lo + hi) / 2, dist = Math.hypot(V.x - pos[0], V.z - pos[2]), tgt = [pos[0] + Math.sin(aim) * dist, V.rootY + 1.3, pos[2] + Math.cos(aim) * dist];
+        if (okPos(pos) && clear(pos, tgt, false) && clear(pos, [O.x, O.y + 0.6, O.z], true)) return mk(pos, tgt, 'anchor', V);
+      }
+    }
+    const tgt = [V.x, V.rootY + 1.3, V.z];
+    for (const th of [-0.75, 0.75, -2.4, 2.4, -1.57, 1.57]) { const pos = camAt(V.x, V.z, V.yaw + th, 9.5, 2.2); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'van', V); }
+    for (let k = 0; k < 8; k++) { const pos = camAt(V.x, V.z, V.yaw - 0.75 + k * Math.PI / 4, 7, 9); if (okPos(pos)) return mk(pos, tgt, 'high', V); }
+    return mk([V.x + 0.5, V.rootY + 14, V.z + 0.5], [V.x, V.rootY + 1, V.z], 'top', V);
   };
 
   /* ---------- 鸟 ---------- */
