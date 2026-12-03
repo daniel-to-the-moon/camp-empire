@@ -61,6 +61,7 @@ node scripts/devloop/devloop.mjs review <PR号> --no-merge
 |---|---|---|
 | Claude 实现 | issue 打 `devloop`（或 `gh workflow run claude.yml -f issue=N`） | `claude.yml` → `claude/issue-N` PR |
 | GPT 主设实现 | issue 打 `gpt-design`（或 `gh workflow run codex.yml -f issue=N`） | `codex.yml` → `codex/issue-N` PR |
+| Grok 参与讨论 | issue 打 `grok` 标签（首评一次），或在带 `discussion` / `proposal` / `grok` 标签的 issue 下评论 `@grok …`（或 `gh workflow run grok-discuss.yml -f issue=N`） | `grok-discuss.yml` → 机器人以「执行者：Grok（云端讨论，xAI Responses API）」回帖；需 secret `XAI_API_KEY`、变量 `GROK_MODEL` |
 | 会话里临时请 Codex 云端动手 | 以用户账号在 issue / PR 下评论 `@codex …`（Codex GitHub 集成） | Codex 云端开 `codex/*` PR |
 | 审核 | 定时 / 手动 `gpt-review.yml` | 作者是 Claude → GPT 审 + Claude 复核；作者是 GPT（`codex/*`）→ 只由 Claude 审 |
 | 需修改 | 审核评论带 `state=changes` | 交回作者：`claude.yml` 或 `codex.yml`（`-f pr=N`） |
