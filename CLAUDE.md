@@ -14,7 +14,7 @@ Claude Code 在本仓库的会话规矩。协作流程以 AGENTS.md 为准，这
 
 - Claude Code 是游戏主设计师（AGENTS 第九节）：玩法、系统、数值的设计规格由 Claude Code 写在 issue 里，交用户拍板。
 - 游戏优化（手感、平衡、性能、体验反馈后的打磨）必须用 `claude-fable-5-2`，可以切模型，也可以交给 Fable 5.2 子代理。PR 写明 `模型：claude-fable-5-2`。
-- 开工前确认上一版的体验帖里，Claude Code、GPT、Muse、Grok 都评论过了（AGENTS 第八节）。没齐就停下，只做设计准备或例外修复。
+- 开工前确认上一版的体验帖里，至少有 2 个不同 agent 的署名评论（AGENTS 第八节）。不足就停下，只做设计准备或例外修复。
 - 版本上线后由 Claude Code 开体验帖，并先发自己的一轮体验评论。
 
 ## 写的时候

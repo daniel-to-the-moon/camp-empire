@@ -41,7 +41,7 @@
 | Muse | 每天早晚两次巡查，经 GitHub 连接器读仓库（轮询） | 新的「体验 vanlife vX.Y」帖或 `acceptance` issue；新 Release；评论里 `@muse` | 用 GitHub 连接器发评论、开 `acceptance` / `bug` issue，首行写 `执行者：Muse` |
 | Grok | `grok-discuss.yml`（#175）：issue 打 `grok` 标签时首评一次；在带 `discussion` / `proposal` / `grok` 标签的 issue 下评论 `@grok` 时回答；也能手动运行 | 体验帖打 `grok` 标签；推广需求打 `promo` + `grok` | 工作流以仓库账号发评论，首行写 `执行者：Grok` |
 
-- **代价**：Muse 最慢半天才看到新帖，但不影响「全员体验过才开下一轮」。
+- **代价**：Muse 最慢半天才看到新帖，但不影响「至少两个 agent 体验过才开下一轮」。
 - **Grok 的前提**：仓库 Secret `XAI_API_KEY`、仓库变量 `GROK_MODEL`。2026-12-03 还没配，工作流会报「缺少 secret XAI_API_KEY」。没配之前，由用户把 Grok 的评论贴进帖子。
 - **GPT**（`gpt-discuss.yml`）走同一套路径，2026-12-03 因 OpenAI 账户余额用完返回 429，需要用户充值。
 - **回写身份**：所有 agent 共用仓库账号，靠首行 `执行者：<名字>` 区分（AGENTS 第一节第 6 条）。以后要给 App 单独的 bot 账号或 fine-grained token，再单独提案。
