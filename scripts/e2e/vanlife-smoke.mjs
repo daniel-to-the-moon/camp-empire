@@ -298,14 +298,14 @@ await step('水电 4：归零也不禁用：三个按钮都能按、数值不越
 });
 await step('水电 5：家位水电桩按顺序：接电 → 添水 → 倒灰水 → 都好了；安顿进日记，开车自动拔线（#177）', async () => {
   expect(await parkHome(), '车没停进家位'); await rvSet({ fresh: 60, grey: 30, batt: 50, plug: false });
-  await ev(() => { const S = G.S; S.today = {}; S.clock = 18.2; S.diary = S.diary.filter(n => !(n.p && n.p.id === 'settle')); const Me = G.Me, H = G.W.HOOK; G.Me.exitVan(); Me.mode = 'walk'; Me.x = H.x - 0.9; Me.z = H.z - 0.45; Me.yaw = Math.PI / 2; Me.emo = null; G.Cam.reset(); G.Cam.yaw = -2.3; G.Cam.mode = 0; G.Cam.snap = true; });
+  await ev(() => { const S = G.S; S.today = {}; S.clock = 18.2; S.diary = S.diary.filter(n => !(n.p && n.p.id === 'settle')); const Me = G.Me, H = G.W.HOOK; G.Me.exitVan(); for (let k = 0; k < 200 && G.Me.tr; k++) G.Me.trTick(0.05, { th: 0, st: 0 }); Me.mode = 'walk'; Me.x = H.x - 0.9; Me.z = H.z - 0.45; Me.yaw = Math.PI / 2; Me.emo = null; G.Cam.reset(); G.Cam.yaw = -2.3; G.Cam.mode = 0; G.Cam.snap = true; });
   const seq = [];
   for (let i = 0; i < 4; i++) { seq.push(await prompt0()); await page.keyboard.press('e'); if (i === 1) { await page.waitForTimeout(500); await shot('41-rv-fill-crouch'); } }
   const r = await ev(() => ({ rv: { ...G.S.rv, log: G.S.rv.log.length }, settle: !!G.S.today.settle, diary: G.S.diary.some(n => n.p && n.p.id === 'settle' && G.noteText(n).includes('今晚哪儿也不去')), toast: [...document.querySelectorAll('#plist .toast')].some(t => t.textContent.includes('都接好了，今晚住下')) }));
   await page.waitForTimeout(1500); await shot('41-rv-hookup-dusk');
   expect(seq.join('|') === '接上岸电|添满清水|倒灰水|都好了', '顺序不对 ' + seq.join('|'));
   expect(r.rv.plug && r.rv.fresh === 100 && r.rv.grey === 0 && r.settle && r.diary && r.toast, JSON.stringify(r));
-  const u = await ev(async () => { G.Me.enterVan(); const C = G.Car; for (let i = 0; i < 30; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); await new Promise(r => setTimeout(r, 200)); return { plug: G.S.rv.plug, t: [...document.querySelectorAll('#plist .toast')].some(t => t.textContent.includes('电缆收好了')) }; });
+  const u = await ev(async () => { G.Me.enterVan(); for (let k = 0; k < 200 && G.Me.tr; k++) G.Me.trTick(0.05, { th: 0, st: 0 }); const C = G.Car; for (let i = 0; i < 30; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); await new Promise(r => setTimeout(r, 200)); return { plug: G.S.rv.plug, t: [...document.querySelectorAll('#plist .toast')].some(t => t.textContent.includes('电缆收好了')) }; });
   expect(!u.plug && u.t, '开车没自动拔线 ' + JSON.stringify(u));
 });
 await step('水电 6：车不在家位时，水电桩只提示、不改数值（#177）', async () => {
@@ -328,7 +328,7 @@ await step('水电 8：滑门边按 E 开水电面板（压过上车），面板
   await ev(() => { const C = G.Car, Me = G.Me, c = Math.cos(C.yaw), s = Math.sin(C.yaw); G.S.clock = 15; Me.mode = 'walk'; Me.x = C.x - 1.45 * c - 0.2 * s; Me.z = C.z + 1.45 * s - 0.2 * c; });
   const t = await prompt0(); await page.keyboard.press('e'); await page.waitForTimeout(200);
   const m = await ev(() => ({ modal: G.UI.modal, g: document.querySelectorAll('.gauge').length, w: document.getElementById('sheet').scrollWidth <= document.getElementById('sheet').clientWidth + 1 })); await shot('40-rv-panel');
-  await page.click('#rvIn'); const inVan = await ev(() => ({ modal: G.UI.modal, mode: G.Me.mode }));
+  await page.click('#rvIn'); await page.waitForFunction(() => G.Me.mode === 'drive', null, { timeout: 4000 }).catch(() => {}); const inVan = await ev(() => ({ modal: G.UI.modal, mode: G.Me.mode }));
   await ev(() => { const C = G.Car, Me = G.Me, c = Math.cos(C.yaw), s = Math.sin(C.yaw); Me.mode = 'walk'; Me.x = C.x + 1.6 * c + 0.85 * s; Me.z = C.z - 1.6 * s + 0.85 * c; });
   const left = await prompt0(); await ev(() => { G.Me.mode = 'drive'; });
   expect(t === '拉开中门看看水电', '门边的 E 是 ' + t); expect(m.modal === 'rv' && m.g === 3 && m.w, '面板没打开或横向溢出 ' + JSON.stringify(m));
@@ -371,7 +371,7 @@ await step('拍卡片：机位不落进车里，整台车和背景都在裁切�
       const r = await ev(([id, foot]) => {
         G.UI.close && G.UI.close(); Vanilo.goto(id); const C = G.Car; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true);
         if (foot) {   // 复现原 bug：人在车旁约 6 m，朝向 +0.75 rad 正好指向车
-          G.Me.exitVan(); const a = C.yaw - 1.2, Me = G.Me; Me.x = C.x + Math.sin(a) * 6; Me.z = C.z + Math.cos(a) * 6;
+          G.Me.exitVan(); for (let k = 0; k < 200 && G.Me.tr; k++) G.Me.trTick(0.05, { th: 0, st: 0 }); const a = C.yaw - 1.2, Me = G.Me; Me.x = C.x + Math.sin(a) * 6; Me.z = C.z + Math.cos(a) * 6;
           Me.yaw = Math.atan2(C.x - Me.x, C.z - Me.z) - 0.75;
         }
         const cam = G.photoCam(), H = G.MD.vans[G.S.variant].H, p = cam.pos, t = cam.target;
@@ -403,7 +403,7 @@ await step('拍卡片：机位不落进车里，整台车和背景都在裁切�
 // —— #174：技能卡相遇演出来 ——
 await step('技能卡相遇：先邀请不结算，按 E 后两人走到位一起做，做到第 3 秒才记路书，金币不变（#174）', async () => {
   const setup = await ev(() => {
-    const S = G.S; G.UI.close && G.UI.close(); Vanilo.goto('home'); const C = G.Car; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.Me.exitVan();
+    const S = G.S; G.UI.close && G.UI.close(); Vanilo.goto('home'); const C = G.Car; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.Me.exitVan(); for (let k = 0; k < 200 && G.Me.tr; k++) G.Me.trTick(0.05, { th: 0, st: 0 });
     G.Act = null; G.Cam.mode = 0; G.Cam.dist = 7; S.equip = ['coffee']; S.fireUntil = G.now() + 1e9; S.clock = 21; G.env = G.Env.compute(21);
     const L = G.Guests.list.filter(e => e.p.id !== 'love');
     for (const e of G.Guests.list) { if (e.st === 'parked') e.met = true; e.invite = null; e.act = null; }
