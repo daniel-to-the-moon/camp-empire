@@ -49,8 +49,9 @@
     try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s && s.v === 1) { G.S = Object.assign(fresh(), s); G.S.rv = Object.assign(fresh().rv, G.S.rv); if (G.S.quest >= 9) G.S.guideDone = true; for (const k in G.S.pitches) { const g = G.S.pitches[k].g; if (g) g.name = G.nm(g.name); } return true; } } } catch (e) { /* 没有存档也能玩 */ }
     return false;
   };
-  G.save = function () { try { G.S.lastSeen = Date.now(); if (G.Car && G.S.started) G.S.pos = { x: G.Car.x, z: G.Car.z, yaw: G.Car.yaw }; G.Guests.store(); localStorage.setItem(KEY, JSON.stringify(G.S)); } catch (e) { /* 存不了就算了 */ } };
-  G.resetSave = function () { try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); };
+  let wiping = false;   // 清空存档后到页面重载之间不再写：否则 pagehide 的 G.save() 会把旧档写回去
+  G.save = function () { if (wiping) return; try { G.S.lastSeen = Date.now(); if (G.Car && G.S.started) G.S.pos = { x: G.Car.x, z: G.Car.z, yaw: G.Car.yaw }; G.Guests.store(); localStorage.setItem(KEY, JSON.stringify(G.S)); } catch (e) { /* 存不了就算了 */ } };
+  G.resetSave = function () { wiping = true; try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); };
   G.now = () => (G.S.day - 1) * 24 + G.S.clock;       // 游戏内累计小时
   G.isNight = () => G.S.clock >= 20 || G.S.clock < 5;
   G.isDawn = () => G.S.clock >= 5 && G.S.clock < 8.5;
