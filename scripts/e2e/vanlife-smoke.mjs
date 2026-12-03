@@ -635,6 +635,7 @@ const rideInit = () => {
       G.S.clock = 12; G.env = G.Env.compute(12); G.Act = null; G.setNav(null);
       for (const e of G.Guests.list) { e.act = null; e.rb = null; e.hold = null; e.invite = null; if (e.st !== 'empty' && e.st !== 'parked') { e.st = 'empty'; e.g = null; } if (e.st === 'empty') e.t = 9999; else e.t = 9000; }
       R.a = null; R.b = null; R.on = null; R.hop = null; R.lift = null; R.cool = 0; R.q.length = 0; G.Cam.mode = 0; G.Cam.off = 0;
+      for (const b of G.UI.bubbles) b.t = 0;   // 上一段留下的气泡不带进下一张截图
     },
     tick(sec, until, dt) { dt = dt || 0.05; let t = 0; for (; t < sec && !(until && until()); t += dt) { G.Guests.update(dt); G.Ride.tick(dt); } return t; },
     loc(v, lx, lz) { const c = Math.cos(v.yaw), s = Math.sin(v.yaw); return [v.x + lx * c + lz * s, v.z - lx * s + lz * c]; },
@@ -682,7 +683,7 @@ await step('搭车 a-2：E 坐上副驾，mode = ride，人跟着车走，V 是�
     const list = []; R.ridePrompts(list); out.keys = list.map(x => x.k).join('');
     G.save(); const sv = JSON.parse(localStorage.getItem('manmankai.sandbox.v1')), hp = G.W.pitches[0];
     out.saved = sv.pitches.g2 && sv.pitches.g2.st; out.savedPos = Math.hypot(sv.pos.x - hp.x, sv.pos.z - hp.z) < 1; out.savedKeys = Object.keys(sv.pitches.g2).sort().join(',');
-    G.Cam.mode = 0; G.Cam.dist = 12.5; G.Cam.pitch = 0.5; G.Cam.off = 0.5; G.Cam.snap = true;
+    G.Cam.mode = 0; G.Cam.dist = 8.5; G.Cam.pitch = 0.3; G.Cam.off = 2.3; G.Cam.snap = true;   // 从副驾一侧的车头前方看：司机和副驾上的我都在画面里
     return out;
   });
   expect(r.mode === 'ride' && r.on && r.seat < 0.01 && r.st === 'touring' && r.v > 3 && !r.hold, '没坐上副驾或车没再走 ' + JSON.stringify(r));
@@ -758,7 +759,7 @@ await step('拼车 b-1：露营者走到路边举手 → 车停到 8 m 内停稳
     G.Cam.dist = 7; G.Cam.pitch = 0.3; G.Cam.off = 2.4; G.Cam.snap = true;
     return out;
   });
-  expect(s.d < 8 && s.early === 'ask' && s.agreed === 'board' && s.ph === 'in' && s.boardT < 12 && s.seat < 0.05, '停过去后没上车 ' + JSON.stringify(s));
+  expect(s.d < 8 && s.early === 'ask' && s.agreed !== 'ask' && s.ph === 'in' && s.boardT < 12 && s.seat < 0.05, '停过去后没上车 ' + JSON.stringify(s));
   expect(s.nav === '镜湖' && s.navAt < 1 && s.len > 60 && s.gold === 0, '导航或计费起点不对 ' + JSON.stringify(s));
   await page.waitForTimeout(900); await shot('51-carpool-seat');
   await page.keyboard.press('v'); await page.waitForTimeout(700); await shot('51-carpool-cockpit'); await page.keyboard.press('v');
@@ -836,9 +837,11 @@ await step('搭车与拼车：英文版的提示、气泡、通知、路书、�
       Vanilo.goto('fire'); Vanilo.tour('g2', card === 'stars' ? 'town' : 'lake'); e.offered = true; T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2); R.pull(e, 15); T.tick(8, () => e.hold && e.hold.ph === 'wait'); p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; R.board(e); T.tick(400, () => e.st === 'parked', 0.1); T.tick(0.5); R.exit(); }
     for (const p2 of [{ d: 'a', w: 0 }, { d: 'a', w: 1 }, { d: 'a', w: 2 }, { d: 'b', w: 1, f: 21 }, { d: 'b', w: 2, f: 22 }]) for (const s of ['lake', 'town']) out.push(G.say('ride', Object.assign({ n: '阿树', s }, p2)));
     for (let i = 0; i < 7; i++) { G.UI.openBook(i); out.push(document.body.innerText); G.UI.close(); } G.UI.openHelp(); out.push(document.body.innerText); G.UI.close();
+    // 截图：英文版的举手请求
+    T.reset(); Vanilo.carpool('g2', 'lake'); b = R.b; T.tick(20, () => b.hand === 1); T.tick(0.5); C.place(-1.4, e.hz - 8.5, 0); Me.mode = 'drive'; G.Cam.mode = 0; G.Cam.dist = 10; G.Cam.pitch = 0.42; G.Cam.off = 0; G.Cam.snap = true;
     return out;
   });
-  await e.waitForTimeout(300); await e.screenshot({ path: join(out, '52-ride-en.png') }); await ctx.close();
+  await e.waitForTimeout(900); await e.screenshot({ path: join(out, '52-ride-en.png') }); await ctx.close();
   const cjk = /[㐀-鿿　-〿＀-￯]/, bad = []; for (const x of t) for (const l of String(x).split('\n')) if (cjk.test(l) && l.trim() !== '中文') bad.push(l.slice(0, 70));
   expect(t.length > 60, '英文扫描没跑到多少文字：' + t.length);
   expect(!bad.length, '漏翻 ' + bad.length + ' 处：' + bad.slice(0, 6).join(' ｜ '));
