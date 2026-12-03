@@ -276,8 +276,9 @@
       A.gpose = pose(STAND); A.ppose = null; A.props = [];
     } else if (A.ph === 'do') {
       e.hx += (A.gm.x - e.hx) * Math.min(1, dt * 8); e.hz += (A.gm.z - e.hz) * Math.min(1, dt * 8); e.hyaw += G.angDiff(e.hyaw, A.gm.yaw) * Math.min(1, dt * 6);
-      beats(A, A.t);
-      if (!A.noted && A.t >= 3) { A.noted = true; G.meetNote(e, { r: A.r, c: A.c }); if (A.kind === 'fire' || A.kind === 'cups') G.rvAct('coffee'); }   // 煮咖啡的水从车上接（#186）
+      if (A.tea) { teaBeats(A, A.t); if (!A.noted && A.t >= POUR) { A.noted = true; A.note = G.teaNote(e, A); } }
+      else beats(A, A.t);
+      if (!A.tea && !A.noted && A.t >= 3) { A.noted = true; G.meetNote(e, { r: A.r, c: A.c }); if (A.kind === 'fire' || A.kind === 'cups') G.rvAct('coffee'); }   // 煮咖啡的水从车上接（#186）
       if (A.t >= A.dur) { A.ph = 'wrap'; A.t = 0; }
     } else if (A.ph === 'wrap') {
       if (A.t < dt * 1.5) {

@@ -215,7 +215,7 @@
       let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
       if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), fn: () => Me.doWave() });
     }
-    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Cam.inside ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
+    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() || G.Cam.inside ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
   }
 
   /* ---------- 场景里会动的东西 ---------- */

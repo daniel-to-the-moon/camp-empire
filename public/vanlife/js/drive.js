@@ -175,7 +175,7 @@
       const rev = this.reversing, tail = this.headOn, fob = this.fobT > 0 && (this.fobT * 2.6) % 1 < 0.5;
       // 水电（#177）：电 < 30% 顶灯变暗但不全灭；接着岸电满亮、帐下桌灯 17 点就亮；开了暖灯（蜡烛灯 0.35）今晚不低于它
       const rv = S.rv, bk = rv.plug ? 1 : lerp(0.45, 1, clamp(rv.batt / 30, 0, 1)), lk = G.rvLampOn() ? rv.lampK : 0, eve = S.clock >= 17 || S.clock < 5;
-      const v = this.rs = { x: this.x, y: this.rootY, z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, campLit: rv.plug && eve ? Math.max(night, 0.9) : night, night,
+      const v = this.rs = { x: this.x, y: this.rootY + (this.lift || 0), z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, campLit: rv.plug && eve ? Math.max(night, 0.9) : night, night,
         door: this.door, slide: this.slide, gauge: this.slide > 0.01 || G.Cam.inside ? [rv.fresh / G.RV.FRESH, rv.grey / G.RV.GREY, rv.batt / G.RV.BATT] : null, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0) } };
       const body = G.drawVan(v), R = G.R, MD = G.MD, T = MD.vans[S.variant].H - 0.08;
       // 方向盘：打多少，转多少
