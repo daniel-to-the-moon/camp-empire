@@ -3,14 +3,14 @@
 (function () {
   const $ = (id) => document.getElementById(id), M = G.M;
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  /* 表情图标：24 格线稿，墨色描边 + 局部暖色填充，跟纸面 UI 一套（自绘，不用 emoji） */
+  /* 表情图标：32 格贴纸风——墨色描边 + 营地配色平涂（琥珀 / 柿子 / 青 / 纸白），谢谢是一杯递过来的热茶。自绘，不用 emoji */
   const EMO_ICON = {
-    wave: '<path class="f" d="M8 13.2V6.6a1.3 1.3 0 0 1 2.6 0V11m0 0V4.9a1.3 1.3 0 0 1 2.6 0V11m0 0V5.9a1.3 1.3 0 0 1 2.6 0V12m0 0V8.4a1.3 1.3 0 0 1 2.6 0v5.1c0 4-2.6 6.8-6.3 6.8-2.4 0-4-1-5.3-3l-2.5-3.9a1.4 1.4 0 0 1 2.2-1.7L8 15.3"/><path d="M3.6 7.8a6 6 0 0 1 2-3.4M19.6 3.4a6 6 0 0 1 1.8 3"/>',
-    like: '<path class="f" d="M7.2 10.6l3.5-6.1c.4-.7 1.2-1 1.9-.7.8.4 1.2 1.3 1 2.1l-.9 3.7h5c1.3 0 2.3 1.2 2 2.5l-1.6 6.1c-.2.9-1 1.5-1.9 1.5H7.2z"/><rect x="3" y="10.6" width="4.2" height="9.4" rx="1.2"/>',
-    laugh: '<circle class="f" cx="12" cy="12" r="8.8"/><path d="M7.4 9.9l1.7-1.5 1.7 1.5M13.2 9.9l1.7-1.5 1.7 1.5"/><path class="k" d="M7.4 13.2h9.2a4.6 4.6 0 0 1-9.2 0z"/>',
-    thanks: '<path class="f" d="M11.3 5.3c0-1-1.1-1.4-1.8-.7L6.8 9.4c-.4.6-.6 1.3-.6 2v3l-2.4 2.4 3.3 3.3 2.6-2.6c1-1 1.6-2.3 1.6-3.7zM12.7 5.3c0-1 1.1-1.4 1.8-.7l2.7 4.8c.4.6.6 1.3.6 2v3l2.4 2.4-3.3 3.3-2.6-2.6c-1-1-1.6-2.3-1.6-3.7z"/><path d="M12 1.6v1.6M8.4 2.6l.7 1.2M15.6 2.6l-.7 1.2"/>',
-    jump: '<circle class="f" cx="12" cy="4.6" r="2.2"/><path d="M12 7.4v5.4M7.6 5.8l4.4 2.6 4.4-2.6M12 12.8l-3.4 2.4 1.4 2.8M12 12.8l3.4 2.4-1.4 2.8M5.5 21h4M14.5 21h4"/>',
-    heart: '<path class="f h" d="M12 20s-7.6-4.6-7.6-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.6 2.2C19.6 15.4 12 20 12 20z"/><path d="M17.6 3.4l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z"/>'
+    wave: '<path class="o" d="M5.2 6.6a7.4 7.4 0 0 1 3.4-3.8M3 10.2a10 10 0 0 1 1.1-2.6M26.8 3.2a7.4 7.4 0 0 1 2.4 4.2"/><path class="a" d="M10.6 17.2V8.4a1.75 1.75 0 0 1 3.5 0v6.4V6.4a1.75 1.75 0 0 1 3.5 0v8.4V7.6a1.75 1.75 0 0 1 3.5 0v8V10.4a1.75 1.75 0 0 1 3.5 0v8.2c0 4.8-3.2 8-7.6 8-2.9 0-4.9-1.2-6.5-3.6l-3-4.6a1.8 1.8 0 0 1 2.8-2.2z"/><path class="o" d="M14.1 14.6V9.2M17.6 14.6V9.6M21.1 15.4v-4.4" opacity=".55"/><path class="p" d="M11.2 25.6l1.6-1.6c1.4 1.6 3.4 2.6 5.6 2.6 1.6 0 3-.4 4.2-1.2l1.4 2.2-4.6 2.6-6.4-.6z"/>',
+    like: '<path class="t" d="M4 14.4h5.4v12.4H4z" rx="1.2"/><path class="a" d="M9.4 14.4l4.6-7.8c.6-1 1.8-1.4 2.8-.9 1.2.6 1.7 2 1.3 3.2l-1.2 4.1h6.6c1.8 0 3.1 1.7 2.6 3.4l-2.1 7.6c-.3 1.3-1.5 2.1-2.8 2.1H9.4z"/><path class="o" d="M17.6 18.4h6.2M17.2 22.2h5.6" opacity=".35"/><circle class="k" cx="6.7" cy="23.6" r=".9"/>',
+    laugh: '<circle class="a" cx="16" cy="16.4" r="11.6"/><ellipse class="c" cx="8.9" cy="18.8" rx="2.1" ry="1.3"/><ellipse class="c" cx="23.1" cy="18.8" rx="2.1" ry="1.3"/><path class="o" d="M9.6 13.6l2.2-2 2.2 2M18 13.6l2.2-2 2.2 2"/><path class="k" d="M10.4 17.6h11.2a5.6 5.6 0 0 1-11.2 0z"/><path class="p" d="M13.4 21.6a3.4 3.4 0 0 1 5.2 0 5.6 5.6 0 0 1-5.2 0z"/><path class="o" d="M26.4 6.2l1.4-1.4M28.2 9.6l1.8-.4"/>',
+    thanks: '<path class="o" d="M11.6 9.6c-1.4-1.6 1.2-2.6-.2-4.4M16 9.2c-1.4-1.6 1.2-2.6-.2-4.4" opacity=".6"/><path class="t" d="M6.4 12.2h15.2v9.6c0 2.6-2.1 4.6-4.6 4.6h-6c-2.5 0-4.6-2-4.6-4.6z"/><path class="o" d="M21.6 14.6h1.8a3.2 3.2 0 0 1 0 6.4h-2"/><ellipse class="w" cx="14" cy="12.2" rx="7.6" ry="1.6"/><path class="p" d="M14 22.6s-3.2-1.9-3.2-4.2a1.7 1.7 0 0 1 3.2-.8 1.7 1.7 0 0 1 3.2.8c0 2.3-3.2 4.2-3.2 4.2z"/><path class="o" d="M4.4 28.2h19.2"/>',
+    jump: '<path class="o" d="M8.4 28.4c.6-1.6 1.2-2.4 1.6-3.4.4 1 .6 2 .4 3.4M21.8 28.4c.4-1.4 1-2.4 1.6-3.2.3 1 .4 2 .2 3.2M5.4 28.6h21.2"/><path class="o" d="M5.4 15.6v3M26.6 15.6v3M4 19.8v2.4M28 19.8v2.4" opacity=".5"/><path class="o" d="M10 7.8l3.4 4.4M22 7.8l-3.4 4.4M14 19.8l-3.2 2.6 1.8 3M18 19.8l3.2 2.6-1.8 3"/><path class="p" d="M12.6 12h6.8l-.6 8.2h-5.6z"/><circle class="w" cx="16" cy="7.2" r="3.4"/><path class="t" d="M12.6 6.6a3.4 3.4 0 0 1 6.8 0z"/><circle class="k" cx="14.7" cy="8.2" r=".55" style="stroke:none"/><circle class="k" cx="17.3" cy="8.2" r=".55" style="stroke:none"/>',
+    heart: '<path class="p" d="M16 27.4S4.4 20.8 4.4 12.4A5.9 5.9 0 0 1 16 9.8a5.9 5.9 0 0 1 11.6 2.6C27.6 20.8 16 27.4 16 27.4z"/><path class="w" d="M8.6 11.6a3.2 3.2 0 0 1 3.4-2.6" style="fill:none;stroke:#fff3da;stroke-width:1.8"/><path class="a" d="M25.4 2.6l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8zM5.2 22.4l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z"/>'
   };
   // 贴纸上的小图标（24×24）
   const ICON = {
@@ -84,10 +84,10 @@
       const sec = (a0, a1) => { const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R), [x2, y2] = pt(a1, r), [x3, y3] = pt(a0, r); return `M${x0} ${y0}A${R} ${R} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 0 0 ${x3} ${y3}Z`; };
       let h = '';
       E.forEach((e, i) => {
-        const a = i * 360 / N, [cx, cy] = pt(a, 96), [kx, ky] = pt(a, R + 1), [dx, dy] = pt(a, 7);
+        const a = i * 360 / N, [cx, cy] = pt(a, 93), [kx, ky] = pt(a, R + 1), [dx, dy] = pt(a, 7);
         h += `<g class="sec" data-e="${e.k}" data-n="${i + 1}" role="button" tabindex="0" aria-label="${esc(e.name)}（${i + 1}）" style="--dx:${dx}px;--dy:${dy}px;--i:${i}">`
           + `<path class="bg" d="${sec(a - 180 / N + gap, a + 180 / N - gap)}"/>`
-          + `<g class="ic" transform="translate(${cx - 15.6} ${cy - 30}) scale(1.3)">${EMO_ICON[e.k] || ''}</g>`
+          + `<g class="ic" transform="translate(${cx - 19.5} ${cy - 36}) scale(1.22)">${EMO_ICON[e.k] || ''}</g>`
           + `<text class="nm" x="${cx}" y="${+cy + 19}">${esc(e.name)}</text>`
           + `<circle class="kb" cx="${kx}" cy="${ky}" r="9.5"/><text class="kn" x="${kx}" y="${+ky + 3.8}">${i + 1}</text></g>`;
       });

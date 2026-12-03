@@ -303,13 +303,13 @@ body.memory #hud{opacity:0;pointer-events:none}
 #wheel .sub{font:600 10.5px var(--body);fill:rgba(255,243,218,.62);text-anchor:middle;letter-spacing:.06em}
 #wheel .sec{cursor:pointer;transition:transform .14s ease-out;animation:secin .22s ease-out backwards;animation-delay:calc(var(--i)*22ms)}
 #wheel .sec .bg{fill:rgba(251,242,224,.95);stroke:var(--ink);stroke-width:2;stroke-linejoin:round;transition:fill .14s}
-#wheel .sec .ic{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-#wheel .sec .ic .f{fill:#ffe2a0}#wheel .sec .ic .h{fill:#f6a27a}#wheel .sec .ic .k{fill:var(--ink)}
+#wheel .sec .ic *{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}#wheel .sec .ic{pointer-events:none}
+#wheel .sec .ic .a{fill:#ffd98a}#wheel .sec .ic .p{fill:#f08a5d}#wheel .sec .ic .t{fill:#7fbcb5}#wheel .sec .ic .w{fill:#fff3da}#wheel .sec .ic .k{fill:var(--ink)}#wheel .sec .ic .c{fill:#f6a27a;stroke:none}
 #wheel .sec .nm{font:600 13px var(--body);fill:var(--ink);text-anchor:middle;pointer-events:none}
 #wheel .sec .kb{fill:var(--ink);stroke:var(--paper);stroke-width:2;pointer-events:none}
 #wheel .sec .kn{font:700 11px var(--body);fill:var(--paper);text-anchor:middle;pointer-events:none}
 #wheel .sec:hover,#wheel .sec:focus-visible{transform:translate(var(--dx),var(--dy))}
-#wheel .sec:hover .bg,#wheel .sec:focus-visible .bg{fill:var(--amber)}#wheel .sec:focus{outline:none}#wheel .sec:hover .ic .f{fill:#fff3da}#wheel .sec:hover .kb{fill:var(--persimmon)}
+#wheel .sec:hover .bg,#wheel .sec:focus-visible .bg{fill:var(--amber)}#wheel .sec:focus{outline:none}#wheel .sec:hover .kb{fill:var(--persimmon)}
 #wheel .sec:active .bg{fill:var(--persimmon)}
 @media (pointer:coarse){#wheel .sub{display:none}#wheel .ttl{transform:translateY(6px)}}
 @keyframes wheelin{from{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
