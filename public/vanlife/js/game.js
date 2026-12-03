@@ -120,11 +120,11 @@
       for (const p of G.W.pitches) {
         if (p.id === 'home') continue;
         const sv = S.pitches[p.id], e = { p, st: 'empty', t: expRand(waitMean()), g: null, x: p.x, z: p.z, yaw: p.yaw, v: 0, spin: 0, wave: 0, greeted: false, met: false, pop: 1, tw: rnd() * 9 };
-        if (sv && sv.st === 'parked' && sv.g) { e.st = 'parked'; e.t = sv.t; e.g = sv.g; e.greeted = !!sv.greeted; e.met = !!sv.met; } else if (sv) e.t = sv.t || e.t;
+        if (sv && sv.st === 'parked' && sv.g) { e.st = 'parked'; e.t = sv.t; e.g = sv.g; e.greeted = !!sv.greeted; e.met = !!sv.met; e.teaed = !!sv.teaed; } else if (sv) e.t = sv.t || e.t;
         this.list.push(e);
       }
     },
-    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = (e.st === 'parked' || e.st === 'arriving' || TOURING[e.st]) ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
+    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = (e.st === 'parked' || e.st === 'arriving' || TOURING[e.st]) ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met, teaed: !!e.teaed } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
     hours(e) { return Math.round(Math.min(e.g.stay, G.STAY_CAP_H * 60) / 6) / 10; },
     fee(e) { return Math.round(this.hours(e) * (G.FEE + (G.S.up.solar ? 2 : 0))); },
     settle(e, sum) {
@@ -137,7 +137,7 @@
       if (S.receipts.length > 24) S.receipts.length = 24;
     },
     arrive(e, sum) {
-      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.story = ''; e.invite = null; e.act = null; e.calledCar = 0; e.tourAt = e.g.stay * (0.6 + rnd() * 0.2); e.toured = false;
+      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.teaed = false; e.story = ''; e.invite = null; e.act = null; e.calledCar = 0; e.tourAt = e.g.stay * (0.6 + rnd() * 0.2); e.toured = false;
       const k = e.g.variant + '-' + e.g.paint; const isNew = !S.dex[k]; S.dex[k] = (S.dex[k] || 0) + 1; S.stats.guests++;
       if (sum) sum.arrivals++; if (isNew && !sum && S.diary.filter(n => n.d === S.day && n.k === 'dex').length < 2) G.note('dex', 'dex', { paint: e.g.paint, variant: e.g.variant });   // 一天最多记两款新车，免得日记被刷屏
       if (Object.keys(S.dex).length >= 5 && !S.cards.carfan) G.grantCard('carfan');
@@ -322,8 +322,13 @@
     start: (p) => tt('把', 'Parked my ') + G.vanName(p) + tt('停进了暮色山谷的家位。', ' at the home pitch in Dusk Valley.'),
     phStamp: (p) => tt('在', 'At ') + G.stampName(p.id),
     phFirst: () => tt('第一天的家位', 'The home pitch, day one'),
-    phMeet: (p) => G.say('meet', p)
+    phMeet: (p) => G.say('meet', p),
+    // 帐下喝茶（#188）：存茶和产地的下标，显示时按当前语言拼
+    tea: (p) => { const n = G.nm(p.n), t = G.TEAS[p.tea] || G.TEAS[0], f = G.TEA_FROM[p.from] || G.TEA_FROM[0]; return tt(`坐在${n}的侧边帐下，喝了一杯从${f[0]}带来的${t[0]}，聊了会儿天。`, `Sat under ${n}’s side awning with a cup of ${t[1]} from ${f[1]}, and talked for a while.`); },
+    phTea: (p) => tt('和 ' + G.nm(p.n) + ' 在帐下喝茶', 'Tea with ' + G.nm(p.n) + ' under the awning')
   };
+  G.TEAS = [['白茶', 'white tea'], ['大麦茶', 'barley tea'], ['桂花乌龙', 'osmanthus oolong'], ['姜枣茶', 'ginger-and-date tea'], ['薄荷茶', 'mint tea']];
+  G.TEA_FROM = [['海边的小镇', 'a little town by the sea'], ['北边的林场', 'the forest farm up north'], ['山那边的集市', 'the market over the hills'], ['一个下雨的渡口', 'a ferry landing in the rain'], ['老家的院子', 'my family’s yard back home']];
   G.say = (m, p) => G.MSG[m] ? G.MSG[m](p || {}) : '';
   G.noteText = (n) => n.m ? G.say(n.m, n.p) : (n.t || '');
   G.storyText = (s) => !s ? '' : typeof s === 'string' ? s : G.say('why', s) + tt('：', ': ') + G.say('meet', s);
