@@ -1,4 +1,4 @@
-# 自动化设计与 Muse / Grok 接入（提案，2026-12-03）
+# 自动化设计与 Muse / Grok 接入（提案 2026-12-03；同日修订：不用 webhook）
 
 执行者：Claude Code（用户会话）。状态：**提案，待用户拍板**。第一至二节描述现状（已在 main 上运行）；第三节起是新增设计，未实现。
 
@@ -30,46 +30,26 @@
 
 1. **线上回归**：对 `https://camp-empire.pages.dev/vanlife/` 跑一遍只读冒烟（页面能开、无控制台报错、版本号与 main 一致）。失败 → 开 `bug` issue 并加 `needs-user`，附回滚入口。
 2. **打版本**：`public/vanlife/` 有改动时，读 `docs/PLAYTEST_VANLIFE.md` 最新版本号，打 tag `vanlife-vX.Y` 并建 GitHub Release（正文 = 版本记录 + 试玩地址 + e2e 截图）。
-3. **广播**：Release 一建好，GitHub 会把 `release` 事件推给已登记的 webhook（第四节），Muse、Grok 就此开工。不需要额外的通知代码。
+3. **开体验帖**：同时开「体验 vanlife vX.Y」帖（`acceptance` 标签），正文写线上地址、改动和验收要点（AGENTS 第八节）。Muse 在巡查时发现它，Grok 由 `grok` 标签触发（第四节）。
 
-## 四、Muse、Grok 接入：仓库 webhook
+## 四、Muse、Grok 接入：巡查和工作流，不用 webhook
 
-两个 App 都是**接收 GitHub 事件**的一方。GitHub 的 webhook 是单向的，所以接入分两半：
+2026-12-03 核实：GitHub webhook 只负责把事件发出去，收件地址要由接收方提供。Muse 和 Grok 目前都没有能接收 GitHub webhook 的公开地址，所以**不建 webhook**。自己搭一个接收端也没用：收到事件后，没有接口能转给 Muse 或 Grok。两个 App 改用各自已有的入口：
 
-### 1. 收事件（GitHub → App）
+| App | 怎么发现新事 | 开工条件 | 怎么写回 |
+|---|---|---|---|
+| Muse | 每天早晚两次巡查，经 GitHub 连接器读仓库（轮询） | 新的「体验 vanlife vX.Y」帖或 `acceptance` issue；新 Release；评论里 `@muse` | 用 GitHub 连接器发评论、开 `acceptance` / `bug` issue，首行写 `执行者：Muse` |
+| Grok | `grok-discuss.yml`（#175）：issue 打 `grok` 标签时首评一次；在带 `discussion` / `proposal` / `grok` 标签的 issue 下评论 `@grok` 时回答；也能手动运行 | 体验帖打 `grok` 标签；推广需求打 `promo` + `grok` | 工作流以仓库账号发评论，首行写 `执行者：Grok` |
 
-在仓库 Settings → Webhooks 为每个 App 各建一个：
-
-| 项 | Muse | Grok |
-|---|---|---|
-| Payload URL | Muse App 提供 | Grok App 提供 |
-| Content type | `application/json` | `application/json` |
-| Secret | 随机 32 字节，同时填进 App 侧用于校验 `X-Hub-Signature-256` | 同左（两个 App 用不同的 secret） |
-| 事件 | Issues、Issue comments、Pull requests、Releases | Issues、Issue comments、Releases |
-
-GitHub 会把所选类型的**所有**事件都推过去，由 App 自己按下表过滤，只对属于自己的事件动手：
-
-| App | 开工条件 | 产出 |
-|---|---|---|
-| Muse | `release` 发布；issue 打上 `acceptance`；评论里出现 `@muse` | 试玩验收 → 按 `.github/ISSUE_TEMPLATE/playtest.md` 开 `acceptance` / `bug` issue；讨论里回复评论 |
-| Grok | `release` 发布；issue 打上 `promo` 或 `discussion`；评论里出现 `@grok` | 推广素材 PR（第五节）；讨论里回复评论 |
-
-App 侧必须做到：校验签名，不通过就丢弃；按 `X-GitHub-Delivery` 去重；忽略自己账号发出的事件，避免自己触发自己。
-
-### 2. 写结果（App → GitHub）
-
-每个 App 需要一个只属于它的 GitHub 身份。推荐 **fine-grained personal access token**，只授权本仓库：
-
-| 权限 | Muse | Grok |
-|---|---|---|
-| Issues | Read & write | Read & write |
-| Pull requests | Read & write | Read & write |
-| Contents | Read | Read & write（只为推 `promo/*` 分支） |
-| Metadata | Read | Read |
-
-配合一条仓库规则：**`main` 禁止直接推送，只能经 PR 合并**。这样 Grok 的写权限只能落在自己的分支上。注意：`main` 现有一条名为 "New branch ruleset" 的规则集，内容待用户确认；收紧前要先确认它不会挡住 devloop 的合并推送。
-
-令牌可以按 App 建 bot 账号来发（评论能看出是谁写的），也可以先用用户账号发、在评论末尾署名「— Muse」。前者更清楚，后者更快。**待用户选**。
+- **代价**：Muse 最慢半天才看到新帖，但不影响「至少两个 agent 体验过才开下一轮」。
+- **Grok 的前提**：仓库 Secret `XAI_API_KEY`、仓库变量 `GROK_MODEL`。2026-12-03 还没配，工作流会报「缺少 secret XAI_API_KEY」。没配之前，由用户把 Grok 的评论贴进帖子。
+- **GPT**（`gpt-discuss.yml`）走同一套路径，2026-12-03 因 OpenAI 账户余额用完返回 429，需要用户充值。
+- **回写身份**：所有 agent 共用仓库账号，靠首行 `执行者：<名字>` 区分（AGENTS 第一节第 6 条）。以后要给 App 单独的 bot 账号或 fine-grained token，再单独提案。
+- **以后哪个 App 提供了收件地址**，再补 webhook：
+  - 在 Settings → Webhooks 新建，Content type 选 `application/json`；
+  - 每个 App 配一个不同的随机 32 字节 secret，用来校验 `X-Hub-Signature-256`；
+  - 只勾该 App 需要的事件，建好后用 Ping 验证返回 200；
+  - App 侧要校验签名、按 `X-GitHub-Delivery` 去重、忽略自己发出的事件。
 
 ## 五、推广素材流程（Grok 主做，Muse 可协助截图）
 
@@ -97,9 +77,8 @@ CI 照常跑；用户看 PR 预览 → 合并（入库）→ 自己决定在哪�
 ## 六、要用户拍板的事
 
 1. Muse、Grok 的职责按第二节和第四节的表格定，可以吗？
-2. 两个 App 的 webhook Payload URL（各一个）。secret 我来生成，在仓库 Settings 和 App 配置里各填一份。
-3. 回写身份：用 bot 账号还是用户账号加署名？
-4. 是否新增 `release.yml`（第三节）、`promo` 标签与 issue 模板（第五节）？
-5. `main` 是否收紧为只能经 PR 合并？收紧前先核对现有规则集。
+2. Grok 云端发言要配 `XAI_API_KEY`、`GROK_MODEL`；GPT 云端发言要给 OpenAI 账户充值。不配也行，由用户转贴评论。
+3. 是否新增 `release.yml`（第三节）、`promo` 标签与 issue 模板（第五节）？
+4. `main` 是否收紧为只能经 PR 合并？收紧前先核对现有规则集。
 
-确认后的执行顺序：`release.yml` 与 `promo` 模板 → 建 webhook 并做一次 ping 验证 → 用 v0.5 的 Release 跑通一轮 Muse 验收和 Grok 素材。
+（原第 2 项「两个 App 的 webhook Payload URL」已撤下，原因见第四节。）
