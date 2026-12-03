@@ -348,6 +348,14 @@
       const ex = p.x + p.side * 4.3; at(ex, p.z + 1.6, 0); post(0, 0, 0, 1.3, C.wood, 0.14);
       g.box(0, 1.45, 0, 0.7, 0.5, 0.1, p.id === 'home' ? C.orange : p.id === 'love' ? C.pink : C.cream); end(); W.addCircle(ex, p.z + 1.6, 0.25);
     }
+    // 家位水电桩（#177）：家位牌的镜像位，木桩 + 米色电箱 + 橙色插座盖（朝车）+ 两个蓝色龙头；顶灯在 main.js 里按接电状态画
+    const HOOK = W.HOOK = { x: 13.8, z: 4.4 }, DRAIN = W.DRAIN = { x: 13.8, z: 2.9 };
+    at(HOOK.x, HOOK.z, 0); post(0, 0, 0, 1.3, C.wood, 0.18); g.box(0, 0.98, 0, 0.3, 0.46, 0.42, C.cream); g.box(-0.16, 1.04, 0, 0.04, 0.16, 0.2, C.orange); g.box(-0.17, 0.9, 0, 0.03, 0.05, 0.08, C.dark);
+    for (const s of [-1, 1]) { g.box(-0.13, 0.55, s * 0.11, 0.12, 0.12, 0.1, C.blue); g.box(-0.22, 0.51, s * 0.11, 0.1, 0.04, 0.04, C.stone); }
+    g.box(0, 1.33, 0, 0.36, 0.06, 0.36, C.dark); end(); W.addCircle(HOOK.x, HOOK.z, 0.25);
+    // 灰水口：地面格栅 + 小牌
+    at(DRAIN.x, DRAIN.z, 0); g.box(0, 0.03, 0, 0.6, 0.06, 0.6, C.dark); for (let k = -2; k <= 2; k++) g.box(0, 0.065, k * 0.11, 0.54, 0.02, 0.04, C.stone);
+    post(0.42, 0, 0.32, 0.62, C.wood, 0.06); g.box(0.42, 0.66, 0.32, 0.04, 0.2, 0.3, C.blueD); g.box(0.4, 0.66, 0.32, 0.02, 0.05, 0.2, C.white); end();
     // 入口门架
     at(0, -31, 0); for (const s of [-1, 1]) { post(s * 4.4, 0, 0, 4.4, C.wood, 0.34); g.box(s * 4.4, 4.55, 0, 0.5, 0.3, 0.5, C.dark); g.box(s * 4.4, 4.2, 0.3, 0.3, 0.36, 0.3, C.glassLit, { e: 1 }); }
     g.box(0, 4.0, 0, 9.4, 0.3, 0.3, C.woodD); g.box(0, 3.35, 0, 5.2, 1.0, 0.16, C.cream); g.box(0, 3.35, 0.09, 4.6, 0.16, 0.04, C.orange); g.box(-1.5, 3.6, 0.09, 1.2, 0.14, 0.04, C.tealD); g.box(0.6, 3.6, 0.09, 2.2, 0.14, 0.04, C.tealD); g.box(0, 3.08, 0.09, 3.0, 0.12, 0.04, C.tealD); end();
@@ -393,6 +401,8 @@
     g.box(0, 0.7, 2.42, 1.7, 0.3, 0.1, C.concrete); for (const s of [-1, 1]) { g.box(s * 0.7, 0.95, 2.41, 0.3, 0.2, 0.06, C.glassLit, { e: 0.6 }); for (const zz of [1.5, -1.5]) g.cyl(s * 0.95, 0.4, zz, 0.4, 0.4, 0.28, 9, C.dark, { axis: 'x', cap: hex('#8a8f92') }); }
     end(); W.addBox(64, -72, 1.1, 2.5, 0.5);
     crate(70, -73.2, 1.1, C.green); crate(71.3, -73, 1.0, C.wood); crate(70.5, -73.1, 0.9, C.green, 1.1); crate(86.2, -72.8, 1.0, C.wood); barrel(87.6, -72.6, C.blue); barrel(88.5, -71.8, C.blueD); barrel(60.5, -66, C.blue);
+    // 补给站外墙的装饰龙头（#177，添水在面板里点）
+    at(83.5, -73.6, 0); g.box(0, 0.55, -0.3, 0.08, 1.1, 0.08, C.stone); g.box(0, 0.95, -0.17, 0.07, 0.07, 0.3, C.stone); g.box(0, 0.88, -0.04, 0.06, 0.12, 0.06, C.stone); g.box(0, 1.06, -0.2, 0.16, 0.05, 0.05, C.blue); g.box(0, 0.04, -0.05, 0.5, 0.08, 0.4, C.dark); end(); W.addCircle(83.5, -73.6, 0.25);
     at(85, -70.8, 0); g.cyl(0, 0.38, 0, 0.26, 0.06, 0.7, 7, C.orange); g.cyl(0, 0.42, 0, 0.2, 0.15, 0.16, 7, C.white); g.box(0, 0.04, 0, 0.6, 0.08, 0.6, C.orange); end(); W.addCircle(85, -70.8, 0.3);
     at(90, -55, 0.4); for (const s of [-1, 1]) { g.box(s * 0.9, 0.5, 0, 0.1, 1.0, 0.5, C.orange, { tx: 1, tz: 0.2 }); } g.box(0, 0.8, 0, 2.2, 0.22, 0.08, C.orange); g.box(-0.5, 0.8, 0.01, 0.4, 0.23, 0.08, C.white); g.box(0.5, 0.8, 0.01, 0.4, 0.23, 0.08, C.white); g.box(0, 0.45, 0, 2.2, 0.14, 0.08, C.orange); end(); W.addCircle(90, -55, 1.0);
     at(67, -79, 0); g.box(0, 0.45, 0, 2.6, 0.9, 1.8, C.blueD, { tx: 0.7, tz: 0.7 }); g.box(0.3, 0.95, 0, 1.4, 0.3, 1.1, C.blue, { tx: 0.6, tz: 0.6 }); end(); W.addCircle(67, -79, 1.3);
