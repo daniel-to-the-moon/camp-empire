@@ -501,6 +501,45 @@ await step('换语言后，以前记下的日记、名字和相遇故事跟着�
   expect(/^阿树的.*走了，在 1 号位歇了 3 小时。我招过手。$/.test(r.zh[0]) && r.zh[1] === '阿树' && /阿树/.test(r.zh[2]) && r.zh[3] === '老存档里的整句', '中文 ' + JSON.stringify(r.zh));
   expect(/^Tree’s .* has left after resting at pitch 1 for 3 h\. I waved\.$/.test(r.en[0]) && r.en[1] === 'Tree' && /Tree’s/.test(r.en[2]) && /ashes/.test(r.en[3]) && !/[㐀-鿿]/.test(r.en[3]), '英文 ' + JSON.stringify(r.en));
 });
+// —— #191：偏远修车厂 + 道路救援 ——
+await step('修车厂：营业时间 8:00–18:00 卷闸门开合，关着时门洞挡人、开着能进车间（#191）', async () => {
+  const r = await ev(() => {
+    const Gar = G.Gar, S = G.S, c0 = S.clock, k = (h) => Math.round(Gar.shutter(h) * 100) / 100;
+    const ks = [k(7.5), k(8.1), k(12), k(17.9), k(19)], open = [Gar.isOpen(7.9), Gar.isOpen(8), Gar.isOpen(17.99), Gar.isOpen(18)];
+    const walkIn = (h) => { S.clock = h; G.dynCircles.length = 0; Gar.collide(); const Me = G.Me; Me.tr = null; Me.mode = 'walk'; Me.sitAt = null; const a = Gar.toWorld(0.6, 9.5); Me.x = a[0]; Me.z = a[1]; Me.yaw = Gar.W().yaw + Math.PI; G.Cam.mode = 0; G.Cam.yaw = Me.yaw; for (let i = 0; i < 120; i++) Me.update(0.033, { th: 1, st: 0, run: false }); return Gar.inside(Me.x, Me.z); };
+    const shut = walkIn(22), inn = walkIn(12); S.clock = c0; return { ks, open, shut, inn };
+  });
+  expect(r.ks[0] === 0 && r.ks[1] > 0.2 && r.ks[1] < 0.6 && r.ks[2] === 1 && r.ks[3] > 0.2 && r.ks[3] < 0.6 && r.ks[4] === 0, '卷闸门开度 ' + JSON.stringify(r.ks));
+  expect(r.open.join() === 'false,true,true,false', '营业时间 ' + JSON.stringify(r.open));
+  expect(!r.shut && r.inn, '门关着进去了或门开着进不去 ' + JSON.stringify(r));
+  await ev(() => { G.S.clock = 10.5; const Me = G.Me, p = G.Gar.toWorld(0.5, 3.2); Me.x = p[0]; Me.z = p[1]; Me.yaw = G.Gar.W().yaw + Math.PI; G.Cam.mode = 0; G.Cam.yaw = Me.yaw - 0.5; G.Cam.pitch = 0.3; G.Cam.snap = true; });
+  await page.waitForTimeout(900); await shot('41-garage-inside');
+});
+await step('没油：车走不动 → 卡片 → 叫道路救援 → 拖车开过来挂上 → 车到修车厂院子（#191）', async () => {
+  const r0 = await ev(() => { const C = G.Car, S = G.S, Me = G.Me; G.UI.close(); Me.tr = null; Me.mode = 'drive'; Me.sitAt = null; S.clock = 14; C.place(0, -14, 0); S.fuel = 0.2;
+    for (let i = 0; i < 120; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); const v1 = C.v; for (let i = 0; i < 160; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); return { fuel: S.fuel, v: C.v }; });
+  expect(r0.fuel === 0 && Math.abs(r0.v) < 0.1, '油见底还在走 ' + JSON.stringify(r0));
+  await page.waitForTimeout(800);
+  expect(await ev(() => G.UI.modal) === 'stranded', '没弹「车走不动了」卡片');
+  await page.click('#garCall'); await page.waitForTimeout(200);
+  const run = (sec) => ev((sec) => { for (let t = 0; t < sec; t += 0.05) { G.Car.update(0.05, { th: 0, st: 0, brake: false }, false); G.Gar.tick(0.05, true); } return G.Gar.tow && G.Gar.tow.st; }, sec);
+  let st = await ev(() => G.Gar.tow && G.Gar.tow.st); expect(st === 'come', '没叫上救援 ' + st);
+  for (let k = 0; k < 40 && st !== 'load'; k++) st = await run(0.5);
+  expect(st === 'load', '拖车没开到车头前 ' + st);
+  const hooked = await ev(() => { const C = G.Car, T = G.Gar.truckState; return { gap: Math.hypot(C.x - T.x, C.z - T.z), dy: Math.abs(G.angDiff(C.yaw, T.yaw)) }; });
+  st = await run(2.2); await ev(() => { G.Cam.off = 1.9; G.Cam.snap = true; }); await page.waitForTimeout(700); await shot('42-tow-loading');
+  const c0 = await ev(() => G.S.clock); for (let k = 0; k < 20 && st; k++) st = await run(0.5);
+  const r = await ev(() => { const C = G.Car, l = G.Gar.toLocal(C.x, C.z); return { lx: l[0], lz: l[1], lift: C.lift, mode: G.Me.mode, clock: G.S.clock, prompts: G.UI.prompts.map(p => p.t) }; });
+  expect(hooked.gap < 9 && hooked.dy < 0.05, '挂车时拖车不在车头前 ' + JSON.stringify(hooked));
+  expect(!st && Math.abs(r.lx) < 2 && r.lz > 8 && r.lz < 15 && r.lift === 0, '车没到修车厂院子 ' + JSON.stringify(r));
+  expect(((r.clock - c0 + 24) % 24) > 0.9, '路上没走时间 ' + (r.clock - c0));
+});
+await step('找老秦师傅：钱不够也先加到 30%，加上油车就能开（#191）', async () => {
+  const r = await ev(() => { const S = G.S, g0 = S.gold; S.gold = 0; S.clock = 11; G.Gar.openPanel(); document.getElementById('garFuel').click(); const f = S.fuel; G.UI.close();
+    const C = G.Car; G.Me.mode = 'drive'; for (let i = 0; i < 40; i++) C.update(0.033, { th: -1, st: 0, brake: false }, true); const v = C.v; S.gold = g0; S.fuel = 100; return { f, v }; });
+  expect(r.f >= 30 && r.v < -0.5, '加油后还是走不动 ' + JSON.stringify(r));
+  await ev(() => G.goHome());
+});
 await step('英文版：开场、驾驶、路书七页、补给站、说明、回访里没有漏翻的中文', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
   const e = await ctx.newPage(); e.on('pageerror', (x) => errors.push(`pageerror(en): ${x.message}`)); await e.route('**/fonts.googleapis.com/**', (r) => r.abort());
@@ -518,6 +557,9 @@ await step('英文版：开场、驾驶、路书七页、补给站、说明、�
   for (let i = 0; i < 7; i++) { await e.evaluate((i) => G.UI.openBook(i), i); await e.waitForTimeout(120); await scan('路书第 ' + (i + 1) + ' 页'); if (i === 0) await e.screenshot({ path: join(out, '28-en-album.png') }); }
   await e.evaluate(() => { G.UI.close(); G.UI.openShop(); }); await scan('补给站');
   await e.evaluate(() => { G.UI.close(); G.UI.openHelp(); }); await scan('说明');
+  await e.evaluate(() => { G.UI.close(); G.Gar.openPanel(); }); await scan('修车厂面板');
+  await e.evaluate(() => { G.UI.close(); G.Gar.openClosed(); }); await scan('修车厂打烊');
+  await e.evaluate(() => { G.UI.close(); G.Gar.strandedCard(); }); await scan('车走不动卡片'); await e.evaluate(() => G.UI.close());
   await e.evaluate(() => { G.UI.close(); Object.assign(G.S.rv, { fresh: 0, grey: 80, batt: 0, lampDay: 0 }); G.UI.openRV(); }); await scan('水电面板（见底）');
   await e.evaluate(() => { G.UI.close(); Object.assign(G.S.rv, { fresh: 64, grey: 12, batt: 81, plug: true }); G.UI.openRV(); }); await scan('水电面板'); await e.screenshot({ path: join(out, '40-rv-en.png') });
   await e.evaluate(() => { G.UI.close(); G.UI.openReturn(G.catchUp(3600 * 9), { day: 3, gold: 60 }); }); await e.waitForTimeout(300); await scan('回访'); await e.screenshot({ path: join(out, '29-en-return.png') });
