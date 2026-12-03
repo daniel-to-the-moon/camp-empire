@@ -32,6 +32,10 @@
     hoursText() { return tt('营业时间 8:00–18:00', 'Open 8:00–18:00'); },
     stranded() { const S = G.S; return S.fuel != null && S.fuel <= 0; },
     busy() { return !!this.tow; },
+    // 车已经在修车厂（车间里或院子里）：不用叫救援
+    atGarage(x, z) { const y = this.toWorld(0, YARD.lz); return this.inside(x, z) || Math.hypot(x - y[0], z - y[1]) < 9; },
+    // 离开门还要等多久（游戏小时）：7:57–8:00 之间不会绕一整天
+    waitHours(h) { h = h == null ? G.S.clock : h; if (this.isOpen(h)) return 0; if (h < OPEN && h >= OPEN - 0.05) return 0; return ((OPEN - 0.05 - h) % 24 + 24) % 24; },
 
     /* ---------- 建模 ---------- */
     build() {
@@ -271,7 +275,7 @@
       const Me = G.Me, C = G.Car, driving = Me.mode === 'drive';
       if (this.tow) return;
       if (driving) {
-        if (this.stranded() && Math.abs(C.v) < 0.4 && !G.W.inGarage(C.x, C.z)) list.unshift({ k: 'E', t: tt('叫道路救援（拖去山口修车厂）', 'Call roadside rescue (tow to Hillfoot Garage)'), s: tt('救援', 'Rescue'), fn: () => this.call() });
+        if (this.stranded() && Math.abs(C.v) < 0.4 && !this.atGarage(C.x, C.z)) list.unshift({ k: 'E', t: tt('叫道路救援（拖去山口修车厂）', 'Call roadside rescue (tow to Hillfoot Garage)'), s: tt('救援', 'Rescue'), fn: () => this.call() });
         return;
       }
       if (!this.near(Me.x, Me.z, 30)) return;
@@ -300,17 +304,17 @@
       };
     },
     openClosed() {
-      const UI = G.UI, S = G.S, wait = ((OPEN - 0.05 - S.clock) % 24 + 24) % 24;
+      const UI = G.UI, wait = this.waitHours();
       const h = tt('<div class="head"><h2>卷闸门关着</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>', '<div class="head"><h2>The shutter is down</h2><button class="x" id="xClose" aria-label="Close">×</button></div>') +
         tt('<p class="lead">门上贴着一张纸：<b>', '<p class="lead">A note is taped to the door: <b>') + this.hoursText() + tt('</b>。道路救援 24 小时，车里叫就行。</p>', '</b>. Roadside rescue around the clock; call from your van.</p>') +
         tt('<p>老秦早上 8 点来开门。可以在门口等一会儿，看他把卷闸门拉上去。</p>', '<p>Old Qin comes to open up at 8 in the morning. You can wait by the door and watch him roll the shutter up.</p>') +
-        '<div class="row" style="margin-top:12px"><button class="go" id="garWait">' + tt('在门口等师傅开门（约 ', 'Wait for opening (about ') + Math.max(1, Math.round(wait)) + tt(' 小时）', ' h)') + '</button></div>';
+        '<div class="row" style="margin-top:12px"><button class="go" id="garWait">' + tt('在门口等师傅开门（约 ', 'Wait for opening (about ') + Math.max(0, Math.round(wait)) + tt(' 小时）', ' h)') + '</button></div>';
       UI.open('garage', h); document.getElementById('xClose').onclick = () => UI.close();
       document.getElementById('garWait').onclick = () => { UI.close(); this.waitOpen(); };
     },
     // 在门口等：把时间推到开门前一刻（来访车照常结算），然后正好看老秦拉门
     waitOpen() {
-      const S = G.S, wait = ((OPEN - 0.05 - S.clock) % 24 + 24) % 24; if (wait <= 0) return;
+      const S = G.S, wait = this.waitHours(); if (wait <= 0) return;
       G.catchUp(wait * G.GAME_HOUR); S.clock = OPEN - 0.05; G.UI.toast(tt('天亮了。远处有人骑车过来，是老秦。', 'Morning comes. Someone cycles up the road: it’s Old Qin.'), 'story'); G.UI.dirty = true;
     },
 
@@ -328,7 +332,7 @@
     call() {
       const C = G.Car, Me = G.Me, W = G.W, UI = G.UI; if (this.tow) return false;
       if (Me.mode !== 'drive') { UI.toast(tt('回到车上再叫救援。', 'Get back in the van to call for rescue.')); return false; }
-      if (this.inside(C.x, C.z) || Math.hypot(C.x - this.toWorld(0, YARD.lz)[0], C.z - this.toWorld(0, YARD.lz)[1]) < 9) { UI.toast(this.isOpen() ? tt('已经在修车厂了，下车找老秦加油吧。', 'You are already at the garage. Hop out and ask Old Qin for fuel.') : tt('已经在修车厂了。卷闸门关着，门上写着 8 点开门。', 'You are already at the garage. The shutter is down; it opens at 8.')); return false; }
+      if (this.atGarage(C.x, C.z)) { UI.toast(this.isOpen() ? tt('已经在修车厂了，下车找老秦加油吧。', 'You are already at the garage. Hop out and ask Old Qin for fuel.') : tt('已经在修车厂了。卷闸门关着，门上写着 8 点开门。', 'You are already at the garage. The shutter is down; it opens at 8.')); return false; }
       // 拖车从修车厂顺着公路过来，路过车旁时让开一个车道，开到车头前面 13 m 掉头，再倒到车头前（平板尾巴对着车头）
       const home = this.toWorld(0, HD + 9), fwd = [Math.sin(C.yaw), Math.cos(C.yaw)], left = [fwd[1], -fwd[0]], at = (f, l) => [C.x + fwd[0] * f + left[0] * l, C.z + fwd[1] * f + left[1] * l];
       const path = (W.route(home[0], home[1], C.x, C.z) || [home]).filter(p => Math.hypot(p[0] - C.x, p[1] - C.z) > 16); if (!path.length) path.push(home);
