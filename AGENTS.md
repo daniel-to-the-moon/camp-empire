@@ -23,8 +23,8 @@
 | **GPT 审核**（`gpt-review.yml`） | Claude 写的 PR 代码审核 | 定时扫描 | 不改 PR |
 | **GPT 讨论**（`gpt-discuss.yml`） | `discussion` / `proposal` 首评；评论里 `@gpt` 时回答 | 标签 / 点名 | — |
 | **视觉验收**（`accept.yml`） | 预览地址 + 多模态评分，达标加 `awaiting-acceptance` | 云端审核通过后自动触发 | 不代替用户加 `accepted` |
-| **Muse** | 试玩验收、提 `acceptance` / `bug` issue；参与讨论（接入方案见 `docs/AUTOMATION.md`） | 仓库 webhook | 不打 `devloop`，不改代码 |
-| **Grok** | 参与讨论；推广素材与文案（接入方案见 `docs/AUTOMATION.md`） | 仓库 webhook | 不改代码，素材经 PR 入库 |
+| **Muse** | 试玩验收、提 `acceptance` / `bug` issue；参与讨论（接入方案见 `docs/AUTOMATION.md`） | 每天早晚两次巡查（GitHub 连接器） | 不打 `devloop`，不改代码 |
+| **Grok** | 参与讨论；推广素材与文案（接入方案见 `docs/AUTOMATION.md`） | `grok` 标签或 `@grok`（`grok-discuss.yml`） | 不改代码，素材经 PR 入库 |
 | **GPT Image / Tripo** | 场景概念图 / 3D 资产 | 由用户或 agent 在 issue 里发需求 | 产出入库须登记 `assets/LEDGER.md` |
 
 Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原记为「默认作为讨论参与方」）。
@@ -73,7 +73,7 @@ Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原
 - 正文第一行 `执行者：<名字>`；正文写清：基于哪个 main 提交、改了什么、对应 issue（`hold` 的 issue 用 `Refs` 不用 `Fixes`）、**验证了什么、没验证什么**。
 - 动到 `public/vanlife/` 的，同步更新 `docs/PLAYTEST_VANLIFE.md` 的版本记录；新增素材同步更新 `assets/LEDGER.md`。
 - 改 `.github/workflows/` 的 PR 一律 `needs-user`：流水线令牌推不上去，也需要用户看过信任边界。
-- 不提交密钥、令牌、`.env`；webhook 密钥只放仓库 Secrets 或对方 App 的配置里。
+- 不提交密钥、令牌、`.env`；API key、webhook secret 只放仓库 Secrets 或对方 App 的配置里。
 
 ## 六、发布与版本
 
