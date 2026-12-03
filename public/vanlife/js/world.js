@@ -26,7 +26,7 @@
       for (const k of ['zen', 'hor', 'sun', 'sky', 'gnd', 'fog', 'cloud']) e[k] = G.mix3(a[k], b[k], t);
       e.fogDen = lerp(a.den, b.den, t); e.night = lerp(a.night, b.night, t); e.hour = hour;
       // 太阳：5.4 时升、19.4 时落
-      const u = (hour - 5.4) / 14, el = Math.sin(Math.PI * clamp(u, 0, 1)) * 1.02, az = Math.PI * (1.08 - u * 1.16) + 0.5;
+      const u = (hour - 5.4) / 14, el = Math.sin(Math.PI * clamp(u, 0, 1)) * 1.02, az = -0.3 - u * (Math.PI - 0.6);   // #161：+x 是东。太阳从东偏南升起，过正南（−z），在西偏南落下
       const elS = Math.max(el, -0.2);
       e.sunDir = [Math.cos(elS) * Math.cos(az), Math.sin(elS), Math.cos(elS) * Math.sin(az)];
       if (u < 0 || u > 1) e.sunDir = [Math.cos(az), -0.25, Math.sin(az)];
@@ -41,7 +41,8 @@
       e.spotPos = [0, -100, 0]; e.spotDir = [0, 0, 1]; e.spotCol = [1, 0.9, 0.7]; e.spotOn = 0; e.spotWide = 0.8; e.fire = [0, -100, 0, 0];
       return e;
     },
-    label(h) { return h < 4.8 ? '深夜' : h < 6.8 ? '清晨' : h < 11 ? '上午' : h < 13.5 ? '中午' : h < 16.5 ? '午后' : h < 19.2 ? '黄昏' : h < 21 ? '入夜' : '深夜'; }
+    part(h) { return h < 4.8 ? 'late' : h < 6.8 ? 'dawn' : h < 11 ? 'am' : h < 13.5 ? 'noon' : h < 16.5 ? 'pm' : h < 19.2 ? 'dusk' : h < 21 ? 'eve' : 'late'; },
+    label(h) { return ({ late: tt('深夜', 'Late night'), dawn: tt('清晨', 'Early morning'), am: tt('上午', 'Morning'), noon: tt('中午', 'Noon'), pm: tt('午后', 'Afternoon'), dusk: tt('黄昏', 'Dusk'), eve: tt('入夜', 'Nightfall') })[this.part(h)]; }
   };
 
   /* ---------- 地形 ---------- */
@@ -370,17 +371,17 @@
     W.PIER_END = { x: W.PIER.x - ldx * 6.3, z: W.PIER.z - ldz * 6.3 };
     W.STAMPS = [];
     const addStamp = (id, name, x, z, rot, line) => { stampPost(x, z, rot); W.STAMPS.push({ id, name, x, z, line }); };
-    addStamp('lake', '镜湖', sx + ldx * 4, sz + ldz * 4 + 3, 2.4, '水面把晚霞又放了一遍。坐一会儿再走也不迟。');
+    addStamp('lake', tt('镜湖', 'Mirror Lake'), sx + ldx * 4, sz + ldz * 4 + 3, 2.4, tt('水面把晚霞又放了一遍。坐一会儿再走也不迟。', 'The water plays the sunset back once more. No harm in sitting a while before you go.'));
     bench(sx + ldx * 3 - 3, sz + ldz * 3 - 4, pierRot + 3.14);
     // 小船
     g.m = M.chain(M.trans(W.PIER.x - ldx * 3 + 2.6, W.WATER + 0.12, W.PIER.z - ldz * 3 + 2.2), M.rotY(pierRot + 0.3)); g.box(0, 0.1, 0, 1.3, 0.5, 3.2, C.red, { tx: 1.15, tz: 1.1 }); g.box(0, 0.26, 0, 1.1, 0.24, 2.8, C.cream); g.box(0, 0.3, 0.3, 1.2, 0.08, 0.3, C.woodL); g.m = null;
     W.DUCKS = [[LAKE.x - 4, LAKE.z + 5], [LAKE.x + 3, LAKE.z - 6], [LAKE.x + 8, LAKE.z + 4]];
     /* —— 日出坡 —— */
-    addStamp('hill', '日出坡', HILL.x + 3.5, HILL.z + 3, 0.8, '风从山谷底下一层一层吹上来。这里看得见整条来路。');
+    addStamp('hill', tt('日出坡', 'Sunrise Hill'), HILL.x + 3.5, HILL.z + 3, 0.8, tt('风从山谷底下一层一层吹上来。这里看得见整条来路。', 'The wind climbs up from the valley floor, layer by layer. From here you can see the whole road you came by.'));
     bench(HILL.x - 3.5, HILL.z - 1.5, 2.2); tree(HILL.x - 1, HILL.z - 6, 1.45, 4); W.addCircle(HILL.x - 1, HILL.z - 6, 0.6);
     at(HILL.x + 4.5, HILL.z - 4, 0); for (let k = 0; k < 4; k++) g.box(0, 0.2 + k * 0.36, 0, 0.9 - k * 0.18, 0.36, 0.8 - k * 0.15, jc(C.stone, 0.08), { m: M.rotY(k * 0.7) }); end(); W.addCircle(HILL.x + 4.5, HILL.z - 4, 0.6);
     /* —— 松林 —— */
-    addStamp('woods', '松林空地', WOODS.x + 4, WOODS.z + 3, -0.6, '松针踩上去是软的。天黑以后，这里会有萤火虫。');
+    addStamp('woods', tt('松林空地', 'Pine Clearing'), WOODS.x + 4, WOODS.z + 3, -0.6, tt('松针踩上去是软的。天黑以后，这里会有萤火虫。', 'The pine needles are soft underfoot. After dark, the fireflies come out here.'));
     at(WOODS.x - 4, WOODS.z + 2, 0); post(0, 0, 0, 2.6, C.woodD, 0.16); g.box(0.4, 2.5, 0, 0.9, 0.1, 0.1, C.woodD); g.box(0.75, 2.15, 0, 0.36, 0.46, 0.36, C.glassLit, { e: 1 }); g.box(0.75, 2.42, 0, 0.46, 0.08, 0.46, C.dark); end(); W.addCircle(WOODS.x - 4, WOODS.z + 2, 0.3);
     for (let k = 0; k < 5; k++) { const x = WOODS.x + rr(-9, 9), z = WOODS.z + rr(-9, 9); if (W.roadDist(x, z) < 4) continue; at(x, z, 0); g.cyl(0, 0.25, 0, 0.42, 0.36, 0.5, 7, C.wood, { cap: C.woodL }); end(); W.addCircle(x, z, 0.5); for (let q = 0; q < 2; q++) { const mx = x + rr(-1.2, 1.2), mz = z + rr(-1.2, 1.2); g.box(mx, W.h(mx, mz) + 0.1, mz, 0.08, 0.2, 0.08, C.cream); g.box(mx, W.h(mx, mz) + 0.24, mz, 0.26, 0.12, 0.26, C.red, { tx: 0.6, tz: 0.6 }); } }
     /* —— 麦田风车 —— */
@@ -390,9 +391,9 @@
     at(MILL.x + 9, MILL.z - 8, 0.5); g.box(0, 1.6, 0, 5, 3.2, 4, C.red); g.box(0, 3.9, 0, 5.4, 1.5, 4.4, hex('#7a5a52'), { tx: 1, tz: 0.12 }); g.box(0, 1.2, 2.02, 1.8, 2.4, 0.08, C.cream); g.box(0, 1.2, 2.06, 0.12, 2.4, 0.05, C.red); end(); W.addBox(MILL.x + 9, MILL.z - 8, 2.6, 2.1, 0.5);
     for (const p of [[-5, 7], [-7, 4.5], [-3.6, 9.4]]) { at(MILL.x + p[0], MILL.z + p[1], rr(0, 3)); g.cyl(0, 0.6, 0, 0.6, 0.6, 1.3, 9, hex('#e6c468'), { axis: 'x', cap: hex('#d4ae52') }); end(); W.addCircle(MILL.x + p[0], MILL.z + p[1], 0.8); }
     at(MILL.x - 9, MILL.z - 4, 0.4); post(0, 0, 0, 2.0, C.woodD, 0.12); g.box(0, 1.45, 0, 1.7, 0.12, 0.12, C.woodD); g.box(0, 1.35, 0, 0.7, 0.8, 0.3, C.blue); g.box(0, 2.05, 0, 0.5, 0.5, 0.5, hex('#e8cf9a')); g.box(0, 2.38, 0, 0.9, 0.1, 0.9, hex('#d4ae52')); g.box(0, 2.5, 0, 0.5, 0.2, 0.5, hex('#d4ae52')); end(); W.addCircle(MILL.x - 9, MILL.z - 4, 0.4);
-    addStamp('mill', '麦田风车', MILL.x - 2, MILL.z + 1, 0.3, '风车转得很慢。麦子被风按下去，又自己站起来。');
-    addStamp('town', '旧镇补给站', 71.5, -66.5, 0.9, '旧招牌还亮着。老板说，慢慢挑，不着急。');
-    addStamp('camp', '暮色营地', -4.2, 16, -0.4, '这是你的家位。出门多远，都有地方回来。');
+    addStamp('mill', tt('麦田风车', 'Wheatfield Windmill'), MILL.x - 2, MILL.z + 1, 0.3, tt('风车转得很慢。麦子被风按下去，又自己站起来。', 'The windmill turns slowly. The wind presses the wheat down, and it stands back up by itself.'));
+    addStamp('town', tt('旧镇补给站', 'Old Town Supply'), 71.5, -66.5, 0.9, tt('旧招牌还亮着。老板说，慢慢挑，不着急。', 'The old sign is still lit. The owner says: take your time, no rush.'));
+    addStamp('camp', tt('暮色营地', 'Dusk Camp'), -4.2, 16, -0.4, tt('这是你的家位。出门多远，都有地方回来。', 'This is your home pitch. However far you go, there is a place to come back to.'));
     // 浅滩路标
     for (const s of [-1, 1]) { const x = FORD.x - 0.55 * 12 * s + 3.4, z = FORD.z - 0.84 * 12 * s - 2.2; at(x, z, 0); post(0, 0, 0, 1.6, C.wood, 0.16); g.box(0, 1.5, 0, 0.9, 0.5, 0.08, C.cream); g.box(0, 1.5, 0.05, 0.6, 0.12, 0.03, C.blue); g.box(0, 1.34, 0.05, 0.4, 0.08, 0.03, C.blue); end(); W.addCircle(x, z, 0.25); }
     /* 远山 */
