@@ -264,11 +264,12 @@ await step('水电 3：洗杯子 −3/+3，烧水 −1 L/−2%，同一夜暖灯
 });
 await step('水电 4：归零也不禁用：三个按钮都能按、数值不越界、车照常开（#177）', async () => {
   await parkHome(); await rvSet({ fresh: 0, grey: 80, batt: 0, lampDay: 0 });
-  await ev(() => { G.S.clock = 21; G.UI.openRV(); });
+  await ev(() => { G.S.clock = 21; G.UI.openRV(); const o = G.UI.toast.bind(G.UI); window.__rvT = []; window.__rvToast = o; G.UI.toast = (t, k) => { window.__rvT.push(t); o(t, k); }; });
   const a = await ev(() => ({ n: document.querySelectorAll('[data-rv]').length, dis: document.querySelectorAll('[data-rv][disabled]').length, red: [...document.querySelectorAll('.gauge .gb i')].some(i => /rgb\(2[0-9]{2}, [0-9]{1,2}, /.test(getComputedStyle(i).backgroundColor)), lamp: document.querySelector('[data-rv="lamp"]').closest('.item').querySelector('h4').textContent, kettle: document.querySelector('[data-rv="kettle"]').textContent }));
   await shot('40-rv-empty');
   for (const k of ['wash', 'kettle', 'lamp']) await page.click(`[data-rv="${k}"]`);
-  const b = await ev(() => ({ rv: { f: G.S.rv.fresh, g: G.S.rv.grey, b: G.S.rv.batt, k: G.S.rv.lampK }, t: [...document.querySelectorAll('#plist .toast')].map(t => t.textContent).join('|'), open: G.UI.modal }));
+  const b = await ev(() => ({ rv: { f: G.S.rv.fresh, g: G.S.rv.grey, b: G.S.rv.batt, k: G.S.rv.lampK }, t: window.__rvT.join('|'), open: G.UI.modal }));   // 软件渲染下点击慢，早的通知可能已经消失，改为记下发过的通知
+  await ev(() => { G.UI.toast = window.__rvToast; });
   const c = await ev(() => { G.UI.close(); G.S.clock = 10; const C = G.Car; if (G.S.fuel < 20) G.S.fuel = 100; for (let i = 0; i < 60; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); const v = C.v; for (let i = 0; i < 40; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); return v; });
   expect(a.n === 3 && a.dis === 0 && !a.red, '按钮被禁用或用了红色 ' + JSON.stringify(a)); expect(a.lamp === '点一盏蜡烛灯' && a.kettle === '用火塘的余火烧', '见底文案不对 ' + JSON.stringify(a));
   expect(b.rv.f === 0 && b.rv.g === 80 && b.rv.b === 0 && b.rv.k === 0.35 && b.open === 'rv', '越界或面板关了 ' + JSON.stringify(b));
@@ -276,7 +277,7 @@ await step('水电 4：归零也不禁用：三个按钮都能按、数值不越
 });
 await step('水电 5：家位水电桩按顺序：接电 → 添水 → 倒灰水 → 都好了；安顿进日记，开车自动拔线（#177）', async () => {
   expect(await parkHome(), '车没停进家位'); await rvSet({ fresh: 60, grey: 30, batt: 50, plug: false });
-  await ev(() => { const S = G.S; S.today = {}; S.clock = 18.2; S.diary = S.diary.filter(n => !(n.p && n.p.id === 'settle')); const Me = G.Me, H = G.W.HOOK; G.Me.exitVan(); Me.mode = 'walk'; Me.x = H.x - 1.2; Me.z = H.z; Me.yaw = Math.PI / 2; Me.emo = null; G.Cam.reset(); G.Cam.yaw = -2.3; G.Cam.mode = 0; G.Cam.snap = true; });
+  await ev(() => { const S = G.S; S.today = {}; S.clock = 18.2; S.diary = S.diary.filter(n => !(n.p && n.p.id === 'settle')); const Me = G.Me, H = G.W.HOOK; G.Me.exitVan(); Me.mode = 'walk'; Me.x = H.x - 0.9; Me.z = H.z - 0.45; Me.yaw = Math.PI / 2; Me.emo = null; G.Cam.reset(); G.Cam.yaw = -2.3; G.Cam.mode = 0; G.Cam.snap = true; });
   const seq = [];
   for (let i = 0; i < 4; i++) { seq.push(await prompt0()); await page.keyboard.press('e'); if (i === 1) { await page.waitForTimeout(500); await shot('41-rv-fill-crouch'); } }
   const r = await ev(() => ({ rv: { ...G.S.rv, log: G.S.rv.log.length }, settle: !!G.S.today.settle, diary: G.S.diary.some(n => n.p && n.p.id === 'settle' && G.noteText(n).includes('今晚哪儿也不去')), toast: [...document.querySelectorAll('#plist .toast')].some(t => t.textContent.includes('都接好了，今晚住下')) }));
