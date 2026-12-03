@@ -3,6 +3,15 @@
 (function () {
   const $ = (id) => document.getElementById(id), M = G.M;
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  /* 表情图标（按 GPT 主设方向，PR #181）：32 格，少量大块面 + 统一深暖棕线，奶米亮面、暖沙暗面；琥珀只给选中格，柿子红只点比心。自绘，不用 emoji 或图标库 */
+  const EMO_ICON = {
+    wave: '<path class="m" d="M10.6 17.2V8.4a1.75 1.75 0 0 1 3.5 0v6.4V6.4a1.75 1.75 0 0 1 3.5 0v8.4V7.6a1.75 1.75 0 0 1 3.5 0v8V10.4a1.75 1.75 0 0 1 3.5 0v8.2c0 4.8-3.2 8-7.6 8-2.9 0-4.9-1.2-6.5-3.6l-3-4.6a1.8 1.8 0 0 1 2.8-2.2z"/><path class="h" d="M11.4 16.4V8.6c0-.6.4-1 .9-1v9.6zM14.9 14.6V6.6c0-.6.4-1 .9-1v9z"/><path class="s" d="M24.4 18.6c0 4-2.6 7.2-6.4 7.6 2.6-1.6 4-4.2 4-7.4z"/><path class="o" d="M14.1 14.6V9.2M17.6 14.6V9.6M21.1 15.4v-4.4M26.6 4.6l1.6-1.8M28 8.2l2.2-.8"/>',
+    like: '<path class="m" d="M4 14.4h5.4v12.4H4z"/><path class="m" d="M9.4 14.4l4.6-7.8c.6-1 1.8-1.4 2.8-.9 1.2.6 1.7 2 1.3 3.2l-1.2 4.1h6.6c1.8 0 3.1 1.7 2.6 3.4l-2.1 7.6c-.3 1.3-1.5 2.1-2.8 2.1H9.4z"/><path class="h" d="M10.4 15l4.4-7.4c.4-.6 1-.9 1.6-.8L11.4 25.8h-1z"/><path class="s" d="M5 15.4h1.6v10.4H5z"/><path class="o" d="M17.4 18.6h7M17 22.4h6.2"/>',
+    laugh: '<path class="m" d="M16 4.8l6.6 2.2 4.1 5.6v7l-4.1 5.6-6.6 2.2-6.6-2.2-4.1-5.6v-7l4.1-5.6z"/><path class="h" d="M9.4 7.6L16 5.6v5.2l-9.8 2.4z"/><path class="s" d="M26 20l-3.8 5.1-6.2 2.1 3.2-5.6z"/><path class="o" d="M9.6 14l2.2-2 2.2 2M18 14l2.2-2 2.2 2"/><path class="k" d="M10.4 17.4h11.2a5.6 5.6 0 0 1-11.2 0z"/><path class="h" d="M11.6 18.3h8.8c-.2.8-.5 1.4-.9 1.9h-7c-.4-.5-.7-1.1-.9-1.9z"/>',
+    thanks: '<path class="o" d="M5 28.2h22"/><path class="m" d="M10.4 18l4.2-.2-.2 10h-3.8z"/><path class="s" d="M12.8 18.6h1.6l-.1 8.6h-1.6z"/><path class="m" d="M10.4 16.6l7.6-8 4 3.8-7.6 8z"/><path class="h" d="M11.2 16.4l6.8-7.1 1.3 1.2-6.9 7.3z"/><path class="o" d="M20.6 11.8l-.8 7.6" style="stroke-width:2.4"/><circle class="m" cx="23.8" cy="15" r="3.1"/><path class="k" d="M21 13.4a3.1 3.1 0 0 1 5.4-.4l-1.6 1.6z"/>',
+    jump: '<path class="s" d="M11.4 28.2a4.6 1.1 0 0 0 9.2 0 4.6 1.1 0 0 0-9.2 0z"/><path class="o" d="M6.6 28.2h18.8"/><path class="o" d="M13.2 10.8L9.4 5.8M18.8 10.8l3.8-5M14.4 17l-2.2 3.2 1.6 2.6M17.6 17l2.2 3.2-1.6 2.6" style="stroke-width:2.4"/><path class="m" d="M12.6 9.4h6.8l-1 8h-4.8z"/><path class="h" d="M13.4 10.1h2.6v6.6h-1.8z"/><circle class="m" cx="16" cy="5.6" r="2.8"/>',
+    heart: '<path class="r" d="M16 13.5c-1.5-3-7.5-3.5-7.5.3 0 3.7 4.5 7 7.5 9.7 3-2.7 7.5-6 7.5-9.7 0-3.8-6-3.3-7.5-.3z"/><path class="m" d="M15.3 9.2C13.3 5 3.4 4.5 3.4 12.5c0 6.3 7.6 11.2 11.9 15.6v-4.8c-3-2.6-7.4-5.8-7.4-9.5 0-3.8 6-3.3 7.4-.3z"/><path class="m" d="M16.7 9.2c2-4.2 11.9-4.7 11.9 3.3 0 6.3-7.6 11.2-11.9 15.6v-4.8c3-2.6 7.4-5.8 7.4-9.5 0-3.8-6-3.3-7.4-.3z"/><path class="o" d="M11.2 22.6l1.6-1.6M20.8 22.6l-1.6-1.6"/>'
+  };
   // 贴纸上的小图标（24×24）
   const ICON = {
     fire: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-9z" fill="#e5713a"/><path d="M12 13c1 1 2 2 2 3.5a2 2 0 0 1-4 0c0-1.500 1-2.500 2-3.500z" fill="#f2c14e"/>',
@@ -54,6 +63,7 @@
       // 世界里的小标签
       const W = G.W, mk = (text, fn, r) => { const el = document.createElement('div'); el.className = 'tag'; el.textContent = text; el.style.display = 'none'; $('bubbles').appendChild(el); this.tags.push({ el, fn, r: r || 30 }); };
       mk(tt('补给站　B', 'Supply stop  B'), () => [W.SHOP.x, W.h(W.SHOP.x, W.SHOP.z) + 3.4, W.SHOP.z - 2.6], 42);
+      mk(tt('山口修车厂', 'Hillfoot Garage'), () => G.Gar.tagPos(), 70);
       mk(tt('铁皮罐', 'Tin jar'), () => [W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.2, W.JAR.z], 22);
       mk(tt('火塘', 'Fire pit'), () => [W.FIRE.x, W.FIRE.y + 1.9, W.FIRE.z], 30);
       mk(tt('你的家位', 'Your home pitch'), () => [W.pitches[0].x + 4.3, W.h(9, 6) + 2.2, W.pitches[0].z + 1.6], 34);
@@ -75,15 +85,39 @@
       wrap.classList.add('has');
       setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); if (!box.children.length) wrap.classList.remove('has'); }, kind === 'story' ? 7500 : 4200);
     },
-    /* —— 表情轮（#158）：长按 F 或长按触屏「招手」。点一个，或按数字键 —— */
+    /* —— 表情轮（#158）：长按 F 或长按触屏「招手」。六格扇形，点一格或按数字键；不开轮盘时 F+数字 直接触发 —— */
     openWheel() {
       if (G.Me.mode === 'drive' || this.modal || !G.playing) return; this.closeWheel();
+      const E = G.EMOTES, N = E.length, R = 140, r = 58, gap = 1.6, rad = (d) => d * Math.PI / 180, pt = (d, q) => [(Math.sin(rad(d)) * q).toFixed(1), (-Math.cos(rad(d)) * q).toFixed(1)];
+      const sec = (a0, a1) => { const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R), [x2, y2] = pt(a1, r), [x3, y3] = pt(a0, r); return `M${x0} ${y0}A${R} ${R} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 0 0 ${x3} ${y3}Z`; };
+      let h = '';
+      E.forEach((e, i) => {
+        const a = i * 360 / N, [cx, cy] = pt(a, 93), [kx, ky] = pt(a, R + 1), [dx, dy] = pt(a, 7);
+        h += `<g class="sec" data-e="${e.k}" data-n="${i + 1}" role="button" tabindex="0" aria-label="${esc(e.name)}（${i + 1}）" style="--dx:${dx}px;--dy:${dy}px;--i:${i}">`
+          + `<path class="bg" d="${sec(a - 180 / N + gap, a + 180 / N - gap)}"/>`
+          + `<g class="ic" transform="translate(${cx - 19.5} ${cy - 36}) scale(1.22)">${EMO_ICON[e.k] || ''}</g>`
+          + `<text class="nm" x="${cx}" y="${+cy + 19}">${esc(e.name)}</text>`
+          + `<circle class="kb" cx="${kx}" cy="${ky}" r="9.5"/><text class="kn" x="${kx}" y="${+ky + 3.8}">${i + 1}</text></g>`;
+      });
       const el = document.createElement('div'); el.id = 'wheel';
-      el.innerHTML = '<div class="ring">' + G.EMOTES.map((e, i) => '<button style="--a:' + i * 60 + 'deg" data-e="' + e.k + '"><span class="kc">' + (i + 1) + '</span>' + e.name + '</button>').join('') + tt('<i>表情</i></div>', '<i>Emotes</i></div>');
-      $('hud').appendChild(el); el.onclick = (ev) => { const b = ev.target.closest('[data-e]'); if (b) G.Me.emote(b.dataset.e); this.closeWheel(); };
+      el.innerHTML = `<svg viewBox="-150 -150 300 300" aria-label="${tt('表情', 'Emotes')}"><circle class="hub" r="${r - 6}"/>${h}`
+        + `<text class="ttl" y="-2">${tt('表情', 'Emotes')}</text><text class="sub" y="17">F + 1–${N}</text></svg>`;
+      $('hud').appendChild(el);
+      const ttl = el.querySelector('.ttl'), sub = el.querySelector('.sub'), def = [ttl.textContent, sub.textContent];
+      el.addEventListener('pointerover', (ev) => { const g = ev.target.closest('[data-e]'); if (g) { ttl.textContent = E[g.dataset.n - 1].name; sub.textContent = 'F + ' + g.dataset.n; } });
+      el.addEventListener('pointerout', (ev) => { if (!ev.relatedTarget || !el.contains(ev.relatedTarget) || !ev.relatedTarget.closest('[data-e]')) { [ttl.textContent, sub.textContent] = def; } });
+      el.addEventListener('focusin', (ev) => { const g = ev.target.closest('[data-e]'); if (g) { ttl.textContent = E[g.dataset.n - 1].name; sub.textContent = 'F + ' + g.dataset.n; } });
+      el.onclick = (ev) => { const b = ev.target.closest('[data-e]'); if (b) G.Me.emote(b.dataset.e); this.closeWheel(); };
       this.wheel = el; this.wheelT = setTimeout(() => this.closeWheel(), 7000);
     },
-    closeWheel() { if (this.wheel) { this.wheel.remove(); this.wheel = null; clearTimeout(this.wheelT); } },
+    // 键盘操作轮盘（Codex）：Tab / Shift+Tab 在六格间循环，Enter / 空格选中
+    wheelKey(k, back) {
+      const el = this.wheel; if (!el) return; const gs = [...el.querySelectorAll('[data-e]')], i = gs.indexOf(document.activeElement && document.activeElement.closest && document.activeElement.closest('[data-e]'));
+      clearTimeout(this.wheelT); this.wheelT = setTimeout(() => this.closeWheel(), 7000);
+      if (k === 'Tab') gs[i < 0 ? (back ? gs.length - 1 : 0) : (i + (back ? -1 : 1) + gs.length) % gs.length].focus();
+      else if (i >= 0) { G.Me.emote(gs[i].dataset.e); this.closeWheel(); }
+    },
+    closeWheel() { if (this.wheel) { const f = this.wheel.contains(document.activeElement); this.wheel.remove(); this.wheel = null; clearTimeout(this.wheelT); if (f) $('stage').focus(); } },
     flash() { const el = document.createElement('div'); el.className = 'flash'; $('hud').appendChild(el); setTimeout(() => el.remove(), 700); },
     leaf(day) { this.toast(tt('第 ', 'Day ') + day + tt(' 天', ''), 'leaf'); },
     sayAt(fn, text, sec) { const el = document.createElement('div'); el.className = 'bubble'; el.textContent = text; $('bubbles').appendChild(el); this.bubbles.push({ el, fn, t: sec || 1.5 }); },
@@ -106,7 +140,7 @@
       const item = (k, label, text, opt) => '<button class="kitem' + (opt ? ' opt' : '') + '" data-act="' + k + '">' + kc(k, label) + '<span class="kl">' + text + '</span></button>';
       let h = '<div class="kgrp"><div class="kwasd">' + kc('w', 'W') + kc('a', 'A') + kc('s', 'S') + kc('d', 'D') + '</div><span class="kl">' + (driving ? tt('油门 · 转向 · 倒车', 'Throttle · Steer · Reverse') : sit ? tt('动一下就起身', 'Move to stand up') : tt('走路', 'Walk')) + '</span></div><div class="kact">';
       if (driving) h += item(' ', tt('空格', 'Space'), tt('刹车', 'Brake')) + item('shift', 'Shift', tt('加速挡', 'Boost')) + item('e', 'E', tt('下车', 'Get out')) + item('h', 'H', tt('喇叭', 'Horn')) + item('v', 'V', tt('第一人称', 'First person')) + item('l', 'L', tt('大灯', 'Lights'), 1) + (G.S.up.awning ? item('t', 'T', tt('侧边帐', 'Side awning'), 1) : '') + item('r', 'R', tt('后视', 'Rear view'), 1) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
-      else h += item('shift', 'Shift', tt('奔跑', 'Run')) + item('e', 'E', sit ? tt('起身', 'Stand up') : tt('互动', 'Interact')) + item('f', 'F', tt('招手 · 长按表情', 'Wave · hold')) + item('k', 'K', tt('钥匙找车', 'Find van')) + item('v', 'V', tt('第一人称', 'First person')) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
+      else h += item('shift', 'Shift', tt('奔跑', 'Run')) + item('e', 'E', sit ? tt('起身', 'Stand up') : tt('互动', 'Interact')) + item('f', 'F', tt('招手 · F+数字 表情', 'Wave · F+1–6 emote')) + item('k', 'K', tt('钥匙找车', 'Find van')) + item('v', 'V', tt('第一人称', 'First person')) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
       h += tt('</div><button class="kx" id="keysX" aria-label="收起按键提示" title="收起（/ 键再打开）">×</button>', '</div><button class="kx" id="keysX" aria-label="Hide key hints" title="Hide (press / to show again)">×</button>'); const box = $('keys'); box.className = ''; box.innerHTML = h; $('keysX').onclick = () => this.toggleKeys();
       box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { const k = b.dataset.act; if (k === ' ' || k === 'shift') return; window.dispatchEvent(new KeyboardEvent('keydown', { key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { key: k })); });
     },
@@ -133,7 +167,7 @@
       x.translate(150, 150); x.scale(Z, Z); x.translate(-px, -py); x.drawImage(this.miniBase, 0, 0);
       const dot = (wx, wz, c, r) => { x.fillStyle = c; x.strokeStyle = '#2a2530'; x.lineWidth = 1.2; x.beginPath(); x.arc(150 - wx * S, 150 - wz * S, r, 0, 6.3); x.fill(); x.stroke(); };
       for (const s of W.STAMPS) dot(s.x, s.z, G.S.stamps[s.id] ? '#e5713a' : '#fbf2e0', 3.2);
-      dot(W.SHOP.x, W.SHOP.z, '#3f8f8b', 4); dot(W.pitches[0].x, W.pitches[0].z, '#f2a93c', 4.4);
+      dot(W.SHOP.x, W.SHOP.z, '#3f8f8b', 4); dot(W.GAR.x, W.GAR.z, '#f0b43c', 4); dot(W.pitches[0].x, W.pitches[0].z, '#f2a93c', 4.4);
       for (const e of G.Guests.list) if (e.st !== 'empty') dot(e.x, e.z, '#fff', 2.4);
       if (G.Me.mode !== 'drive') dot(G.Car.x, G.Car.z, G.PAINTS.find(p => p.id === G.S.paint).c, 3.6);
       const t = G.navTarget();
@@ -170,7 +204,8 @@
     },
     update(dt, env) {
       const S = G.S, C = G.Car, R = G.R, driving = G.Me.mode === 'drive';
-      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]); if (s) { b.el.style.display = ''; b.el.style.left = s[0] + 'px'; b.el.style.top = (s[1] - 8) + 'px'; } else b.el.style.display = 'none'; return true; });
+      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]); if (s) { b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.el.style.left = (hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]) + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
+ b.el.style.top = (s[1] - 8) + 'px'; } else b.el.style.display = 'none'; return true; });
       const P = driving ? C : G.Me;
       for (const t of this.tags) { const p = this.modal ? null : t.fn(); let show = false; if (p && Math.hypot(p[0] - P.x, p[2] - P.z) < t.r) { const s = R.project(p[0], p[1], p[2]); if (s && s[0] > 0 && s[1] > 40) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; show = true; } } t.el.style.display = show ? '' : 'none'; }
       const cl = (id, on) => { const e = $(id); if (e._on !== on) { e._on = on; e.classList.toggle('on', on); } };

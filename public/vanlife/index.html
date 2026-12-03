@@ -93,6 +93,7 @@ button.chip:hover{transform:translateY(-1px)}
 @keyframes leafin{from{transform:perspective(500px) rotateX(-80deg);opacity:0}to{transform:none;opacity:1}}
 #bubbles{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .bubble{position:absolute;transform:translate(-50%,-100%);background:var(--paper);color:var(--ink);border:2px solid var(--ink);border-radius:12px;padding:3px 9px;font-family:var(--display);font-weight:700;font-size:14.5px;white-space:nowrap}
+.bubble{max-width:calc(100vw - 24px);width:max-content;white-space:normal;text-align:center}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-5px;border:5px solid transparent;border-top-color:var(--ink);border-bottom:0}
 .tag{position:absolute;transform:translate(-50%,-100%);background:rgba(36,30,46,.62);color:#fff3da;border-radius:9px;padding:2px 8px;font-size:11.5px;white-space:nowrap}
 
@@ -313,12 +314,24 @@ body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #
   .album .pg.r{border-radius:0 0 6px 6px;box-shadow:none}
   .album .pg.l .polaroid{width:min(250px,80%)}
 }
-#wheel{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);animation:pop .18s ease-out}
-#wheel .ring{position:relative;width:270px;height:270px;border-radius:50%;background:radial-gradient(circle,rgba(36,30,46,0) 34%,rgba(36,30,46,.5) 35%,rgba(36,30,46,.5) 70%,rgba(36,30,46,0) 71%)}
-#wheel .ring i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:500 17.5px var(--hand);color:#fff3da;font-style:normal;text-shadow:0 1px 3px rgba(0,0,0,.6)}
-#wheel button{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(var(--a)) translateY(-98px) rotate(calc(-1*var(--a)));display:flex;flex-direction:column;align-items:center;gap:5px;min-width:64px;padding:7px 6px;border-radius:14px;background:var(--paper);border:2px solid var(--ink);font-size:13.5px;box-shadow:0 4px 0 rgba(42,37,48,.3)}
-#wheel button:hover{background:#ffe2a0}
-#wheel .kc{min-width:24px;height:24px;line-height:23px;font-size:11.5px}
+#wheel{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:min(300px,82vw);aspect-ratio:1;animation:wheelin .18s ease-out;filter:drop-shadow(0 6px 14px rgba(42,37,48,.28))}
+#wheel svg{display:block;width:100%;height:100%;overflow:visible}
+#wheel .hub{fill:var(--night);stroke:rgba(255,243,218,.25);stroke-width:1.5}
+#wheel .ttl{font:500 19px var(--hand);fill:#fff3da;text-anchor:middle}
+#wheel .sub{font:600 10.5px var(--body);fill:rgba(255,243,218,.62);text-anchor:middle;letter-spacing:.06em}
+#wheel .sec{cursor:pointer;transition:transform .14s ease-out;animation:secin .22s ease-out backwards;animation-delay:calc(var(--i)*22ms)}
+#wheel .sec .bg{fill:rgba(251,242,224,.95);stroke:var(--ink);stroke-width:2;stroke-linejoin:round;transition:fill .14s}
+#wheel .sec .ic *{fill:none;stroke:#5a3b2c;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}#wheel .sec .ic{pointer-events:none}
+#wheel .sec .ic .m{fill:#f0d9b0}#wheel .sec .ic .h{fill:#fff6e4;stroke:none}#wheel .sec .ic .s{fill:#d9b583;stroke:none}#wheel .sec .ic .k{fill:#5a3b2c}#wheel .sec .ic .r{fill:var(--persimmon)}
+#wheel .sec .nm{font:600 13px var(--body);fill:var(--ink);text-anchor:middle;pointer-events:none}
+#wheel .sec .kb{fill:var(--ink);stroke:var(--paper);stroke-width:2}
+#wheel .sec .kn{font:700 11px var(--body);fill:var(--paper);text-anchor:middle;pointer-events:none}
+#wheel .sec:hover,#wheel .sec:focus-visible{transform:translate(var(--dx),var(--dy))}
+#wheel .sec:hover .bg,#wheel .sec:focus-visible .bg{fill:var(--amber)}#wheel .sec:focus{outline:none}#wheel .sec:hover .kb{fill:var(--persimmon)}
+#wheel .sec:active .bg{fill:var(--persimmon)}
+@media (pointer:coarse){#wheel .sub{display:none}#wheel .ttl{transform:translateY(6px)}}
+@keyframes wheelin{from{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
+@keyframes secin{from{opacity:0;transform:scale(.82)}}
 .flash{position:absolute;inset:0;background:#fff;pointer-events:none!important;animation:flash .6s ease-out forwards}
 @keyframes flash{from{opacity:.75}to{opacity:0}}
 body.pre #note,body.pre #dash,body.pre #mini,body.pre #keys,body.pre #touch,body.pre #btns,body.pre #way,body.pre #stats .chip{display:none}
@@ -392,6 +405,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <script src="js/game.js"></script>
 <script src="js/drive.js"></script>
 <script src="js/acts.js"></script>
+<script src="js/garage.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/dash.js"></script>
