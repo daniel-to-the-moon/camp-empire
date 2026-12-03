@@ -320,7 +320,7 @@ await step('NPC 观光：沿路网去镜湖 / 旧镇再回车位，不涉水、�
   expect(r.simOk, '离线回放后还有观光状态');
   // 截图：镜湖停车点
   await ev(() => { const e = G.Guests.list.find(e => e.p.id === 'g2'); e.st = 'parked'; Vanilo.tour('g2', 'lake'); e.t = 9000; for (let i = 0; i < 3000 && e.st !== 'sight'; i++) G.Guests.update(0.1);
-    G.Me.mode = 'walk'; G.Me.x = e.x + 7; G.Me.z = e.z + 5; G.Cam.mode = 0; G.Cam.yaw = Math.atan2(e.x - G.Me.x, e.z - G.Me.z); G.Cam.snap = true; });
+    const pi = Math.max(0, e.path.length - 8), q = e.path[pi]; G.Me.mode = 'walk'; G.Me.x = q[0]; G.Me.z = q[1]; G.Cam.mode = 0; G.Cam.dist = 9; G.Cam.yaw = Math.atan2(e.x - G.Me.x, e.z - G.Me.z); G.Cam.snap = true; });
   await page.waitForTimeout(600); await shot('35-npc-tour-lake');
 });
 
