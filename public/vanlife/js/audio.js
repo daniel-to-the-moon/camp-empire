@@ -2,7 +2,7 @@
 'use strict';
 (function () {
   const A = G.A = {
-    ctx: null, on: true, eng: null, noteT: 0, chirpT: 3, hornBuf: null, hornLoading: null,
+    ctx: null, on: true, eng: null, noteT: 0, chirpT: 3, hornBuf: null, hornLoading: null, hornQueued: false,
     init() {
       if (this.ctx) return;
       try {
@@ -50,7 +50,12 @@
           g.gain.value = 1; s.buffer = buf; s.connect(g); g.connect(this.master); s.start();
         } catch (e) { /* 忽略 */ }
       };
-      if (this.hornBuf) start(this.hornBuf); else { const p = this.loadHorn(); if (p) p.then(start); }
+      if (this.hornBuf) { start(this.hornBuf); return; }
+      if (this.hornQueued) return;
+      this.hornQueued = true;
+      const p = this.loadHorn();
+      if (!p) { this.hornQueued = false; return; }
+      p.then((buf) => { this.hornQueued = false; start(buf); });
     },
     play(name) {
       if (!this.ctx) return;
