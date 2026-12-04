@@ -7,7 +7,7 @@
 (function () {
   const W = () => G.W;
   G.GAME_HOUR = 20;
-  G.VERSION = 'v0.8';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
+  G.VERSION = 'v0.9';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
   /* 带 goto / time / skip / auto / view / sandbox 参数打开的是沙盒（#159 三方意见一致的部分）：
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view'].some(k => q.has(k)); } catch (e) { return false; } })();
@@ -139,7 +139,7 @@
       if (S.receipts.length > 24) S.receipts.length = 24;
     },
     arrive(e, sum) {
-      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.teaed = false; e.story = ''; e.invite = null; e.act = null; e.rb = null; e.hold = null; e.asked = false; e.calledCar = 0; e.invHold = 0; e.heldT = 0; e.nearT = 0; e.tourAt = e.g.stay * (0.6 + rnd() * 0.2); e.toured = false;
+      const S = G.S; e.g = newGuest(); e.t = e.g.stay; e.greeted = false; e.met = false; e.teaed = false; e.story = ''; e.invite = null; e.act = null; e.rb = null; e.hold = null; e.asked = false; e.calledCar = 0; e.goT = 0; e.meT = 0; e.invHold = 0; e.heldT = 0; e.nearT = 0; e.tourAt = e.g.stay * (0.6 + rnd() * 0.2); e.toured = false;
       const k = e.g.variant + '-' + e.g.paint; const isNew = !S.dex[k]; S.dex[k] = (S.dex[k] || 0) + 1; S.stats.guests++;
       if (sum) sum.arrivals++; if (isNew && !sum && S.diary.filter(n => n.d === S.day && n.k === 'dex').length < 2) G.note('dex', 'dex', { paint: e.g.paint, variant: e.g.variant });   // 一天最多记两款新车，免得日记被刷屏
       if (Object.keys(S.dex).length >= 5 && !S.cards.carfan) G.grantCard('carfan');
@@ -176,7 +176,8 @@
     blocked(e, nx, nz) {
       const C = G.Car, M = G.Me;
       if (Math.hypot(C.x - nx, C.z - nz) < 4.6 && Math.hypot(C.x - e.x, C.z - e.z) > Math.hypot(C.x - nx, C.z - nz) - 0.01) return true;
-      if (M.mode !== 'drive' && M.mode !== 'ride' && Math.hypot(M.x - nx, M.z - nz) < 2.6) return true;   // 坐在副驾上的你不会拦住载你的车（#178）
+      // 坐在副驾上的你不会拦住载你的车（#178）。v0.9（#203）：按车身三个圆判断，车头不再顶着人往前拱；「我先走啦」之后（goT）慢慢开走，不再被站在旁边的人一直拦着
+      if (M.mode !== 'drive' && M.mode !== 'ride' && !(e.goT > 0)) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) if (Math.hypot(M.x - nx - s * o, M.z - nz - c * o) < 1.75) { e.meBlk = true; return true; } }
       for (const o of this.list) if (o.act && Math.hypot(o.hx - nx, o.hz - nz) < 2.6) return true;
       for (const o of this.list) {
         if (o === e || o.st === 'empty' || o.st === 'parked' || o.st === 'sight') continue;
@@ -188,21 +189,33 @@
       }
       return false;
     },
+    // v0.9（#203）：车落位（离线回来、读档、回到车位）或开过来时，人正好在车身范围里：把人挪到车身外最近的一侧，不卡进车里
+    unstick(e) {
+      const Me = G.Me; if (Me.mode !== 'walk' || Me.tr) return false;
+      const c = Math.cos(e.yaw), s = Math.sin(e.yaw), dx = Me.x - e.x, dz = Me.z - e.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+      if (Math.abs(lx) > 1.1 || Math.abs(lz) > 2.9) return false;
+      const Wd = W(), sd = lx < 0 ? -1 : 1;
+      for (const k of [sd, -sd]) { const x = e.x + k * 1.75 * c + lz * s, z = e.z - k * 1.75 * s + lz * c, p = Wd.push(x, z, 0.36); if (Math.hypot(p[0], p[1]) < 0.3 && Wd.WATER - Wd.h(x, z) < 0.2) { Me.x = x + p[0]; Me.z = z + p[1]; Me.y = Me.groundY(Me.x, Me.z); Me.vel = 0; return true; } }
+      return false;
+    },
     update(dt) {
       const S = G.S, dm = dt / G.GAME_HOUR * 60;
       G.dynCircles.length = 0;
       for (const e of this.list) {
         e.tw += dt; e.wave = Math.max(0, e.wave - dt); e.pop = Math.min(1, e.pop + dt * 2.5);
-        if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving' || TOURING[o.st]) && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast((isNew ? tt('新车型！', 'New model! ') : '') + e.g.name + tt(' 的', '’s ') + G.vanName(e.g) + tt('到了，往' + (/^\d/.test(G.pitchName(e.p.id)) ? ' ' : ''), ' has arrived, heading to ') + G.pitchName(e.p.id) + tt('去', '.'), isNew ? 'good' : ''); if (isNew) G.ev('dex'); } }
+        if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving' || TOURING[o.st]) && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toastMerge('arr', '', (isNew ? tt('新车型！', 'New model! ') : '') + e.g.name + tt(' 的', '’s ') + G.vanName(e.g) + tt('到了，往' + (/^\d/.test(G.pitchName(e.p.id)) ? ' ' : ''), ' has arrived, heading to ') + G.pitchName(e.p.id) + tt('去', '.'), tt('；', ' '), isNew ? 'good' : '');   /* v0.9（#203）：接连到的几辆并成一条 */ if (isNew) G.ev('dex'); } }
         else if (e.st === 'arriving' || e.st === 'leaving' || e.st === 'touring' || e.st === 'returning') {
           if (TOURING[e.st]) e.t -= dm;   // 观光时车位照样留着、照样计时；到点了回到车位再结算
           const tgt = e.path[e.pi + 1]; if (!tgt) { if (e.st === 'arriving' || e.st === 'returning') { e.st = 'parked'; e.v = 0; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; G.A.play('pop'); } else if (e.st === 'touring') { e.st = 'sight'; e.v = 0; e.tourT = 25 + rnd() * 15; } else { e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); } continue; }
-          const rev = e.path[e.pi][2] === 1 && tgt[2] === 1, sp = rev ? 2.2 : TOURING[e.st] && !W().inCamp(e.x, e.z) ? 7 : 4.2, dx = tgt[0] - e.x, dz = tgt[1] - e.z, d = Math.hypot(dx, dz);
+          if (e.goT > 0) e.goT -= dt; e.meBlk = false;
+          const rev = e.path[e.pi][2] === 1 && tgt[2] === 1, sp = e.goT > 0 ? 1.6 : rev ? 2.2 : TOURING[e.st] && !W().inCamp(e.x, e.z) ? 7 : 4.2, dx = tgt[0] - e.x, dz = tgt[1] - e.z, d = Math.hypot(dx, dz);
           const step = sp * dt, nx = e.x + dx / (d || 1) * Math.min(step, d), nz = e.z + dz / (d || 1) * Math.min(step, d);
           if (e.hold && G.Ride.holdTick(e, dt)) { /* 靠边打双闪等搭车的人（ride.js） */ }
-          else if (this.blocked(e, nx, nz)) { e.v = 0; e.brake = true; }
+          else if (this.blocked(e, nx, nz)) { e.v = 0; e.brake = true;
+            // v0.9（#203）：被站着的人拦了 20 秒：说一声，慢慢开过去（goT 期间不再被人拦，人会被车身挤到一边，挤不开就由 unstick 挪出来）
+            if (e.meBlk && (e.meT = (e.meT || 0) + dt) > 20) { e.meT = 0; e.goT = 6; G.Ride.sayVan(e, e.st === 'arriving' ? tt('借过一下', 'Excuse me, coming through') : tt('借过一下，我先走啦', 'Excuse me, I’ll be on my way'), 2.4); } }
           else {
-            e.brake = false; e.v = rev ? -sp : sp; e.rev = rev;
+            e.meT = 0; e.brake = false; e.v = rev ? -sp : sp; e.rev = rev;
             if (d > 0.01) { const want = Math.atan2(dx, dz) + (rev ? Math.PI : 0); e.yaw += G.angDiff(e.yaw, want) * Math.min(1, dt * 6); }
             e.x = nx; e.z = nz; e.spin += e.v * dt / G.VAN.R; if (d <= step + 0.01) e.pi++;
             if (rnd() < dt * 5) { const s = G.W.surface(e.x, e.z); if (s.type !== 'water') G.P.spawn({ x: e.x - Math.sin(e.yaw) * 2 * Math.sign(e.v), y: G.W.h(e.x, e.z) + 0.2, z: e.z - Math.cos(e.yaw) * 2 * Math.sign(e.v), vx: (rnd() - 0.5), vy: 0.5 + rnd() * 0.5, vz: (rnd() - 0.5), life: 1.1, s0: 0.3, s1: 1.1, col: [0.86, 0.75, 0.6], a: 0.35, drag: 1 }); }
@@ -215,9 +228,9 @@
           e.nearT = Math.max(0, (e.nearT || 0) - dt); const wait = !e.act && !!e.invite && e.nearT > 0 && (e.heldT || 0) < 120; if (wait) e.heldT = (e.heldT || 0) + dt;
           if (!e.toured && !e.act && !e.rb && !wait && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
           if (!e.act && !wait) e.t -= dm; e.v = 0;   // 一起做事的时候不会开走
-          if (e.t <= 0 && !e.act && !wait && !G.Ride.busy(e)) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toast(e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar')); G.UI.dirty = true; }
+          if (e.t <= 0 && !e.act && !wait && !G.Ride.busy(e)) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toastMerge('dep', '', e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar'), tt('；', '; '), ''); G.UI.dirty = true; }
         }
-        if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); }
+        if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); this.unstick(e); }
       }
     },
     // 开车去营地附近转一圈；全场同时只放一辆出去
@@ -325,7 +338,7 @@
     moment: (p) => MOMENTS[p.id] || '',
     day1: (p) => p.skip ? tt('没等人教，自己摸着就开走了。', 'Nobody taught me; I felt my way and just drove off.') : tt('第一天过完了。车认得了路，我认得了火塘和铁皮罐。', 'The first day is done. The van knows the road now, and I know the fire pit and the tin jar.'),
     gear: (p) => tt('在旧镇给车装了', 'In Old Town I fitted the van with: ') + up(p.id).name + tt('。', '. '),
-    stamp: (p) => (G.W.STAMPS.find(s => s.id === p.id) || { line: '' }).line,
+    stamp: (p) => { const s = G.W.STAMPS.find(s => s.id === p.id); return s ? G.stampLine(s, p.pt) : ''; },
     fireout: () => tt('火塘的火自己灭了，灰还是温的。', 'The fire in the fire pit went out by itself; the ashes are still warm.'),
     start: (p) => tt('把', 'Parked my ') + G.vanName(p) + tt('停进了暮色山谷的家位。', ' at the home pitch in Dusk Valley.'),
     phStamp: (p) => tt('在', 'At ') + G.stampName(p.id),
@@ -380,15 +393,15 @@
   // 老存档没有 did，就翻路书日记和招手次数。
   const ever = (id) => { const S = G.S; return !!((S.did && S.did[id]) || (id === 'greet' && S.stats && S.stats.greets > 0) || (S.diary || []).some(n => n.k === 'moment' && n.p && n.p.id === id)); };
   G.GUIDE = [
-    { t: tt('拧钥匙，出发', 'Turn the key and go'), hint: tt('按住 W 或 ↑，从家位开出去 40 米', 'Hold W or ↑ and drive 40 m out from the home pitch'), prog: (q) => [Math.min(40, q.d | 0), 40], done: (q) => (q.d || 0) >= 40 },
-    { t: tt('打一把方向', 'Turn the wheel'), hint: tt('A / D 各打一次，停着打也算。转向灯会闪，司机会跟着扭头', 'Press A and D once each; it counts even when parked. The indicators blink and the driver turns to look'), prog: (q) => [(q.l ? 1 : 0) + (q.r ? 1 : 0), 2], done: (q) => q.l && q.r },
-    { t: tt('按一声喇叭', 'Honk the horn'), hint: tt('按 H。路边的人会回头，鸟会飞起来', 'Press H. People by the road turn around, and birds take off'), done: (q) => q.horn },
+    { t: tt('拧钥匙，出发', 'Turn the key and go'), hint: tt('按住 W 或 ↑，从家位开出去 40 米', 'Hold W or ↑ and drive 40 m out from the home pitch'), hintT: tt('往上推左下角的摇杆，从家位开出去 40 米', 'Push the stick at the bottom left upward and drive 40 m out from the home pitch'), prog: (q) => [Math.min(40, q.d | 0), 40], done: (q) => (q.d || 0) >= 40 },
+    { t: tt('打一把方向', 'Turn the wheel'), hint: tt('A / D 各打一次，停着打也算。转向灯会闪，司机会跟着扭头', 'Press A and D once each; it counts even when parked. The indicators blink and the driver turns to look'), hintT: tt('摇杆往左、往右各推一次，停着推也算。转向灯会闪，司机会跟着扭头', 'Push the stick left and right once each; it counts even when parked. The indicators blink and the driver turns to look'), prog: (q) => [(q.l ? 1 : 0) + (q.r ? 1 : 0), 2], done: (q) => q.l && q.r },
+    { t: tt('按一声喇叭', 'Honk the horn'), hint: tt('按 H。路边的人会回头，鸟会飞起来', 'Press H. People by the road turn around, and birds take off'), hintT: tt('点右下角的「喇叭」。路边的人会回头，鸟会飞起来', 'Tap “Horn” at the bottom right. People by the road turn around, and birds take off'), done: (q) => q.horn || ever('horn') },   // v0.9（#203）：之前按过喇叭也算，和生火、招手同一规则
     { t: tt('捡三捆柴火', 'Pick up three bundles of firewood'), hint: tt('柴火放在路肩上，会发光，开过去就能捡', 'Firewood sits on the road shoulder and glows; drive over it to pick it up'), prog: (q) => [Math.min(3, q.w | 0), 3], done: (q) => (q.w || 0) >= 3, target: () => G.nearestWood(), start: () => { G.S.qp.w = Math.min(3, G.S.wood); } },
     { t: tt('回家位停好', 'Park back at the home pitch'), hint: tt('营地里橙色牌子的车位是你的。开进去，停稳', 'The pitch with the orange sign is yours. Drive in and come to a stop'), id: 'home', done: (q) => !!q.home || (G.Car.atHome && Math.abs(G.Car.v) < 0.2 && !(G.Car.tele > 0)), target: campT },   // q.home：按「回营地」被送回家位也算（#187）
-    { t: tt('下车生火', 'Get out and light a fire'), hint: tt('停稳后按 E 下车，走到营地北边的火塘再按 E（用 3 捆柴）', 'Stop, press E to get out, walk to the fire pit north of camp and press E again (uses 3 bundles)'), done: (q) => q.fire || G.fireLit() || ever('fire'), target: () => G.W.FIRE },
-    { t: tt('向露营者招手', 'Wave to a camper'), hint: tt('有车来了。走近一点，按 F 招手。招不招手，停车费都一样', 'A van has arrived. Walk closer and press F to wave. The parking fee is the same whether you wave or not'), done: (q) => q.greet || ever('greet'), target: campT, start: () => { if (!ever('greet')) G.Guests.forceArrive(); } },
-    { t: tt('看看铁皮罐', 'Check the tin jar'), hint: tt('露营者离开时会把停车费放进罐子。人或车在营地里时，走到罐子旁按 E，或点左上角的罐子', 'Campers drop the parking fee in the jar when they leave. While you or the van are in camp, walk to the jar and press E, or tap the jar at the top left'), done: (q) => q.collect || ever('collect'), target: () => G.W.JAR, start: () => { if (!ever('collect')) G.Guests.hurryLeave(); } },
-    { t: tt('去旧镇补给站看看', 'Visit Old Town Supply'), hint: tt('在哪儿按 B 都会把补给站标进导航。装备和加油都在砖房门口，到了再按 B 进去', 'Press B anywhere to mark the supply stop on the nav. Upgrades and fuel are at the brick house door; press B again when you get there'), done: (q) => q.shop || ever('shop'), target: shopT }
+    { t: tt('下车生火', 'Get out and light a fire'), hint: tt('停稳后按 E 下车，走到营地北边的火塘再按 E（用 3 捆柴）', 'Stop, press E to get out, walk to the fire pit north of camp and press E again (uses 3 bundles)'), hintT: tt('停稳后点右下角的大按钮下车，走到营地北边的火塘再点一次（用 3 捆柴）', 'Stop, tap the big button at the bottom right to get out, walk to the fire pit north of camp and tap it again (uses 3 bundles)'), done: (q) => q.fire || G.fireLit() || ever('fire'), target: () => G.W.FIRE },
+    { t: tt('向露营者招手', 'Wave to a camper'), hint: tt('有车来了。走近一点，按 F 招手。招不招手，停车费都一样', 'A van has arrived. Walk closer and press F to wave. The parking fee is the same whether you wave or not'), hintT: tt('有车来了。走近一点，点「招手」。招不招手，停车费都一样', 'A van has arrived. Walk closer and tap “Wave”. The parking fee is the same whether you wave or not'), done: (q) => q.greet || ever('greet'), target: campT, start: () => { if (!ever('greet')) G.Guests.forceArrive(); } },
+    { t: tt('看看铁皮罐', 'Check the tin jar'), hint: tt('露营者离开时会把停车费放进罐子。人或车在营地里时，走到罐子旁按 E，或点左上角的罐子', 'Campers drop the parking fee in the jar when they leave. While you or the van are in camp, walk to the jar and press E, or tap the jar at the top left'), hintT: tt('露营者离开时会把停车费放进罐子。人或车在营地里时，走到罐子旁点右下角的大按钮，或点左上角的罐子', 'Campers drop the parking fee in the jar when they leave. While you or the van are in camp, walk to the jar and tap the big button at the bottom right, or tap the jar at the top left'), done: (q) => q.collect || ever('collect'), target: () => G.W.JAR, start: () => { if (!ever('collect')) G.Guests.hurryLeave(); } },
+    { t: tt('去旧镇补给站看看', 'Visit Old Town Supply'), hint: tt('在哪儿按 B 都会把补给站标进导航。装备和加油都在砖房门口，到了再按 B 进去', 'Press B anywhere to mark the supply stop on the nav. Upgrades and fuel are at the brick house door; press B again when you get there'), hintT: tt('点顶栏的「导航」，把补给站标进导航。装备和加油都在砖房门口，到了点「进补给站」', 'Tap “Nav” on the top bar to mark the supply stop. Upgrades and fuel are at the brick house door; tap “Enter supply” when you get there'), done: (q) => q.shop || ever('shop'), target: shopT }
   ];
   G.QUESTS = G.GUIDE;   // 旧名字留着：回归测试和别处还在用
   G.quest = () => G.S.guideDone ? null : (G.GUIDE[G.S.quest] || null);
@@ -479,9 +492,12 @@
     if (S.wood < 3) { G.UI.toast(tt('柴火不够，还差 ', 'Not enough firewood: ') + (3 - S.wood) + tt(' 捆。路肩上有。', ' more bundles needed. Look along the road shoulder.')); return false; }
     S.wood -= 3; S.fireUntil = G.now() + 10; G.ev('fire'); G.A.play('fire'); G.UI.toast(tt('火点着了，能烧十个小时。', 'The fire is lit and will burn for ten hours.'), 'good'); G.UI.dirty = true; return true;
   };
+  // v0.9（#203）：印章那句话按盖章的时段写，不在中午说晚霞。pt：am 清晨到上午 / day 中午到午后 / dusk 黄昏 / night 入夜以后；老日记没有 pt，照旧用默认句
+  G.stampPart = (h) => { const p = G.Env.part(h); return p === 'dawn' || p === 'am' ? 'am' : p === 'noon' || p === 'pm' ? 'day' : p === 'dusk' ? 'dusk' : 'night'; };
+  G.stampLine = (st, pt) => (st.lines && pt && st.lines[pt]) || st.line || '';
   G.stamp = function (st) {
-    const S = G.S; if (S.stamps[st.id]) return; S.stamps[st.id] = S.day; G.note('stamp', 'stamp', { id: st.id }); if (G.navTo && G.navTo.k === 's_' + st.id) G.setNav(null); setTimeout(() => G.takePhoto('phStamp', { id: st.id }), 900);
-    G.UI.toast(tt('路书盖上了印章「', 'Logbook stamped: “') + st.name + tt('」。', '”. ') + st.line, 'story'); G.A.play('stamp'); G.UI.dirty = true;
+    const S = G.S; if (S.stamps[st.id]) return; const pt = G.stampPart(S.clock); S.stamps[st.id] = S.day; G.note('stamp', 'stamp', { id: st.id, pt }); if (G.navTo && G.navTo.k === 's_' + st.id) G.setNav(null); setTimeout(() => G.takePhoto('phStamp', { id: st.id }), 900);
+    G.UI.toast(tt('路书盖上了印章「', 'Logbook stamped: “') + st.name + tt('」。', '”. ') + G.stampLine(st, pt), 'story'); G.A.play('stamp'); G.UI.dirty = true;
     const y = G.W.h(st.x, st.z) + 1.6; for (let k = 0; k < 18; k++) { const a = k / 18 * 6.28; G.P.spawn({ x: st.x, y, z: st.z, vx: Math.cos(a) * 1.6, vy: 1.2 + rnd(), vz: Math.sin(a) * 1.6, life: 1.4, s0: 0.16, s1: 0.04, col: [1, 0.78, 0.4], a: 1, add: true, drag: 1.5 }); }
     G.dawnCheck(st);
     G.save();
