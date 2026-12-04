@@ -1107,7 +1107,7 @@ await step('v0.9-7 印章文案按时段写：中午在镜湖不说晚霞，黄�
   expect(/晚霞/.test(r.dusk) && /晚霞/.test(r.duskNote) && /星星/.test(r.night) && !/晚霞/.test(r.night), '黄昏 / 夜里的印章文案不对 ' + JSON.stringify(r));
   expect(/镜子/.test(r.noon) && !/晚霞/.test(r.noon) && /镜子/.test(r.noonNote), '中午的印章文案还在说晚霞 ' + JSON.stringify(r));
   expect(/晚霞/.test(r.old), '老存档里没有时段的印章日记读不出来 ' + r.old);
-  await page.waitForTimeout(500); await shot('63-v09-stamp-noon');
+  await page.waitForTimeout(2300); await shot('63-v09-stamp-noon');   // 等盖章自动拍照的白闪过去再截
 });
 await step('v0.9-5 没油卡片：没有「下一版再做」，多一个「R 搭便车回营地（车留在这儿）」；人回营地、车不动，再按 R 回到车边（#203）', async () => {
   const r = await ev(() => {
