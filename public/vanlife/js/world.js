@@ -463,8 +463,11 @@
     g.m = null;
     W.PIER_END = { x: W.PIER.x - ldx * 6.3, z: W.PIER.z - ldz * 6.3 };
     W.STAMPS = [];
-    const addStamp = (id, name, x, z, rot, line) => { stampPost(x, z, rot); W.STAMPS.push({ id, name, x, z, line }); };
-    addStamp('lake', tt('镜湖', 'Mirror Lake'), sx + ldx * 4, sz + ldz * 4 + 3, 2.4, tt('水面把晚霞又放了一遍。坐一会儿再走也不迟。', 'The water plays the sunset back once more. No harm in sitting a while before you go.'));
+    const addStamp = (id, name, x, z, rot, line, lines) => { stampPost(x, z, rot); W.STAMPS.push({ id, name, x, z, line, lines }); };   // lines：按时段换的句子（game.js stampLine），没有就用 line
+    addStamp('lake', tt('镜湖', 'Mirror Lake'), sx + ldx * 4, sz + ldz * 4 + 3, 2.4, tt('水面把晚霞又放了一遍。坐一会儿再走也不迟。', 'The water plays the sunset back once more. No harm in sitting a while before you go.'), {
+      am: tt('晨雾贴着水面，对岸的树一点一点清楚起来。坐一会儿再走也不迟。', 'Morning mist lies on the water, and the trees on the far shore come clear little by little. No harm in sitting a while before you go.'),
+      day: tt('水面亮得像一面镜子，云走得很慢。坐一会儿再走也不迟。', 'The water is bright as a mirror, and the clouds take their time. No harm in sitting a while before you go.'),
+      night: tt('水面暗下来了，星星一颗一颗落进湖里。坐一会儿再走也不迟。', 'The water has gone dark, and the stars drop into the lake one by one. No harm in sitting a while before you go.') });
     bench(sx + ldx * 3 - 3, sz + ldz * 3 - 4, pierRot + 3.14);
     // 小船
     g.m = M.chain(M.trans(W.PIER.x - ldx * 3 + 2.6, W.WATER + 0.12, W.PIER.z - ldz * 3 + 2.2), M.rotY(pierRot + 0.3)); g.box(0, 0.1, 0, 1.3, 0.5, 3.2, C.red, { tx: 1.15, tz: 1.1 }); g.box(0, 0.26, 0, 1.1, 0.24, 2.8, C.cream); g.box(0, 0.3, 0.3, 1.2, 0.08, 0.3, C.woodL); g.m = null;
@@ -474,7 +477,7 @@
     bench(HILL.x - 3.5, HILL.z - 1.5, 2.2); tree(HILL.x - 1, HILL.z - 6, 1.45, 4); W.addCircle(HILL.x - 1, HILL.z - 6, 0.6);
     at(HILL.x + 4.5, HILL.z - 4, 0); for (let k = 0; k < 4; k++) g.box(0, 0.2 + k * 0.36, 0, 0.9 - k * 0.18, 0.36, 0.8 - k * 0.15, jc(C.stone, 0.08), { m: M.rotY(k * 0.7) }); end(); W.addCircle(HILL.x + 4.5, HILL.z - 4, 0.6);
     /* —— 松林 —— */
-    addStamp('woods', tt('松林空地', 'Pine Clearing'), WOODS.x + 4, WOODS.z + 3, -0.6, tt('松针踩上去是软的。天黑以后，这里会有萤火虫。', 'The pine needles are soft underfoot. After dark, the fireflies come out here.'));
+    addStamp('woods', tt('松林空地', 'Pine Clearing'), WOODS.x + 4, WOODS.z + 3, -0.6, tt('松针踩上去是软的。天黑以后，这里会有萤火虫。', 'The pine needles are soft underfoot. After dark, the fireflies come out here.'), { night: tt('松针踩上去是软的。萤火虫已经出来了，一闪一闪。', 'The pine needles are soft underfoot. The fireflies are out already, blinking.') });
     at(WOODS.x - 4, WOODS.z + 2, 0); post(0, 0, 0, 2.6, C.woodD, 0.16); g.box(0.4, 2.5, 0, 0.9, 0.1, 0.1, C.woodD); g.box(0.75, 2.15, 0, 0.36, 0.46, 0.36, C.glassLit, { e: 1 }); g.box(0.75, 2.42, 0, 0.46, 0.08, 0.46, C.dark); end(); W.addCircle(WOODS.x - 4, WOODS.z + 2, 0.3);
     for (let k = 0; k < 5; k++) { const x = WOODS.x + rr(-9, 9), z = WOODS.z + rr(-9, 9); if (W.roadDist(x, z) < 4) continue; at(x, z, 0); g.cyl(0, 0.25, 0, 0.42, 0.36, 0.5, 7, C.wood, { cap: C.woodL }); end(); W.addCircle(x, z, 0.5); for (let q = 0; q < 2; q++) { const mx = x + rr(-1.2, 1.2), mz = z + rr(-1.2, 1.2); g.box(mx, W.h(mx, mz) + 0.1, mz, 0.08, 0.2, 0.08, C.cream); g.box(mx, W.h(mx, mz) + 0.24, mz, 0.26, 0.12, 0.26, C.red, { tx: 0.6, tz: 0.6 }); } }
     /* —— 麦田风车 —— */

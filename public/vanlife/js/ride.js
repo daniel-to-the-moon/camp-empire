@@ -1,6 +1,6 @@
 /* Vanilo · 搭车与拼车（#178 PR-B）
    方向 a：步行时朝开着的观光车招手（F），它靠边打双闪等你；走到副驾门边按 E 坐上去，去景点再回营地。免费，不改任何收入。
-   方向 b：停着的露营者走到路边举手，想搭你的车去景点；把车停到 8 m 内停稳 1 秒就算答应，开走就是婉拒。
+   方向 b：停着的露营者走到路边举手，想搭你的车去景点；把车停到 9 m 内停稳 1 秒就算答应，开走就是婉拒。
            到景点停稳后付一次拼车费，逛 30 秒再问回程，回营地再付一次。
    拼车费：8 金起步 + 每 10 m 加 1 金，单程封顶 30 金，到达才付，直接加金币（不进铁皮罐）。
    R：走远了随时搭便车回到自己车门边，免费、不限次。自己的车从不被挪动。
@@ -14,7 +14,7 @@
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const sight = (id) => G.SIGHTS[id] ? G.SIGHTS[id].name() : '';
   const SIT = { legL: -1.42, legR: -1.42, handL: [0.2, 0.62, 0.3], handR: [-0.2, 0.62, 0.3] };
-  const FARE = { base: 8, per: 10, cap: 30 };
+  const FARE = { base: 8, per: 10, cap: 30 }, REACH = 9;   // REACH：车停到露营者多少米内算答应拼车（v0.9 #203：8 → 9）
   /* 闲聊：上车、过半、到达各一句。按露营者的第一张技能卡说（两个方向都说得通），没有卡片台词时用通用句；通用的过半句带名字 */
   const LINES = {
     coffee: [(s) => tt('我带了一小袋豆子，到' + s + '煮给你喝', 'I brought a small bag of beans. I’ll brew you some at ' + s), () => tt('闻到了吗？早上现磨的', 'Smell that? Ground fresh this morning'), (s) => tt(s + '到了，水烧开就能冲一杯', 'Here’s ' + s + '. A cup as soon as the water boils')],
@@ -102,7 +102,8 @@
         }
       }
       e.v = 0; e.yaw += G.angDiff(e.yaw, h.yaw) * Math.min(1, dt * 3); h.t -= dt;
-      if (h.t <= 0) { e.hold = null; return false; }
+      // v0.9（#203）：等够了还没人上车：说一声再慢慢开走（goT 期间不被站在旁边的人拦住），不再一直停着
+      if (h.t <= 0) { e.hold = null; if (this.on !== e && G.Me.mode === 'walk' && Math.hypot(e.x - G.Me.x, e.z - G.Me.z) < 14) { e.goT = 6; this.sayVan(e, tt('我先走啦，下次再捎你', 'I’ll head off, then. Next time!'), 2.4); } return false; }
       return true;
     },
     canBoard(e) { return !!(e.g && e.tour && (e.st === 'sight' || (e.hold && e.hold.ph === 'wait' && (e.st === 'touring' || e.st === 'returning')))); },
@@ -116,7 +117,7 @@
       if (e.hold) e.hold.t = Math.min(e.hold.t, 0.8);
       G.Cam.off = 0; G.A.play('doorShut'); this.sync();
       const n = G.nm(e.g.name);
-      G.UI.toast(tt('坐上了 ' + n + ' 的副驾。V 换副驾视角，拖动画面可以左右看。', 'You are riding shotgun with ' + n + '. V switches to the passenger view; drag to look around.'));
+      G.UI.toast(kb(tt('坐上了 ' + n + ' 的副驾。V 换副驾视角，拖动画面可以左右看。', 'You are riding shotgun with ' + n + '. V switches to the passenger view; drag to look around.'), tt('坐上了 ' + n + ' 的副驾。点「视角」换副驾视角，拖动画面可以左右看。', 'You are riding shotgun with ' + n + '. Tap “View” for the passenger view; drag to look around.')));
       if (e.st === 'touring') this.after(0.9, () => { if (this.on === e) this.sayVan(e, line(e, 'a', 0, a.s), 2.6); });
       else this.after(0.9, () => { if (this.on === e) this.sayVan(e, tt('坐稳，回营地', 'Hold on, back to camp we go')); });
       G.UI.dirty = true; return true;
@@ -131,7 +132,7 @@
       if (G.Cam.mode !== 1) G.Cam.yaw = Me.yaw; G.Cam.snap = true; G.A.play('doorShut');
       const a = this.a;
       if (a && a.e === e) {
-        if (e.st === 'sight') { a.off = true; G.UI.toast(tt(G.nm(e.g.name) + ' 走之前会按喇叭。回到副驾门边按 E 一起回去；K 看我的车在哪。', G.nm(e.g.name) + ' will honk before leaving. Press E by the passenger door to ride back; K shows where my van is.')); }
+        if (e.st === 'sight') { a.off = true; G.UI.toast(kb(tt(G.nm(e.g.name) + ' 走之前会按喇叭。回到副驾门边按 E 一起回去；K 看我的车在哪。', G.nm(e.g.name) + ' will honk before leaving. Press E by the passenger door to ride back; K shows where my van is.'), tt(G.nm(e.g.name) + ' 走之前会按喇叭。回到副驾门边点「搭车」一起回去；点「钥匙找车」看我的车在哪。', G.nm(e.g.name) + ' will honk before leaving. Tap “Ride” by the passenger door to ride back; tap “Find van” to see where my van is.'))); }
         else this.a = null;
       }
       G.UI.dirty = true; return true;
@@ -156,24 +157,39 @@
       const Me = G.Me, W = G.W, C = G.Car; if (this.lift) return;
       for (const e of G.Guests.list) {
         if (!this.canBoard(e)) continue;
-        const dp = loc(e, DOOR[0], DOOR[1]), d = Math.hypot(dp[0] - Me.x, dp[1] - Me.z); if (d > 3) continue;
-        const n = G.nm(e.g.name), s = sight(e.tour.id);
+        const dp = loc(e, DOOR[0], DOOR[1]), d = Math.hypot(dp[0] - Me.x, dp[1] - Me.z), n = G.nm(e.g.name), s = sight(e.tour.id);
+        if (d > 3) {   // v0.9（#203）：人在驾驶侧（或车头车尾）够不着副驾门：提示绕过去，不再什么都不说
+          const l = toLoc(e, Me.x, Me.z);
+          if (l[0] > -0.6 && l[0] < 4.5 && Math.abs(l[1]) < 5) { const tip = tt(`绕到另一侧上车（${n} 的副驾门在车的右边）`, `Walk round to the other side (${n}’s passenger door is on the right)`); cand.push([0.2, { k: 'E', t: tip, s: tt('绕过去', 'Round'), hint: 1, side: 1, fn: () => G.UI.toast(tip) }]); }
+          continue;
+        }
         cand.push([d - 3, { k: 'E', t: e.st === 'touring' ? tt(`坐上 ${n} 的副驾（去${s}，再送你回营地）`, `Ride shotgun with ${n} (to ${s}, then back to camp)`) : tt(`坐上 ${n} 的副驾（回营地）`, `Ride shotgun with ${n} (back to camp)`), s: tt('搭车', 'Ride'), fn: () => this.board(e) }]);
       }
       if (this.canLift()) list.push({ k: 'R', t: W.inCamp(C.x, C.z) ? tt('搭便车回营地', 'Hitch a ride back to camp') : tt('搭便车回到车边', 'Hitch a ride back to my van'), fn: () => this.liftStart() });
+      else if (this.canLiftHome()) list.push(this.homePrompt());
     },
     /* ---------- R：搭便车回到自己车门边 ---------- */
     canLift() { const Me = G.Me, C = G.Car, W = G.W; return Me.mode === 'walk' && !Me.tr && !this.lift && (!W.inCamp(Me.x, Me.z) || !W.inCamp(C.x, C.z)) && Math.hypot(C.x - Me.x, C.z - Me.z) > 30; },
     liftStart() { if (!this.canLift()) return false; this.lift = { t: 0, done: false }; G.A.play('pop'); return true; },
+    // v0.9（#203）：没油停在营地外时，可以把车留在原地，自己搭便车回营地；之后在营地按 R 再搭回车边，上车叫救援
+    canLiftHome() { const Me = G.Me, C = G.Car, W = G.W; return G.Gar.stranded() && !G.Gar.tow && !this.lift && !Me.tr && !W.inCamp(C.x, C.z) && !G.Gar.atGarage(C.x, C.z) && (Me.mode === 'drive' ? Math.abs(C.v) < 0.4 : Me.mode === 'walk' && !W.inCamp(Me.x, Me.z)); },
+    homePrompt() { return { k: 'R', t: tt('搭便车回营地（车留在这儿）', 'Hitch a ride back to camp (the van stays here)'), s: tt('回营地', 'Camp'), fn: () => this.liftHome() }; },
+    liftHome() { if (!this.canLiftHome()) return false; this.lift = { t: 0, done: false, home: 1 }; G.A.play('pop'); return true; },
     liftTick(dt) {
       const L = this.lift; if (!L) return; const Me = G.Me, C = G.Car, W = G.W; L.t += dt;
       if (!this.fadeEl) { const f = document.createElement('div'); f.id = 'rideFade'; f.style.cssText = 'position:fixed;inset:0;background:#221d26;opacity:0;pointer-events:none;z-index:40;transition:none'; document.body.appendChild(f); this.fadeEl = f; }
       if (L.t >= 0.3 && !L.done) {
         L.done = true; let at = null;
+        if (L.home) {   // 人到家位的空车位上，车不动
+          const hp = W.pitches[0], p = W.push(hp.x, hp.z, 0.4);
+          Me.mode = 'walk'; Me.tr = null; Me.sitAt = null; Me.emo = null; C.v = 0; Me.x = hp.x + p[0]; Me.z = hp.z + p[1]; Me.y = Me.groundY(Me.x, Me.z); Me.vel = 0; Me.sp = 0; Me.yaw = hp.yaw; G.Cam.off = 0; if (G.Cam.mode !== 1) G.Cam.yaw = Me.yaw + 0.5; G.Cam.snap = true;
+          G.UI.toast(tt('搭上一辆顺路的车，回到了营地。车还留在原地：', 'A passing van gave you a lift back to camp. Your van is still where it stopped: ') + kb(tt('按 R 搭便车回到车边，上车就能叫道路救援。', 'press R to hitch a ride back to it, then call roadside rescue from the driver’s seat.'), tt('点「搭便车回到车边」回去，上车就能叫道路救援。', 'tap “Hitch a ride back to my van”, then call roadside rescue from the driver’s seat.')), 'story'); G.A.play('doorShut'); G.UI.dirty = true;
+        } else {
         for (const sd of [1, -1]) { const o = loc(C, sd * 1.85, 0.3), p = W.push(o[0], o[1], 0.4); if (Math.hypot(p[0], p[1]) < 0.3 && W.WATER - W.h(o[0], o[1]) < 0.2) { at = [o[0] + p[0], o[1] + p[1]]; break; } }
         if (!at) at = loc(C, 1.85, 0.3);
         if (Me.mode === 'walk') { Me.x = at[0]; Me.z = at[1]; Me.y = Me.groundY(Me.x, Me.z); Me.vel = 0; Me.sp = 0; Me.yaw = Math.atan2(C.x - Me.x, C.z - Me.z); if (G.Cam.mode !== 1) G.Cam.yaw = Me.yaw + 0.5; G.Cam.snap = true;
           G.UI.toast(W.inCamp(C.x, C.z) ? tt('搭上一辆顺路的车，回到了营地，就在你的车门边。', 'A passing van gave you a lift back to camp, right to your van door.') : tt('搭上一辆顺路的车，回到了你的车门边。', 'A passing van gave you a lift back to your van door.')); G.A.play('doorShut'); }
+        }
       }
       const o = L.t < 0.2 ? L.t / 0.2 : L.t < 0.4 ? 1 : clamp(1 - (L.t - 0.4) / 0.2, 0, 1);
       if (L.t >= 0.6) this.lift = null;
@@ -186,7 +202,7 @@
       if (!id) { const dusk = G.S.clock > 16.8 && G.S.clock < 19.7; id = rnd() < (dusk ? 0.75 : 0.5) ? 'lake' : 'town'; }
       if (!G.SIGHTS[id]) return false;
       const cp = G.Guests.charPos(e);
-      const b = this.b = e.rb = { e, s: id, ph: 'ask', leg: 1, t: 0, stop: 0, out: 0, sayT: 0, hand: 0, spot: [e.p.side * 3.8, cp[1]], said: {}, paid: 0 };
+      const b = this.b = e.rb = { e, s: id, ph: 'ask', leg: 1, t: 0, grace: 0, hint: '', hintT: 0, stop: 0, out: 0, sayT: 0, hand: 0, spot: [e.p.side * 3.8, cp[1]], said: {}, paid: 0 };
       e.hx = e.cx != null ? e.cx : cp[0]; e.hz = e.cz != null ? e.cz : cp[1]; e.hyaw = e.cy || 0; e.walkT = 0; e.wBest = null; e.asked = true; e.toured = true; e.invite = null;
       const n = G.nm(e.g.name);
       G.UI.toast(tt(n + ' 想搭你的车去' + sight(id) + '：把车停到 TA 身边就算答应，开走就是婉拒，不捎也没关系。', n + ' would like a lift to ' + sight(id) + ': park beside them to say yes, or just drive on. No hard feelings either way.'));
@@ -213,16 +229,23 @@
       const b = this.b; if (!b) return; const e = b.e, C = G.Car, Me = G.Me, W = G.W;
       if (e.st !== 'parked' || !e.g || e.rb !== b) { this.endB(); return; }
       b.t += dt; e.moving = false;
-      const drv = Me.mode === 'drive', still = Math.abs(C.v) < 0.3, P = drv ? C : Me, dCar = Math.hypot(C.x - e.hx, C.z - e.hz), n = G.nm(e.g.name);
+      const drv = Me.mode === 'drive', still = Math.abs(C.v) < (b.ph === 'ask' ? 0.6 : 0.3), P = drv ? C : Me, dCar = Math.hypot(C.x - e.hx, C.z - e.hz), n = G.nm(e.g.name);
       if (b.ph === 'ask') {
         const there = walk(e, b.spot[0], b.spot[1], dt);
         if (there) {
           b.hand = 1; e.hyaw += G.angDiff(e.hyaw, Math.atan2(P.x - e.hx, P.z - e.hz)) * Math.min(1, dt * 5); b.sayT -= dt;
           if (b.sayT <= 0) { b.sayT = 14; this.sayNpc(e, b.leg === 1 ? tt('能捎我去' + sight(b.s) + '吗？', 'Could you give me a lift to ' + sight(b.s) + '?') : tt('回去也捎我一程？', 'A lift back as well?'), 2.8); }
         }
-        b.stop = drv && still && dCar < 8 ? b.stop + dt : 0;
-        if (b.stop >= 1) { b.ph = 'board'; b.t = 0; b.hand = 0; e.wBest = null; this.sayNpc(e, tt('谢谢，这就来', 'Thank you, coming!'), 1.6); }
-        else if (b.leg === 1 ? (b.t > 75 || !W.inCamp(P.x, P.z)) : (b.t > 45 || dCar > 40)) {
+        // v0.9（#203）：答应的判定放宽（8 → 9 m，车速 0.6 m/s 以内就算停稳），靠近时露营者会说「再靠近一点 / 停稳就算答应」；
+        // 你正开车往这边来（25 m 内）时不计等待时间（最多宽限 60 秒），也不因为车头探出营地一点就当成婉拒
+        const near = dCar < REACH, dP = Math.hypot(P.x - e.hx, P.z - e.hz);
+        if (drv && dCar < 25 && b.grace < 60) { b.grace += dt; b.t -= dt; }
+        const hint = !there ? '' : drv && !near && dCar < 14 ? 'closer' : drv && near && !still ? 'stop' : !drv && b.leg === 1 && dP < 7 ? 'drive' : '';
+        b.hintT -= dt; if (hint && (hint !== b.hint || b.hintT <= 0)) { b.hintT = 7; b.sayT = Math.max(b.sayT, 5); this.sayNpc(e, hint === 'closer' ? tt('再靠近一点，停我旁边就行', 'A little closer. Just pull up beside me') : hint === 'stop' ? tt('就这儿，停稳就算答应', 'Right here. Come to a stop and it’s a yes') : tt('把车开过来，停我旁边就行', 'Bring the van over and pull up beside me'), 2.8); }
+        b.hint = hint;
+        b.stop = drv && still && near ? b.stop + dt : 0;
+        if (b.stop >= 1) { b.ph = 'board'; b.t = 0; b.hand = 0; b.hint = ''; e.wBest = null; this.sayNpc(e, tt('谢谢，这就来', 'Thank you, coming!'), 1.6); G.UI.toast(tt('答应了：' + n + ' 正走过来上车。', 'That’s a yes: ' + n + ' is walking over to hop in.')); }
+        else if (b.leg === 1 ? (b.t > 75 || (!W.inCamp(P.x, P.z) && dP > 30)) : (b.t > 45 || dCar > 40)) {
           if (b.leg === 1) { b.ph = 'home'; b.t = 0; b.hand = 0; this.sayNpc(e, tt('没关系，下次吧', 'No worries, another time')); }
           else this.walkBack(b, tt('那我自己走回去，营地见', 'I’ll walk back then. See you at camp'));
         }
@@ -250,7 +273,7 @@
         else if (b.out > 25) { this.stepOut(b); this.walkBack(b, tt('那我在这儿下吧', 'I’ll get out here, then')); G.UI.toast(tt(n + ' 在这儿下车了，没付车费。', n + ' got out here. No fare this time.')); }
       } else if (b.ph === 'look') {
         if (walk(e, b.look[0], b.look[1], dt, 2.4)) e.hyaw += G.angDiff(e.hyaw, b.lookYaw) * Math.min(1, dt * 5);
-        if (b.t > 30) { b.ph = 'ask'; b.leg = 2; b.t = 0; b.stop = 0; b.sayT = 0; b.spot = [e.hx, e.hz]; e.wBest = null; }
+        if (b.t > 30) { b.ph = 'ask'; b.leg = 2; b.t = 0; b.grace = 0; b.hint = ''; b.stop = 0; b.sayT = 0; b.spot = [e.hx, e.hz]; e.wBest = null; }
       } else if (b.ph === 'walkback') {
         const q = b.path[b.pi];
         if (!q || b.t > 150 || Math.hypot(P.x - e.hx, P.z - e.hz) > 70) { const cp = G.Guests.charPos(e); e.hx = cp[0]; e.hz = cp[1]; this.endB(); return; }   // 走出视线就直接回到车位
@@ -297,11 +320,11 @@
           if (!on) this.a = null;
           else if (!a.said.half && v.pi > v.path.length * 0.5) { a.said.half = 1; this.sayVan(v, line(v, 'a', 1, a.s), 2.6); }
         } else if (v.st === 'sight') {
-          if (!a.at) { a.at = 1; v.tourT = 30; this.sayVan(v, line(v, 'a', 2, a.s), 2.8); G.UI.toast(tt('到' + sight(a.s) + '了。E 下车走走；' + G.nm(v.g.name) + ' 大约 30 秒后回营地，走之前会按喇叭。', 'You’ve reached ' + sight(a.s) + '. Press E to get out and stroll; ' + G.nm(v.g.name) + ' heads back to camp in about 30 seconds and will honk first.')); }
-          if (!a.honk && v.tourT <= 12) { a.honk = 1; G.A.play('horn'); this.sayVan(v, tt('要回去啦', 'Time to head back!'), 2.6); if (a.off) G.UI.toast(tt(G.nm(v.g.name) + ' 要回营地了：回到副驾门边按 E。赶不上也没关系，按 R 可以搭便车回去。', G.nm(v.g.name) + ' is about to head back: press E by the passenger door. If you miss it, press R to hitch a ride back.')); }
+          if (!a.at) { a.at = 1; v.tourT = 30; this.sayVan(v, line(v, 'a', 2, a.s), 2.8); G.UI.toast(tt('到' + sight(a.s) + '了。', 'You’ve reached ' + sight(a.s) + '. ') + kb(tt('E 下车走走；', 'Press E to get out and stroll; '), tt('点「下车」下车走走；', 'Tap “Out” to get out and stroll; ')) + G.nm(v.g.name) + tt(' 大约 30 秒后回营地，走之前会按喇叭。', ' heads back to camp in about 30 seconds and will honk first.')); }
+          if (!a.honk && v.tourT <= 12) { a.honk = 1; G.A.play('horn'); this.sayVan(v, tt('要回去啦', 'Time to head back!'), 2.6); if (a.off) G.UI.toast(kb(tt(G.nm(v.g.name) + ' 要回营地了：回到副驾门边按 E。赶不上也没关系，按 R 可以搭便车回去。', G.nm(v.g.name) + ' is about to head back: press E by the passenger door. If you miss it, press R to hitch a ride back.'), tt(G.nm(v.g.name) + ' 要回营地了：回到副驾门边点「搭车」。赶不上也没关系，点「搭便车」就能回去。', G.nm(v.g.name) + ' is about to head back: tap “Ride” by the passenger door. If you miss it, tap “Hitch a ride” to get back.'))); }
           if (a.off && !on && v.tourT < 1 && a.wait < 90) { v.tourT = 1; a.wait += dt; }   // 没赶上：最多多等 90 秒
         } else if (v.st === 'returning') {
-          if (!on && !v.hold) { if (a.w === 0 && a.at) this.noteA(a, 1); G.UI.toast(tt(G.nm(v.g.name) + ' 先回营地了。按 R 可以搭便车回去。', G.nm(v.g.name) + ' has headed back to camp. Press R to hitch a ride back.')); this.a = null; }
+          if (!on && !v.hold) { if (a.w === 0 && a.at) this.noteA(a, 1); G.UI.toast(G.nm(v.g.name) + tt(' 先回营地了。', ' has headed back to camp. ') + kb(tt('按 R 可以搭便车回去。', 'Press R to hitch a ride back.'), tt('点「搭便车」可以回去。', 'Tap “Hitch a ride” to get back.'))); this.a = null; }
           else if (on && !a.said.back) { a.said.back = 1; if (a.w === 0) this.sayVan(v, tt('坐稳，回营地', 'Hold on, back to camp we go')); }
         } else if (v.st === 'parked') {
           if (!on) this.a = null;
