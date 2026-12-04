@@ -1,5 +1,5 @@
-# GPT / Grok 每天巡查一次（用户 2026-12-04 同意「巡查方案」）。见 docs/AUTOMATION.md 第四节。
-# 平时由标签事件即时触发（gpt-discuss.yml / grok-discuss.yml）；这里只兜底：近 7 天的开放 issue 里，
+# GPT / Grok 每天巡查一次（用户 2026-12-04 只同意巡查兜底，体验帖不加事件触发）。见 docs/AUTOMATION.md 第四节。
+# 讨论帖平时仍由标签事件触发（gpt-discuss.yml / grok-discuss.yml）；体验帖只走这里。近 7 天的开放 issue 里，
 # 该讨论方能首评（讨论标签、`grok` 标签或体验帖）但还没有它的云端评审的，补跑一次。挑选逻辑在 scripts/devloop/discuss-patrol.mjs（有测试）。
 # 没配 key 的讨论方直接跳过，不刷失败。每个讨论方每次最多 3 个。
 # 安全结构：本任务不运行模型、不读 PR 代码，只读 issue 并用 workflow_dispatch 启动对应讨论工作流（GITHUB_TOKEN 发起的 dispatch 会启动运行）。

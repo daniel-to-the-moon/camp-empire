@@ -11,8 +11,8 @@
  * 同一套判定也给 grok-discuss.yml 用（--agent grok）：点名词换成 @grok、跳过以「执行者：Grok」开头的评论；
  * 首次评审只在打上 `grok` 标签时触发（不随 discussion / proposal 自动跑，控制费用），点名在带讨论标签或 `grok` 标签的 issue 下有效。
  *
- * 体验帖（AGENTS 第八节「体验 vanlife vX.Y」，`acceptance` 标签且标题以「体验 」开头）：GPT、Grok 都在打上 `acceptance` 时首评一次，
- * 帖下点名也有效。别的 `acceptance` issue（Muse 提的验收问题等）不触发，控制费用。错过事件的由 discuss-patrol.mjs 每天补一次。
+ * 体验帖（AGENTS 第八节「体验 vanlife vX.Y」，`acceptance` 标签且标题以「体验 」开头）：**不由事件触发**（用户 2026-12-04 只同意巡查兜底），
+ * 只由 discuss-patrol.mjs 每天巡查时补一次首评（firstEligible）。别的 `acceptance` issue（Muse 提的验收问题等）不评，控制费用。
  *
  * 用法：node discuss-gate.mjs <事件名> <事件 JSON 路径> [--agent gpt|grok]；结果写到 $GITHUB_OUTPUT（run=true|false、issue=<编号>、reason=…）
  */
@@ -31,15 +31,12 @@ export const labelNames = (issue) => (issue?.labels ?? []).map((l) => (typeof l 
 /** 体验帖：带 acceptance 标签且标题以「体验 」开头（AGENTS 第八节的固定标题） */
 export const isPlaytest = (issue) => labelNames(issue).includes(PLAYTEST_LABEL) && /^体验\s/.test(String(issue?.title ?? ''));
 
-/** 这个标签能不能让该讨论方在这个 issue 上首评：讨论方自己的首评标签，或体验帖的 acceptance */
-export function firstLabelOk(issue, label, agent = 'gpt') {
+/** 巡查用：该讨论方能不能在这个 issue 上补首评——带它自己的首评标签，或是体验帖（体验帖只走巡查，不走事件） */
+export function firstEligible(issue, agent = 'gpt') {
   const a = AGENTS[agent];
   if (!a) throw new Error(`未知讨论方：${agent}`);
-  return a.firstLabels.includes(label) || (label === PLAYTEST_LABEL && isPlaytest(issue));
+  return labelNames(issue).some((l) => a.firstLabels.includes(l)) || isPlaytest(issue);
 }
-
-/** 该讨论方能不能在这个 issue 上首评（巡查用：看 issue 现有的全部标签） */
-export const firstEligible = (issue, agent = 'gpt') => labelNames(issue).some((l) => firstLabelOk(issue, l, agent));
 
 export function gate(eventName, event, agent = 'gpt') {
   const a = AGENTS[agent];
@@ -54,13 +51,13 @@ export function gate(eventName, event, agent = 'gpt') {
   if (!issue || issue.pull_request) return no('不是 issue');
   if (eventName === 'issues') {
     if (event.action === 'labeled') {
-      return firstLabelOk(issue, event.label?.name, agent) ? yes(issue.number, 'first', `打上 ${event.label.name} 标签`) : no('打的不是讨论标签');
+      return a.firstLabels.includes(event.label?.name) ? yes(issue.number, 'first', `打上 ${event.label.name} 标签`) : no('打的不是讨论标签');
     }
     return no(`不处理 issues.${event.action}`);
   }
   if (eventName === 'issue_comment') {
     if (event.action !== 'created') return no('不是新评论');
-    if (!labelNames(issue).some((l) => a.mentionLabels.includes(l)) && !isPlaytest(issue)) return no('issue 不带讨论标签');
+    if (!labelNames(issue).some((l) => a.mentionLabels.includes(l))) return no('issue 不带讨论标签');
     const c = event.comment ?? {};
     if (c.user?.type === 'Bot' || /\[bot\]$/.test(c.user?.login ?? '')) return no('机器人评论');
     const body = String(c.body ?? '');

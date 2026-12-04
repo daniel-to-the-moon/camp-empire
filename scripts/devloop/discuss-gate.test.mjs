@@ -121,22 +121,19 @@ test('grok-discuss.yml：只读评审、走 xAI 端点、按 grok 去重标记�
   assert.match(post, /\^执行者：Grok/);
 });
 
-test('体验帖：acceptance 且标题以「体验 」开头时 GPT、Grok 都首评；别的 acceptance issue 不触发（2026-12-04 巡查方案）', async () => {
+test('体验帖：事件不触发（只走每日巡查），巡查判定能补；别的 acceptance 巡查也不补（2026-12-04 用户只同意巡查兜底）', async () => {
   const { firstEligible, isPlaytest } = await import('./discuss-gate.mjs');
   const pt = issue(['acceptance'], { title: '体验 vanlife v0.8（收集 ≥2 个 agent 体验后再开下一轮）' });
   const other = issue(['acceptance'], { title: 'Muse 验收：水电面板按钮点不到' });
   assert.equal(isPlaytest(pt), true);
   assert.equal(isPlaytest(other), false);
   for (const agent of ['gpt', 'grok']) {
-    assert.equal(gate('issues', { action: 'labeled', label: { name: 'acceptance' }, issue: pt }, agent).mode, 'first');
-    assert.equal(gate('issues', { action: 'labeled', label: { name: 'acceptance' }, issue: other }, agent).run, false);
+    assert.equal(gate('issues', { action: 'labeled', label: { name: 'acceptance' }, issue: pt }, agent).run, false);
+    assert.equal(gate('issue_comment', { action: 'created', issue: pt, comment: comment(`@${agent} 看看`) }, agent).run, false);
     assert.equal(firstEligible(pt, agent), true);
     assert.equal(firstEligible(other, agent), false);
-    const at = `@${agent} 请再看看拼车费`;
-    assert.equal(gate('issue_comment', { action: 'created', issue: pt, comment: comment(at) }, agent).mode, 'mention');
-    assert.equal(gate('issue_comment', { action: 'created', issue: other, comment: comment(at) }, agent).run, false);
   }
-  // 原有口径不变：Grok 不随 discussion 自动首评
+  // 原有口径不变：Grok 不随 discussion 补首评
   assert.equal(firstEligible(issue(['discussion'], { title: '讨论' }), 'grok'), false);
   assert.equal(firstEligible(issue(['discussion'], { title: '讨论' }), 'gpt'), true);
 });

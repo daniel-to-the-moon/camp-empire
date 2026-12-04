@@ -1,7 +1,6 @@
 # GPT 云端参与讨论（用户 2026-11-07 提供 OpenAI API key 后开启）。见 docs/DEVLOOP.md “讨论、提案与沉淀”。
 # 触发判定在 scripts/devloop/discuss-gate.mjs、去重与提示词在 discuss-build.mjs（均有测试）：
 # 打上 discussion / proposal 标签时首次评审一次（带标签新建也走 labeled 事件，已评审过则跳过）；
-# 体验帖（`acceptance` 标签、标题以「体验 」开头）同样首评一次；错过事件的由 discuss-patrol.yml 每天补一次（2026-12-04）；
 # 之后只在评论里点名 @gpt 时回答那条评论；也可手动触发。控制费用：不是每条评论都跑。
 # 安全结构：
 #   review：只读令牌；scripts/devloop/gpt-agent.mjs 直接调 Responses API（read 模式：只有读文件 / 搜索工具，不能写、不能执行命令），
