@@ -72,7 +72,7 @@
           const col = H.jc(leafs[(i / 4 | 0) % 3], 0.05);
           g.m = M.trans(x, y, z);
           g.cyl(0, 1.8 * s, 0, 0.25 * s, 0.17 * s, 3.6 * s, 6, C.trunk);
-          g.m = M.seg([0, 3.2 * s, 0], [lx * 1.0 * s, 4.3 * s, lz * 1.0 * s], 0.13 * s, 0.13 * s); g.box(0, 0, 0, 1, 1, 1, C.trunk); g.m = M.trans(x, y, z);
+          g.m = M.chain(M.trans(x, y, z), M.seg([0, 3.2 * s, 0], [lx * 1.0 * s, 4.3 * s, lz * 1.0 * s], 0.13 * s, 0.13 * s));   // 枝干：段矩阵要叠在树的位置上 g.box(0, 0, 0, 1, 1, 1, C.trunk); g.m = M.trans(x, y, z);
           const blob = (bx, by, bz, w, h, c) => { const m = M.rotY(rr(0, 1.5)); g.box(bx, by - h * 0.3, bz, w, h * 0.4, w, G.mul3(c, 0.9), { bx: 0.62, bz: 0.62, m }); g.box(bx, by + h * 0.2, bz, w, h * 0.6, w, c, { tx: 0.5, tz: 0.5, m }); };
           blob(lx * 1.1 * s, 5.0 * s, lz * 1.1 * s, 3.4 * s, 2.2 * s, col);
           blob(lx * 0.2 * s, 5.5 * s, lz * 0.2 * s, 2.6 * s, 1.9 * s, G.mul3(col, 1.05));
