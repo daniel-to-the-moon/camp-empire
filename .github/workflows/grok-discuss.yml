@@ -1,6 +1,8 @@
 # Grok 云端参与讨论。与 gpt-discuss.yml 同一套判定 / 去重 / 调用路径，只换讨论方与模型端点。见 docs/DEVLOOP.md “讨论、提案与沉淀”。
 # 触发（discuss-gate.mjs --agent grok，有测试）：
 #   - issue 被打上 `grok` 标签 → 首次评审一次（不随 discussion / proposal 自动跑，控制费用）；
+#   - 体验帖（`acceptance` 标签、标题以「体验 」开头）打上标签时 → 首次评审一次（2026-12-04 巡查方案）；
+#   - 错过事件的，discuss-patrol.yml 每天补一次（手动触发路径）；
 #   - 在带 discussion / proposal / grok 标签的 issue 下评论 @grok → 回答这条评论；
 #   - 手动触发（workflow_dispatch，输入 issue 编号）。
 # 需要：仓库 secret XAI_API_KEY；仓库变量 GROK_MODEL（必填，xAI 模型名）；可选 GROK_RESPONSES_ENDPOINT（默认 https://api.x.ai/v1/responses）、
@@ -33,7 +35,7 @@ jobs:
     # 粗筛，减少无关事件启动 runner；精确判定在 discuss-gate.mjs
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issues' && github.event.label.name == 'grok') ||
+      (github.event_name == 'issues' && (github.event.label.name == 'grok' || github.event.label.name == 'acceptance')) ||
       (github.event_name == 'issue_comment' && (contains(github.event.comment.body, '@grok') || contains(github.event.comment.body, '@Grok')))
     runs-on: ubuntu-latest
     timeout-minutes: 30

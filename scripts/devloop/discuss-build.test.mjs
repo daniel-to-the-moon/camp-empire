@@ -159,3 +159,14 @@ test('去重标记按讨论方区分：GPT 已评审不挡 Grok 首评，反之�
   assert.equal(alreadyReviewed([{ ...grokDone[0], user: { login: 'someone', type: 'User' } }], reviewMarker('grok')), false);
   assert.throws(() => reviewMarker('a b'));
 });
+
+test('体验帖的提示词带体验说明（不能写玩过）；普通讨论不带', async () => {
+  const { PLAYTEST_NOTE } = await import('./discuss-build.mjs');
+  const pt = { number: 199, title: '体验 vanlife v0.8', labels: [{ name: 'acceptance' }], body: '改动…' };
+  const d = { number: 5, title: '讨论', labels: [{ name: 'discussion' }], body: '…' };
+  const a = buildPrompt({ header: 'H', issue: pt, comments: [], mode: 'first' });
+  assert.ok(a.includes(PLAYTEST_NOTE));
+  assert.ok(a.includes('不得写玩过'));
+  assert.ok(a.indexOf(PLAYTEST_NOTE) < a.indexOf('## 讨论全文'));
+  assert.ok(!buildPrompt({ header: 'H', issue: d, comments: [], mode: 'first' }).includes('版本体验帖'));
+});
