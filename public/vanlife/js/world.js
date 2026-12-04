@@ -106,7 +106,59 @@
     return h;
   }
   GAR.h = rawH0(GAR.fx, GAR.fz);
-  const rawH = (x, z) => flat(rawH0(x, z), GAR.fx, GAR.fz, GAR.r0, GAR.r1, GAR.h, x, z);
+
+  /* ---------- 云岭与沙湾（#204）：南边起一座山，盘山公路、临崖公路；西北角一片沙丘 ----------
+     原来的地形 rawH0 一点不改：山和沙丘只叠在 rawH 上，散布植被仍按 W.h0 判断，随机数序列不变（同 #191 修车厂）。 */
+  // 带高度的 catmull：控制点 [x, z, y]，xz 和 catmull() 的算法一样；y 为 null 取原地形高度（路口，和原来的路接平）
+  function catmull3(pts, step) {
+    const P = pts.map(p => [p[0], p[1], p[2] == null ? rawH0(p[0], p[1]) : p[2]]), out = [], Q = (i) => P[clamp(i, 0, P.length - 1)];
+    for (let i = 0; i < P.length - 1; i++) {
+      const p0 = Q(i - 1), p1 = Q(i), p2 = Q(i + 1), p3 = Q(i + 2);
+      const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), n = Math.max(2, Math.ceil(len / step));
+      for (let k = 0; k < n; k++) {
+        const t = k / n, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1, 2].map(d => 0.5 * ((2 * p1[d]) + (-p0[d] + p2[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * t3)));
+      }
+    }
+    out.push(P[P.length - 1].slice());
+    return out;
+  }
+  // 盘山公路（沥青）：从东线 (46,-58) 路口上山，三段之字、两个回头弯（中心线半径约 6 m），到垭口约 11 m 高
+  const MROAD = W.MROAD = catmull3([[46, -58, null], [38, -65.5, 0.9], [24, -69.5, 1.9], [8, -71, 2.9], [-2, -71.2, 3.5], [-7.5, -73, 3.9], [-9.5, -77, 4.3], [-7.5, -81, 4.7], [-2, -83, 5.1],
+    [12, -84, 6.0], [26, -84.5, 6.9], [31.5, -86.5, 7.3], [33.5, -90, 7.7], [31.5, -93.8, 8.1], [26, -95.8, 8.6], [12, -96.5, 9.6], [0, -97, 10.4], [-10, -97.5, 11]], 1.4);
+  // 临崖公路（碎石）：从垭口沿山脊北缘往西，一侧石壁一侧悬崖，下到日出坡接回南线 (-77,-64)
+  const CROAD = W.CROAD = catmull3([[-10, -97.5, 11], [-24, -96.5, 10.9], [-38, -93.5, 10.3], [-50, -89, 9.2], [-60, -83, 7.6], [-68, -75, 6.2], [-74, -68.5, 5.6], [-77, -64, null]], 1.4);
+  // 沙地车辙路：湖东路 (-32,62) 往西北进沙湾，绕一圈从松林边回到 (-12,84)；贴着沙丘起伏，不削路基
+  const SROAD = W.SROAD = catmull([[-32, 62], [-46, 70], [-64, 75], [-82, 80], [-92, 90], [-84, 100], [-66, 100], [-48, 95], [-30, 92], [-12, 84]], 1.4);
+  const pw = (T, v) => { if (v <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (v <= T[i][0]) { const a = T[i - 1], b = T[i]; return lerp(a[1], b[1], (v - a[0]) / (b[0] - a[0])); } return T[T.length - 1][1]; };
+  const CZ = CROAD.map(p => [p[0], p[1]]).reverse(), CY = CROAD.map(p => [p[0], p[2]]).reverse();   // 临崖路按 x 查 z、y（x 单调）
+  const FACE = [[57, 0], [63, 0.4], [69, 2.4], [76, 4.2], [83, 6], [90, 8], [96, 10.2], [101, 14.5], [108, 18]];   // 云岭北坡：键是 −z，越往南越高
+  function mtnShape(h, x, z) {
+    if (z > -56 || x < -80 || x > 66) return h;
+    const wc = smooth(-11, -21, x) * smooth(-78, -69, x);   // 0 = 盘山北坡，1 = 临崖段
+    const face = pw(FACE, -z) * smooth(64, 44, x);
+    let cl = 0;
+    if (wc > 0) { const zr = pw(CZ, x), yr = pw(CY, x); cl = yr * smooth(zr + 6.5, zr + 3, z) + 7 * smooth(zr - 2, zr - 14, z) * smooth(4, 13, Math.hypot(x - HILL.x, z - HILL.z)); }
+    return Math.max(h, lerp(face, cl, wc));
+  }
+  // 削路基：路面两侧 0.7 m 内削平到路面高度，再 2.3 m 过渡回山坡（上坡侧成土坎，下坡侧成陡坡）
+  const CUT = MROAD.concat([[1e3, 1e3, 0]], CROAD), HW0 = 2.9;
+  function carve(h, x, z) {
+    if (z > -52) return h;
+    let bd = 1e9, by = 0;
+    for (let i = 0; i < CUT.length - 1; i++) {
+      const a = CUT[i], b = CUT[i + 1]; if (b[0] > 999 || a[0] > 999) continue;
+      if (Math.abs(x - a[0]) > 9 || Math.abs(z - a[1]) > 9) continue;
+      const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+      if (d < bd) { bd = d; by = lerp(a[2], b[2], t); }
+    }
+    return bd > HW0 + 3 ? h : lerp(h, by, smooth(HW0 + 3, HW0 + 0.7, bd));
+  }
+  const DUNE = W.DUNE = { x: -78, z: 88, rx: 24, rz: 17 };
+  W.duneK = (x, z) => Math.hypot((x - DUNE.x) / DUNE.rx, (z - DUNE.z) / DUNE.rz);
+  W.inDunes = (x, z) => W.duneK(x, z) < 1;
+  const dune = (x, z) => { const k = W.duneK(x, z); return k >= 1 ? 0 : smooth(1, 0.65, k) * 1.25 * (0.5 + 0.5 * Math.sin(x * 0.21 + z * 0.08 + Math.sin(z * 0.15) * 1.8)); };
+  const rawH = (x, z) => carve(mtnShape(flat(rawH0(x, z), GAR.fx, GAR.fz, GAR.r0, GAR.r1, GAR.h, x, z), x, z), x, z) + dune(x, z);
   const N = W.N, CELL = W.CELL, SIZE = W.SIZE;
   const grid = (f) => { const A = new Float32Array((N + 1) * (N + 1)); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) A[j * (N + 1) + i] = f(-SIZE + i * CELL, -SIZE + j * CELL); return A; };
   const sampler = (A) => (x, z) => {
@@ -117,6 +169,7 @@
   const HG = grid(rawH);
   W.h = sampler(HG);
   W.h0 = sampler(grid(rawH0));   // 没整平修车厂以前的地形：只给散布植被做判断用，保证别处的树、石头、花一样不变
+  W.inMtn = (x, z) => z < -54 && W.h(x, z) - W.h0(x, z) > 0.4;   // 云岭范围：山叠上去的地方（#204）
   W.normal = (x, z) => { const e = 0.8, dx = W.h(x + e, z) - W.h(x - e, z), dz = W.h(x, z + e) - W.h(x, z - e); const l = Math.hypot(dx, 2 * e, dz); return [-dx / l, 2 * e / l, -dz / l]; };
 
   /* ---------- 道路 ---------- */
@@ -131,6 +184,9 @@
   ].map(r => catmull(r, 1.4));
   // 修车厂支路（#191）：从西线 (-74,-24) 的路口往西进院子。放在最后，路面缎带由 garage.js 画；原来的几条路照旧
   const NR0 = W.NR0 = ROADS.length; ROADS.push(catmull([[-74, -24], [-80, -24], [-86.5, -24]], 1.4));
+  // #204：盘山、临崖、沙地三条新路接在最后；路口坐标和原路控制点完全一样，寻路图会自动连上
+  const NR1 = W.NR1 = ROADS.length; ROADS.push(MROAD.map(p => [p[0], p[1]]), CROAD.map(p => [p[0], p[1]]), SROAD);
+  W.roadKinds = ROADS.map((r, i) => i < NR1 ? 'dirt' : ['mtn', 'cliff', 'sand'][i - NR1]);
   W.roads = ROADS; W.ROADHW = 2.9;
   const DFN = 266;
   const distField = (list) => {
@@ -149,6 +205,13 @@
   };
   W.roadDist = distField(ROADS);
   W.roadDist0 = distField(ROADS.slice(0, NR0));   // 没有支路时的路距：同 W.h0，只给散布植被用
+  W.roadDist1 = distField(ROADS.slice(0, NR1));   // #204 以前的全部路（含修车厂支路）：建场景时用，保证原来的摆放不变
+  const DK = { mtn: distField([ROADS[NR1]]), cliff: distField([ROADS[NR1 + 1]]), sand: distField([ROADS[NR1 + 2]]) };
+  W.newRoadDist = distField(ROADS.slice(NR1));
+  // 这一点是哪种路：dirt（原来的土路）、mtn（沥青盘山）、cliff（碎石临崖）、sand（沙地车辙）
+  W.roadKind = (x, z) => { if (W.newRoadDist(x, z) > 4) return 'dirt'; let k = 'dirt', b = W.roadDist1(x, z); for (const n in DK) { const d = DK[n](x, z); if (d < b) { b = d; k = n; } } return k; };
+  // 林荫道：东线 x 5–42 这一段，两排行道树（#204）
+  W.inAvenue = (x, z) => x > 4 && x < 43 && z < -41 && z > -62 && W.roadDist1(x, z) < W.ROADHW + 0.6;
   // 最近的路段：返回到路中心的距离、最近点和路的走向（车道保持用）
   W.roadDir = (x, z) => {
     if (W.roadDist(x, z) > 9) return null; let best = 1e9, out = null;
@@ -181,8 +244,15 @@
   W.surface = (x, z) => {
     const depth = W.WATER - W.h(x, z);
     if (depth > 0.04) return { type: 'water', depth };
-    if (W.roadDist(x, z) < W.ROADHW) return { type: 'road', depth };
+    if (W.roadDist(x, z) < W.ROADHW) {
+      const k = W.roadKind(x, z);
+      if (k === 'mtn') return { type: 'asphalt', depth, zone: 'mtn' };
+      if (k === 'cliff') return { type: 'gravel', depth, zone: 'cliff' };
+      if (k === 'sand') return { type: 'sand', depth, zone: W.inDunes(x, z) ? 'dunes' : 'sandroad' };
+      return { type: 'road', depth, zone: W.inAvenue(x, z) ? 'avenue' : null };
+    }
     if (W.inCamp(x, z) || W.inTown(x, z) || W.inGarage(x, z, -8)) return { type: 'dirt', depth };
+    if (W.inDunes(x, z)) return { type: 'sand', depth, zone: 'dunes' };
     if (depth > -0.4) return { type: 'sand', depth };
     if (W.inWheat(x, z)) return { type: 'wheat', depth };
     return { type: 'grass', depth };
@@ -256,6 +326,7 @@
   const C = {
     grassA: hex('#a8c468'), grassB: hex('#c3cf72'), grassC: hex('#8fb65e'), dry: hex('#cfc47a'), earth: hex('#e2c58c'), town: hex('#dcc89c'), sand: hex('#ecdcae'), bed: hex('#7fae9e'), bedDeep: hex('#5d9494'),
     wheatG: hex('#dcb65a'), forest: hex('#7fa860'), rock: hex('#b6ad9f'), rock2: hex('#a39b90'), road: hex('#cfa87a'), roadE: hex('#bd946a'), pad: hex('#efdcae'),
+    alp: hex('#a7b56f'), dune: hex('#e2c68c'), shoulder: hex('#bcae98'), asph: hex('#7d7a82'), asphE: hex('#8e8a90'), lineY: hex('#f0c94e'), lineW: hex('#eee8da'), gravel: hex('#c2b5a0'), gravelR: hex('#a99b86'), rut: hex('#d6bc88'),
     trunk: hex('#8a6248'), pine1: hex('#3f7f5c'), pine2: hex('#4d9066'), pine3: hex('#62a474'), leafs: ['#7fb069', '#9cc36b', '#6aa35f', '#b5cf6e', '#e9a03b', '#dd7c3c', '#f0c24d'].map(hex),
     wood: hex('#b98556'), woodD: hex('#96694a'), woodL: hex('#d6a877'), cream: hex('#f4e6c8'), brick: hex('#c9694a'), brickL: hex('#dc8b68'), concrete: hex('#bdb6a8'), teal: hex('#5f9c9c'), tealD: hex('#4a7f84'),
     orange: hex('#ea7a3c'), red: hex('#d2523c'), blue: hex('#5b7fc0'), blueD: hex('#46669e'), green: hex('#6fae5a'), dark: hex('#3a3540'), glassLit: hex('#ffd98a'), white: hex('#f7f1e4'), pink: hex('#f2a0a8'), yellow: hex('#f3cf5a'), stone: hex('#c9c2b4')
@@ -266,6 +337,7 @@
 
   W.build = function () {
     const g = new Geo(), gw = new Geo();
+    const rdFull = W.roadDist; W.roadDist = W.roadDist1;   // #204：原来的东西按原来的路网摆，新路的东西最后单独摆
     const at = (x, z, rot, yOff) => { g.m = M.chain(M.trans(x, W.h(x, z) + (yOff || 0), z), M.rotY(rot || 0)); };
     const end = () => { g.m = null; };
 
@@ -288,6 +360,11 @@
           const md = Math.hypot(cx - MILL.x, cz - MILL.z); if (md < 15) c = G.mix3(c, C.earth, smooth(14, 8, md));
           const rd = W.roadDist(cx, cz); if (rd < 6) c = G.mix3(c, C.roadE, smooth(6, 3, rd) * 0.5);
           if (h > 3 && Math.max(Math.abs(cx), Math.abs(cz)) > 104) c = G.mix3(c, hex('#93ab7a'), clamp((h - 3) / 8, 0, 1));
+          // #204 云岭：高山草甸，陡处露岩；沙湾：沙丘；新路两边的路肩
+          const dm = h - W.h0(cx, cz);
+          if (dm > 0.3 && cz < -54) { const ny = W.normal(cx, cz)[1]; c = G.mix3(c, C.alp, smooth(0.3, 2.5, dm) * 0.85); c = G.mix3(c, n2 > 0.5 ? C.rock : C.rock2, smooth(0.86, 0.6, ny)); }
+          const dk = W.duneK(cx, cz); if (dk < 1.15) c = G.mix3(c, G.mix3(C.sand, C.dune, clamp(n1 * 0.5 + dm * 0.35, 0, 1)), smooth(1.15, 0.85, dk));
+          const nd = W.newRoadDist(cx, cz); if (nd < 5.5) c = G.mix3(c, cz > 0 ? C.dune : C.shoulder, smooth(5.5, 3.2, nd) * 0.6);
         }
         return jc(c, 0.035);
       };
@@ -344,7 +421,9 @@
     /* 散布植被 */
     // 修车厂（#191）：判断全用没整平、没支路时的地形和路距，随机数一个不多一个不少；落在修车厂一圈里的只把几何删掉
     const hNew = W.h, rdNew = W.roadDist; W.h = W.h0; W.roadDist = W.roadDist0;
-    const gz = (x, z, f) => { const n = g.d.length; f(); if (W.inGarage(x, z, 2)) g.d.length = n; };
+    // #204：云岭（山叠上去或削过路基的地方）、沙湾、新路两边也一样只删几何
+    const cleared = (x, z) => W.inGarage(x, z, 2) || Math.abs(hNew(x, z) - W.h0(x, z)) > 0.12 || W.newRoadDist(x, z) < 5.5 || W.duneK(x, z) < 1.05;
+    const gz = (x, z, f) => { const n = g.d.length; f(); if (cleared(x, z)) g.d.length = n; };
     const clearOf = (x, z, r) => Math.hypot(x - CAMP.x, z - CAMP.z - 6) > 29 + r && Math.hypot(x - TOWN.x - 4, z - TOWN.z + 6) > 23 + r && Math.hypot(x - MILL.x, z - MILL.z) > 15 + r && Math.hypot(x - WOODS.x, z - WOODS.z) > 9 && Math.hypot(x - HILL.x, z - HILL.z) > 9;
     let placed = 0;
     for (let k = 0; k < 5200 && placed < 430; k++) {
@@ -373,9 +452,9 @@
 
     W.h = hNew; W.roadDist = rdNew;
     // 修车厂一圈里被删掉几何的树、石头：碰撞圆和树表也一起去掉
-    for (const [k, L] of CG) CG.set(k, L.filter(c => !W.inGarage(c.x, c.z, 2)));
-    for (const [k, L] of TG) TG.set(k, L.filter(t => !W.inGarage(t.x, t.z, 2)));
-    W.TREES = W.TREES.filter(t => !W.inGarage(t.x, t.z, 2));
+    for (const [k, L] of CG) CG.set(k, L.filter(c => !cleared(c.x, c.z)));
+    for (const [k, L] of TG) TG.set(k, L.filter(t => !cleared(t.x, t.z)));
+    W.TREES = W.TREES.filter(t => !cleared(t.x, t.z));
 
     /* —— 营地 —— */
     W.pitches = [
@@ -498,6 +577,10 @@
     for (const s of [-1, 1]) { const x = FORD.x - 0.55 * 12 * s + 3.4, z = FORD.z - 0.84 * 12 * s - 2.2; at(x, z, 0); post(0, 0, 0, 1.6, C.wood, 0.16); g.box(0, 1.5, 0, 0.9, 0.5, 0.08, C.cream); g.box(0, 1.5, 0.05, 0.6, 0.12, 0.03, C.blue); g.box(0, 1.34, 0.05, 0.4, 0.08, 0.03, C.blue); end(); W.addCircle(x, z, 0.25); }
     /* 远山 */
     for (let k = 0; k < 26; k++) { const a = k / 26 * 6.28 + rr(-0.05, 0.05), r = rr(190, 240), x = Math.cos(a) * r, z = Math.sin(a) * r, w = rr(60, 110), hh = rr(28, 60); g.box(x, hh / 2 - 6, z, w, hh, w * 0.8, jc(hex('#8fa58a'), 0.06), { tx: rr(0.15, 0.4), tz: rr(0.15, 0.4), m: M.rotY(rr(0, 3)) }); }
+
+    /* —— #204 新路：路面、护栏、路牌、林荫道、云岭的松树、垭口和沙湾（js/roads.js）。放在最后，前面的随机数一个不动 —— */
+    W.roadDist = rdFull;
+    G.Roads.build(g, { at, end, post, pine, rock, bench, tuft, flowers, tagTree, addStamp, jc, rr, rng, C });
 
     { const data = new Float32Array(g.d); W.mesh = G.R.mesh(data); for (const t of W.TREES) t.data = data.slice(t.v0 * 10, t.v1 * 10); }
     W.waterMesh = gw.build(); W.tris = g.d.length / 30;

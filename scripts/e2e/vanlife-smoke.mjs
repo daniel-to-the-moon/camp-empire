@@ -1003,6 +1003,71 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
   expect(after.start === '出发' && !after.nw && after.day === 1 && after.gold === 1000 && after.stamps === 0, '存档没清掉 ' + JSON.stringify(after));
 });
 
+// —— #204：不同路况（盘山公路、临崖公路、林荫道、沙湾）——
+const roadShot = async (n, ri, i, mode) => { await ev(({ ri, i, mode }) => { const C = G.Car, r = G.W.roads[ri], a = r[i], b = r[i + 1]; G.Me.mode = 'drive'; C.zoneT = {}; C.place(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1])); G.S.clock = 15.5; G.Cam.mode = mode || 0; G.Cam.dist = 10; G.Cam.pitch = 0.42; for (let k = 0; k < 15; k++) C.update(0.033, { th: 0.6, st: 0, brake: false }, true); G.Cam.snap = true; }, { ri, i, mode }); await page.waitForTimeout(900); await shot(n); };
+await step('路况：林荫道 / 盘山沥青 / 临崖碎石 / 沙湾沙地各有类型和限速，原来的土路不变（#204）', async () => {
+  const r = await ev(() => {
+    const W = G.W, at = (ri, i) => { const p = W.roads[ri][i]; const s = W.surface(p[0], p[1]); return s.type + '/' + (s.zone || '-'); }, av = W.roads[1].findIndex(p => p[0] > 20);
+    return { av: at(1, av), mtn: at(W.NR1, 60), cliff: at(W.NR1 + 1, 30), dunes: at(W.NR1 + 2, 45), camp: (() => { const s = W.surface(0, -24); return s.type + '/' + (s.zone || '-'); })(), dune0: W.surface(W.DUNE.x, W.DUNE.z).type,
+      vmax: [G.VMAX.road, G.VMAX.asphalt, G.VMAX.gravel, G.VMAX.sand], kinds: W.roadKinds.slice(W.NR1), trees: G.Roads.avenue.length };
+  });
+  expect(r.av === 'road/avenue', '林荫道 ' + r.av); expect(r.mtn === 'asphalt/mtn', '盘山 ' + r.mtn); expect(r.cliff === 'gravel/cliff', '临崖 ' + r.cliff); expect(r.dunes === 'sand/dunes', '沙湾路 ' + r.dunes);
+  expect(r.camp === 'road/-', '营地南路变了 ' + r.camp); expect(r.dune0 === 'sand', '沙湾中间不是沙地 ' + r.dune0);
+  expect(r.vmax.join() === '19,20,12,9.5', '限速 ' + r.vmax.join()); expect(r.kinds.join() === 'mtn,cliff,sand', '路种 ' + r.kinds.join()); expect(r.trees >= 12, '行道树太少 ' + r.trees);
+});
+await step('路况：上坡比平路慢、下坡比平路快；沙地同样打方向转得少（#204）', async () => {
+  const r = await ev(() => {
+    const W = G.W, C = G.Car; G.Me.mode = 'drive'; G.S.fuel = 100;
+    const run = (x, z, yaw, st, n) => { C.place(x, z, yaw); for (let k = 0; k < n; k++) C.update(0.033, { th: 1, st: st || 0, brake: false }, true); return C; };
+    const m = W.roads[W.NR1], a = m[20], b = m[21];
+    const up = run(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1]), 0, 25); const upV = up.v, upG = up.grade;
+    const down = run(b[0], b[1], Math.atan2(a[0] - b[0], a[1] - b[1]), 0, 25); const downV = down.v, downG = down.grade;
+    const flat = run(-30, -24.5, Math.PI / 2, 0, 25); const flatV = flat.v;   // 原来的平路段
+    const y0 = run(-30, -24.5, Math.PI / 2, 0, 0).yaw; run(-30, -24.5, Math.PI / 2, 1, 20); const roadTurn = Math.abs(G.angDiff(y0, C.yaw));
+    const s = W.roads[W.NR1 + 2][45], s1 = W.roads[W.NR1 + 2][46], sy = Math.atan2(s1[0] - s[0], s1[1] - s[1]); run(s[0], s[1], sy, 1, 20); const sandTurn = Math.abs(G.angDiff(sy, C.yaw));
+    return { upV, downV, flatV, upG, downG, roadTurn, sandTurn };
+  });
+  expect(r.upG > 0.03 && r.downG < -0.03, '取样点不在坡上 ' + JSON.stringify(r));
+  expect(r.upV < r.downV - 0.3, '上坡没比下坡慢 ' + JSON.stringify(r));
+  expect(r.sandTurn < r.roadTurn * 0.95, '沙地打方向没变肉 ' + JSON.stringify(r));
+});
+await step('路况：云岭山坡太陡开不上去，护栏挡住不掉下崖；人从崖下也爬不上去（#204）', async () => {
+  const r = await ev(() => {
+    const W = G.W, C = G.Car; G.Me.mode = 'drive'; G.S.fuel = 100; G.UI.toastCool = 0;
+    const leg = W.roads[W.NR1], p = leg[30], q = leg[31], ty = Math.atan2(q[0] - p[0], q[1] - p[1]), y0 = W.h(p[0], p[1]);
+    const nrm = [-(q[1] - p[1]), q[0] - p[0]], l = Math.hypot(nrm[0], nrm[1]); nrm[0] /= l; nrm[1] /= l;
+    const upSide = W.h(p[0] + nrm[0] * 7, p[1] + nrm[1] * 7) > y0 ? 1 : -1, out = {};
+    for (const sd of [1, -1]) { C.place(p[0], p[1], Math.atan2(nrm[0] * sd * upSide, nrm[1] * sd * upSide)); C.toastCool = 0; for (let k = 0; k < 120; k++) C.update(0.033, { th: 1, st: 0, brake: false }, true); out[sd > 0 ? 'up' : 'down'] = +(W.h(C.x, C.z) - y0).toFixed(2); out[sd > 0 ? 'upD' : 'downD'] = +Math.hypot(C.x - p[0], C.z - p[1]).toFixed(2); }
+    const cl = W.roads[W.NR1 + 1], c = cl[22], c1 = cl[23], cn = [-(c1[1] - c[1]), c1[0] - c[0]], cL = Math.hypot(cn[0], cn[1]), cy = W.h(c[0], c[1]), drop = W.h(c[0] + cn[0] / cL * 7, c[1] + cn[1] / cL * 7) < cy ? 1 : -1;
+    C.place(c[0], c[1], Math.atan2(cn[0] / cL * drop, cn[1] / cL * drop)); for (let k = 0; k < 120; k++) C.update(0.033, { th: 1, st: 0, brake: false }, true); out.cliff = +(W.h(C.x, C.z) - cy).toFixed(2); out.cliffDrop = +(cy - W.h(c[0] + cn[0] / cL * 7 * drop, c[1] + cn[1] / cL * 7 * drop)).toFixed(2);
+    const Me = G.Me; C.place(c[0], c[1], ty); Me.mode = 'walk'; Me.x = c[0] + cn[0] / cL * drop * 8; Me.z = c[1] + cn[1] / cL * drop * 8; const my0 = Me.groundY(Me.x, Me.z);
+    const cm = G.Cam.mode; G.Cam.mode = 1; Me.yaw = Math.atan2(-cn[0] / cL * drop, -cn[1] / cL * drop);   // 从崖下第一人称朝崖壁走
+    for (let k = 0; k < 90; k++) Me.update(0.033, { th: 1, st: 0, run: true }); out.walk = +(Me.groundY(Me.x, Me.z) - my0).toFixed(2); G.Cam.mode = cm;
+    Me.mode = 'drive'; return out;
+  });
+  expect(r.up < 1.5, '开上了陡坡 ' + JSON.stringify(r)); expect(r.down > -1.5, '冲下了陡坡 ' + JSON.stringify(r));
+  expect(r.cliffDrop > 3, '临崖路边不够陡 ' + JSON.stringify(r)); expect(r.cliff > -1, '从临崖路掉下去了 ' + JSON.stringify(r)); expect(r.walk < 2.5, '人从崖下爬上了崖壁 ' + JSON.stringify(r));
+  await page.waitForTimeout(300); await shot('60-road-steep');
+});
+await step('路况：营地能沿路网开到云岭垭口和沙湾，两枚新印章开过去就盖上（#204）', async () => {
+  const r = await ev(() => {
+    const W = G.W, pass = W.STAMPS.find(s => s.id === 'pass'), dunes = W.STAMPS.find(s => s.id === 'dunes');
+    const a = W.route(0, -20, pass.x, pass.z), b = W.route(0, -20, dunes.x, dunes.z);
+    delete G.S.stamps.pass; delete G.S.stamps.dunes; return { n: W.STAMPS.length, pass: !!pass, dunes: !!dunes, ra: a ? a.length : 0, rb: b ? b.length : 0, high: a ? Math.max(...a.map(p => W.h(p[0], p[1]))) : 0, end: a ? Math.hypot(a[a.length - 1][0] - pass.x, a[a.length - 1][1] - pass.z) : 99 };
+  });
+  expect(r.pass && r.dunes && r.n === 8, '印章 ' + JSON.stringify(r)); expect(r.ra > 40 && r.high > 9 && r.end < 6, '到垭口的路网不通 ' + JSON.stringify(r)); expect(r.rb > 40, '到沙湾的路网不通 ' + JSON.stringify(r));
+  for (const id of ['pass', 'dunes']) {
+    await ev((id) => { const s = G.W.STAMPS.find(s => s.id === id); G.Me.mode = 'drive'; G.Car.place(s.x + 1.5, s.z, 0); }, id); await page.waitForTimeout(700);
+    expect(await ev((id) => !!G.S.stamps[id], id), id + ' 印章没盖上');
+  }
+});
+await step('路况截图：林荫道、回头弯、临崖、垭口、沙湾、小地图（#204）', async () => {
+  await ev(() => { G.UI.close && G.UI.close(); });
+  const N = await ev(() => G.W.NR1), av = await ev(() => G.W.roads[1].findIndex(p => p[0] > 14));
+  await roadShot('61-road-avenue', 1, av); await roadShot('62-road-hairpin', N, 42, 2); await roadShot('63-road-cliff', N + 1, 20); await roadShot('64-road-pass', N, 118); await roadShot('65-road-dunes', N + 2, 40);
+  const ok = await ev(() => { const c = document.getElementById('mini'); return !!c && c.width > 0; }); expect(ok, '小地图没画');
+});
+
 console.log(steps.join('\n'));
 if (errors.length) console.log('页面错误：\n' + errors.join('\n'));
 await browser.close();
