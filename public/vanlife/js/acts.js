@@ -68,7 +68,7 @@
   const DEST = [['湖的北岸', 'the north shore of the lake'], ['更高的山里', 'the hills further up'], ['没去过的海边', 'a coast I’ve never seen']];
   const pick = (a) => a[rnd() * a.length | 0];
   G.teaSpot = (e) => vanPt(e, TABLE[0], TABLE[1]);
-  G.teaOk = (e) => !!(e && e.st === 'parked' && e.g && e.g.up && e.g.up.awning && !e.act && e.cx != null);
+  G.teaOk = (e) => !!(e && e.st === 'parked' && e.g && e.g.up && e.g.up.awning && !e.act && !e.rb && e.cx != null);
   // 对话：开场（倒茶）→ 此刻的天色 → 车 / 技能卡 / 路上 挑两个 → 道别。who：'them' 车友，'you' 你
   function teaLines(e, tea, from) {
     const g = e.g, clock = G.S.clock, L = [];
@@ -252,14 +252,18 @@
   let sayCool = 0;
   G.actTick = function (dt) {
     const Me = G.Me, S = G.S;
-    for (const e of G.Guests.list) e.inviteCool = Math.max(0, (e.inviteCool || 0) - dt);
+    // #187：邀请要留得住。你在附近（步行 16 m / 开车 20 m 内）时一直续着，离开后至少还留 20 秒；nearT 让露营者先别开走（game.js）
+    { const P = Me.mode === 'drive' ? G.Car : Me, R = Me.mode === 'drive' ? 20 : 16;
+      for (const e of G.Guests.list) { e.inviteCool = Math.max(0, (e.inviteCool || 0) - dt); e.invHold = Math.max(0, (e.invHold || 0) - dt);
+        if (e.invite && e.st === 'parked' && e.cx != null && Math.hypot(P.x - e.cx, P.z - e.cz) < R) { e.invHold = Math.max(e.invHold, 20); e.nearT = 1; } } }
     // 邀请：步行到 16 m 内说一句，开车进 20 m 喊你停车过来
     sayCool -= dt;
     if (!G.Act && sayCool <= 0) for (const e of G.Guests.list) {
       if (!e.invite || e.st !== 'parked' || e.cx == null || e.inviteCool > 0) continue;
       const P = Me.mode === 'drive' ? G.Car : Me, d = Math.hypot(P.x - e.cx, P.z - e.cz);
-      if (Me.mode === 'drive' ? d < 20 && !e.calledCar : d < 16) { if (Me.mode === 'drive') e.calledCar = 1; sayCool = 15; e.wave = 2.2;
-        G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], Me.mode === 'drive' ? tt('停好车过来呀', 'Park and come over!') : tt('来呀，一起', 'Come join me'), 2); break; }
+      // #187：步行时只在底部确实挂着这位露营者的 E 提示时才开口，免得「来呀，一起」却没有 E 可按；气泡多停一会儿，隔 9 秒再招呼一次
+      if (Me.mode === 'drive' ? d < 20 && !e.calledCar : d < 16 && (G.UI.prompts || []).some(p => p.inv === e)) { if (Me.mode === 'drive') e.calledCar = 1; sayCool = Me.mode === 'drive' ? 15 : 9; e.wave = 3.6;
+        G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], Me.mode === 'drive' ? tt('停好车过来呀', 'Park and come over!') : tt('来呀，一起', 'Come join me'), 3.6); break; }
     }
     const A = G.Act; if (!A) return;
     const e = A.e; A.t += dt;
@@ -284,9 +288,9 @@
       if (A.t < dt * 1.5) {
         if (Me.sitAt && Me.sitAt.act) Me.stand();
         e.wave = 2.4;
-        if (A.tea) { if (A.noted) G.UI.toast(tt('记进路书 · ', 'In the logbook · ') + G.say('tea', A.note), 'story');
+        if (A.tea) { if (A.noted) G.UI.toastMerge('log', tt('记进路书 · ', 'In the logbook · '), G.say('tea', A.note), tt('', ' '));
           if (A.noted && !S.teaPhoto && !G.snapReq) { S.teaPhoto = S.day; G.snapDuo = { ax: Me.x, az: Me.z, bx: e.hx, bz: e.hz }; G.takePhoto('phTea', A.note); } }
-        else { G.UI.toast(tt('记进路书 · ', 'In the logbook · ') + G.say('why', e.story), 'story');
+        else { G.UI.toastMerge('log', tt('记进路书 · ', 'In the logbook · '), G.say('why', e.story), tt('', ' '));   // #187：同时的几条并成一条
         const mr = S.metRules = S.metRules || {}, rid = G.RULES[A.r].id + (G.RULES[A.r].one || '');
         if (!mr[rid] && !G.snapReq) { mr[rid] = S.day; G.snapDuo = { ax: Me.x, az: Me.z, bx: e.hx, bz: e.hz }; G.takePhoto('phMeet', e.story); } }
       }
@@ -298,7 +302,7 @@
     }
   };
 
-  // 提示：邀请（4.5 m 内按 E）和落点（2 m 内按 E）
+  // 提示：邀请（16 m 内按 E，和露营者开口招呼的距离一致；4.5 m 外排在别的就近互动后面，#187）和落点（2 m 内按 E）
   G.actPrompts = function (cand) {
     const Me = G.Me, A = G.Act;
     if (A) { if (A.ph === 'gather' && !A.placed) { const d = Math.hypot(A.pm.x - Me.x, A.pm.z - Me.z); if (d < 2) cand.push([d - 3, { k: 'E', t: A.take, s: tt('就位', 'Here'), fn: () => G.actTake() }]); } return; }
@@ -307,7 +311,7 @@
       if (G.teaOk(e) && !(e.invite && !(e.inviteCool > 0))) { const tp = G.teaSpot(e), d = Math.hypot(tp[0] - Me.x, tp[1] - Me.z); if (d < 2.3) cand.push([d - 1.5, { k: 'E', t: tt('和 ' + G.nm(e.g.name) + ' 坐下喝杯茶', 'Sit down for tea with ' + G.nm(e.g.name)), s: tt('喝茶', 'Tea'), fn: () => G.teaStart(e) }]); }
       if (!e.invite || e.st !== 'parked' || e.cx == null || e.inviteCool > 0) continue;
       if (G.RULES[e.invite.r].id === 'A4' && e.invite.c === 4 && !(G.W.inCamp(G.Car.x, G.Car.z) && Math.abs(G.Car.v) < 0.4)) continue;
-      const d = Math.hypot(e.cx - Me.x, e.cz - Me.z); if (d < 4.5) cand.push([d - 1.2, { k: 'E', t: verb({ e, r: e.invite.r, c: e.invite.c }), s: tt('一起', 'Join'), fn: () => G.actStart(e) }]);
+      const d = Math.hypot(e.cx - Me.x, e.cz - Me.z); if (d < 16) cand.push([d < 4.5 ? d - 1.2 : 3.3 + d * 0.01, { k: 'E', t: verb({ e, r: e.invite.r, c: e.invite.c }), s: tt('一起', 'Join'), inv: e, fn: () => G.actStart(e) }]);
     }
   };
 

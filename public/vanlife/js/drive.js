@@ -295,15 +295,16 @@
     },
     // 招手（#141）：13 米内停着的露营者都会回应；每次成功都记进路书并给一句提示，没人时说清楚为什么不算
     doWave() {
-      if (this.wave > 0.4) return; this.wave = 1.6; const names = []; G.S.stats.waves = (G.S.stats.waves || 0) + 1;
+      if (this.wave > 0.4 || this.mode === 'ride') return; this.wave = 1.6; const names = []; G.S.stats.waves = (G.S.stats.waves || 0) + 1;
       G.UI.say('driver', [tt('嗨～', 'Hi~'), tt('你好呀', 'Hello!'), tt('这边这边', 'Over here!')][rnd() * 3 | 0], 1.2);
       for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) { e.wave = 2.2; e.greeted = true; names.push(e.g.name); G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], [tt('你好呀', 'Hello!'), tt('嗨', 'Hi'), tt('来啦', 'You made it'), tt('晚上好', 'Good evening')][rnd() * 4 | 0], 1.6); }
+      const hail = G.Ride.hail(names);   // #178：朝开着的观光车招手 = 想搭车；一次招手还是只记一次
       if (names.length) { G.S.stats.greets++; G.ev('greet'); G.A.play('chime'); G.UI.toast(tt('向 ', 'You waved at ') + names.join(tt('、', ', ')) + tt(' 招了招手（路书里记了第 ', ' (wave no. ') + G.S.stats.greets + tt(' 次）', ' in the logbook)')); G.UI.dirty = true; }
-      else G.UI.toast(tt('附近没有停好的露营者。走到 13 米内再招手。', 'No parked campers nearby. Get within 13 m and wave again.'));
+      else if (!hail) G.UI.toast(tt('附近没有停好的露营者。走到 13 米内再招手。', 'No parked campers nearby. Get within 13 m and wave again.'));
     },
     // #158：长按 F 打开表情轮。表情只是动作和气泡，附近的露营者会回应，不影响收入
     emote(k) {
-      const E = G.EMOTES.find(e => e.k === k); if (!E || this.mode === 'drive' || this.tr) return;
+      const E = G.EMOTES.find(e => e.k === k); if (!E || this.mode === 'drive' || this.mode === 'ride' || this.tr) return;
       if (k === 'wave') { this.doWave(); return; }
       if (this.mode === 'sit') this.stand();
       this.emo = { k, t: E.dur, dur: E.dur }; G.UI.say('driver', E.say, 1.6); G.A.play(k === 'laugh' || k === 'jump' ? 'chime' : 'pop');
@@ -313,6 +314,7 @@
     update(dt, inp) {
       if (this.tr && this.trTick(dt, inp)) { this.t += dt; this.wave = Math.max(0, this.wave - dt); return; }
       if (this.mode === 'drive') return;
+      if (this.mode === 'ride') { this.t += dt; this.sp = 0; this.wave = 0; this.eyeT -= dt; if (this.eyeT < 0) { this.blink = 0.13; this.eyeT = 2 + rnd() * 3; } this.blink -= dt; return; }   // 坐在别人的副驾上：位置由 ride.js 每帧同步
       this.t += dt; if (this.emo) { const e = this.emo; e.t -= dt; if (e.rit) { this.ritFx(e, dt); if (e.t <= 0) G.A.play(e.k === 'drain' ? 'pop' : 'chime'); } if (e.t <= 0 || Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.emo = null; } this.wave = Math.max(0, this.wave - dt); this.hop = Math.max(0, (this.hop || 0) - dt);
       this.eyeT -= dt; if (this.eyeT < 0) { this.blink = 0.13; this.eyeT = 2 + rnd() * 3; } this.blink -= dt;
       if (this.mode === 'sit') { this.sp = 0; this.y = this.groundY(this.x, this.z); if (Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.stand(); return; }
@@ -392,6 +394,7 @@
       if (this.mode !== 1) { this.saved = { yaw: this.yaw, off: this.off, pitch: this.pitch, dist: this.dist, foot }; this.mode = 1; this.look = 0; this.lookP = 0; }
       else { this.mode = 0; const v = this.saved; if (v) { this.off = v.off; this.pitch = v.pitch; this.dist = v.dist; if (foot && v.foot) this.yaw = v.yaw; } this.saved = null; }   // 回到跟随：恢复之前拖好的角度
       this.snap = true;
+      if (Me.mode === 'ride') { G.UI.toast(this.mode ? tt('视角：副驾第一人称（拖动画面左右看；再按 V 回到跟随）', 'View: first person from the passenger seat (drag to look around; press V again for follow)') : tt('视角：跟随（看着载你的这辆车）', 'View: follow (watching the van you are riding in)')); return; }
       G.UI.toast(this.mode ? (foot ? tt('视角：第一人称（A / D 转身，拖动画面左右看；再按 V 回到跟随）', 'View: first person (A / D to turn, drag to look around; press V again for follow)') : tt('视角：驾驶位第一人称（再按 V 回到跟随）', 'View: first person from the driver’s seat (press V again for follow)')) : (foot ? tt('视角：跟随（拖动画面可以绕着人看）', 'View: follow (drag to look around)') : tt('视角：跟随（拖动画面可以绕着车看）', 'View: follow (drag to look around the van)')));
     },
     drag(dx, dy) {
@@ -415,6 +418,11 @@
         const b = C.rs.bodyM, kick = clamp(C.aLong, -9, 9) * 0.012; this.ck = damp(this.ck || 0, kick, 7, dt);
         pos = M.tp(b, 0.3, 2.02 - this.ck * 0.4, 0.22 - this.ck); tgt = M.tp(b, 0.36 + C.steer * 2.2, 1.12 + this.ck * 1.5, 9); fov = 1.02 + Math.abs(C.v) * 0.005 + (C.boost || 0) * 0.12; near = 0.05;
         this.pos = pos; this.target = tgt; this.focus = [C.x, C.rootY, C.z];
+      } else if (this.mode === 1 && Me.mode === 'ride' && G.Ride.on && G.Ride.on.bodyM) {
+        // 副驾第一人称（#178）：镜像驾驶位机位，没有方向盘项；拖动左右看
+        const b = G.Ride.on.bodyM, lk = this.look || 0, lp = this.lookP || 0;
+        pos = M.tp(b, -0.3, 2.02, 0.22); tgt = M.tp(b, -0.3 + Math.sin(lk) * 9, 1.12 + lp * 9, 0.22 + Math.cos(lk) * 9); fov = 1.02; near = 0.05;
+        this.pos = pos; this.target = tgt; this.focus = [Me.x, Me.y, Me.z];
       } else if (this.mode === 1 && !driving) {
         // 人物第一人称：眼睛在后脑勺稍后一点，朝脸的方向看；坐着时拖动只转头，起身后回正
         if (Me.mode !== 'sit') this.look = damp(this.look || 0, 0, 3, dt);
@@ -424,14 +432,15 @@
         fov = 1.08 + Me.sp * 0.01 + (Me.running || 0) * 0.06; near = 0.05;
         this.pos = pos.slice(); this.target = tgt.slice(); this.focus = [Me.x, Me.y + 1.0, Me.z];
       } else {
-        const iso = this.mode === 2;
+        const iso = this.mode === 2, riding = Me.mode === 'ride' && !!G.Ride.on;
+        if (riding && !iso) this.yaw += G.angDiff(this.yaw, G.Ride.on.yaw + this.off) * (this.snap ? 1 : 1 - Math.exp(-2.8 * dt));   // 搭车时镜头跟在那辆车后面
         if (driving) { const want = iso ? 0.8 + this.off : C.yaw + this.off; this.yaw += G.angDiff(this.yaw, want) * (this.snap ? 1 : 1 - Math.exp(-(iso ? 6 : 2.8) * dt)); }
         const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
         const la = iso ? 0 : 1.0 + Math.max(0, C.v) * 0.16; const P = driving ? [C.x + Math.sin(C.yaw) * la, C.rootY + 1.5, C.z + Math.cos(C.yaw) * la] : [Me.x, Me.y + 1.0, Me.z];
         const pitch = iso ? Math.max(this.pitch, 0.78) : this.pitch;
         const asp = G.R.canvas.clientWidth / Math.max(1, G.R.canvas.clientHeight), ak = G.clamp(1.2 / asp, 1, 1.8);
         this.pull = damp(this.pull || 0, driving ? clamp(C.aLong, -10, 9) * 0.32 : clamp(Me.acc || 0, -12, 10) * 0.12 + Me.sp * 0.22, 4, dt);
-        const dist = (iso ? this.dist * 2.2 : driving ? this.dist + Math.abs(C.v) * 0.1 + this.pull : this.dist * 0.6 + this.pull) * ak;
+        const dist = (iso ? this.dist * 2.2 : driving ? this.dist + Math.abs(C.v) * 0.1 + this.pull : this.dist * (riding ? 0.9 : 0.6) + this.pull) * ak;
         fov = iso ? 0.5 : 0.9 + (driving ? Math.abs(C.v) * 0.011 + (C.boost || 0) * 0.14 : Me.sp * 0.012 + (Me.running || 0) * 0.08);
         const want = [P[0] - sn * Math.cos(pitch) * dist, P[1] + Math.sin(pitch) * dist, P[2] - cs * Math.cos(pitch) * dist];
         const k = this.snap ? 1 : 1 - Math.exp(-(driving ? 6 : 9) * dt);

@@ -1211,6 +1211,14 @@ if (DEV) {
         player.setLights(playerLights);
       }
     },
+    /** 湖面探针截图（PNG data URL），见 CampScene.lakeShot */
+    lakeShot(time: number | null, show = true, at: 'lakeside' | 'northPortrait' = 'lakeside'): string {
+      return view.lakeShot(time, show, at).toDataURL('image/png');
+    },
+    /** 湖面波纹 uniform 当前值：smoke 用它确认正常帧循环在推进湖面时间 */
+    lakeTime(): number {
+      return view.lakeTime();
+    },
     setTimeScale(v: number) {
       timeScale = v;
     },

@@ -34,7 +34,16 @@ export function takeSnapshot<S extends { fog: unknown }, C, K extends Snap2D>(
   shotCamera: C,
   w: number,
   h: number,
-  { fog = true, labels: showLabels = true }: { fog?: boolean; labels?: boolean } = {},
+  {
+    fog = true,
+    labels: showLabels = true,
+    restore,
+  }: {
+    fog?: boolean;
+    labels?: boolean;
+    /** 调用方截图前改过的场景状态（如湖面探针的相位与可见性）：在主相机重绘之前恢复，主画布不留探针状态 */
+    restore?: () => void;
+  } = {},
 ): K {
   const { renderer, scene } = deps;
   const v = { x: 0, y: 0, set(x: number, y: number) { this.x = x; this.y = y; return this; } };
@@ -59,9 +68,13 @@ export function takeSnapshot<S extends { fog: unknown }, C, K extends Snap2D>(
   } finally {
     scene.fog = sceneFog;
     for (const s of hidden) s.visible = true;
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(sw, sh, false);
-    renderer.render(scene, deps.mainCamera);
+    try {
+      restore?.();
+    } finally {
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(sw, sh, false);
+      renderer.render(scene, deps.mainCamera);
+    }
   }
   return out;
 }
