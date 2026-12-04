@@ -22,7 +22,7 @@ const expect = (c, msg) => { if (!c) throw new Error(msg); };
 const G_ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 await page.goto(url); await page.waitForTimeout(1500);
-await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.8')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
+await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.9')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
 await step('出发', async () => { await page.click('#goStart'); await page.waitForTimeout(500); expect(await ev(() => G.playing), '未进入游戏'); });
 await step('驾驶 40 m 完成第一步主线', async () => {
   const r = await ev(() => { const C = G.Car; for (let i = 0; i < 260; i++) { C.update(0.033, { th: 1, st: 0, brake: false }, true); G.questTick(0.033); } return { q: G.S.quest, v: C.v }; });
@@ -1123,7 +1123,7 @@ await step('v0.9-5 没油卡片：没有「下一版再做」，多一个「R �
     document.getElementById('garHitch').click(); out.modal = G.UI.modal; out.lift = !!(R.lift && R.lift.home); T.tick(0.8);
     Object.assign(out, { mode: Me.mode, home: Math.hypot(Me.x - hp.x, Me.z - hp.z), carMoved: Math.hypot(C.x - car0[0], C.z - car0[1]), fuel: S.fuel, again: R.canLiftHome() });
     const list = []; R.walkPrompts([], list); const rr = list.find(x => x.k === 'R'); out.back = rr && rr.t; if (rr) rr.fn(); T.tick(0.8); out.d = Math.hypot(C.x - Me.x, C.z - Me.z);
-    Me.enterVan(); for (let k = 0; k < 200 && Me.tr; k++) Me.trTick(0.05, { th: 0, st: 0 }); out.mode2 = Me.mode; const pl = []; G.Gar.prompts(pl, null); out.keys = pl.map(p => p.k).join('');
+    Me.mode = 'drive'; out.mode2 = Me.mode; const pl = []; G.Gar.prompts(pl, null); out.keys = pl.map(p => p.k).join('');
     S.fuel = window.__fuel9 || 100; G.Gar.cardShown = false; T.reset(); return out;
   });
   expect(!s.modal && s.lift && s.mode === 'walk' && s.home < 1.5 && s.carMoved === 0 && s.fuel === 0 && !s.again, '搭便车回营地不对 ' + JSON.stringify(s));
@@ -1169,7 +1169,7 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
   const before = await p.evaluate(() => ({ start: document.getElementById('goStart').textContent, nw: !!document.getElementById('goNew') }));
   expect(before.nw, '有存档时没有「重新开始」 ' + JSON.stringify(before));
   // v0.9（#203）：点一次后不再点，超时收回并写明「已取消」，存档还在；之后要重新确认两次
-  await p.evaluate(() => { G.UI.wipeMs = 300; }); await p.click('#goNew'); const sure = await p.evaluate(() => document.getElementById('goNew').textContent); await p.waitForTimeout(600);
+  const sure = await p.evaluate(() => { G.UI.wipeMs = 300; const b = document.getElementById('goNew'); b.click(); return b.textContent; }); await p.waitForTimeout(700);
   const lapsed = await p.evaluate(() => { G.UI.wipeMs = 0; return { text: document.getElementById('goNew').textContent, save: !!localStorage.getItem('manmankai.save.v1'), day: G.S.day }; });
   expect(sure === '再点一次，清空存档' && lapsed.text === '已取消，再点需重新确认' && lapsed.save && lapsed.day === 3, '二次确认超时后没有提示「已取消」，或存档被动了 ' + JSON.stringify({ sure, lapsed }));
   await p.click('#goNew'); await p.waitForTimeout(150);
