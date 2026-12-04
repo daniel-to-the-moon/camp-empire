@@ -1,13 +1,14 @@
-/* Vanilo · 声音：全部用 WebAudio 现场合成，没有音频文件 */
+/* Vanilo · 声音：其余用 WebAudio 现场合成。喇叭播放入库采样（署名见 assets/LEDGER.md） */
 'use strict';
 (function () {
   const A = G.A = {
-    ctx: null, on: true, eng: null, noteT: 0, chirpT: 3,
+    ctx: null, on: true, eng: null, noteT: 0, chirpT: 3, hornBuf: null, hornLoading: null, hornQueued: false,
     init() {
       if (this.ctx) return;
       try {
         const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
         const c = this.ctx = new AC(); this.master = c.createGain(); this.master.gain.value = G.S.mute ? 0 : 0.8; this.master.connect(c.destination);
+        this.loadHorn();
         // 发动机：两只略失谐的振荡器过低通
         const o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
         o1.type = 'sawtooth'; o2.type = 'triangle'; f.type = 'lowpass'; f.frequency.value = 240; g.gain.value = 0;
@@ -31,11 +32,36 @@
       s.buffer = this.noiseBuf; f.type = 'lowpass'; f.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
     },
+    // 原文件未转码。增益 1：采样峰值已接近满幅，再乘 master 0.8，不削波。
+    loadHorn() {
+      if (this.hornBuf || this.hornLoading || !this.ctx) return this.hornLoading;
+      const c = this.ctx;
+      this.hornLoading = fetch('audio/81173__mkoenig__horn-honk.wav').then((r) => {
+        if (!r.ok) throw new Error('horn'); return r.arrayBuffer();
+      }).then((b) => c.decodeAudioData(b)).then((buf) => { this.hornBuf = buf; return buf; }).catch(() => { this.hornLoading = null; return null; });
+      return this.hornLoading;
+    },
+    playHorn() {
+      const start = (buf) => {
+        try {
+          const c = this.ctx; if (!buf || !c) return;
+          if (c.state === 'suspended') c.resume();
+          const s = c.createBufferSource(), g = c.createGain();
+          g.gain.value = 1; s.buffer = buf; s.connect(g); g.connect(this.master); s.start();
+        } catch (e) { /* 忽略 */ }
+      };
+      if (this.hornBuf) { start(this.hornBuf); return; }
+      if (this.hornQueued) return;
+      this.hornQueued = true;
+      const p = this.loadHorn();
+      if (!p) { this.hornQueued = false; return; }
+      p.then((buf) => { this.hornQueued = false; start(buf); });
+    },
     play(name) {
       if (!this.ctx) return;
       try {
         switch (name) {
-          case 'horn': this.tone(466, 0.16, 'square', 0.07); this.tone(587, 0.16, 'square', 0.06); this.tone(466, 0.22, 'square', 0.07, 0.2); this.tone(587, 0.22, 'square', 0.06, 0.2); break;
+          case 'horn': this.playHorn(); break;
           case 'doorOpen': this.tone(1250, 0.035, 'square', 0.025); this.noise(0.07, 2600, 0.07); break;   // 门锁“咔”
           case 'doorShut': this.noise(0.16, 420, 0.42); this.tone(105, 0.15, 'sine', 0.2, 0, 62); break;     // 关门“砰”
           case 'tick': this.tone(1400, 0.03, 'square', 0.02); break;
