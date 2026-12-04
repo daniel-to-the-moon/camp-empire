@@ -159,7 +159,7 @@
     window.addEventListener('pagehide', () => G.save());
   }
   function readInput() {
-    if (G.UI.modal || !G.playing) { inp.th = inp.st = 0; inp.brake = false; inp.run = false; return; }
+    if (G.UI.modal || !G.playing || G.Cam.inside) { inp.th = inp.st = 0; inp.brake = false; inp.run = false; return; }
     let th = (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0), st = (keys.a || keys.ArrowLeft ? 1 : 0) - (keys.d || keys.ArrowRight ? 1 : 0);
     if (stick.on) { const dz = (v) => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82; th = -dz(stick.y); st = -dz(stick.x); }
     inp.th = th; inp.st = st; inp.brake = !!keys[' ']; inp.run = !!keys.Shift || !!stick.boost;
@@ -207,7 +207,7 @@
       const cand = [];
       const dv = Math.hypot(C.x - Me.x, C.z - Me.z); if (dv < 3.4) cand.push([dv - 0.8, { k: 'E', t: tt('上车', 'Get in'), s: tt('上车', 'In'), fn: () => { Me.enterVan(); G.Cam.off = 0; } }]);
       // 中门：站在滑门外（车身本地 lx −1.45、lz −0.2）1.1 m 内，E 先开水电面板，排在「上车」前面
-      { const c = Math.cos(C.yaw), s = Math.sin(C.yaw), dd = Math.hypot(C.x - 1.45 * c - 0.2 * s - Me.x, C.z + 1.45 * s - 0.2 * c - Me.z); if (dd < 1.1) cand.push([dd - 1, { k: 'E', t: tt('拉开中门看看水电', 'Slide the door open: water and power'), s: tt('水电', 'Water'), fn: () => { G.A.play('pop'); G.UI.openRV(); } }]); }
+      { const c = Math.cos(C.yaw), s = Math.sin(C.yaw), dd = Math.hypot(C.x - 1.45 * c - 0.2 * s - Me.x, C.z + 1.45 * s - 0.2 * c - Me.z); if (dd < 1.1) cand.push([dd - 1, { k: 'E', t: tt('拉开中门进车里', 'Slide the door open and step in'), s: tt('中门', 'Door'), fn: () => G.rvEnter() }]); }
       const dk = Math.hypot(W.HOOK.x - Me.x, W.HOOK.z - Me.z); if (dk < 2.2) cand.push([dk - 2, hookPrompt()]);
       const df = Math.hypot(W.FIRE.x - Me.x, W.FIRE.z - Me.z);
       if (df < 4.2) { if (!G.fireLit()) cand.push([df - 1.5, { k: 'E', t: tt('生火（用 3 捆柴，现有 ', 'Light a fire (uses 3 bundles, you have ') + S.wood + tt('）', ')'), s: tt('生火', 'Light fire'), fn: () => G.lightFire() }]); else cand.push([df - 1.5, { k: 'E', t: tt('在火边坐下', 'Sit by the fire'), s: tt('坐下', 'Sit'), fn: () => Me.sit(W.SEAT) }]); }
@@ -222,7 +222,7 @@
       if (hl && (hl.st === 'touring' || hl.st === 'returning')) list.push({ k: 'F', t: tt('招手搭车', 'Wave for a ride'), fn: () => Me.doWave() });
       else if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), fn: () => Me.doWave() });
     }
-    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() || G.Ride.lift ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
+    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() || G.Cam.inside ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
   }
 
   /* ---------- 场景里会动的东西 ---------- */
@@ -302,7 +302,8 @@
     if (G.playing) G.Gar.tick(dt, live);   // #191：拖车、师傅、淡出淡入
     if (!driving) Me.update(dt, inp);
     // 水电（#177）：只有充电随时间走；接着电时车一动就自动拔线，不罚
-    if (live) G.rvTick(dt / G.GAME_HOUR);
+    if (live) { G.rvTick(dt / G.GAME_HOUR); G.rvAutoLamp(); }
+    if (G.playing) G.rvInsideTick(dt);   // 车厢里（#186）：开门后打开面板、洗澡做饭的几秒演出
     if (G.playing && S.rv.plug && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
     if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
     G.Dash.update(dt, driving && G.playing);

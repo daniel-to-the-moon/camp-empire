@@ -526,18 +526,44 @@
   G.rvFill = function (shop) { G.rvLog(shop ? 'tap' : 'fill'); G.S.rv.fresh = G.RV.FRESH; G.UI.dirty = true; if (!shop) rvCheck(); };
   G.rvDrain = function () { G.rvLog('drain'); G.S.rv.grey = 0; G.UI.dirty = true; rvCheck(); };
   G.rvUnplug = function () { const r = G.S.rv; if (!r.plug) return; r.plug = false; G.UI.toast(tt('电缆收好了。', 'Cable stowed.')); G.A.play('pop'); G.UI.dirty = true; };
-  // 面板里的三个动作：按钮永不禁用，到头了只换文案
+  /* 水电用在「事」上（#186）：不再有「洗杯子 / 烧水 / 开灯」这种直接花水电的按钮。
+     车厢里：洗个热水澡、在小厨台煮点热的；游戏里：火塘边煮咖啡（技能卡演出）用壶里的清水，天黑后车里的暖灯自己亮、一晚算一次。
+     都永不卡人：见底了换个做法、换句文案，数值停在边界。G.rvLast 记最近一次用了多少，车厢面板里给玩家看。 */
+  G.rvLast = null;
+  const rvSpend = (k, dF, dG, dB) => { const r = G.S.rv, f = r.fresh, g = r.grey, b = r.batt, o = G.rvUse(dF, dG, dB); G.rvLast = { k, f: r.fresh - f, g: r.grey - g, b: r.batt - b, d: G.S.day, h: G.S.clock }; return o; };
   G.rvAct = function (k) {
-    const r = G.S.rv; let t;
-    if (k === 'wash') { const o = G.rvUse(-3, 3, 0); t = o.full ? tt('灰水箱满了，这盆先留着明天倒。', 'The grey tank is full; this basin can wait until tomorrow.') : o.dry ? tt('杯子洗好了，用的是随车那桶备用水。', 'Cups washed, with the spare jug of water you always carry.') : tt('杯子洗好了，倒扣在窗台上晾着。', 'Cups washed and turned upside down on the sill to dry.'); G.A.play('splash'); }
-    else if (k === 'kettle') { const o = G.rvUse(-1, 0, -2); t = o.flat ? tt('电不够了，用火塘的余火烧了一壶。', 'Not enough power, so the kettle went on the fire pit’s embers.') : o.dry ? tt('水开了，用的是随车那桶备用水。', 'The kettle boiled, using the spare jug of water.') : tt('水开了，壶嘴冒着白气。', 'The kettle has boiled; steam curls from the spout.'); G.A.play('chime'); }
-    else if (k === 'lamp') {
-      if (G.rvLampOn()) t = tt('今晚的灯已经开着了。', 'Tonight’s lamp is already on.');
-      else if (r.batt < 4) { r.lampDay = G.rvNight(); r.lampK = 0.35; t = tt('点了一盏蜡烛灯，小小一团暖光。', 'Lit a candle lantern: a small pool of warm light.'); }
-      else { G.rvUse(0, 0, -4); r.lampDay = G.rvNight(); r.lampK = 1; t = tt('暖灯开上了，今晚车里亮堂堂的。', 'The warm lamp is on; the van will be cosy tonight.'); }
-      G.A.play('pop');
+    let t;
+    if (k === 'shower') { const o = rvSpend(k, -12, 12, -2); t = o.dry ? tt('水箱见底了，用随车那桶水擦了把澡，也挺清爽。', 'The tank ran dry, so you washed down with the spare jug. Still refreshing.') : o.full ? tt('洗完了。灰水箱满了，下回到家位记得倒一倒。', 'All clean. The grey tank is full; empty it next time you are home.') : o.flat ? tt('电不够烧热水，冲了个凉，一下就醒了。', 'Not enough power to heat the water, so a cold rinse. Wide awake now.') : tt('洗了个热水澡，头发还冒着热气。', 'A hot shower. Your hair is still steaming.'); G.A.play('splash'); }
+    else if (k === 'cook') { const o = rvSpend(k, -2, 1, -3); t = o.flat ? tt('电不够，换卡式炉煮了碗面，一样香。', 'Not enough power, so the gas stove did the noodles. Just as good.') : o.dry ? tt('用随车那桶水煮了碗面。', 'Noodles, cooked with the spare jug.') : tt('煮了一碗热汤面，车里都是香味。', 'A bowl of hot noodle soup. The whole van smells of it.'); G.A.play('chime'); }
+    else if (k === 'coffee') { rvSpend(k, -1, 1, 0); }   // 火塘边煮咖啡：壶里的水从车上接，洗杯子的水进灰水；不出通知，演出本身就是反馈
+    else if (k === 'lamp') {   // 天黑自动：一晚只算一次，电不够就是蜡烛灯
+      const r = G.S.rv; if (G.rvLampOn()) return null;
+      if (r.batt < 4) { r.lampDay = G.rvNight(); r.lampK = 0.35; t = tt('天黑了，电不多，车里点了一盏蜡烛灯。', 'Night has fallen. Power is low, so a candle lantern glows in the van.'); }
+      else { rvSpend(k, 0, 0, -4); r.lampDay = G.rvNight(); r.lampK = 1; t = tt('天黑了，车里的暖灯亮了。', 'Night has fallen; the warm lamp in the van is on.'); }
     }
     G.UI.dirty = true; if (t) G.UI.toast(t); return t;
+  };
+  // 天黑后人在车边（50 m 内）或在车上，车里的暖灯自己亮
+  G.rvAutoLamp = function () { const C = G.Car, Me = G.Me; if (!G.isNight() || G.rvLampOn()) return; if (Me.mode === 'drive' || Math.hypot(C.x - Me.x, C.z - Me.z) < 50) G.rvAct('lamp'); };
+
+  /* 开中门进车厢（#186）：门滑开、镜头进车里，面板在车厢画面上打开；关面板就下车、关门 */
+  G.rvIn = null;
+  G.rvEnter = function () {
+    const C = G.Car; if (G.Cam.inside) return;
+    C.openSlide(); G.Cam.inside = 1; document.body.classList.add('invan'); G.Cam.look = 0; G.Cam.lookP = 0; G.rvIn = { t: 0, open: 0.4, busy: null };
+  };
+  G.rvLeave = function () { document.body.classList.remove('invan'); if (!G.Cam.inside) return; G.Cam.inside = 0; G.Cam.snap = true; G.Car.closeSlide(); G.rvIn = null; };
+  // 车厢里做一件事：面板先收起，看着它做完（几秒），读数更新后面板再打开
+  G.rvDo = function (k) { if (!G.rvIn) { G.rvAct(k); if (G.UI.modal === 'rv') G.UI.openRV(); return; } if (G.rvIn.busy) return; G.UI.close(true); G.rvIn.busy = { k, t: 0, dur: k === 'shower' ? 3.2 : 2.4 }; G.A.play(k === 'shower' ? 'splash' : 'pop'); };
+  const STEAM = { shower: [-0.24, 1.75, -1.08], cook: [0.62, 1.55, -0.2] };   // 淋浴的水汽从帘子外沿往上冒
+  G.rvInsideTick = function (dt) {
+    const I = G.rvIn; if (!I) return; I.t += dt;
+    if (I.open && I.t >= I.open) { I.open = 0; G.UI.openRV(); }
+    const B = I.busy, b = G.Car.rs && G.Car.rs.bodyM; if (!B) return; B.t += dt;
+    if (b && Math.random() < dt * (B.k === 'shower' ? 16 : 8)) { const sp = STEAM[B.k], p = G.M.tp(b, sp[0] + (Math.random() - 0.5) * 0.3, sp[1], sp[2] + (Math.random() - 0.5) * 0.2);
+      G.P.spawn({ x: p[0], y: p[1], z: p[2], vx: (Math.random() - 0.5) * 0.15, vy: 0.22, vz: (Math.random() - 0.5) * 0.15, life: 1.3, s0: 0.08, s1: 0.3, col: [1, 1, 1], a: 0.4, drag: 0.6 }); }
+    if (B.k === 'shower' && ((B.t * 3) | 0) !== ((B.t - dt) * 3 | 0)) G.A.play('splash');
+    if (B.t >= B.dur) { I.busy = null; G.rvAct(B.k); G.UI.openRV(); }
   };
   // 把一段现实时间折成游戏内分钟并回放营地（最多 48 小时）。关掉再开、切到后台再回来都走这里
   G.catchUp = function (sec) {
