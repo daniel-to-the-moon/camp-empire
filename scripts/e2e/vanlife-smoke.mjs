@@ -69,7 +69,7 @@ await step('存档写入', async () => { expect(await ev(() => { G.save(); retur
     expect(agent.scenes.length >= 5, '场景不到 5 个');
     const bad = [];
     for (const s of agent.scenes) {
-      if (s.id !== 'dusk-camp') await open('?scene=' + s.id);
+      await open('?scene=' + s.id);
       const r = await p.evaluate(async (id) => {
         const d = await (await fetch('scenes/' + id + '.json', { cache: 'no-cache' })).json(), sn = G.Scene.snap || {}, P = G.PLACES()[d.place], [h, m] = d.time.split(':').map(Number);
         return { st: G.Scene.status, err: G.Scene.errors, sandbox: G.SANDBOX, playing: G.playing, bar: (document.getElementById('sceneMsg') || {}).textContent || '', btn: !!document.getElementById('sceneHome'),
