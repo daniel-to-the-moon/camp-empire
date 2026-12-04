@@ -37,6 +37,77 @@ await step('下车、收取铁皮罐', async () => {
   expect(r.mode === 'walk', '没下车'); expect(r.d === 120, '收取金额不对 ' + r.d); await page.waitForTimeout(400); await shot('05-onfoot');
 });
 await step('存档写入', async () => { expect(await ev(() => { G.save(); return !!localStorage.getItem('manmankai.save.v1'); }), '无存档'); });
+// —— #159 第一步：场景链接 ?scene=、导航链接 ?nav=、agent.json（独立的浏览器上下文，不影响上面这局）——
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' }), p = await ctx.newPage(), KEY = 'manmankai.save.v1';
+  p.on('pageerror', (e) => errors.push(`pageerror(场景): ${e.message}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console.error(场景): ${m.text()}`); });
+  await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  await p.route('**/scenes/broken.json', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ id: 'broken', place: 'moon', time: '25:00' }) }));
+  const open = async (q) => { await p.goto(url + q); await p.waitForFunction(() => typeof G !== 'undefined' && G.Scene && G.Scene.status !== 'loading', null, { timeout: 30000 }); };
+  const saved = () => p.evaluate((k) => localStorage.getItem(k), KEY);
+  let raw = null;
+  await step('场景（#159）：先有一份正式存档', async () => {
+    await open(''); await p.click('#goStart'); await p.waitForTimeout(300);
+    await p.evaluate(() => { Object.assign(G.S, { day: 4, gold: 1234, clock: 9.5 }); G.S.stamps.lake = 2; G.save(); });
+  });
+  await step('场景（#159）：agent.json 与 G.PLACES / G.GUIDE / G.UPGRADES 同步，每个场景按 JSON 摆好、顶部有「不会存档」条', async () => {
+    await open('?scene=dusk-camp'); raw = await saved();
+    expect(raw && JSON.parse(raw).gold === 1234, '正式存档没写进去 ' + raw);
+    const agent = await p.evaluate(async () => (await fetch('agent.json', { cache: 'no-cache' })).json());
+    const sync = await p.evaluate((a) => {
+      const P = G.PLACES(), bad = [], ids = (l) => l.map(x => x.id).join();
+      if (Object.keys(P).join() !== ids(a.places)) bad.push('places ' + Object.keys(P).join());
+      for (const x of a.places) if (P[x.id] && (P[x.id].name !== x.zh || !!P[x.id].foot !== x.onFoot)) bad.push('place ' + x.id);
+      if (G.GUIDE.map(q => q.id).join() !== ids(a.quests.filter(q => q.id !== 'free'))) bad.push('quests ' + G.GUIDE.map(q => q.id).join());
+      G.GUIDE.forEach((q, i) => { if (!a.quests[i] || a.quests[i].zh !== q.t) bad.push('quest ' + q.id); });
+      if (G.UPGRADES.map(u => u.id).join() !== ids(a.upgrades)) bad.push('upgrades');
+      if (Object.keys(G.SIGHTS).join() !== ids(a.sights)) bad.push('sights');
+      return bad;
+    }, agent);
+    expect(!sync.length, 'agent.json 和代码不同步（node scripts/gen-agent-json.mjs）：' + sync.join('；'));
+    expect(agent.scenes.length >= 5, '场景不到 5 个');
+    const bad = [];
+    for (const s of agent.scenes) {
+      if (s.id !== 'dusk-camp') await open('?scene=' + s.id);
+      const r = await p.evaluate(async (id) => {
+        const d = await (await fetch('scenes/' + id + '.json', { cache: 'no-cache' })).json(), sn = G.Scene.snap || {}, P = G.PLACES()[d.place], [h, m] = d.time.split(':').map(Number);
+        return { st: G.Scene.status, err: G.Scene.errors, sandbox: G.SANDBOX, playing: G.playing, bar: (document.getElementById('sceneMsg') || {}).textContent || '', btn: !!document.getElementById('sceneHome'),
+          ok: { place: Math.hypot(sn.x - P.x, sn.z - P.z) < 0.5, foot: !!P.foot === (sn.mode === 'walk'), time: Math.abs(sn.clock - (h + m / 60)) < 0.01, day: sn.day === d.day, gold: sn.gold === (d.gold != null ? d.gold : 1000),
+            quest: sn.quest === d.quest, visitors: (sn.visitors || []).filter(v => v.st === 'parked').length === (d.visitors || 0), wood: sn.wood === (d.wood || 0), fire: sn.fire === !!d.fire, awning: sn.awning === !!d.awning, carpool: !d.carpool || sn.ride } };
+      }, s.id);
+      const miss = Object.entries(r.ok).filter(([, v]) => !v).map(([k]) => k);
+      if (r.st !== 'ok' || !r.sandbox || !r.playing || !r.bar.includes('场景试玩 · 不会存档') || !r.btn || miss.length) bad.push(s.id + ' ' + JSON.stringify({ st: r.st, err: r.err, miss, bar: r.bar }));
+      if (s.id === 'first-campfire') { await p.waitForTimeout(700); await p.screenshot({ path: join(out, '61-scene-first-campfire.png') }); }
+    }
+    expect(!bad.length, bad.join(' ｜ '));
+  });
+  await step('场景（#159）：同一条链接打开两次，地点、时间、金币、任务、来访车都一样', async () => {
+    const a = []; for (let i = 0; i < 2; i++) { await open('?scene=dusk-camp'); a.push(await p.evaluate(() => JSON.stringify(G.Scene.snap))); }
+    expect(a[0] === a[1], '两次不一样：' + a[0] + ' ≠ ' + a[1]);
+    expect(JSON.parse(a[0]).visitors.length === 3, '来访车不是 3 辆 ' + a[0]);
+    await p.waitForTimeout(700); await p.screenshot({ path: join(out, '60-scene-dusk-camp.png') });
+  });
+  await step('场景（#159）：逛完场景正式存档一个字没变；?nav=lake 只放导航标记、不改数值', async () => {
+    expect((await saved()) === raw, '场景改了正式存档');
+    await open('?nav=lake');
+    const r = await p.evaluate(() => ({ sandbox: G.SANDBOX, nav: G.navTo && G.navTo.k, nx: G.navTo && G.navTo.x, nz: G.navTo && G.navTo.z, px: G.PLACES().lake.x, pz: G.PLACES().lake.z, gold: G.S.gold, day: G.S.day, stamps: Object.keys(G.S.stamps).join(), quest: G.S.quest, guideDone: G.S.guideDone, playing: G.playing, bar: !!document.getElementById('sceneBar') }));
+    const s0 = JSON.parse(raw);
+    expect(!r.sandbox && r.nav === 'p_lake' && r.nx === r.px && r.nz === r.pz && r.gold === 1234 && r.day === 4 && r.stamps === 'lake' && r.quest === s0.quest && r.guideDone === s0.guideDone && !r.playing && !r.bar, JSON.stringify(r));
+  });
+  await step('场景（#159）：找不到、id 不合法、内容不合格的场景都退回不存档的普通开局', async () => {
+    const bad = [];
+    for (const q of ['?scene=nope', '?scene=..%2Fagent', '?scene=', '?scene=broken']) {
+      await open(q);
+      const r = await p.evaluate(() => ({ st: G.Scene.status, sandbox: G.SANDBOX, playing: G.playing, start: !!document.getElementById('goStart'), bar: (document.getElementById('sceneMsg') || {}).textContent || '', btn: !!document.getElementById('sceneHome'), gold: G.S.gold, day: G.S.day }));
+      if (r.st !== 'error' || !r.sandbox || r.playing || !r.start || !r.btn || !r.bar.includes('不会存档') || !r.bar.includes('没找到') || r.gold !== 1000 || r.day !== 1) bad.push(q + ' ' + JSON.stringify(r));
+      if (q === '?scene=nope') await p.screenshot({ path: join(out, '62-scene-invalid.png') });
+    }
+    const s = JSON.parse(await saved());
+    expect(!bad.length && s.gold === 1234 && s.day === 4, bad.join(' ｜ ') + ' 存档：' + s.gold + '/' + s.day);
+  });
+  await ctx.close();
+}
 // —— v0.3：行为回归（对应 PR #134 审核意见与 #135–#147）——
 await step('导航车头朝上：四个正向与斜向，正前方目标都在箭头上方（#135）', async () => {
   const bad = await ev(() => {
