@@ -72,7 +72,7 @@
           const col = H.jc(leafs[(i / 4 | 0) % 3], 0.05);
           g.m = M.trans(x, y, z);
           g.cyl(0, 1.8 * s, 0, 0.25 * s, 0.17 * s, 3.6 * s, 6, C.trunk);
-          g.m = M.chain(M.trans(x, y, z), M.seg([0, 3.2 * s, 0], [lx * 1.0 * s, 4.3 * s, lz * 1.0 * s], 0.13 * s, 0.13 * s));   // 枝干：段矩阵要叠在树的位置上 g.box(0, 0, 0, 1, 1, 1, C.trunk); g.m = M.trans(x, y, z);
+          g.m = M.chain(M.trans(x, y, z), M.seg([0, 3.2 * s, 0], [lx * 1.0 * s, 4.3 * s, lz * 1.0 * s], 0.13 * s, 0.13 * s)); g.box(0, 0, 0, 1, 1, 1, C.trunk); g.m = M.trans(x, y, z);   // 枝干：段矩阵要叠在树的位置上
           const blob = (bx, by, bz, w, h, c) => { const m = M.rotY(rr(0, 1.5)); g.box(bx, by - h * 0.3, bz, w, h * 0.4, w, G.mul3(c, 0.9), { bx: 0.62, bz: 0.62, m }); g.box(bx, by + h * 0.2, bz, w, h * 0.6, w, c, { tx: 0.5, tz: 0.5, m }); };
           blob(lx * 1.1 * s, 5.0 * s, lz * 1.1 * s, 3.4 * s, 2.2 * s, col);
           blob(lx * 0.2 * s, 5.5 * s, lz * 0.2 * s, 2.6 * s, 1.9 * s, G.mul3(col, 1.05));
@@ -93,7 +93,7 @@
       for (let k = 0; k < 900; k++) {
         const x = rr(-78, 62), z = rr(-108, -57), ny = W.normal(x, z)[1];
         if (!W.inMtn(x, z) || ny > 0.8 || W.newRoadDist(x, z) < 4.2) continue;
-        H.rock(x, z, rr(0.9, 1.8) * (ny < 0.5 ? 1.3 : 1));
+        const rs = rr(0.9, 1.8) * (ny < 0.5 ? 1.3 : 1); H.rock(x, z, rs); W.addCircle(x, z, 0.6 * rs);
       }
 
       /* —— 垭口观景点：路的南侧（靠山）一座印章亭、一条长椅、一架投币望远镜，都朝北看山谷 —— */
