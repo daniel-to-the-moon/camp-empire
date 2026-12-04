@@ -58,6 +58,7 @@
       else a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 1.5 + Math.abs(v) * 0.14);
       if (!hb) a -= 9.8 * this.grade * G.SLOPE_G;
       if (v > vmax + 0.2) a = Math.min(a, -2.2 - (v - vmax) * 1.5);
+      if (v < -5.3) a = Math.max(a, 2.2 + (-v - 5.3) * 1.5);   // 倒车限速：坡道重力也不能把倒车推过约 19 km/h（倒车最高 4.4 m/s，下坡 ×1.2）
       v += a * dt; if (Math.abs(th) < 0.05 && Math.abs(v) < 0.04) v = 0;
       // 转向：低速打得多，高速打得少
       // 车速越高，方向打得越慢（键盘是开关量，高速一点就甩出路面）
