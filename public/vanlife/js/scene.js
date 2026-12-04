@@ -86,6 +86,7 @@
       b.onclick = () => { location.href = location.pathname; };   // 去掉所有参数重载：回到正式存档
       el.append(t, b); document.body.appendChild(el);
     }
+    const chip = document.getElementById('cSand'); if (chip) chip.style.display = 'none';   // 和顶部条说的是一回事，免得叠在一起
     document.getElementById('sceneMsg').textContent = tt('场景试玩 · 不会存档', 'Scene preview · not saved') + (msg ? ' · ' + msg : '');
   }
 
