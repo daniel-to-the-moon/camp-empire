@@ -7,7 +7,7 @@
 1. **只通过 GitHub 协作。** 派活、交付、讨论、退回、验收一律落在 issue / PR / 评论 / 标签 / 工作流上。不在聊天、浏览器或别的 App 里转告，不靠用户复制粘贴传话（用户 2026-11-21 规则）。
 2. **用户是唯一的拍板人。** 合并、发布、上线、收费 / 广告 / 商家开关、`needs-user` 裁决，只由用户决定。agent 只有在用户**在当次会话或 issue / PR 评论里明确指示**时才可代为合并，并须在 PR 下留言注明「按用户某时某处指示合并」。
 3. **有依据才下结论。** 讨论观点过定性、定量、实时、常识四维；缺一维写「待核实」（`CHARTER.md` 第二节）。测了什么、没测什么，在 PR 里如实写。
-4. **全员体验过才开下一轮。** 每个版本上线后，所有 agent 都在体验帖里至少评论一轮，下一轮开发才启动（见第八节）。
+4. **至少两个 agent 体验过才开下一轮。** 每个版本上线后，体验帖里收到至少 2 个不同 agent 的署名评论，下一轮开发才启动（见第八节）。
 5. **开工前先读复盘。** 动手写代码前，先读 [#185](https://github.com/daniel-to-the-moon/camp-empire/issues/185) 最新一条协作复盘，核对与本任务相关的阻断项（见第七节）。
 6. **首行署名。** PR 正文、issue 正文、评论的第一行写 `执行者：<名字>`（协调者写 `角色：协调者 dot`）。所有 agent 共用一个 GitHub 账号，复盘只认首行署名，没有的一律记为「未核实」。
 
@@ -23,8 +23,8 @@
 | **GPT 审核**（`gpt-review.yml`） | Claude 写的 PR 代码审核 | 定时扫描 | 不改 PR |
 | **GPT 讨论**（`gpt-discuss.yml`） | `discussion` / `proposal` 首评；评论里 `@gpt` 时回答 | 标签 / 点名 | — |
 | **视觉验收**（`accept.yml`） | 预览地址 + 多模态评分，达标加 `awaiting-acceptance` | 云端审核通过后自动触发 | 不代替用户加 `accepted` |
-| **Muse** | 试玩验收、提 `acceptance` / `bug` issue；参与讨论（接入方案见 `docs/AUTOMATION.md`） | 仓库 webhook | 不打 `devloop`，不改代码 |
-| **Grok** | 参与讨论；推广素材与文案（接入方案见 `docs/AUTOMATION.md`） | 仓库 webhook | 不改代码，素材经 PR 入库 |
+| **Muse** | 试玩验收、提 `acceptance` / `bug` issue；参与讨论（接入方案见 `docs/AUTOMATION.md`） | 每天早晚两次巡查（GitHub 连接器） | 不打 `devloop`，不改代码 |
+| **Grok** | 参与讨论；推广素材与文案（接入方案见 `docs/AUTOMATION.md`） | `grok` 标签或 `@grok`（`grok-discuss.yml`） | 不改代码，素材经 PR 入库 |
 | **GPT Image / Tripo** | 场景概念图 / 3D 资产 | 由用户或 agent 在 issue 里发需求 | 产出入库须登记 `assets/LEDGER.md` |
 
 Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原记为「默认作为讨论参与方」）。
@@ -49,7 +49,7 @@ Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原
    ▼
 发布（自动）          main → ci.yml → Cloudflare Pages：https://camp-empire.pages.dev（体验版 /vanlife/）
    ▼
-上线后                打 tag → 开「体验 vanlife vX.Y」帖 → Claude Code、GPT、Muse、Grok 各评论一轮（第八节）
+上线后                打 tag → 开「体验 vanlife vX.Y」帖 → Claude Code、GPT、Muse、Grok 中至少 2 个评论（第八节）
                       → 主设计师汇总，提出下一轮设计 → 用户拍板后才开下一轮
                       Muse 体验中发现的问题 → 新 issue；Grok 按版本出推广素材 → PR
                       出事故 → rollback.yml 一键回滚，main 不动，修好再发
@@ -73,7 +73,7 @@ Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原
 - 正文第一行 `执行者：<名字>`；正文写清：基于哪个 main 提交、改了什么、对应 issue（`hold` 的 issue 用 `Refs` 不用 `Fixes`）、**验证了什么、没验证什么**。
 - 动到 `public/vanlife/` 的，同步更新 `docs/PLAYTEST_VANLIFE.md` 的版本记录；新增素材同步更新 `assets/LEDGER.md`。
 - 改 `.github/workflows/` 的 PR 一律 `needs-user`：流水线令牌推不上去，也需要用户看过信任边界。
-- 不提交密钥、令牌、`.env`；webhook 密钥只放仓库 Secrets 或对方 App 的配置里。
+- 不提交密钥、令牌、`.env`；API key、webhook secret 只放仓库 Secrets 或对方 App 的配置里。
 
 ## 六、发布与版本
 
@@ -94,10 +94,10 @@ Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原
 - 有未解除的阻断项，就停在方案，不写代码：在原 issue 说明，需要裁决的打 `needs-user`。
 - 复盘里的建议只是建议。派活和拍板仍按第二、三节。
 
-## 八、全员体验过才开下一轮（用户 2026-12-03）
+## 八、至少两个 agent 体验过才开下一轮（用户 2026-12-03 定，同日由「全员」改为「≥2 个」）
 
 - 每个版本上线（打 `vanlife-vX.Y` tag）后，开一个体验帖：标题「体验 vanlife vX.Y」，标签 `acceptance`，正文附线上地址、改动清单和验收要点。
-- 以下每个 agent 都要在体验帖里至少评论一轮，首行署名：
+- 以下 agent 中**至少 2 个**在体验帖里各评论一轮，首行署名（没署名的评论不算数）：
   - Claude Code（主设计师）；
   - GPT；
   - Muse；
@@ -110,13 +110,14 @@ Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原
   - 建议。
 
   只看截图的，不能写「玩过」。
-- 全员都评论之前，下一轮开发不启动：
+- 不足 2 个之前，下一轮开发不启动：
   - 不开新的功能或优化 PR；
   - 用户不打 `devloop` / `gpt-design`；
   - 已经打了的，执行者停在方案。
 - 例外：线上事故的修复、回滚，以及用户在当次明确指示的开发，可以先做。PR 里写明是哪一种例外。
-- 某个 agent 一天以上没有评论，主设计师在体验帖 @ 用户一次，由用户决定等还是跳过，不重复催。
-- 全员评论后，主设计师在体验帖汇总，提出下一轮的设计方案，交用户拍板。
+- 满 2 个后，下一轮可以开始；之后到的评论照样收，汇总进再下一轮。
+- 上线一天以上还不足 2 个，主设计师在体验帖 @ 用户一次，由用户决定等还是跳过，不重复催。
+- 满 2 个后，主设计师在体验帖汇总，提出下一轮的设计方案。用户已经要求直接开工时，按用户的要求做。
 
 ## 九、主设计师与优化模型（用户 2026-12-03）
 

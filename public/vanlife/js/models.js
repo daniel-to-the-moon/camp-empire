@@ -33,12 +33,32 @@
   }
   function buildDoor(s) { const P = new Geo(), F = new Geo(), GL = new Geo(); doorParts(s, P, F, GL); return { paint: P.build(), fixed: F.build(), glass: GL.build() }; }
 
-  function buildVan(H, doors) {
+  /* 中门（右侧 −x 滑门，#186）：门洞在两根立柱之间 z0..z1、地板到窗上梁 2.22 m。开门时先往外让 out，再顺着车身往后滑 back。
+     关着时和驾驶舱门一样并进车身网格；拉开时换成挖掉门的车身 + 单独画的门。门洞上沿（车里）挂一块水电仪表盘 GAUGE。 */
+  const SLIDE = VAN.SLIDE = { z0: -0.86, z1: 0.27, out: 0.07, back: 1.08 };
+  // 车厢里的机位：站在厨台前（+x），朝中门、略往车尾看
+  // 竖屏（手机）：面板占下半屏，机位退到厨台上方、正对门洞，门顶的表落在上半屏
+  VAN.INSIDE = { pos: [0.5, 1.8, 0.42], tgt: [-1.05, 1.86, -0.62], fov: 1.2, tall: { pos: [0.86, 1.78, -0.1], tgt: [-1.05, 1.5, -0.38], fov: 1.5 } };
+  const GAUGE = VAN.GAUGE = { x: -0.968, y: 2.315, z: -0.3, h: 0.16, l: 0.62 };
+  function slideParts(P, F, GL) {
+    const S = VAN.SILL, hw = 1.05, z0 = SLIDE.z0, z1 = SLIDE.z1, zc = (z0 + z1) / 2, zl = z1 - z0;
+    P.box(-(hw - 0.03), (0.5 + S) / 2, zc, 0.06, S - 0.5, zl, pw);                                       // 门板（车漆）
+    F.box(-(hw - 0.068), 0.98, zc, 0.016, 0.56, zl - 0.12, creamD);                                      // 门内饰板
+    F.box(-hw, S - 0.05, zc, 0.03, 0.09, zl, orange);                                                    // 腰线（门上那段）
+    F.box(-(hw - 0.03), (S + 2.22) / 2, -0.75, 0.06, 2.22 - S, 0.22, cream);                             // 门后沿立柱
+    F.box(-(hw + 0.01), 1.36, z0 + 0.01, 0.02, 1.72, 0.025, dark); F.box(-(hw + 0.01), 1.36, z1 - 0.01, 0.02, 1.72, 0.025, dark); // 门缝
+    F.box(-(hw + 0.02), 1.22, 0.14, 0.03, 0.05, 0.2, greyL); F.box(-(hw - 0.09), 1.22, 0.12, 0.03, 0.05, 0.16, wood); // 外拉手、内拉手
+    GL.quad([-hw, S, -0.64], [-hw, S, z1], [-hw, 2.22, z1], [-hw, 2.22, -0.64], hex('#cfeef2'));          // 门上的窗
+  }
+  function buildSlide() { const P = new Geo(), F = new Geo(), GL = new Geo(); slideParts(P, F, GL); return { paint: P.build(), fixed: F.build(), glass: GL.build() }; }
+
+  function buildVan(H, doors, slide) {
     const P = new Geo(), F = new Geo(), GL = new Geo();
     const S = VAN.SILL, T = H - 0.08, hw = 1.05, pd = [0.84, 0.84, 0.84];
     /* —— 车漆件（顶点为浅灰，靠 uTint 上色）—— */
+    const side = (s, f) => s > 0 ? f(-2.8, DOOR.z0) : (f(-2.8, SLIDE.z0), f(SLIDE.z1, DOOR.z0));      // 右侧（−x）挖出中门那段
     for (const s of [-1, 1]) {
-      P.box(s * (hw - 0.03), (0.5 + S) / 2, (-2.8 + DOOR.z0) / 2, 0.06, S - 0.5, DOOR.z0 + 2.8, pw);   // 侧板（舱门以后）
+      side(s, (a, b) => P.box(s * (hw - 0.03), (0.5 + S) / 2, (a + b) / 2, 0.06, S - 0.5, b - a, pw));   // 侧板（舱门以后）
       if (doors) doorParts(s, P, F, GL);
       // 前翼子板随机盖下斜
       P.quad([s * hw, 0.5, 1.95], [s * hw, S, 1.95], [s * hw, 1.14, 2.76], [s * hw, 0.5, 2.76], pd);
@@ -55,20 +75,24 @@
     F.box(0, 1.02, 2.8, 0.34, 0.1, 0.04, greyL);                                 // 通用空椭圆环位
     F.box(0, 0.62, 2.94, 0.5, 0.16, 0.02, cream); F.box(0, 0.7, -2.94, 0.5, 0.16, 0.02, cream); // 牌照位（空白）
     for (const s of [-1, 1]) {
-      F.box(s * hw, S - 0.05, (-2.8 + DOOR.z0) / 2, 0.03, 0.09, DOOR.z0 + 2.8, orange); // 腰线（舱门那段在门上）
+      side(s, (a, b) => F.box(s * hw, S - 0.05, (a + b) / 2, 0.03, 0.09, b - a, orange)); // 腰线（舱门、中门那段在门上）
       F.box(s * (hw + 0.002), 0.64, VAN.FA, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 }); // 轮拱
       F.box(s * (hw + 0.002), 0.64, VAN.RA, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 });
       // 后视镜：镜臂接 A 柱底端，镜壳竖长、镜面朝后（玩家车上镜面会换成实时后视画面）
       const MR = VAN.MIR; F.box(s * (hw + 0.1), S + 0.12, 1.88, 0.2, 0.05, 0.05, dark); F.box(s * MR.x, MR.y, MR.z + 0.045, MR.w + 0.04, MR.h + 0.05, 0.08, dark); F.box(s * MR.x, MR.y, MR.z, MR.w, MR.h, 0.01, hex('#9fb9c0'));
       // 上车身：窗上梁 + 立柱
       F.box(s * (hw - 0.03), (2.22 + T) / 2, -0.675, 0.06, T - 2.22, 4.25, cream);
-      for (const z of [-2.6, -0.75, 0.38]) F.box(s * (hw - 0.03), (S + 2.22) / 2, z, 0.06, 2.22 - S, z === -2.6 ? 0.4 : 0.22, cream);
+      for (const z of s < 0 ? [-2.6, 0.38] : [-2.6, -0.75, 0.38]) F.box(s * (hw - 0.03), (S + 2.22) / 2, z, 0.06, 2.22 - S, z === -2.6 ? 0.4 : 0.22, cream);
       // A 柱
       F.m = M.seg([s * (hw - 0.05), S, 1.95], [s * (hw - 0.08), T, 1.45], 0.1, 0.1); F.box(0, 0, 0, 1, 1, 1, cream); F.m = null;
       // 天窗边梁
       F.box(s * 0.89, T, 0.05, 0.32, 0.08, 2.8, cream);
     }
-    F.box(-(hw + 0.01), 1.0, -0.9, 0.02, 0.9, 0.025, dark); F.box(-(hw + 0.02), 1.22, 0.2, 0.03, 0.05, 0.2, greyL); F.box(-(hw + 0.015), 0.56, -0.3, 0.02, 0.04, 1.4, grey); // 右侧滑门
+    if (slide) slideParts(P, F, GL);                                              // 右侧滑门（中门）
+    F.box(-(hw + 0.015), 0.56, -0.5, 0.02, 0.04, 2.0, grey);                      // 滑门下导轨
+    // 中门门洞上沿的水电仪表盘（#186）：深色底板 + 三格槽，格里的读数在 drawVan 里按水电实时画
+    { const g = GAUGE; F.box(g.x, g.y, g.z, 0.03, g.h, g.l, dark); F.box(g.x - 0.006, g.y + g.h / 2 + 0.012, g.z, 0.035, 0.024, g.l + 0.04, wood);
+      for (let i = 0; i < 3; i++) F.box(g.x + 0.016, g.y + 0.045 - i * 0.045, g.z - 0.04, 0.004, 0.026, g.l - 0.17, hex('#4a4650')); }
     F.box(0, (2.22 + T) / 2, -2.77, 2.1, T - 2.22, 0.06, cream);                 // 后窗上梁
     F.box(0, S + 0.04, -2.77, 2.1, 0.08, 0.06, cream);
     for (const s of [-1, 1]) F.box(s * 0.87, (S + 2.22) / 2, -2.77, 0.36, 2.22 - S, 0.06, cream);
@@ -93,8 +117,13 @@
       F.box(sx, 0.66, 0.85, 0.42, 0.2, 0.42, dark); F.box(sx, 0.84, 0.86, 0.52, 0.16, 0.5, seat);
       F.box(sx, 1.2, 0.58, 0.46, 0.6, 0.12, seat, { m: M.rotX(-0.1) }); F.box(sx, 1.58, 0.53, 0.26, 0.15, 0.09, G.mul3(seat, 0.9));
     }
-    F.box(-0.72, 0.95, -0.2, 0.56, 0.78, 0.9, cream); F.box(-0.72, 1.36, -0.2, 0.6, 0.05, 0.94, wood);                     // 小厨台
-    F.box(-0.74, 1.46, -0.42, 0.16, 0.16, 0.16, hex('#d2523c')); F.box(-0.72, 1.44, 0.05, 0.12, 0.12, 0.12, hex('#7fb069')); F.box(-0.72, 1.53, 0.05, 0.2, 0.1, 0.2, hex('#9cc36b'));
+    // 小厨台在中门对面（驾驶侧 +x），让出中门进出的过道（#186）
+    F.box(0.72, 0.95, -0.2, 0.56, 0.78, 0.9, cream); F.box(0.72, 1.36, -0.2, 0.6, 0.05, 0.94, wood);                       // 小厨台
+    F.box(0.6, 1.39, 0.08, 0.26, 0.02, 0.22, hex('#9aa3ab')); F.box(0.82, 1.46, 0.05, 0.03, 0.18, 0.03, greyL);            // 水槽、龙头
+    F.box(0.74, 1.46, -0.42, 0.16, 0.16, 0.16, hex('#d2523c')); F.box(0.62, 1.42, -0.2, 0.12, 0.08, 0.12, hex('#7fb069')); F.box(0.62, 1.49, -0.2, 0.2, 0.06, 0.2, hex('#9cc36b'));
+    // 小淋浴间：中门后沿，帘子朝过道（#186）
+    F.box(-0.66, 1.38, -1.08, 0.68, 1.64, 0.4, creamD); F.box(-0.31, 1.44, -1.08, 0.02, 1.36, 0.34, hex('#7fb8b4'));
+    F.box(-0.31, 2.14, -1.08, 0.04, 0.03, 0.4, greyL); F.box(-0.6, 2.06, -0.87, 0.12, 0.05, 0.03, greyL);                  // 帘杆、花洒
     F.box(0, 0.8, -2.0, 1.9, 0.48, 1.44, creamD); F.box(0, 1.07, -2.0, 1.86, 0.1, 1.4, hex('#e9a35f')); F.box(0.55, 1.17, -2.5, 0.6, 0.14, 0.34, cream); F.box(-0.5, 1.17, -2.5, 0.6, 0.14, 0.34, cream);
     F.box(0, 1.14, -1.6, 1.86, 0.06, 0.5, hex('#d9764a'));
     /* —— 玻璃 —— */
@@ -102,7 +131,7 @@
     GL.quad([-0.97, S, 1.95], [0.97, S, 1.95], [0.94, T - 0.02, 1.45], [-0.94, T - 0.02, 1.45], gc);                      // 风挡
     for (const s of [-1, 1]) {
       GL.quad([s * hw, S, -2.4], [s * hw, S, -0.86], [s * hw, 2.22, -0.86], [s * hw, 2.22, -2.4], gc);
-      GL.quad([s * hw, S, -0.64], [s * hw, S, 0.27], [s * hw, 2.22, 0.27], [s * hw, 2.22, -0.64], gc);
+      if (s > 0) GL.quad([s * hw, S, -0.64], [s * hw, S, 0.27], [s * hw, 2.22, 0.27], [s * hw, 2.22, -0.64], gc);   // 右侧这扇窗在中门上
     }
     GL.quad([-0.69, S + 0.08, -2.8], [0.69, S + 0.08, -2.8], [0.69, 2.22, -2.8], [-0.69, 2.22, -2.8], gc);                 // 后窗
     GL.quad([-0.73, T + 0.03, -1.35], [0.73, T + 0.03, -1.35], [0.73, T + 0.03, 1.3], [-0.73, T + 0.03, 1.3], gc);         // 全景天窗
@@ -111,7 +140,9 @@
 
   G.buildModels = function () {
     const MD = G.MD = {}; let g;
-    MD.vans = VAN.VARIANTS.map(v => { const m = buildVan(v.H, true); m.cut = buildVan(v.H, false); return m; });
+    // 四种车身：都关着 / 挖掉驾驶舱门 / 挖掉中门 / 都挖掉，开哪扇就换哪份，关着时不多花绘制次数
+    MD.vans = VAN.VARIANTS.map(v => { const m = buildVan(v.H, true, true); m.cut = buildVan(v.H, false, true); m.cutS = buildVan(v.H, true, false); m.cutAll = buildVan(v.H, false, false); return m; });
+    MD.slide = buildSlide();
     MD.doors = [buildDoor(1), buildDoor(-1)];   // [驾驶侧(+x), 副驾侧(-x)]
     // 车轮（轴沿 X）
     g = new Geo(); g.cyl(0, 0, 0, VAN.R, VAN.R, 0.26, 14, hex('#2e2b32'), { axis: 'x', cap: hex('#3b3840') });
@@ -229,7 +260,7 @@
     v.bodyM = body; v.rootM = root;
     const L = v.lights || {}, night = v.night || 0;
     // 舱门：关着就画整车一份网格；任一扇开着才换成“挖掉门”的车身 + 单独的门，门绕前沿铰链往外转
-    const dr = v.door, opened = dr && (dr[0] > 0.001 || dr[1] > 0.001), shell = opened ? mdl.cut : mdl, emit = 0.25 + 0.75 * (L.dome || 0), ga = 0.26 + 0.1 * night;
+    const dr = v.door, opened = dr && (dr[0] > 0.001 || dr[1] > 0.001), sk = v.slide || 0, shell = sk > 0.001 ? (opened ? mdl.cutAll : mdl.cutS) : opened ? mdl.cut : mdl, emit = 0.25 + 0.75 * (L.dome || 0), ga = 0.26 + 0.1 * night;
     R.draw(shell.paint, body, { tint: v.paint });
     R.draw(shell.fixed, body, { emitMul: emit });
     R.draw(shell.glass, body, { pass: 'a', alpha: ga, shadow: false });
@@ -237,6 +268,17 @@
       const s = i ? -1 : 1, k = dr[i], a = VAN.DOOR.open * (1 - (1 - k) * (1 - k)), hx = s * VAN.DOOR.hw, hz = VAN.DOOR.hz;   // 开门先快后缓，关门先缓后“砰”
       const m = k > 0.001 ? M.chain(body, M.trans(hx, 0, hz), M.rotY(-s * a), M.trans(-hx, 0, -hz)) : body, D = G.MD.doors[i];
       R.draw(D.paint, m, { tint: v.paint }); R.draw(D.fixed, m, { emitMul: emit }); R.draw(D.glass, m, { pass: 'a', alpha: ga, shadow: false });
+    }
+    if (sk > 0.001) {   // 中门：先往外让，再顺着车身往后滑
+      const D = MD.slide, e = 1 - (1 - sk) * (1 - sk), m = M.chain(body, M.trans(-VAN.SLIDE.out * Math.min(1, e * 4), 0, -VAN.SLIDE.back * e));
+      R.draw(D.paint, m, { tint: v.paint }); R.draw(D.fixed, m, { emitMul: emit }); R.draw(D.glass, m, { pass: 'a', alpha: ga, shadow: false });
+    }
+    // 中门顶的水电仪表盘：门开着或人在车里时才画读数（三根发光条），平时只是一块深色底板
+    if (v.gauge) {
+      const g = VAN.GAUGE, L0 = g.l - 0.17, cols = [[0.42, 0.78, 0.76], [0.72, 0.7, 0.76], [0.98, 0.8, 0.4]];
+      for (let i = 0; i < 3; i++) { const k = G.clamp(v.gauge[i], 0, 1), w = Math.max(0.012, L0 * k);
+        R.draw(MD.unit, M.chain(body, M.trans(g.x + 0.024, g.y + 0.045 - i * 0.045, g.z - 0.04 + L0 / 2 - w / 2), M.scale(0.006, 0.022, w)), { tint: cols[i], emitAdd: 0.85, shadow: false });
+        R.draw(MD.unit, M.chain(body, M.trans(g.x + 0.024, g.y + 0.045 - i * 0.045, g.z + g.l / 2 - 0.055), M.scale(0.006, 0.03, 0.03)), { tint: cols[i], emitAdd: 0.5, shadow: false }); }
     }
     // 车轮：贴地，不跟车身摇
     const wp = [[VAN.TRACK, VAN.FA, 1], [-VAN.TRACK, VAN.FA, 1], [VAN.TRACK, VAN.RA, 0], [-VAN.TRACK, VAN.RA, 0]];

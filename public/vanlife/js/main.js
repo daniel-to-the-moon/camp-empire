@@ -39,6 +39,7 @@
   };
   G.goHome = function () {
     if (!G.playing) return; const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Car.tele = 8; G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast(tt('回到家位了。', 'Back at the home pitch.')); G.A.play('pop');
+    { const q = G.quest(); if (q && q.id === 'home') G.S.qp.home = true; }   // #187：引导正好在「回家位停好」这一步，被送回来也算
   };
 
   // 不在补给站门口按 B：把补给站标进导航，告诉玩家方向和距离（#142）
@@ -76,6 +77,9 @@
     // #178：让某个车位的露营者马上开车去观光（沙盒）；车位空着就先让一位停进来
     tour: (pitch, sight) => { if (!G.SANDBOX) return false; const e = G.Guests.list.find(e => e.p.id === pitch); if (!e) return false;
       if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.pop = 1; } return G.Guests.startTour(e, sight); },
+    // #178 PR-B：让某个车位的露营者马上来问能不能搭你的车（沙盒；沙盒里他们不会自己来问，除非地址栏带 carpool=1）
+    carpool: (pitch, sight) => { if (!G.SANDBOX) return false; const e = G.Guests.list.find(e => e.p.id === pitch); if (!e) return false;
+      if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.pop = 1; } return !!G.Ride.ask(e, sight); },
     state: () => { const S = G.S, P = G.Me.mode === 'drive' ? G.Car : G.Me, q = G.quest(); return { sandbox: G.SANDBOX, playing: G.playing, mode: G.Me.mode, x: +P.x.toFixed(1), z: +P.z.toFixed(1), kmh: Math.round(Math.abs(G.Car.v) * 3.6), day: S.day, clock: +S.clock.toFixed(2), gold: S.gold, jar: S.pending, wood: S.wood, fuel: Math.round(S.fuel), guide: q ? q.t : null, wishes: (S.wish.list || []).map(id => (G.WISHES.find(w => w.id === id) || {}).t + (S.wish.done[id] ? ' ✓' : '')), nav: G.navTo && G.navTo.label, modal: G.UI.modal, rv: { fresh: Math.round(S.rv.fresh), grey: Math.round(S.rv.grey), batt: Math.round(S.rv.batt), plug: S.rv.plug } }; }
   };
   function urlHooks() {
@@ -93,7 +97,10 @@
       keys[k] = true; G.A.init(); G.UI.keyVis(k, true);
       if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
       const UI = G.UI;
+      if (UI.wheel && ['Shift', 'Control', 'Alt', 'Meta'].includes(k)) return;   // 只按修饰键不关轮盘（Shift+Tab 反向选，Codex）
+      if (UI.wheel && !UI.modal && (k === 'Tab' || k === 'Enter' || k === ' ')) { e.preventDefault(); UI.wheelKey(k, e.shiftKey); return; }
       if (UI.wheel) { const n = +k; if (n >= 1 && n <= G.EMOTES.length) G.Me.emote(G.EMOTES[n - 1].k); UI.closeWheel(); if (n >= 1 || k === 'Escape' || k === 'f') return; }
+      if (keys.f && /^[1-9]$/.test(k) && +k <= G.EMOTES.length && !UI.modal && G.playing && G.Me.mode !== 'drive') { fHeld = false; clearTimeout(fTimer); G.Me.emote(G.EMOTES[+k - 1].k); UI.closeWheel(); return; }   // F+数字：直接做表情，松开 F 不再招手
       if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start') G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
@@ -106,7 +113,7 @@
       else if (k === 'l') G.Car.cycleLights();
       else if (k === 't') { if (driving) G.Car.toggleAwning(); else UI.toast(tt('回车上再支帐子。', 'Get back in the van to open the awning.')); }
       else if (k === 'v') G.Cam.cycle();
-      else if (k === 'r') { if (driving) G.Dash.togglePip(); }
+      else if (k === 'r') { if (driving) G.Dash.togglePip(); else { const p = UI.prompts.find(x => x.k === 'R'); if (p) p.fn(); } }   // 步行：R 搭便车回到车边（#178）
       else if (k === 'c') { G.Cam.reset(); G.Cam.yaw = G.Car.yaw; }
       else if (k === '1') { G.Cam.mode = 1; G.Cam.cycle(); } else if (k === '2') { G.Cam.mode = 0; G.Cam.cycle(); } else if (k === '3') { G.Cam.mode = 2; G.Cam.snap = true; UI.toast(tt('视角：远眺（按 V 回到跟随）', 'View: far (press V for follow)')); }
       else if (k === 'j') UI.openBook();
@@ -152,7 +159,7 @@
     window.addEventListener('pagehide', () => G.save());
   }
   function readInput() {
-    if (G.UI.modal || !G.playing) { inp.th = inp.st = 0; inp.brake = false; inp.run = false; return; }
+    if (G.UI.modal || !G.playing || G.Cam.inside) { inp.th = inp.st = 0; inp.brake = false; inp.run = false; return; }
     let th = (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0), st = (keys.a || keys.ArrowLeft ? 1 : 0) - (keys.d || keys.ArrowRight ? 1 : 0);
     if (stick.on) { const dz = (v) => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82; th = -dz(stick.y); st = -dz(stick.x); }
     inp.th = th; inp.st = st; inp.brake = !!keys[' ']; inp.run = !!keys.Shift || !!stick.boost;
@@ -191,6 +198,7 @@
       if (Math.abs(C.v) < 0.4) list.unshift({ k: 'E', t: tt('下车', 'Get out'), s: tt('下车', 'Out'), fn: () => Me.exitVan() });
       G.Gar.prompts(list, null);   // #191：没油停下时「叫道路救援」排第一
       if (S.up.awning && Math.abs(C.v) < 0.3) list.push({ k: 'T', t: C.awningOpen ? tt('收起侧边帐', 'Fold the side awning') : tt('支开侧边帐', 'Open the side awning'), fn: () => C.toggleAwning() });
+    } else if (Me.mode === 'ride') { G.Ride.ridePrompts(list);   // 坐在别人的副驾上（#178）
     } else if (Me.mode === 'sit') {
       list.push(Me.sitAt.act ? { k: 'E', t: tt('先走了', 'Head off'), s: tt('先走', 'Go'), fn: () => Me.stand() } : { k: 'E', t: tt('起身', 'Stand up'), s: tt('起身', 'Up'), fn: () => Me.stand() });
       if (Me.sitAt === W.SEAT && G.fireLit()) { if (!S.today.sitfire) G.ev('sitfire'); if (G.isNight()) { G.ev('sit'); if (!S.cards.stars) G.grantCard('stars'); } }
@@ -199,20 +207,22 @@
       const cand = [];
       const dv = Math.hypot(C.x - Me.x, C.z - Me.z); if (dv < 3.4) cand.push([dv - 0.8, { k: 'E', t: tt('上车', 'Get in'), s: tt('上车', 'In'), fn: () => { Me.enterVan(); G.Cam.off = 0; } }]);
       // 中门：站在滑门外（车身本地 lx −1.45、lz −0.2）1.1 m 内，E 先开水电面板，排在「上车」前面
-      { const c = Math.cos(C.yaw), s = Math.sin(C.yaw), dd = Math.hypot(C.x - 1.45 * c - 0.2 * s - Me.x, C.z + 1.45 * s - 0.2 * c - Me.z); if (dd < 1.1) cand.push([dd - 1, { k: 'E', t: tt('拉开中门看看水电', 'Slide the door open: water and power'), s: tt('水电', 'Water'), fn: () => { G.A.play('pop'); G.UI.openRV(); } }]); }
+      { const c = Math.cos(C.yaw), s = Math.sin(C.yaw), dd = Math.hypot(C.x - 1.45 * c - 0.2 * s - Me.x, C.z + 1.45 * s - 0.2 * c - Me.z); if (dd < 1.1) cand.push([dd - 1, { k: 'E', t: tt('拉开中门进车里', 'Slide the door open and step in'), s: tt('中门', 'Door'), fn: () => G.rvEnter() }]); }
       const dk = Math.hypot(W.HOOK.x - Me.x, W.HOOK.z - Me.z); if (dk < 2.2) cand.push([dk - 2, hookPrompt()]);
       const df = Math.hypot(W.FIRE.x - Me.x, W.FIRE.z - Me.z);
       if (df < 4.2) { if (!G.fireLit()) cand.push([df - 1.5, { k: 'E', t: tt('生火（用 3 捆柴，现有 ', 'Light a fire (uses 3 bundles, you have ') + S.wood + tt('）', ')'), s: tt('生火', 'Light fire'), fn: () => G.lightFire() }]); else cand.push([df - 1.5, { k: 'E', t: tt('在火边坐下', 'Sit by the fire'), s: tt('坐下', 'Sit'), fn: () => Me.sit(W.SEAT) }]); }
       const dj = Math.hypot(W.JAR.x - Me.x, W.JAR.z - Me.z); if (dj < 2.8) cand.push([dj - 1, { k: 'E', t: S.pending > 0 ? tt('收取 ', 'Collect ') + S.pending + tt(' 金', ' gold') : tt('看看铁皮罐', 'Check the tin jar'), s: S.pending > 0 ? tt('收取', 'Collect') : tt('罐子', 'Jar'), fn: () => G.collect() }]);
       const dp = Math.hypot(W.PIER_END.x - Me.x, W.PIER_END.z - Me.z); if (dp < 2.2) cand.push([dp, { k: 'E', t: tt('在栈桥边朝西坐下', 'Sit on the pier facing west'), s: tt('坐下', 'Sit'), fn: () => Me.sit(PIER_SEAT || (PIER_SEAT = { x: W.PIER_END.x, z: W.PIER_END.z, yaw: W.PIER.rot, h: -0.28, pier: 1 })) }]);
       const dh = Math.hypot(W.HILL.x - 3.5 - Me.x, W.HILL.z - 1.5 - Me.z); if (dh < 2.6) cand.push([dh, { k: 'E', t: tt('在长椅上朝东坐下', 'Sit on the bench facing east'), s: tt('坐下', 'Sit'), fn: () => Me.sit({ x: W.HILL.x - 3.5, z: W.HILL.z - 1.5, yaw: 2.2, h: 0.47, hill: 1 }) }]);
-      G.actPrompts(cand); G.Gar.prompts(list, cand);
+      G.actPrompts(cand); G.Gar.prompts(list, cand); G.Ride.walkPrompts(cand, list);
       if (dv > 14) list.push({ k: 'K', t: tt('钥匙找车', 'Find van'), fn: () => C.fob() });
       cand.sort((a, b) => a[0] - b[0]); if (cand.length) list.unshift(cand[0][1]);
       let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
-      if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), fn: () => Me.doWave() });
+      const hl = G.Ride.hailTarget();
+      if (hl && (hl.st === 'touring' || hl.st === 'returning')) list.push({ k: 'F', t: tt('招手搭车', 'Wave for a ride'), fn: () => Me.doWave() });
+      else if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), fn: () => Me.doWave() });
     }
-    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
+    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() || G.Cam.inside ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
   }
 
   /* ---------- 场景里会动的东西 ---------- */
@@ -292,9 +302,10 @@
     if (G.playing) G.Gar.tick(dt, live);   // #191：拖车、师傅、淡出淡入
     if (!driving) Me.update(dt, inp);
     // 水电（#177）：只有充电随时间走；接着电时车一动就自动拔线，不罚
-    if (live) G.rvTick(dt / G.GAME_HOUR);
+    if (live) { G.rvTick(dt / G.GAME_HOUR); G.rvAutoLamp(); }
+    if (G.playing) G.rvInsideTick(dt);   // 车厢里（#186）：开门后打开面板、洗澡做饭的几秒演出
     if (G.playing && S.rv.plug && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
-    if (live) { G.Guests.update(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
+    if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
     drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
