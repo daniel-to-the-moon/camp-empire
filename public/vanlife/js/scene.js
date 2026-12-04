@@ -141,7 +141,7 @@
       .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(d => {
         const errs = validate(d, SC.ids(), SC.id); if (errs.length) return fail(errs);
-        SC.def = d; apply(d); SC.status = 'ok'; bar(pick(d.title));
+        SC.def = d; apply(d); SC.status = 'ok'; bar(''); document.getElementById('sceneBar').title = pick(d.title);   // 标题放在提示里，条子保持短，不挡顶栏的时钟
         G.UI.toast(pick(d.title) + tt('：', ': ') + pick(d.desc), 'story');
       })
       .catch(e => fail([String(e && e.message || e)]))
