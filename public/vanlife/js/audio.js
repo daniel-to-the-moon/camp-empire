@@ -38,7 +38,7 @@
       const c = this.ctx;
       this.hornLoading = fetch('audio/81173__mkoenig__horn-honk.wav').then((r) => {
         if (!r.ok) throw new Error('horn'); return r.arrayBuffer();
-      }).then((b) => c.decodeAudioData(b)).then((buf) => { this.hornBuf = buf; return buf; }).catch(() => null);
+      }).then((b) => c.decodeAudioData(b)).then((buf) => { this.hornBuf = buf; return buf; }).catch(() => { this.hornLoading = null; return null; });
       return this.hornLoading;
     },
     playHorn() {
@@ -57,6 +57,8 @@
       try {
         switch (name) {
           case 'horn': this.playHorn(); break;
+          case 'doorOpen': this.tone(1250, 0.035, 'square', 0.025); this.noise(0.07, 2600, 0.07); break;   // 门锁“咔”
+          case 'doorShut': this.noise(0.16, 420, 0.42); this.tone(105, 0.15, 'sine', 0.2, 0, 62); break;     // 关门“砰”
           case 'tick': this.tone(1400, 0.03, 'square', 0.02); break;
           case 'pop': this.tone(420, 0.09, 'sine', 0.12, 0, 700); break;
           case 'fob': this.tone(1900, 0.07, 'square', 0.05); this.tone(1900, 0.07, 'square', 0.05, 0.16); break;
