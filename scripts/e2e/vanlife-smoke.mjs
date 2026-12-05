@@ -61,6 +61,8 @@ await step('存档写入', async () => { expect(await ev(() => { G.save(); retur
       for (const x of a.places) if (P[x.id] && (P[x.id].name !== x.zh || !!P[x.id].foot !== x.onFoot)) bad.push('place ' + x.id);
       if (G.GUIDE.map(q => q.id).join() !== ids(a.quests.filter(q => q.id !== 'free'))) bad.push('quests ' + G.GUIDE.map(q => q.id).join());
       G.GUIDE.forEach((q, i) => { if (!a.quests[i] || a.quests[i].zh !== q.t) bad.push('quest ' + q.id); });
+      // v0.10：引导步骤 id 定义在 game.js 的 G.GUIDE 里，scene.js 不再按位置补；已发出去的场景链接在用这九个 id
+      if (G.GUIDE.map(q => q.id).join() !== 'drive,steer,horn,wood,home,fire,greet,jar,shop' || 'QUEST_IDS' in G.Scene) bad.push('guide ids ' + G.GUIDE.map(q => q.id).join());
       if (G.UPGRADES.map(u => u.id).join() !== ids(a.upgrades)) bad.push('upgrades');
       if (Object.keys(G.SIGHTS).join() !== ids(a.sights)) bad.push('sights');
       return bad;
@@ -74,13 +76,18 @@ await step('存档写入', async () => { expect(await ev(() => { G.save(); retur
         const d = await (await fetch('scenes/' + id + '.json', { cache: 'no-cache' })).json(), sn = G.Scene.snap || {}, P = G.PLACES()[d.place], [h, m] = d.time.split(':').map(Number);
         return { st: G.Scene.status, err: G.Scene.errors, sandbox: G.SANDBOX, playing: G.playing, bar: (document.getElementById('sceneMsg') || {}).textContent || '', btn: !!document.getElementById('sceneHome'),
           ok: { place: Math.hypot(sn.x - P.x, sn.z - P.z) < 0.5, foot: !!P.foot === (sn.mode === 'walk'), time: Math.abs(sn.clock - (h + m / 60)) < 0.01, day: sn.day === d.day, gold: sn.gold === (d.gold != null ? d.gold : 1000),
-            quest: sn.quest === d.quest, visitors: (sn.visitors || []).filter(v => v.st === 'parked').length === (d.visitors || 0), wood: sn.wood === (d.wood || 0), fire: sn.fire === !!d.fire, awning: sn.awning === !!d.awning, carpool: !d.carpool || sn.ride } };
+            quest: sn.quest === d.quest, visitors: (sn.visitors || []).filter(v => v.st === 'parked').length === (d.visitors || 0), wood: sn.wood === (d.wood || 0), fire: sn.fire === !!d.fire, awning: sn.awning === !!d.awning, carpool: !d.carpool || sn.ride,
+            gift: G.S.gift.last === '' && G.S.gift.streak === 0 && G.S.gold === sn.gold, giftToast: ![...document.querySelectorAll('#plist .toast')].some(x => /见面礼/.test(x.textContent)) } };   // v0.10：场景不发第一天见面礼、不弹那条通知，金币就是场景写的数
       }, s.id);
       const miss = Object.entries(r.ok).filter(([, v]) => !v).map(([k]) => k);
       if (r.st !== 'ok' || !r.sandbox || !r.playing || !r.bar.includes('场景试玩 · 不会存档') || !r.btn || miss.length) bad.push(s.id + ' ' + JSON.stringify({ st: r.st, err: r.err, miss, bar: r.bar }));
       if (s.id === 'first-campfire') { await p.waitForTimeout(700); await p.screenshot({ path: join(out, '61-scene-first-campfire.png') }); }
     }
     expect(!bad.length, bad.join(' ｜ '));
+    // v0.10：带 auto=1 时 boot 先于场景开局，也不发见面礼
+    await open('?scene=first-campfire&auto=1');
+    const au = await p.evaluate(() => ({ st: G.Scene.status, last: G.S.gift.last, gold: G.S.gold, want: (G.Scene.snap || {}).gold }));
+    expect(au.st === 'ok' && au.last === '' && au.gold === au.want, '?scene=…&auto=1 发了见面礼 ' + JSON.stringify(au));
   });
   await step('场景（#159）：同一条链接打开两次，地点、时间、金币、任务、来访车都一样', async () => {
     const a = []; for (let i = 0; i < 2; i++) { await open('?scene=dusk-camp'); a.push(await p.evaluate(() => JSON.stringify(G.Scene.snap))); }
@@ -1135,12 +1142,18 @@ await step('v0.9-3/6 手机竖屏：引导和通知写按钮名、不教键盘�
   const a = await m.evaluate(() => { G.UI.renderNote(); const n = document.getElementById('note'), tab = document.getElementById('noteOpen');
     return { touch: G.touchUI(), toasts: window.__t.slice(), cls: n.className, tab: tab ? tab.textContent : '', h: n.getBoundingClientRect().height, w: n.getBoundingClientRect().right, gold: G.S.gold }; });
   await m.screenshot({ path: join(out, '62-v09-mobile-note.png') });
+  // v0.10（#211）：开场通知只留第一句；「视角」那句等第一次开出去再停下时说，只说一次
+  const c = await m.evaluate(() => { const n0 = window.__t.length, C = G.Car, tips = () => window.__t.slice(n0).filter(t => t.includes('「视角」')), o = { pend: (G.S.ui || {}).viewTip, mode: G.Me.mode };
+    G.viewTipTick(); o.still = tips().length; C.v = 3; G.viewTipTick(); o.moving = tips().length; C.v = 0; G.viewTipTick(); o.stop = tips().length; o.text = tips()[0] || '';
+    C.v = 3; G.viewTipTick(); C.v = 0; G.viewTipTick(); o.again = tips().length; o.left = (G.S.ui || {}).viewTip; return o; });
   const b = await m.evaluate(() => { document.getElementById('noteOpen').click(); G.UI.renderNote(); const n = document.getElementById('note');
     const o = { cls: n.className, text: n.textContent, hints: G.GUIDE.map(q => q.hintT || q.hint) }; G.Cam.cycle(); o.view = window.__t[window.__t.length - 1]; G.Cam.cycle(); return o; });
   await ctx.close();
   const key = /按住 W|按 [A-Z]|[A-Z] 换|A \/ D|(^|[^A-Za-z])[WVEHFKBR]([^A-Za-z]|$)/;
   const start = a.toasts.find(t => t.includes('摇杆'));
   expect(a.touch && start && !a.toasts.some(t => key.test(t)), '手机开场通知还在教键盘 ' + JSON.stringify(a.toasts));
+  expect(start === '往上推左下角的摇杆出发。' && !a.toasts.some(t => /视角/.test(t)), '手机开场通知不是只留第一句 ' + JSON.stringify(a.toasts));
+  expect(c.mode === 'drive' && c.pend === 1 && c.still === 0 && c.moving === 0 && c.stop === 1 && c.again === 1 && c.left === undefined && /拖动画面/.test(c.text) && !key.test(c.text), '「视角」提示没有在第一次停车时说一次 ' + JSON.stringify(c));
   expect(a.cls === 'min' && /^引导 1 \/ \d+ · 拧钥匙，出发$/.test(a.tab) && a.h < 48 && a.w <= 390, '手机竖屏引导便签没有默认收成一行 ' + JSON.stringify(a));
   expect(a.gold === 1030, '新档开局顶栏不是 1030（1000 + 第一天见面礼 30） ' + a.gold);
   expect(b.cls === '' && /摇杆/.test(b.text) && !key.test(b.text), '展开后的引导还在教键盘 ' + b.text);
