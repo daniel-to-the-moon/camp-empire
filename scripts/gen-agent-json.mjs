@@ -1,5 +1,5 @@
 // 生成 public/vanlife/agent.json（#159 第一步）：agent 不读源码也能知道能去哪、有哪些场景、参数怎么写。
-// 来源：main.js 的 G.PLACES、game.js 的 G.GUIDE / G.UPGRADES / G.SIGHTS、scene.js 的引导 id 与场景字段、public/vanlife/scenes/*.json。
+// 来源：main.js 的 G.PLACES、game.js 的 G.GUIDE / G.UPGRADES / G.SIGHTS、scene.js 的场景字段、public/vanlife/scenes/*.json。
 // 用法：node scripts/gen-agent-json.mjs        重新生成
 //       node scripts/gen-agent-json.mjs --check 只比对，不一致退出码 1（scripts/devloop/agent-json.test.mjs 在 CI 里跑）
 // 浏览器里的同步检查在 scripts/e2e/vanlife-smoke.mjs（拿真实的 G.PLACES() / G.GUIDE 比对）。
@@ -31,15 +31,19 @@ function build() {
     places.push({ id: m[1], zh: un(m[2]), en: un(m[3]), onFoot: !!m[4], nav: '/vanlife/?nav=' + m[1], go: '/vanlife/?auto=1&skip=1&goto=' + m[1] });
   if (places.length < 5) throw new Error('G.PLACES 只解析出 ' + places.length + ' 个地点');
 
-  const steps = [...block(game, 'G.GUIDE = [', '\n  ];').matchAll(new RegExp(String.raw`\{ t: ` + TT, 'g'))];
-  if (steps.length !== SC.QUEST_IDS.length) throw new Error('G.GUIDE 有 ' + steps.length + ' 步，scene.js 的 QUEST_IDS 有 ' + SC.QUEST_IDS.length + ' 个');
-  const quests = steps.map((m, i) => ({ id: SC.QUEST_IDS[i], step: i + 1, zh: un(m[1]), en: un(m[2]) }));
+  // 引导步骤的 id 写在 game.js 的 G.GUIDE 里（v0.10）：每步以 { id: '…', t: tt(…) 开头
+  const guide = block(game, 'G.GUIDE = [', '\n  ];');
+  const steps = [...guide.matchAll(new RegExp(String.raw`\{ id: '(\w+)', t: ` + TT, 'g'))];
+  if (steps.length < 5 || steps.length !== guide.split('\n').filter(l => /^\s*\{/.test(l)).length) throw new Error('G.GUIDE 有步骤不是以 { id: \'…\', t: tt(…) 开头，只解析出 ' + steps.length + ' 步');
+  const questIds = steps.map(m => m[1]);
+  if (new Set(questIds).size !== questIds.length || questIds.includes(SC.FREE)) throw new Error('G.GUIDE 的 id 重复或占用了 ' + SC.FREE + '：' + questIds.join());
+  const quests = steps.map((m, i) => ({ id: m[1], step: i + 1, zh: un(m[2]), en: un(m[3]) }));
   quests.push({ id: SC.FREE, step: null, zh: '引导已过完，只有「今天想做的事」', en: 'Guide finished; only today’s wishes remain' });
 
   const upgrades = [...block(game, 'G.UPGRADES = [', '\n  ];').matchAll(new RegExp(String.raw`\{ id: '(\w+)', name: ` + TT, 'g'))].map(m => ({ id: m[1], zh: un(m[2]), en: un(m[3]) }));
   const sights = [...block(game, 'G.SIGHTS = {', '\n  };').matchAll(new RegExp(String.raw`(\w+): \{ name: \(\) => ` + TT, 'g'))].map(m => ({ id: m[1], zh: un(m[2]), en: un(m[3]) }));
 
-  const ids = { places: places.map(p => p.id), quests: SC.QUEST_IDS, upgrades: upgrades.map(u => u.id), sights: sights.map(s => s.id) };
+  const ids = { places: places.map(p => p.id), quests: questIds, upgrades: upgrades.map(u => u.id), sights: sights.map(s => s.id) };
   const scenes = readdirSync(join(V, 'scenes')).filter(f => f.endsWith('.json')).sort().map(f => {
     const d = JSON.parse(readFileSync(join(V, 'scenes', f), 'utf8')), errs = SC.validate(d, ids, f.slice(0, -5));
     if (errs.length) throw new Error('scenes/' + f + '：' + errs.join('; '));

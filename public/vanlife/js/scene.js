@@ -4,13 +4,10 @@
      场景带 seed：G.random 换成 G.rng(seed) 后再摆来访车，同一条链接打开两次，摆出来的一样。
      找不到或格式不对：顶部说一声，留在一局不存档的普通开局，存档照样不碰。
    ?nav=<地点 id>：正式存档也能用，只把导航标到那儿（G.setNav），不传送、不改任何数值。
-   地点 id 用 main.js 的 G.PLACES()；引导步骤 id 在下面 QUEST_IDS 补上。
+   地点 id 用 main.js 的 G.PLACES()；引导步骤 id 用 game.js 的 G.GUIDE[i].id（v0.10 起定义在那边）。
    本文件也能在 node 里跑（没有 G 时只导出校验器），scripts/gen-agent-json.mjs 用它生成 /vanlife/agent.json。 */
 'use strict';
 (function () {
-  // 引导九步的稳定 id，按 G.GUIDE 的顺序。第 5 步 game.js 里本来就有 id: 'home'。
-  // 先放在这里补，免得和正在改 G.GUIDE 那几行的 PR 冲突；以后挪进 game.js 的定义里，id 不变。
-  const QUEST_IDS = ['drive', 'steer', 'horn', 'wood', 'home', 'fire', 'greet', 'jar', 'shop'];
   const FREE = 'free';   // 引导已经过完：只有「今天想做的事」
   const PITCHES = ['g1', 'g2', 'g3'];   // visitors 依次停进这三个车位；爱心车位不摆
   const VIEWS = ['follow', 'first', 'far'];
@@ -64,13 +61,14 @@
     }
     return err;
   }
-  const api = { QUEST_IDS, FREE, PITCHES, VIEWS, FIELDS, validate };
+  const api = { FREE, PITCHES, VIEWS, FIELDS, validate };
   if (typeof G === 'undefined') { globalThis.VaniloScene = api; return; }   // node：只要校验器和字段说明
 
-  G.GUIDE.forEach((q, i) => { if (!q.id) q.id = QUEST_IDS[i]; });
-  if (G.GUIDE.length !== QUEST_IDS.length || G.GUIDE.some((q, i) => q.id !== QUEST_IDS[i])) console.warn('scene.js: QUEST_IDS 和 G.GUIDE 对不上');
+  if (G.GUIDE.some(q => !q.id) || new Set(G.GUIDE.map(q => q.id)).size !== G.GUIDE.length) console.warn('scene.js: G.GUIDE 有步骤没写 id 或 id 重复');
 
-  const SC = G.Scene = Object.assign(api, { id: null, status: 'none', errors: [], def: null, snap: null });
+  // status 一开始就按地址栏定：带 scene 参数就是 'loading'。main.js 的 boot（?auto=1）比下面的 run 先跑，G.begin 靠它知道这一局归场景管，不发见面礼（v0.10）
+  const asked = (() => { try { return new URLSearchParams(location.search).has('scene'); } catch (e) { return false; } })();
+  const SC = G.Scene = Object.assign(api, { id: null, status: asked ? 'loading' : 'none', errors: [], def: null, snap: null });
   SC.ids = () => ({ places: Object.keys(G.PLACES()), quests: G.GUIDE.map(q => q.id), upgrades: G.UPGRADES.map(u => u.id), sights: Object.keys(G.SIGHTS) });
   SC.questId = () => { const q = G.quest(); return q ? q.id : FREE; };
   const pick = (t) => tt(t.zh, t.en);
@@ -133,8 +131,8 @@
   }
 
   function run() {
-    if (!G.W || !G.W.STAMPS) return;   // WebGL 开不起来时 boot 没建世界，什么都不做
-    let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    if (!G.W || !G.W.STAMPS) { SC.status = 'none'; return; }   // WebGL 开不起来时 boot 没建世界，什么都不做
+    let q; try { q = new URLSearchParams(location.search); } catch (e) { SC.status = 'none'; return; }
     if (!q.has('scene')) { navHook(q); return; }
     SC.id = q.get('scene'); SC.status = 'loading'; bar(tt('正在摆场景…', 'Setting up the scene…'));
     if (!ID_RE.test(SC.id)) { fail(['bad scene id']); navHook(q); SC.ready = Promise.resolve(SC.status); return; }
