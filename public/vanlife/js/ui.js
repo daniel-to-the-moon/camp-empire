@@ -75,6 +75,10 @@
       mk(tt('爱心车位', 'Kindness pitch'), () => [W.pitches[4].x + 4.3, W.h(9, -6) + 2.2, W.pitches[4].z + 1.6], 26);
       mk(tt('路口　往东：旧镇补给站　往西：日出坡', 'Junction  East: Old Town Supply  West: Sunrise Hill'), () => [0, W.h(0, -44) + 3.2, -44], 36);
       mk(tt('路口　往北：营地　往东：旧镇补给站', 'Junction  North: Camp  East: Old Town Supply'), () => [70, W.h(70, -58) + 3.2, -58], 36);
+      // #204 新路口
+      mk(tt('路口　往南：盘山公路 · 云岭垭口', 'Junction  South: Switchbacks · Cloud Ridge Pass'), () => [46, W.h(46, -58) + 3.2, -58], 36);
+      mk(tt('路口　往西北：沙地 · 沙湾', 'Junction  Northwest: Sand track · Sand Cove'), () => [-32, W.h(-32, 62) + 3.2, 62], 36);
+      mk(tt('临崖公路　往东上云岭', 'Cliff road  East up to Cloud Ridge'), () => [-77, W.h(-77, -64) + 3.2, -64], 30);
       mk(tt('长椅　朝东看日出', 'Bench  Sunrise to the east'), () => [W.HILL.x - 3.5, W.h(W.HILL.x - 3.5, W.HILL.z - 1.5) + 1.9, W.HILL.z - 1.5], 26);
       mk(tt('栈桥　朝西看日落', 'Pier  Sunset to the west'), () => [W.PIER_END.x, W.PIER.y + 1.7, W.PIER_END.z], 30);
       mk(tt('浅滩', 'The Ford'), () => [W.FORD.x, W.WATER + 2.4, W.FORD.z], 40);
@@ -165,11 +169,12 @@
     /* —— 小地图底图 —— */
     buildMini() {
       const W = G.W, c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'), S = 300 / 264; this.miniS = S;
-      const col = { road: '#c9a071', dirt: '#e2c58c', grass: '#b3c96d', sand: '#ecdcae', wheat: '#e2b85a', water: '#6fb7c4' };
+      const col = { road: '#c9a071', dirt: '#e2c58c', grass: '#b3c96d', sand: '#ecdcae', wheat: '#e2b85a', water: '#6fb7c4', asphalt: '#8d8a90', gravel: '#c4b6a0' };
       for (let j = 0; j < 100; j++) for (let i = 0; i < 100; i++) { const wx = (150 - (i * 3 + 1.5)) / S, wz = (150 - (j * 3 + 1.5)) / S; x.fillStyle = col[W.surface(wx, wz).type]; x.fillRect(i * 3, j * 3, 3, 3); }
       x.strokeStyle = '#a97f55'; x.lineWidth = 4; x.lineCap = 'round'; x.lineJoin = 'round';
-      for (const r of W.roads) { x.beginPath(); r.forEach((p, i) => { const px = 150 - p[0] * S, py = 150 - p[1] * S; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); x.stroke(); }
-      x.strokeStyle = '#f0dcb4'; x.lineWidth = 2; for (const r of W.roads) { x.beginPath(); r.forEach((p, i) => { const px = 150 - p[0] * S, py = 150 - p[1] * S; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); x.stroke(); }
+      // #204：盘山沥青画灰色、临崖碎石画浅灰、沙地车辙画沙色
+      const RC = { dirt: ['#a97f55', '#f0dcb4'], mtn: ['#5f5c64', '#9d9aa2'], cliff: ['#8f8373', '#d6cbb8'], sand: ['#c9ad78', '#f3e6c4'] };
+      for (const L of [0, 1]) W.roads.forEach((r, ri) => { const k = (W.roadKinds && W.roadKinds[ri]) || 'dirt'; x.strokeStyle = RC[k][L]; x.lineWidth = L ? 2 : 4; x.beginPath(); r.forEach((p, i) => { const px = 150 - p[0] * S, py = 150 - p[1] * S; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); x.stroke(); });
       this.miniBase = c;
     },
     drawMini() {

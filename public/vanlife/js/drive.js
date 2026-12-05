@@ -2,12 +2,16 @@
 'use strict';
 (function () {
   const M = G.M, clamp = G.clamp, lerp = G.lerp, damp = G.damp, VAN = G.VAN, rnd = Math.random;
-  const VMAX = G.VMAX = { road: 19, dirt: 14, grass: 10.5, sand: 9.5, wheat: 8.5, water: 4.2 };
+  const VMAX = G.VMAX = { road: 19, dirt: 14, grass: 10.5, sand: 9.5, wheat: 8.5, water: 4.2, asphalt: 20, gravel: 12 };   // asphalt 盘山沥青、gravel 临崖碎石（#204）
   G.SUSP_GRASS = 13;   // 升高悬挂后的草地限速（m/s），补给站说明从这里换算
   const BOOST = 1.3;   // 加速挡：按住 Shift，最高速 ×1.3（路面约 89 km/h）
-  const BUMP = { road: 0.022, dirt: 0.034, grass: 0.075, sand: 0.05, wheat: 0.085, water: 0.05 };
-  const DUST = { road: [0.86, 0.74, 0.58], dirt: [0.88, 0.77, 0.6], sand: [0.93, 0.86, 0.68], grass: [0.72, 0.78, 0.5], wheat: [0.95, 0.8, 0.42], water: [0.88, 0.97, 0.98] };
-  const DUSTK = { road: 1, dirt: 1.15, sand: 1.1, grass: 0.3, wheat: 0.7, water: 1.4 };
+  const BUMP = { road: 0.022, dirt: 0.034, grass: 0.075, sand: 0.05, wheat: 0.085, water: 0.05, asphalt: 0.01, gravel: 0.045 };
+  const DUST = { road: [0.86, 0.74, 0.58], dirt: [0.88, 0.77, 0.6], sand: [0.93, 0.86, 0.68], grass: [0.72, 0.78, 0.5], wheat: [0.95, 0.8, 0.42], water: [0.88, 0.97, 0.98], asphalt: [0.74, 0.73, 0.72], gravel: [0.8, 0.76, 0.7] };
+  const DUSTK = { road: 1, dirt: 1.15, sand: 1.6, grass: 0.3, wheat: 0.7, water: 1.4, asphalt: 0.2, gravel: 1.35 };
+  // 不同路况（#204）：开进去时司机说一句（同一种 60 秒内不重复）；沙地方向发肉、车头会漂；碎石路搓板抖
+  const ZONE_LINE = { avenue: () => tt('林荫道。开窗吹吹风。', 'A tree-lined avenue. Roll the window down.'), mtn: () => tt('盘山路，慢点开。', 'Mountain switchbacks. Take it easy.'), cliff: () => tt('临崖了，别往下看。', 'Cliff edge. Don’t look down.'), dunes: () => tt('沙地，油门稳住，别急打方向。', 'Sand. Keep the throttle steady and don’t yank the wheel.') };
+  const GRIP = { sand: 0.68, gravel: 0.88 };
+  G.SLOPE_G = 0.8;   // 坡道重力系数：沿车头方向加速度 −9.8 × 坡度 × 0.8
 
   const Car = G.Car = {
     x: 9.5, z: 6, yaw: Math.PI / 2, v: 0, steer: 0, aLong: 0, aLat: 0, yawRate: 0, spin: 0, t: 0,
@@ -39,21 +43,28 @@
     },
     update(dt, inp, active) {
       const S = G.S, W = G.W; this.t += dt; if (this.fobT > 0) this.fobT -= dt; this.bumpCool -= dt; this.toastCool -= dt; this.hornT -= dt;
-      const surf = W.surface(this.x, this.z); this.surf = surf.type; this.depth = surf.depth;
+      const surf = W.surface(this.x, this.z); this.surf = surf.type; this.depth = surf.depth; this.zone = surf.zone || null;
+      if (active && surf.zone && ZONE_LINE[surf.zone]) { const zt = this.zoneT = this.zoneT || {}; if (!(this.t < zt[surf.zone])) { G.UI.say('driver', ZONE_LINE[surf.zone](), 2.4); G.ev('zone_' + surf.zone); } zt[surf.zone] = this.t + 60; }
       const th = active && !(S.fuel != null && S.fuel <= 0) ? inp.th : 0, st = active ? inp.st : 0, hb = active ? inp.brake : true;   // #191：没油踩油门也没用
       let vmax = VMAX[surf.type]; if (surf.type === 'grass' && S.up.susp) vmax = G.SUSP_GRASS;
+      // 坡度（#204）：车头方向前后轴的高差 / 轴距。上坡最高速降（最多到 55%），下坡最高速升（最多 120%），重力沿坡拉车
+      { const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); this.grade = clamp((W.h(this.x + fx * 1.7, this.z + fz * 1.7) - W.h(this.x - fx * 1.7, this.z - fz * 1.7)) / VAN.WB, -0.4, 0.4); }
+      { const gd = this.grade * (this.v < -0.3 || (Math.abs(this.v) <= 0.3 && active && inp.th < -0.05) ? -1 : 1); vmax *= gd > 0 ? Math.max(0.55, 1 - gd * 1.8) : Math.min(1.2, 1 - gd * 1.2); }
       const boost = active && inp.run && th > 0.05 && surf.type !== 'water'; this.boost = damp(this.boost || 0, boost ? 1 : 0, boost ? 5 : 2.5, dt); if (boost) vmax *= BOOST; if (S.fuel != null && S.fuel <= 0) vmax = 0;   // #191：见底就走不动，只能叫道路救援
       let v = this.v, a = 0; const v0 = v; this.braking = false;
       if (hb) { a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 12); this.braking = active && inp.brake; }
       else if (th > 0.05) { if (v < -0.3) { a = 9 * th; this.braking = true; } else a = (boost ? 8.2 : 6.4) * th * (1 - Math.pow(clamp(v / vmax, 0, 1), 2) * 0.88); }
       else if (th < -0.05) { if (v > 0.3) { a = 9.5 * th; this.braking = true; } else a = 3.4 * th * (1 - clamp(-v / 4.4, 0, 1)); }
       else a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 1.5 + Math.abs(v) * 0.14);
+      if (!hb) a -= 9.8 * this.grade * G.SLOPE_G;
       if (v > vmax + 0.2) a = Math.min(a, -2.2 - (v - vmax) * 1.5);
+      if (v < -5.3) a = Math.max(a, 2.2 + (-v - 5.3) * 1.5);   // 倒车限速：坡道重力也不能把倒车推过约 19 km/h（倒车最高 4.4 m/s，下坡 ×1.2）
       v += a * dt; if (Math.abs(th) < 0.05 && Math.abs(v) < 0.04) v = 0;
       // 转向：低速打得多，高速打得少
       // 车速越高，方向打得越慢（键盘是开关量，高速一点就甩出路面）
       const maxSt = lerp(0.62, 0.13, clamp(Math.abs(v) / 22, 0, 1));
-      this.steer = damp(this.steer, st * maxSt, lerp(8, 3.2, clamp(Math.abs(v) / 18, 0, 1)), dt);
+      const grip = GRIP[surf.type] || 1;
+      this.steer = damp(this.steer, st * maxSt * grip, lerp(8, 3.2, clamp(Math.abs(v) / 18, 0, 1)) * grip, dt);
       // 原地打方向也算教学里的「打一把方向」（#140）
       if (active && Math.abs(st) > 0.1) { this.stHold = (this.stHold || 0) + dt; if (this.stHold > 0.3) G.ev(st > 0 ? 'l' : 'r'); } else this.stHold = 0;
       this.yawRate = v / VAN.WB * Math.tan(this.steer);
@@ -71,6 +82,8 @@
           }
         }
       }
+      // 沙地：车头被车辙带着轻轻漂（#204）
+      if (surf.type === 'sand' && Math.abs(v) > 1.5) yaw += (G.vnoise(this.t * 0.9 + 4.1, this.x * 0.05) - 0.5) * 0.55 * clamp(Math.abs(v) / 7, 0, 1) * dt;
       const sn = Math.sin(yaw), cs = Math.cos(yaw);
       let nx = this.x + sn * v * dt, nz = this.z + cs * v * dt;
       // 碰撞：车身三个圆
@@ -90,6 +103,14 @@
       }
       // 边界
       const lim = W.LIMIT; if (Math.abs(nx) > lim || Math.abs(nz) > lim) { nx = clamp(nx, -lim, lim); nz = clamp(nz, -lim, lim); v *= 0.6; if (this.toastCool <= 0) { this.toastCool = 6; G.UI.toast(tt('再往外的山路还没修好。下一版去更远的地方。', 'The mountain road beyond here is not finished yet. Farther places come in the next version.')); } }
+      // 云岭陡坡（#204）：车头（倒车看车尾）前 2.2 m 的坡超过 0.55 就挡回来，上不去也冲不下去；只在山上算，别处手感不变
+      if (W.inMtn(nx, nz) || W.inMtn(this.x, this.z)) {
+        const dr = v >= 0 ? 2.2 : -2.2, sl = (W.h(nx + sn * dr, nz + cs * dr) - W.h(nx, nz)) / 2.2;
+        if (Math.abs(sl) > 0.55 && Math.abs(v) > 0.05) {
+          nx = this.x; nz = this.z; v = -v * 0.2;
+          if (this.toastCool <= 0) { this.toastCool = 5; G.UI.toast(sl > 0 ? tt('坡太陡了，开不上去。走盘山路吧。', 'Too steep to drive up. Take the switchback road.') : tt('前面是陡坎，别冲下去。', 'Steep drop ahead. Don’t go over.')); }
+        }
+      }
       // 涉水
       const pr = v >= 0 ? 2.0 : -2.0, dp = W.WATER - W.h(nx + sn * pr, nz + cs * pr), wade = S.up.snorkel ? 0.64 : 0.24;
       if (dp > wade) {
@@ -105,7 +126,8 @@
       const ac = W.across(this.x, this.z) && W.riverDist(this.x, this.z) > 8; if (ac && !this.wasAcross) G.ev('ford'); this.wasAcross = ac;
       // —— 悬挂 ——
       const ww = this.wheelsWorld(), hs = []; const amp = BUMP[surf.type] * (S.up.susp ? 1.25 : 1);
-      for (let i = 0; i < 4; i++) { const h = Math.max(W.h(ww[i][0], ww[i][1]), W.WATER - 0.75); hs.push(h + (G.vnoise(ww[i][0] * 1.15, ww[i][1] * 1.15) - 0.5) * 2 * amp + (G.vnoise(ww[i][0] * 0.37 + 9, ww[i][1] * 0.37) - 0.5) * amp * 1.4); }
+      const sink = surf.type === 'sand' ? 0.07 : 0, wash = surf.type === 'gravel' ? 0.014 : 0;   // #204：沙里轮子陷一点；碎石搓板路高频抖
+      for (let i = 0; i < 4; i++) { const h = Math.max(W.h(ww[i][0], ww[i][1]), W.WATER - 0.75); hs.push(h - sink + Math.sin((ww[i][0] + ww[i][1]) * 4.3) * wash + (G.vnoise(ww[i][0] * 1.15, ww[i][1] * 1.15) - 0.5) * 2 * amp + (G.vnoise(ww[i][0] * 0.37 + 9, ww[i][1] * 0.37) - 0.5) * amp * 1.4); }
       const rootY = (hs[0] + hs[1] + hs[2] + hs[3]) / 4;
       const pT = Math.atan2((hs[0] + hs[1]) / 2 - (hs[2] + hs[3]) / 2, VAN.WB), rT = Math.atan2((hs[0] + hs[2]) / 2 - (hs[1] + hs[3]) / 2, VAN.TRACK * 2);
       const s = this.s; if (!s.init) { s.init = true; s.abs = rootY; s.vy = 0; s.p = pT; s.r = rT; s.vp = s.vr = 0; this.rootY = rootY; }
@@ -134,6 +156,8 @@
       this.awning = clamp(this.awning + (this.awningOpen ? dt : -dt * 1.6) / 1.1, 0, 1);
       // —— 扬尘、水花 ——
       const sp = Math.abs(v);
+      // 林荫道（#204）：开过去时头顶的行道树偶尔飘下一片叶子
+      if (surf.zone === 'avenue' && sp > 3 && rnd() < dt * 2.5) { let bt = null, bd = 1e9; for (const t of G.Roads.avenue) { const d = Math.hypot(t.x - this.x, t.z - this.z); if (d < bd) { bd = d; bt = t; } } if (bt && bd < 12) W.leaf(bt, bt.y + bt.h * 0.75, 0.25); }
       if (sp > 0.8) {
         const k = DUSTK[surf.type] * (clamp(sp / 5, 0, 1.4) + Math.abs(this.aLong) * 0.12 + Math.abs(this.aLat) * 0.1);
         this.dustAcc += k * 30 * dt; const col = DUST[surf.type], dir = Math.sign(v);
@@ -335,7 +359,7 @@
         const C = G.Car, c = Math.cos(C.yaw), s = Math.sin(C.yaw);
         const circ = G.dynCircles.concat([-1.75, 0, 1.75].map(o => ({ x: C.x + s * o, z: C.z + c * o, r: 1.05 })));
         for (const d of circ) { const dx = nx - d.x, dz = nz - d.z, dd = Math.hypot(dx, dz), m = 0.36 + d.r; if (dd < m && dd > 1e-4) { nx += dx / dd * (m - dd); nz += dz / dd * (m - dd); } }
-        const gy = this.groundY(nx, nz); if (G.W.WATER - gy > 0.28 || Math.abs(nx) > G.W.LIMIT || Math.abs(nz) > G.W.LIMIT) { nx = this.x; nz = this.z; sp = 0; }
+        const gy = this.groundY(nx, nz); if (G.W.WATER - gy > 0.28 || (G.W.inMtn(nx, nz) && Math.abs(gy - this.groundY(this.x, this.z)) > Math.hypot(nx - this.x, nz - this.z) * 1.4 + 0.02) || Math.abs(nx) > G.W.LIMIT || Math.abs(nz) > G.W.LIMIT) { nx = this.x; nz = this.z; sp = 0; }
         this.x = nx; this.z = nz; this.walkT += dt * (5 + sp * 1.25);
         // 起跑与急停：脚下扬一小团土
         if (this.acc > 6 && rnd() < dt * 20 && G.W.surface(this.x, this.z).type !== 'water') G.P.spawn({ x: this.x - mx * 0.4, y: this.y + 0.08, z: this.z - mz * 0.4, vx: -mx * 1.5 + (rnd() - 0.5), vy: 0.6, vz: -mz * 1.5 + (rnd() - 0.5), life: 0.8, s0: 0.15, s1: 0.6, col: [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
@@ -453,6 +477,7 @@
       this.snap = false;
       if (this.shake > 0) { const a = this.shake * 0.25; if (this.mode === 1) { tgt[0] += Math.sin(this.t * 61) * a * 2; tgt[1] += Math.cos(this.t * 53) * a * 2; } else { pos[0] += Math.sin(this.t * 61) * a; pos[1] += Math.cos(this.t * 53) * a; } }
       if (!driving && Me.sp > 4.5 && this.mode !== 2) { const b = Math.abs(Math.sin(Me.walkT)) * (Me.sp - 4.5) * 0.03; pos[1] += b; tgt[1] += b * 0.6; }
+      if (driving && C.surf === 'gravel' && Math.abs(C.v) > 3) { const r = Math.abs(C.v) * 0.0011; pos[1] += Math.sin(this.t * 47) * r; tgt[1] += Math.sin(this.t * 43) * r * 0.5; }   // #204 碎石路：镜头细抖
       if (driving && Math.abs(C.v) > 9) { const r = (Math.abs(C.v) - 9) * 0.0016 * (C.surf === 'road' ? 0.5 : 1.3) + (C.boost || 0) * 0.006; pos[1] += Math.sin(this.t * 37) * r; pos[0] += Math.cos(this.t * 29) * r * 0.6; }
       this.fov = damp(this.fov, fov, 6, dt);
       return { pos, target: tgt, fov: this.fov, near, focus: this.focus, shadowExt: this.mode === 2 ? 70 : 46 };
@@ -465,7 +490,8 @@
      人离车 30 m 以外才退回以人为中心。裁切框的水平半角固定 0.5 rad，竖屏也能装下整台车。 */
   G.photoAnchors = function () { const W = G.W; return [
     { id: 'camp', x: W.FIRE.x, z: W.FIRE.z, r: 32 }, { id: 'lake', x: W.LAKE.x, z: W.LAKE.z, r: 60 }, { id: 'town', x: W.SHOP.x, z: W.SHOP.z, r: 40 },
-    { id: 'mill', x: W.WINDMILL.x, z: W.WINDMILL.z, r: 45 }, { id: 'hill', x: W.HILL.x, z: W.HILL.z, r: 30 }, { id: 'woods', x: W.WOODS.x, z: W.WOODS.z, r: 30 }]; };
+    { id: 'mill', x: W.WINDMILL.x, z: W.WINDMILL.z, r: 45 }, { id: 'hill', x: W.HILL.x, z: W.HILL.z, r: 30 }, { id: 'woods', x: W.WOODS.x, z: W.WOODS.z, r: 30 },
+    { id: 'pass', x: W.MROAD[W.MROAD.length - 1][0], z: W.MROAD[W.MROAD.length - 1][1], r: 26 }, { id: 'dunes', x: W.DUNE.x, z: W.DUNE.z, r: 28 }]; };
   G.photoCam = function () {
     const C = G.Car, Me = G.Me, W = G.W, S = G.S, cv = G.R.canvas, driving = Me.mode === 'drive';
     const fov = 2 * Math.atan(Math.tan(0.5) / Math.min(1.31, cv.width / Math.max(1, cv.height)));
