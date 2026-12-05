@@ -245,6 +245,22 @@
       "go": "/vanlife/?auto=1&skip=1&goto=ford"
     },
     {
+      "id": "pass",
+      "zh": "云岭垭口",
+      "en": "Cloud Ridge Pass",
+      "onFoot": false,
+      "nav": "/vanlife/?nav=pass",
+      "go": "/vanlife/?auto=1&skip=1&goto=pass"
+    },
+    {
+      "id": "dunes",
+      "zh": "沙湾",
+      "en": "Sand Cove",
+      "onFoot": false,
+      "nav": "/vanlife/?nav=dunes",
+      "go": "/vanlife/?auto=1&skip=1&goto=dunes"
+    },
+    {
       "id": "garage",
       "zh": "山口修车厂",
       "en": "Hillfoot Garage",

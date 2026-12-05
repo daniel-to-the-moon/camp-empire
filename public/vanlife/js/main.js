@@ -65,10 +65,13 @@
        每次从新档开始，只写沙盒键，不碰正式存档；HUD 上有「沙盒」标记。auto=1 跳过开场面板。
        控制台：Vanilo.goto('lake') 直接到达 / Vanilo.time(6) / Vanilo.view('first') / Vanilo.skipGuide()
      正式存档：Vanilo.places() 和 Vanilo.state() 只读；Vanilo.goto('lake') 只把导航标到那儿，不传送；time 和 skipGuide 不生效。 */
-  G.PLACES = () => { const W = G.W, hp = W.pitches[0], st = (id) => W.STAMPS.find(s => s.id === id); return {
+  // #207 的云岭垭口、沙湾（#208 主设计师定：也进 G.PLACES）：停在离印章亭最近的那段新路上，车头顺着路
+  const roadAt = (W, id, ri) => { const s = W.STAMPS.find(s => s.id === id), r = W.roads[ri]; let i = 0, d = 1e9; r.forEach((p, k) => { const e = Math.hypot(p[0] - s.x, p[1] - s.z); if (e < d) { d = e; i = k; } }); const a = r[Math.max(0, i - 1)], b = r[Math.min(r.length - 1, i + 1)]; return [r[i][0], r[i][1], Math.atan2(b[0] - a[0], b[1] - a[1])]; };
+  G.PLACES = () => { const W = G.W, hp = W.pitches[0], st = (id) => W.STAMPS.find(s => s.id === id), pa = roadAt(W, 'pass', W.NR1), du = roadAt(W, 'dunes', W.NR1 + 2); return {
     home: { x: hp.x, z: hp.z, yaw: hp.yaw, name: tt('家位', 'Home pitch') }, shop: { x: 78, z: -65.5, yaw: Math.PI, name: tt('旧镇补给站', 'Old Town Supply') }, gate: { x: 0, z: -38, yaw: 0, name: tt('营地大门', 'Camp gate') },
     lake: { x: st('lake').x + 4, z: st('lake').z - 3, yaw: -1.9, name: tt('镜湖', 'Mirror Lake') }, hill: { x: W.HILL.x + 2, z: W.HILL.z + 2, yaw: Math.PI / 2, name: tt('日出坡', 'Sunrise Hill') },
     woods: { x: W.WOODS.x, z: W.WOODS.z - 4, yaw: 0, name: tt('松林空地', 'Pine Clearing') }, mill: { x: W.MILL.x - 5, z: W.MILL.z - 3, yaw: 0.6, name: tt('麦田风车', 'Wheatfield Windmill') }, ford: { x: W.FORD.x - 8, z: W.FORD.z - 13, yaw: 0.55, name: tt('浅滩', 'The Ford') },
+    pass: { x: pa[0], z: pa[1], yaw: pa[2], name: tt('云岭垭口', 'Cloud Ridge Pass') }, dunes: { x: du[0], z: du[1], yaw: du[2], name: tt('沙湾', 'Sand Cove') },
     garage: { x: W.GAR.x + 11.5, z: W.GAR.z, yaw: -Math.PI / 2, name: tt('山口修车厂', 'Hillfoot Garage') }, garagein: { x: W.GAR.x + 3.5, z: W.GAR.z + 0.5, yaw: -Math.PI / 2, name: tt('修车厂车间里', 'Inside the garage'), foot: true },
     fire: { x: W.FIRE.x + 2.4, z: W.FIRE.z - 2.4, yaw: -0.8, name: tt('火塘', 'Fire pit'), foot: true }, jar: { x: W.JAR.x + 1.4, z: W.JAR.z, yaw: -1.57, name: tt('铁皮罐', 'Tin jar'), foot: true } }; };
   G.goto = function (id) {
@@ -101,6 +104,7 @@
     if (!G.playing) return;
     if (q.get('skip') === '1') G.endGuide(true); if (q.get('time') != null) window.Vanilo.time(q.get('time'));
     if (q.get('goto')) G.goto(q.get('goto')); if (q.get('view')) window.Vanilo.view(q.get('view'));
+    if (G.Away) G.Away.urlHook(q);   // #208：&gone=3 假装离开 3 小时再回来（&away=1 / 0 指定分组）
   }
   /* ---------- 输入 ---------- */
   function bindInput(cv) {
