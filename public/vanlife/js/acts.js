@@ -155,8 +155,10 @@
   G.actStart = function (e) {
     if (G.Act || !e.invite || e.st !== 'parked') return false;
     const A = G.Act = plan(e, e.invite); e.act = A; e.hx = e.cx; e.hz = e.cz; e.hyaw = e.cy || 0; e.walkT = 0;
-    const lines = { van: tt('来，过来看看', 'Come have a look'), fire: tt('走，去火塘', 'To the fire pit'), sky: tt('这儿没树挡着', 'No trees in the way here'), cups: tt('壶里还有', 'There’s more in the pot') };
-    G.UI.sayAt(() => [e.hx, (e.cyy || 0) + 1.75, e.hz], lines[A.kind], 1.8); G.A.play('pop');
+    // v0.9（#203）：台词带上去处（哪辆车的哪一侧、火塘边），不再只说「过来看看」
+    const mine = A.id === 'A4' && A.c === 4;
+    const lines = { van: mine ? tt('走，去你车的右前轮那边看看', 'Come on, let’s look at your van’s front right wheel') : tt('来，到我车的右前轮这边看看', 'Come over to my van’s front right wheel'), fire: tt('走，去火塘边坐', 'Come on, let’s sit by the fire pit'), sky: tt('这儿没树挡着', 'No trees in the way here'), cups: tt('壶里还有', 'There’s more in the pot') };
+    G.UI.sayAt(() => [e.hx, (e.cyy || 0) + 1.75, e.hz], lines[A.kind], A.generic ? 1.8 : 3.2); G.A.play('pop');
     if (A.generic) G.Me.sit(A.pm), A.placed = true;
     return true;
   };
@@ -273,6 +275,7 @@
       if (there) e.hyaw += G.angDiff(e.hyaw, A.gm.yaw) * Math.min(1, dt * 6);
       else if (A.gt > 25) { e.hx = A.gm.x; e.hz = A.gm.z; }   // 被什么卡住了：直接到位
       A.gArr = there;
+      if (!A.placed && !A.generic && (A.nudge = (A.nudge || 0) + dt) > 9) { A.nudge = 0; G.UI.sayAt(() => [e.hx, (e.cyy || 0) + 1.75, e.hz], tt('这边，发光的地方', 'Over here, at the glowing spot'), 2.6); }   // v0.9（#203）：人没过来就再招呼一声
       if (!A.placed && rnd() < dt * 12) { const a = rnd() * 6.28; G.P.spawn({ x: A.pm.x + Math.cos(a) * 0.55, y: G.W.h(A.pm.x, A.pm.z) + 0.05, z: A.pm.z + Math.sin(a) * 0.55, vy: 0.25, life: 0.9, s0: 0.1, s1: 0.04, col: [1, 0.75, 0.4], a: 0.8, add: true }); }
       const P = Me.mode === 'drive' ? G.Car : Me;
       if (Me.mode === 'drive' || Math.hypot(P.x - e.hx, P.z - e.hz) > 40 || !G.W.inCamp(P.x, P.z)) { G.actCancel(); return; }
@@ -305,7 +308,9 @@
   // 提示：邀请（16 m 内按 E，和露营者开口招呼的距离一致；4.5 m 外排在别的就近互动后面，#187）和落点（2 m 内按 E）
   G.actPrompts = function (cand) {
     const Me = G.Me, A = G.Act;
-    if (A) { if (A.ph === 'gather' && !A.placed) { const d = Math.hypot(A.pm.x - Me.x, A.pm.z - Me.z); if (d < 2) cand.push([d - 3, { k: 'E', t: A.take, s: tt('就位', 'Here'), fn: () => G.actTake() }]); } return; }
+    if (A) { if (A.ph === 'gather' && !A.placed) { const d = Math.hypot(A.pm.x - Me.x, A.pm.z - Me.z); if (d < 2) cand.push([d - 3, { k: 'E', t: A.take, s: tt('就位', 'Here'), fn: () => G.actTake() }]);
+      // v0.9（#203）：还没走到落点时，提示栏写明往哪走（屏幕边另有「走到这儿」箭头标签，ui.js）
+      else { const tip = tt('走到发光处 · ', 'Walk to the glowing spot · ') + A.take; cand.push([0.6 + d * 0.01, { k: 'E', t: tip + tt('（还有 ', ' (') + Math.round(d) + tt(' 米）', ' m)'), s: tt('去那', 'Go'), hint: 1, go: 1, fn: () => G.UI.toast(tt('发光的地方就是位置，屏幕边的箭头指着它。走到了', 'The glowing spot is the place; the arrow at the screen edge points to it. Once there, ') + kb(tt('再按 E。', 'press E again.'), tt('再点一次这个按钮。', 'tap this button again.'))) }]); } } return; }
     for (const e of G.Guests.list) {
       // 车友正邀请你一起做技能卡上的事时，先让那件事（E 只有一个），喝茶等做完再说
       if (G.teaOk(e) && !(e.invite && !(e.inviteCool > 0))) { const tp = G.teaSpot(e), d = Math.hypot(tp[0] - Me.x, tp[1] - Me.z); if (d < 2.3) cand.push([d - 1.5, { k: 'E', t: tt('和 ' + G.nm(e.g.name) + ' 坐下喝杯茶', 'Sit down for tea with ' + G.nm(e.g.name)), s: tt('喝茶', 'Tea'), fn: () => G.teaStart(e) }]); }

@@ -29,7 +29,7 @@
     const gift = G.dailyGift();
     if (first) {
       G.note('moment', 'start', { paint: S.paint, variant: S.variant }); setTimeout(() => G.takePhoto('phFirst'), 1500);
-      G.UI.toast(tt('欢迎来到暮色山谷。第一天的见面礼：', 'Welcome to Dusk Valley. Your day-one welcome gift: ') + (gift ? gift.gold : 30) + tt(' 金。', ' gold.'), 'good'); setTimeout(() => G.UI.toast(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.')), 2600);
+      G.UI.toast(tt('欢迎来到暮色山谷。第一天的见面礼：', 'Welcome to Dusk Valley. Your day-one welcome gift: ') + (gift ? gift.gold : 30) + tt(' 金。', ' gold.'), 'good'); setTimeout(() => G.UI.toast(kb(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.'), tt('往上推左下角的摇杆出发。拖动画面可以绕着车看；右上角的「视角」（窄屏在「⋯」里）换到座舱视角。', 'Push the stick at the bottom left upward to set off. Drag to look around the van; “View” at the top right (under “⋯” on narrow screens) switches to the cockpit view.'))), 2600);   // v0.9（#203）：触屏上不教键盘
     } else if (gift || (comeBackSum && comeBackSum.minutes > 3)) {
       // 回访：先拍一张“回来时的营地”，再翻开日历
       const sum = comeBackSum; comeBackSum = null; G.UI.openReturn(sum, gift, null);
@@ -101,7 +101,7 @@
       if (UI.wheel && !UI.modal && (k === 'Tab' || k === 'Enter' || k === ' ')) { e.preventDefault(); UI.wheelKey(k, e.shiftKey); return; }
       if (UI.wheel) { const n = +k; if (n >= 1 && n <= G.EMOTES.length) G.Me.emote(G.EMOTES[n - 1].k); UI.closeWheel(); if (n >= 1 || k === 'Escape' || k === 'f') return; }
       if (keys.f && /^[1-9]$/.test(k) && +k <= G.EMOTES.length && !UI.modal && G.playing && G.Me.mode !== 'drive') { fHeld = false; clearTimeout(fTimer); G.Me.emote(G.EMOTES[+k - 1].k); UI.closeWheel(); return; }   // F+数字：直接做表情，松开 F 不再招手
-      if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start') G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); return; }
+      if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start') G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
       if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
@@ -113,9 +113,9 @@
       else if (k === 'l') G.Car.cycleLights();
       else if (k === 't') { if (driving) G.Car.toggleAwning(); else UI.toast(tt('回车上再支帐子。', 'Get back in the van to open the awning.')); }
       else if (k === 'v') G.Cam.cycle();
-      else if (k === 'r') { if (driving) G.Dash.togglePip(); else { const p = UI.prompts.find(x => x.k === 'R'); if (p) p.fn(); } }   // 步行：R 搭便车回到车边（#178）
+      else if (k === 'r') { const p = UI.prompts.find(x => x.k === 'R'); if (p) p.fn(); else if (driving) G.Dash.togglePip(); }   // 步行：R 搭便车回到车边（#178）
       else if (k === 'c') { G.Cam.reset(); G.Cam.yaw = G.Car.yaw; }
-      else if (k === '1') { G.Cam.mode = 1; G.Cam.cycle(); } else if (k === '2') { G.Cam.mode = 0; G.Cam.cycle(); } else if (k === '3') { G.Cam.mode = 2; G.Cam.snap = true; UI.toast(tt('视角：远眺（按 V 回到跟随）', 'View: far (press V for follow)')); }
+      else if (k === '1') { G.Cam.mode = 1; G.Cam.cycle(); } else if (k === '2') { G.Cam.mode = 0; G.Cam.cycle(); } else if (k === '3') { G.Cam.mode = 2; G.Cam.snap = true; UI.toast(kb(tt('视角：远眺（按 V 回到跟随）', 'View: far (press V for follow)'), tt('视角：远眺（点「视角」回到跟随）', 'View: far (tap “View” for follow)'))); }
       else if (k === 'j') UI.openBook();
       else if (k === 'k' && !driving) G.Car.fob();
       else if (k === 'k') { G.S.assist = !G.S.assist; UI.toast(G.S.assist ? tt('车道保持：开（松开方向时帮你沿着路走）', 'Lane keeping: on (follows the road when you let go of the steering)') : tt('车道保持：关', 'Lane keeping: off')); }

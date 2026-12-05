@@ -1,0 +1,13 @@
+{
+  "id": "first-campfire",
+  "title": { "zh": "第一夜的火塘", "en": "First night by the fire" },
+  "desc": { "zh": "第一天晚上八点半，你站在火塘边，兜里正好三捆柴。按 E 生火，再在火边坐一会儿。", "en": "8:30 pm on day one. You are standing by the fire pit with exactly three bundles of firewood. Press E to light it, then sit for a while." },
+  "place": "fire",
+  "quest": "fire",
+  "time": "20:30",
+  "day": 1,
+  "seed": 1,
+  "gold": 1030,
+  "wood": 3,
+  "visitors": 1
+}

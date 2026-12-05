@@ -22,7 +22,7 @@ const expect = (c, msg) => { if (!c) throw new Error(msg); };
 const G_ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 await page.goto(url); await page.waitForTimeout(1500);
-await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.8')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
+await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.9')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
 await step('出发', async () => { await page.click('#goStart'); await page.waitForTimeout(500); expect(await ev(() => G.playing), '未进入游戏'); });
 await step('驾驶 40 m 完成第一步主线', async () => {
   const r = await ev(() => { const C = G.Car; for (let i = 0; i < 260; i++) { C.update(0.033, { th: 1, st: 0, brake: false }, true); G.questTick(0.033); } return { q: G.S.quest, v: C.v }; });
@@ -37,6 +37,77 @@ await step('下车、收取铁皮罐', async () => {
   expect(r.mode === 'walk', '没下车'); expect(r.d === 120, '收取金额不对 ' + r.d); await page.waitForTimeout(400); await shot('05-onfoot');
 });
 await step('存档写入', async () => { expect(await ev(() => { G.save(); return !!localStorage.getItem('manmankai.save.v1'); }), '无存档'); });
+// —— #159 第一步：场景链接 ?scene=、导航链接 ?nav=、agent.json（独立的浏览器上下文，不影响上面这局）——
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' }), p = await ctx.newPage(), KEY = 'manmankai.save.v1';
+  p.on('pageerror', (e) => errors.push(`pageerror(场景): ${e.message}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console.error(场景): ${m.text()}`); });
+  await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  await p.route('**/scenes/broken.json', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ id: 'broken', place: 'moon', time: '25:00' }) }));
+  const open = async (q) => { await p.goto(url + q); await p.waitForFunction(() => typeof G !== 'undefined' && G.Scene && G.Scene.status !== 'loading', null, { timeout: 30000 }); };
+  const saved = () => p.evaluate((k) => localStorage.getItem(k), KEY);
+  let raw = null;
+  await step('场景（#159）：先有一份正式存档', async () => {
+    await open(''); await p.click('#goStart'); await p.waitForTimeout(300);
+    await p.evaluate(() => { Object.assign(G.S, { day: 4, gold: 1234, clock: 9.5 }); G.S.stamps.lake = 2; G.save(); });
+  });
+  await step('场景（#159）：agent.json 与 G.PLACES / G.GUIDE / G.UPGRADES 同步，每个场景按 JSON 摆好、顶部有「不会存档」条', async () => {
+    await open('?scene=dusk-camp'); raw = await saved();
+    expect(raw && JSON.parse(raw).gold === 1234, '正式存档没写进去 ' + raw);
+    const agent = await p.evaluate(async () => (await fetch('agent.json', { cache: 'no-cache' })).json());
+    const sync = await p.evaluate((a) => {
+      const P = G.PLACES(), bad = [], ids = (l) => l.map(x => x.id).join();
+      if (Object.keys(P).join() !== ids(a.places)) bad.push('places ' + Object.keys(P).join());
+      for (const x of a.places) if (P[x.id] && (P[x.id].name !== x.zh || !!P[x.id].foot !== x.onFoot)) bad.push('place ' + x.id);
+      if (G.GUIDE.map(q => q.id).join() !== ids(a.quests.filter(q => q.id !== 'free'))) bad.push('quests ' + G.GUIDE.map(q => q.id).join());
+      G.GUIDE.forEach((q, i) => { if (!a.quests[i] || a.quests[i].zh !== q.t) bad.push('quest ' + q.id); });
+      if (G.UPGRADES.map(u => u.id).join() !== ids(a.upgrades)) bad.push('upgrades');
+      if (Object.keys(G.SIGHTS).join() !== ids(a.sights)) bad.push('sights');
+      return bad;
+    }, agent);
+    expect(!sync.length, 'agent.json 和代码不同步（node scripts/gen-agent-json.mjs）：' + sync.join('；'));
+    expect(agent.scenes.length >= 5, '场景不到 5 个');
+    const bad = [];
+    for (const s of agent.scenes) {
+      await open('?scene=' + s.id);
+      const r = await p.evaluate(async (id) => {
+        const d = await (await fetch('scenes/' + id + '.json', { cache: 'no-cache' })).json(), sn = G.Scene.snap || {}, P = G.PLACES()[d.place], [h, m] = d.time.split(':').map(Number);
+        return { st: G.Scene.status, err: G.Scene.errors, sandbox: G.SANDBOX, playing: G.playing, bar: (document.getElementById('sceneMsg') || {}).textContent || '', btn: !!document.getElementById('sceneHome'),
+          ok: { place: Math.hypot(sn.x - P.x, sn.z - P.z) < 0.5, foot: !!P.foot === (sn.mode === 'walk'), time: Math.abs(sn.clock - (h + m / 60)) < 0.01, day: sn.day === d.day, gold: sn.gold === (d.gold != null ? d.gold : 1000),
+            quest: sn.quest === d.quest, visitors: (sn.visitors || []).filter(v => v.st === 'parked').length === (d.visitors || 0), wood: sn.wood === (d.wood || 0), fire: sn.fire === !!d.fire, awning: sn.awning === !!d.awning, carpool: !d.carpool || sn.ride } };
+      }, s.id);
+      const miss = Object.entries(r.ok).filter(([, v]) => !v).map(([k]) => k);
+      if (r.st !== 'ok' || !r.sandbox || !r.playing || !r.bar.includes('场景试玩 · 不会存档') || !r.btn || miss.length) bad.push(s.id + ' ' + JSON.stringify({ st: r.st, err: r.err, miss, bar: r.bar }));
+      if (s.id === 'first-campfire') { await p.waitForTimeout(700); await p.screenshot({ path: join(out, '61-scene-first-campfire.png') }); }
+    }
+    expect(!bad.length, bad.join(' ｜ '));
+  });
+  await step('场景（#159）：同一条链接打开两次，地点、时间、金币、任务、来访车都一样', async () => {
+    const a = []; for (let i = 0; i < 2; i++) { await open('?scene=dusk-camp'); a.push(await p.evaluate(() => JSON.stringify(G.Scene.snap))); }
+    expect(a[0] === a[1], '两次不一样：' + a[0] + ' ≠ ' + a[1]);
+    expect(JSON.parse(a[0]).visitors.length === 3, '来访车不是 3 辆 ' + a[0]);
+    await p.waitForTimeout(700); await p.screenshot({ path: join(out, '60-scene-dusk-camp.png') });
+  });
+  await step('场景（#159）：逛完场景正式存档一个字没变；?nav=lake 只放导航标记、不改数值', async () => {
+    expect((await saved()) === raw, '场景改了正式存档');
+    await open('?nav=lake');
+    const r = await p.evaluate(() => ({ sandbox: G.SANDBOX, nav: G.navTo && G.navTo.k, nx: G.navTo && G.navTo.x, nz: G.navTo && G.navTo.z, px: G.PLACES().lake.x, pz: G.PLACES().lake.z, gold: G.S.gold, day: G.S.day, stamps: Object.keys(G.S.stamps).join(), quest: G.S.quest, guideDone: G.S.guideDone, playing: G.playing, bar: !!document.getElementById('sceneBar') }));
+    const s0 = JSON.parse(raw);
+    expect(!r.sandbox && r.nav === 'p_lake' && r.nx === r.px && r.nz === r.pz && r.gold === 1234 && r.day === 4 && r.stamps === 'lake' && r.quest === s0.quest && r.guideDone === s0.guideDone && !r.playing && !r.bar, JSON.stringify(r));
+  });
+  await step('场景（#159）：找不到、id 不合法、内容不合格的场景都退回不存档的普通开局', async () => {
+    const bad = [];
+    for (const q of ['?scene=nope', '?scene=..%2Fagent', '?scene=', '?scene=broken']) {
+      await open(q);
+      const r = await p.evaluate(() => ({ st: G.Scene.status, sandbox: G.SANDBOX, playing: G.playing, start: !!document.getElementById('goStart'), bar: (document.getElementById('sceneMsg') || {}).textContent || '', btn: !!document.getElementById('sceneHome'), gold: G.S.gold, day: G.S.day }));
+      if (r.st !== 'error' || !r.sandbox || r.playing || !r.start || !r.btn || !r.bar.includes('不会存档') || !r.bar.includes('没找到') || r.gold !== 1000 || r.day !== 1) bad.push(q + ' ' + JSON.stringify(r));
+      if (q === '?scene=nope') await p.screenshot({ path: join(out, '62-scene-invalid.png') });
+    }
+    const s = JSON.parse(await saved());
+    expect(!bad.length && s.gold === 1234 && s.day === 4, bad.join(' ｜ ') + ' 存档：' + s.gold + '/' + s.day);
+  });
+  await ctx.close();
+}
 // —— v0.3：行为回归（对应 PR #134 审核意见与 #135–#147）——
 await step('导航车头朝上：四个正向与斜向，正前方目标都在箭头上方（#135）', async () => {
   const bad = await ev(() => {
@@ -243,14 +314,14 @@ await step('路书通知并成一条；顶栏罐子写明是铁皮罐；「怎�
   expect(/罐里/.test(jar.text) && /1300 金/.test(jar.text) && /停车费/.test(jar.title), '顶栏罐子没有写明是什么 ' + JSON.stringify(jar));
   await ev(() => { G.Me.mode = 'drive'; G.UI.openHelp(); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700);
   const h = await ev(() => ({ clock: G.S.clock, ver: (document.getElementById('verLine') || {}).textContent || '' })); await ev(() => G.UI.close());
-  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.8'), '「怎么玩」末尾没有版本号 ' + h.ver);
+  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.9'), '「怎么玩」末尾没有版本号 ' + h.ver);
   const b = await ev(() => { const S = G.S; S.photos.push({ d: S.day, m: 'phFirst', p: {}, u: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }); for (let i = 0; i < 12; i++) G.note('moment', 'moment', { id: 'sitfire' });
     G.UI.openBook(0); const btn = document.querySelector('.phhint'), body = document.getElementById('bookBody'); if (!btn) return { btn: false };
     const br = btn.getBoundingClientRect(), bo = body.getBoundingClientRect(), ph = document.getElementById('ph' + S.day); const before = ph.getBoundingClientRect().top > bo.bottom - 40;
     btn.click(); const after = ph.getBoundingClientRect(); return { btn: true, text: btn.textContent, inView: br.top >= bo.top && br.bottom <= bo.bottom, before, seen: after.top < bo.bottom - 60, scroll: body.scrollTop }; });
   expect(b.btn && /照片 \d+ 张/.test(b.text) && b.inView, '画册页眉没有照片提示 ' + JSON.stringify(b)); expect(b.seen && (!b.before || b.scroll > 0), '点了提示没有翻到照片 ' + JSON.stringify(b));
   await page.waitForTimeout(300); await shot('38-album-photo-hint');
-  await ev(() => { const S = G.S; S.photos.pop(); S.diary.splice(-12); G.UI.openBook(6); }); expect(await ev(() => (document.querySelector('#sheet #verLine') || {}).textContent || '').then(x => x.includes('v0.8')), '路书「说明」末尾没有版本号'); await ev(() => G.UI.close());
+  await ev(() => { const S = G.S; S.photos.pop(); S.diary.splice(-12); G.UI.openBook(6); }); expect(await ev(() => (document.querySelector('#sheet #verLine') || {}).textContent || '').then(x => x.includes('v0.9')), '路书「说明」末尾没有版本号'); await ev(() => G.UI.close());
 });
 await step('导航轮换从补给站开始，罐子在营地外点会指回家位', async () => {
   const r = await ev(() => { G.setNav(null); G.cycleNav(); const a = G.navTo && G.navTo.k; G.cycleNav(); const b = G.navTo && G.navTo.k; G.setNav(null); return { a, b }; });
@@ -988,7 +1059,179 @@ await step('搭车与拼车：英文版的提示、气泡、通知、路书、�
   expect(!bad.length, '漏翻 ' + bad.length + ' 处：' + bad.slice(0, 6).join(' ｜ '));
 });
 
-await step('重新开始：点两次清空存档，重载后只剩「出发」，不会被 pagehide 写回旧档', async () => {
+// —— v0.9：v0.8 体验修整（#203，来源 #199 / #202）——
+await step('v0.9-1 接了邀请：台词带去处，提示栏写「走到发光处」，光点在镜头外时屏幕边有箭头标签（#203）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, S = G.S, Me = G.Me, W = G.W, C = G.Car, out = {}; T.reset(); Vanilo.goto('fire');
+    for (const b of G.UI.bubbles) b.el.remove(); G.UI.bubbles = []; document.getElementById('plist').innerHTML = '';
+    for (const e of G.Guests.list) { if (e.st === 'parked') e.met = true; e.invite = null; e.inviteCool = 0; e.invHold = 0; }
+    const g = G.Guests.list.find(e => e.p.id === 'g2'); if (g.st !== 'parked') { G.Guests.arrive(g); g.st = 'parked'; g.x = g.p.x; g.z = g.p.z; g.yaw = g.p.yaw; g.pop = 1; }
+    S.equip = ['fixer']; g.g.cards = ['stars']; g.met = false; g.t = 9000; const cp = G.Guests.charPos(g); g.cx = cp[0]; g.cz = cp[1]; g.cyy = W.h(cp[0], cp[1]); window.__g9 = g;
+    Me.x = g.cx + 2; Me.z = g.cz; Me.vel = 0; G.encounters(10); out.id = g.invite && G.RULES[g.invite.r].id + G.RULES[g.invite.r].one;
+    const said = [], o2 = G.UI.sayAt; G.UI.sayAt = function (f, t, s) { said.push(t); return o2.call(this, f, t, s); }; out.started = G.actStart(g); G.UI.sayAt = o2;
+    const A = G.Act; if (!A) return out; out.line = said[0] || ''; out.name = G.nm(g.g.name);
+    // 站到离落点 6 m、周围没有别的 E 的空地上，面朝落点
+    const vans = [C].concat(G.Guests.list.filter(e => e.st !== 'empty')); let at = null;
+    for (let k = 0; k < 48 && !at; k++) { const a = (k % 24) * Math.PI / 12, d = [6, 7][k / 24 | 0], x = A.pm.x + Math.sin(a) * d, z = A.pm.z + Math.cos(a) * d, far = (o, r) => Math.hypot(o.x - x, o.z - z) > r;
+      if (W.inCamp(x, z) && vans.every(v => far(v, 5.2)) && far(W.FIRE, 5.5) && far(W.JAR, 4) && far(W.HOOK, 3.5)) { const p = W.push(x, z, 0.5); if (!p[0] && !p[1]) at = [x, z]; } }
+    if (!at) return out; out.at = at;
+    Me.x = at[0]; Me.z = at[1]; Me.y = Me.groundY(Me.x, Me.z); Me.vel = 0; Me.yaw = Math.atan2(A.pm.x - Me.x, A.pm.z - Me.z);
+    const cand = []; G.actPrompts(cand); out.far = cand.length === 1 && !!cand[0][1].go && cand[0][1].t;
+    G.Cam.mode = 0; G.Cam.dist = 7; G.Cam.pitch = 0.3; G.Cam.off = 0; G.Cam.yaw = Me.yaw; G.Cam.snap = true; G.UI.hudT = 0;
+    return out;
+  });
+  expect(r.id === 'A4fixer' && r.started && r.at, '没摆出车边看轮胎的邀请 ' + JSON.stringify(r));
+  expect(/右前轮/.test(r.line), '接受邀请时车友的台词没带去处 ' + JSON.stringify(r));
+  expect(r.far && /^走到发光处 · 蹲下看看（还有 \d+ 米）$/.test(r.far), '离落点 6 m 时提示栏没有写往哪走 ' + JSON.stringify(r));
+  await page.waitForTimeout(450);
+  const on = await ev(() => { const el = [...document.querySelectorAll('#bubbles .tag')].find(el => el.style.display !== 'none' && el.textContent.includes('走到这儿')); return { tag: el ? el.textContent : '', bar: (G.UI.prompts || []).some(p => p.go && /走到发光处/.test(p.t)) }; });
+  expect(on.tag && on.bar, '面朝落点时没有「走到这儿」标签，或提示栏没有去向 ' + JSON.stringify(on));
+  await ev(() => { G.Cam.yaw += 2.1; G.Cam.snap = true; }); await page.waitForTimeout(500);
+  const pin = await ev(() => { const el = [...document.querySelectorAll('#bubbles .tag')].find(el => el.style.display !== 'none' && el.textContent.includes('走到这儿')); return el ? { t: el.textContent, x: parseFloat(el.style.left) } : null; });
+  expect(pin && /←|→/.test(pin.t) && (pin.x <= 130 || pin.x >= 1280 - 130), '光点在镜头外时没有钉在屏幕边的箭头 ' + JSON.stringify(pin)); await shot('60-v09-invite-where');
+  const end = await ev(() => { const A = G.Act, Me = G.Me, out = {}; Me.x = A.pm.x; Me.z = A.pm.z; const cand = []; G.actPrompts(cand); out.take = cand.length === 1 && !cand[0][1].go && cand[0][1].t;
+    G.actCancel(); for (let i = 0; i < 600 && G.Act; i++) G.actTick(0.1); out.cleared = G.Act === null; G.S.equip = []; window.__g9.invite = null; return out; });
+  expect(end.take === '蹲下看看' && end.cleared, '走到落点后 E 不是「蹲下看看」 ' + JSON.stringify(end));
+});
+await step('v0.9-2 搭车站在驾驶侧：提示「绕到另一侧上车」；等够了车友说「我先走啦」，慢慢开走，不再被站着的人拦住，也不把人卡进车里（#203 第 2、9 点）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, W = G.W, R = G.Ride, Me = G.Me, out = {}; T.reset(); Vanilo.goto('fire');
+    out.ok = Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.offered = true; e.t = 9000; window.__e9 = e;
+    T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2.5);
+    let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1]; Me.wave = 0; Me.doWave(); out.hailed = !!e.hold;
+    T.tick(8, () => e.hold && e.hold.ph === 'wait'); T.tick(0.3); out.ph = e.hold && e.hold.ph;
+    p = T.loc(e, 2.1, 0.6); Me.x = p[0]; Me.z = p[1]; Me.y = Me.groundY(Me.x, Me.z); Me.vel = 0; Me.yaw = Math.atan2(e.x - Me.x, e.z - Me.z);   // 驾驶侧 2 m
+    const cand = []; R.walkPrompts(cand, []); out.n = cand.length; out.side = !!(cand[0] && cand[0][1].side); out.tip = cand[0] && cand[0][1].t; out.name = G.nm(e.g.name);
+    G.Cam.mode = 0; G.Cam.dist = 10; G.Cam.pitch = 0.42; G.Cam.off = 0; G.Cam.yaw = e.yaw + Math.PI - 0.7; G.Cam.snap = true; G.UI.hudT = 0;
+    return out;
+  });
+  expect(r.ok && r.hailed && r.ph === 'wait', '招手后车没有靠边等 ' + JSON.stringify(r));
+  expect(r.n === 1 && r.side && r.tip === `绕到另一侧上车（${r.name} 的副驾门在车的右边）`, '站在驾驶侧没有「绕到另一侧上车」提示 ' + JSON.stringify(r));
+  await page.waitForTimeout(700);
+  expect(await ev(() => (G.UI.prompts || []).some(p => p.side)), '提示栏里没有「绕到另一侧上车」'); await shot('61-v09-driver-side');
+  const s = await ev(() => {
+    const T = window.__ride, Me = G.Me, e = window.__e9, out = {}, said = [], o2 = G.UI.sayAt; G.UI.sayAt = function (f, t, s) { said.push(t); return o2.call(this, f, t, s); };
+    const inBox = () => { const l = T.loc({ x: 0, z: 0, yaw: -e.yaw }, Me.x - e.x, Me.z - e.z); return Math.abs(l[0]) < 1.1 && Math.abs(l[1]) < 2.9; };
+    let p = T.loc(e, 0.3, 4.4); Me.x = p[0]; Me.z = p[1]; Me.y = Me.groundY(Me.x, Me.z);   // 换到车头正前方站着不动
+    const p0 = [e.x, e.z]; out.waitT = T.tick(30, () => !e.hold); out.said = said.some(t => t.includes('我先走啦')); out.goT = e.goT;
+    let vmax = 0, stuck = 0; for (let i = 0; i < 100; i++) { T.tick(0.05); vmax = Math.max(vmax, e.v); if (inBox()) stuck++; }
+    Object.assign(out, { vmax, stuck, moved: Math.hypot(e.x - p0[0], e.z - p0[1]) }); T.tick(15); out.moved2 = Math.hypot(e.x - p0[0], e.z - p0[1]); out.st = e.st;
+    G.UI.sayAt = o2; return out;
+  });
+  expect(s.waitT < 16 && s.said && s.goT > 0, '等够了没有说「我先走啦」 ' + JSON.stringify(s));
+  expect(s.vmax > 1 && s.vmax < 1.7 && s.moved > 5 && s.moved2 > s.moved + 15, '说完没有慢慢开走（人还站在车头前） ' + JSON.stringify(s));
+  expect(s.stuck === 0, '车开过去时人被卡进了车身 ' + JSON.stringify(s));
+  // 第 9 点：停着的车正好落在人身上（离线回来、读档）→ 人被挪到车身外
+  const u = await ev(() => { const T = window.__ride, Me = G.Me; T.reset(); Vanilo.goto('fire'); let e = G.Guests.list.find(e => e.st === 'parked'); if (!e) { e = G.Guests.list.find(e => e.p.id === 'g2'); G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; }
+    Me.x = e.x + 0.2; Me.z = e.z + 0.3; G.Guests.update(0.05); const c = Math.cos(e.yaw), s = Math.sin(e.yaw), dx = Me.x - e.x, dz = Me.z - e.z, lx = dx * c - dz * s, lz = dx * s + dz * c; return { lx, lz, mode: Me.mode }; });
+  expect(u.mode === 'walk' && Math.abs(u.lx) > 1.5 && Math.abs(u.lx) < 2.4 && Math.abs(u.lz) < 2.9, '车落在人身上时没有把人挪到车身外 ' + JSON.stringify(u));
+});
+await step('v0.9-3/6 手机竖屏：引导和通知写按钮名、不教键盘；引导便签默认收成一行（#203）', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'zh-CN' });
+  const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push(`pageerror(mobile v0.9): ${e.message}`)); await m.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  await m.goto(url); await m.waitForTimeout(1500);   // 新的浏览器上下文 = 新档
+  await m.evaluate(() => { window.__t = []; const o = G.UI.toast; G.UI.toast = function (t, k) { window.__t.push(t); return o.call(this, t, k); }; });
+  await m.click('#goStart'); await m.waitForFunction(() => window.__t.some(t => t.includes('摇杆')), null, { timeout: 20000 }).catch(() => {}); await m.waitForTimeout(400);   // 第二条开场通知 2.6 秒后才出
+  const a = await m.evaluate(() => { G.UI.renderNote(); const n = document.getElementById('note'), tab = document.getElementById('noteOpen');
+    return { touch: G.touchUI(), toasts: window.__t.slice(), cls: n.className, tab: tab ? tab.textContent : '', h: n.getBoundingClientRect().height, w: n.getBoundingClientRect().right, gold: G.S.gold }; });
+  await m.screenshot({ path: join(out, '62-v09-mobile-note.png') });
+  const b = await m.evaluate(() => { document.getElementById('noteOpen').click(); G.UI.renderNote(); const n = document.getElementById('note');
+    const o = { cls: n.className, text: n.textContent, hints: G.GUIDE.map(q => q.hintT || q.hint) }; G.Cam.cycle(); o.view = window.__t[window.__t.length - 1]; G.Cam.cycle(); return o; });
+  await ctx.close();
+  const key = /按住 W|按 [A-Z]|[A-Z] 换|A \/ D|(^|[^A-Za-z])[WVEHFKBR]([^A-Za-z]|$)/;
+  const start = a.toasts.find(t => t.includes('摇杆'));
+  expect(a.touch && start && !a.toasts.some(t => key.test(t)), '手机开场通知还在教键盘 ' + JSON.stringify(a.toasts));
+  expect(a.cls === 'min' && /^引导 1 \/ \d+ · 拧钥匙，出发$/.test(a.tab) && a.h < 48 && a.w <= 390, '手机竖屏引导便签没有默认收成一行 ' + JSON.stringify(a));
+  expect(a.gold === 1030, '新档开局顶栏不是 1030（1000 + 第一天见面礼 30） ' + a.gold);
+  expect(b.cls === '' && /摇杆/.test(b.text) && !key.test(b.text), '展开后的引导还在教键盘 ' + b.text);
+  expect(!b.hints.some(t => key.test(t)), '触屏引导里还有键盘按键 ' + JSON.stringify(b.hints.filter(t => key.test(t))));
+  expect(/「视角」/.test(b.view) && !key.test(b.view), '手机切视角的通知还在教按 V ' + b.view);
+});
+await step('v0.9-4 拼车：靠近时说「再靠近一点」，没停稳说「停稳就算答应」；慢慢溜着也算停稳；正开车靠过去时不因超时被当成婉拒（#203）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, R = G.Ride, Me = G.Me, C = G.Car, out = {}, said = [], o2 = G.UI.sayAt; T.reset(); R.cool = 0;
+    out.ok = Vanilo.carpool('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'), b = R.b; if (!b) return out; e.t = 9000;
+    T.tick(20, () => b.hand === 1); T.tick(0.5); G.UI.sayAt = function (f, t, s) { said.push(t); return o2.call(this, f, t, s); };
+    Me.mode = 'drive'; C.place(-1.4, e.hz - 12, 0); C.v = 0; T.tick(0.3); out.h1 = b.hint; out.d1 = Math.hypot(C.x - e.hx, C.z - e.hz);   // 12 m 外停着：再靠近一点
+    b.t = 74.9; T.tick(3); out.kept = R.b === b && b.ph === 'ask';   // 正靠过去：不超时
+    C.place(-1.4, e.hz - 6, 0); C.v = 2; T.tick(0.3); out.h2 = b.hint; out.ph2 = b.ph;   // 6 m、还在走：停稳就算答应
+    C.v = 0.5; T.tick(1.3); out.ph3 = b.ph; C.v = 0;   // 0.5 m/s 慢慢溜：算停稳
+    G.UI.sayAt = o2; out.said = said; out.toast = [...document.querySelectorAll('#plist .toast')].some(t => t.textContent.includes('答应了'));
+    T.reset(); R.cool = 0; return out;
+  });
+  expect(r.ok && r.h1 === 'closer' && r.d1 > 9 && r.said.some(t => t.includes('再靠近一点')), '12 m 外没有「再靠近一点」 ' + JSON.stringify(r));
+  expect(r.kept, '正开车靠过去时被当成了婉拒 ' + JSON.stringify(r));
+  expect(r.h2 === 'stop' && r.ph2 === 'ask' && r.said.some(t => t.includes('停稳就算答应')), '6 m 内没停稳时没有「停稳就算答应」 ' + JSON.stringify(r));
+  expect(r.ph3 !== 'ask' && r.toast, '慢慢溜到身边没有算答应，或没有「答应了」反馈 ' + JSON.stringify(r));
+});
+await step('v0.9-7 印章文案按时段写：中午在镜湖不说晚霞，黄昏才说；路书里记的是盖章那一刻的句子（#203）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, S = G.S, st = G.W.STAMPS.find(s => s.id === 'lake'), out = {}, keep = S.stamps.lake; T.reset(); Vanilo.goto('lake'); document.getElementById('plist').innerHTML = '';
+    const cap = [], o = G.UI.toast; G.UI.toast = function (t, k) { cap.push(t); return o.call(this, t, k); };
+    delete S.stamps.lake; S.clock = 18; G.stamp(st); out.dusk = cap.pop(); out.duskNote = G.noteText(S.diary[S.diary.length - 1]);
+    delete S.stamps.lake; S.clock = 22; G.stamp(st); out.night = cap.pop();
+    document.getElementById('plist').innerHTML = ''; delete S.stamps.lake; S.clock = 12; G.env = G.Env.compute(12); G.stamp(st); out.noon = cap.pop(); out.noonNote = G.noteText(S.diary[S.diary.length - 1]);
+    out.old = G.noteText({ d: 1, k: 'stamp', m: 'stamp', p: { id: 'lake' } });
+    G.UI.toast = o; for (let i = 0; i < 3; i++) S.diary.pop(); if (keep) S.stamps.lake = keep; else delete S.stamps.lake; G.UI.dirty = true; G.Cam.snap = true;
+    return out;
+  });
+  expect(/晚霞/.test(r.dusk) && /晚霞/.test(r.duskNote) && /星星/.test(r.night) && !/晚霞/.test(r.night), '黄昏 / 夜里的印章文案不对 ' + JSON.stringify(r));
+  expect(/镜子/.test(r.noon) && !/晚霞/.test(r.noon) && /镜子/.test(r.noonNote), '中午的印章文案还在说晚霞 ' + JSON.stringify(r));
+  expect(/晚霞/.test(r.old), '老存档里没有时段的印章日记读不出来 ' + r.old);
+  await page.waitForTimeout(2300); await shot('63-v09-stamp-noon');   // 等盖章自动拍照的白闪过去再截
+});
+await step('v0.9-5 没油卡片：没有「下一版再做」，多一个「R 搭便车回营地（车留在这儿）」；人回营地、车不动，再按 R 回到车边（#203）', async () => {
+  const r = await ev(() => {
+    const R = G.Ride, C = G.Car, W = G.W, S = G.S, out = {}; G.UI.close && G.UI.close(); Vanilo.goto('lake'); C.v = 0; window.__fuel9 = S.fuel; S.fuel = 0; G.Gar.cardShown = true;
+    out.inCamp = W.inCamp(C.x, C.z); out.can = R.canLiftHome(); G.Gar.strandedCard();
+    Object.assign(out, { modal: G.UI.modal, text: document.getElementById('sheet').textContent, btn: (document.getElementById('garHitch') || {}).textContent || '' });
+    return out;
+  });
+  expect(r.modal === 'stranded' && !r.inCamp && r.can, '没摆出营地外没油的卡片 ' + JSON.stringify(r));
+  expect(!/下一版/.test(r.text) && r.btn === 'R 搭便车回营地（车留在这儿）', '没油卡片文案不对 ' + JSON.stringify(r));
+  const s = await ev(() => {
+    const T = window.__ride, R = G.Ride, Me = G.Me, C = G.Car, W = G.W, S = G.S, out = {}, car0 = [C.x, C.z], hp = W.pitches[0];
+    document.getElementById('garHitch').click(); out.modal = G.UI.modal; out.lift = !!(R.lift && R.lift.home); T.tick(0.8);
+    Object.assign(out, { mode: Me.mode, home: Math.hypot(Me.x - hp.x, Me.z - hp.z), carMoved: Math.hypot(C.x - car0[0], C.z - car0[1]), fuel: S.fuel, again: R.canLiftHome() });
+    const list = []; R.walkPrompts([], list); const rr = list.find(x => x.k === 'R'); out.back = rr && rr.t; if (rr) rr.fn(); T.tick(0.8); out.d = Math.hypot(C.x - Me.x, C.z - Me.z);
+    Me.mode = 'drive'; out.mode2 = Me.mode; const pl = []; G.Gar.prompts(pl, null); out.keys = pl.map(p => p.k).join('');
+    S.fuel = window.__fuel9 || 100; G.Gar.cardShown = false; T.reset(); return out;
+  });
+  expect(!s.modal && s.lift && s.mode === 'walk' && s.home < 1.5 && s.carMoved === 0 && s.fuel === 0 && !s.again, '搭便车回营地不对 ' + JSON.stringify(s));
+  expect(s.back === '搭便车回到车边' && s.d < 3 && s.mode2 === 'drive' && s.keys === 'ER', '回到车边后不能接着叫救援 ' + JSON.stringify(s));
+});
+await step('v0.9-8 搭车时仪表显示所乘车辆的车速和挡位，不再是「0 · 步」（#203）', async () => {
+  const r = await ev(() => {
+    const T = window.__ride, W = G.W, R = G.Ride, Me = G.Me, out = {}; T.reset(); Vanilo.goto('fire');
+    Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.offered = true; e.t = 9000;
+    T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2);
+    let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1]; Me.wave = 0; Me.doWave(); T.tick(8, () => e.hold && e.hold.ph === 'wait');
+    p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; out.board = R.board(e); T.tick(3);
+    G.UI.hudT = 0; G.UI.update(0.016, G.env); Object.assign(out, { v: e.v, speed: document.getElementById('vSpeed').textContent, gear: document.getElementById('gear').textContent, want: String(Math.round(Math.abs(e.v) * 3.6)) });
+    R.exit(true); G.UI.hudT = 0; G.UI.update(0.016, G.env); out.footGear = document.getElementById('gear').textContent; T.reset(); return out;
+  });
+  expect(r.board && r.v > 3 && r.speed === r.want && +r.speed > 10 && r.gear === 'D' && r.footGear === '步', '搭车时仪表不对 ' + JSON.stringify(r));
+});
+await step('v0.9-6/11/12 通知同时最多 2 条、接连到的车并成一条；「怎么玩」有搭车、拼车，K 的两种用法分开写；按过喇叭的引导直接算（#203）', async () => {
+  const r = await ev(() => {
+    const U = G.UI, S = G.S, box = document.getElementById('plist'), out = {}; U.close && U.close(); box.innerHTML = ''; U.tg = {};
+    U.toast('甲'); U.toast('乙'); U.toast('丙'); out.cap = box.children.length; out.last = box.lastElementChild.textContent; box.innerHTML = '';
+    U.toastMerge('arr', '', '甲 的雾蓝高顶房车到了，往 1 号位去', '；', ''); U.toastMerge('arr', '', '乙 的湖青低顶房车到了，往 2 号位去', '；', 'good');
+    const L = [...box.querySelectorAll('.toast')]; out.arr = L.length; out.both = L.some(x => x.textContent.includes('甲') && x.textContent.includes('乙')); out.story = L.some(x => x.classList.contains('story')); box.innerHTML = '';
+    U.openHelp(); const dt = [...document.querySelectorAll('#sheet dt')].map(x => x.textContent), dd = (t) => { const i = dt.indexOf(t); return i < 0 ? '' : document.querySelectorAll('#sheet dd')[i].textContent; };
+    Object.assign(out, { dt, lane: dd('车道保持'), fob: dd('钥匙找车'), ride: dd('搭车'), pool: dd('拼车'), ver: (document.getElementById('verLine') || {}).textContent || '' }); U.close();
+    const keep = { done: S.guideDone, quest: S.quest, qp: S.qp, did: S.did, day: S.guideDay, diary: S.diary };
+    S.diary = S.diary.filter(n => !(n.k === 'moment' && n.p && n.p.id === 'horn')); S.guideDone = false; S.guideDay = S.day; S.quest = 2; S.qp = {}; S.did = {}; for (let i = 0; i < 30; i++) G.questTick(0.1); out.noHorn = S.quest;
+    S.did = { horn: 1 }; for (let i = 0; i < 30; i++) G.questTick(0.1); out.horn = S.quest;
+    S.guideDone = keep.done; S.quest = keep.quest; S.qp = keep.qp; S.did = keep.did; S.guideDay = keep.day; S.diary = keep.diary; box.innerHTML = ''; U.dirty = true; return out;
+  });
+  expect(r.cap === 2 && r.last === '丙', '同时显示的通知不是最多 2 条 ' + JSON.stringify(r)); expect(r.arr === 1 && r.both && !r.story, '接连到的两辆车没有并成一条 ' + JSON.stringify(r));
+  expect(!r.dt.includes('表情与找车') && /开车时按 K/.test(r.lane) && /下车后按 K/.test(r.fob), '「怎么玩」里 K 的两种用法没有分开写 ' + JSON.stringify(r.dt));
+  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.9'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
+  expect(r.noHorn === 2 && r.horn >= 3, '按过喇叭的引导没有直接算 ' + JSON.stringify(r));
+});
+
+await step('重新开始：点两次清空存档，重载后只剩「出发」，不会被 pagehide 写回旧档；二次确认超时会提示「已取消」（#203 第 10 点）', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' }), p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`pageerror(重新开始): ${e.message}`)); await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
   await p.goto(url); await p.waitForTimeout(1200); await p.click('#goStart'); await p.waitForTimeout(400);
@@ -996,6 +1239,10 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
   await p.reload(); await p.waitForTimeout(1200);
   const before = await p.evaluate(() => ({ start: document.getElementById('goStart').textContent, nw: !!document.getElementById('goNew') }));
   expect(before.nw, '有存档时没有「重新开始」 ' + JSON.stringify(before));
+  // v0.9（#203）：点一次后不再点，超时收回并写明「已取消」，存档还在；之后要重新确认两次
+  const sure = await p.evaluate(() => { G.UI.wipeMs = 300; const b = document.getElementById('goNew'); b.click(); return b.textContent; }); await p.waitForTimeout(700);
+  const lapsed = await p.evaluate(() => { G.UI.wipeMs = 0; return { text: document.getElementById('goNew').textContent, save: !!localStorage.getItem('manmankai.save.v1'), day: G.S.day }; });
+  expect(sure === '再点一次，清空存档' && lapsed.text === '已取消，再点需重新确认' && lapsed.save && lapsed.day === 3, '二次确认超时后没有提示「已取消」，或存档被动了 ' + JSON.stringify({ sure, lapsed }));
   await p.click('#goNew'); await p.waitForTimeout(150);
   await Promise.all([p.waitForEvent('load'), p.click('#goNew')]); await p.waitForTimeout(1200);
   const after = await p.evaluate(() => ({ start: document.getElementById('goStart').textContent, nw: !!document.getElementById('goNew'), day: G.S.day, gold: G.S.gold, stamps: Object.keys(G.S.stamps).length }));
