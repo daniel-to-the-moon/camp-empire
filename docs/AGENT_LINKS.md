@@ -51,7 +51,7 @@
 
 ## 地点 id
 
-`home` 家位 · `shop` 旧镇补给站 · `gate` 营地大门 · `lake` 镜湖 · `hill` 日出坡 · `woods` 松林空地 · `mill` 麦田风车 · `ford` 浅滩 · `garage` 山口修车厂 · `garagein` 修车厂车间里（步行） · `fire` 火塘（步行） · `jar` 铁皮罐（步行）
+`home` 家位 · `shop` 旧镇补给站 · `gate` 营地大门 · `lake` 镜湖 · `hill` 日出坡 · `woods` 松林空地 · `mill` 麦田风车 · `ford` 浅滩 · `pass` 云岭垭口 · `dunes` 沙湾 · `garage` 山口修车厂 · `garagein` 修车厂车间里（步行） · `fire` 火塘（步行） · `jar` 铁皮罐（步行）
 
 正式存档里标导航：`/vanlife/?nav=mill`。
 
