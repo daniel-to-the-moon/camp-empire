@@ -228,8 +228,7 @@
         '<div class="pg r"><h2>' + tt('这趟出门', 'This trip') + '</h2>' + (lines.length ? lines.map(s => '<p class="hand">' + esc(s) + '</p>').join('') : '<p class="hand">' + tt('刚出门不久，还没遇上什么事。', 'It had only just set off; nothing had happened yet.') + '</p>') +
         (gifts.length ? '<div class="awgifts"><p class="hand">' + tt('带回来的：', 'Brought back:') + '</p>' + gifts.map(e => '<p class="hand awgift">· ' + esc(giftName(e)) + '</p>').join('') + '<p class="note">' + tt('放进了纪念盒。纪念品没有金币价值，不能卖，也不改车和营地。', 'Into the keepsake box. Keepsakes have no gold value, cannot be sold, and change nothing about the van or the camp.') + '</p></div>' : '') +
         '<div class="row awrow" id="awPcRow"></div>' +
-        tt('<div class="row"><button class="sub" id="awBox3">打开纪念盒</button><button class="go" id="awClose">合上画册，回营地</button></div></div>', '<div class="row"><button class="sub" id="awBox3">Open the keepsake box</button><button class="go" id="awClose">Close the album, back to camp</button></div></div>') +
-        tt('<div class="cover"><div class="label"><b>Vanilo</b><span>暮色山谷 · 画册</span></div>', '<div class="cover"><div class="label"><b>Vanilo</b><span>Dusk Valley · Album</span></div>') + G.UI.myVan(150) + '</div></div>';
+        tt('<div class="row"><button class="sub" id="awBox3">打开纪念盒</button><button class="go" id="awClose">合上画册，回营地</button></div></div>', '<div class="row"><button class="sub" id="awBox3">Open the keepsake box</button><button class="go" id="awClose">Close the album, back to camp</button></div></div></div>');   // 画册已经翻开，这一页不再演封面
       G.UI.open('trip', h, false, true);
       $('awClose').onclick = () => { G.A.init(); G.UI.close(); }; $('awBox3').onclick = () => this.openBox();
       this.pcRow(t);

@@ -1294,7 +1294,7 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
     const v = await p.evaluate(() => ({ modal: G.UI.modal, map: /^data:image/.test(document.getElementById('awMap').getAttribute('src') || ''), lines: document.querySelectorAll('.album .pg.r > p.hand').length, gifts: document.querySelectorAll('.awgift').length, kept: G.S.away.cards.length, row: document.getElementById('awPcRow').textContent, gold: G.S.gold, sent: G.Away.sent.slice() }));
     expect(v.modal === 'trip' && v.map && v.lines >= 1 && v.lines <= 3 && v.gifts >= 1 && v.kept === 1 && v.row.includes('明信片留下了') && v.sent.includes('vl_trip_view'), '这趟出门页 ' + JSON.stringify(v));
     expect(v.gold === g0, '金币变了 ' + g0 + ' → ' + v.gold);
-    await p.waitForTimeout(400); await p.screenshot({ path: join(out, '70-away-trip.png') });
+    await p.waitForTimeout(1200); await p.screenshot({ path: join(out, '70-away-trip.png') });
     // 不留 / 还是留下
     await p.click('#awDrop'); const drop = await p.evaluate(() => ({ n: G.S.away.cards.length, src: !!document.getElementById('awPc').getAttribute('src') }));
     expect(drop.n === 0 && !drop.src, '不留没生效 ' + JSON.stringify(drop));
