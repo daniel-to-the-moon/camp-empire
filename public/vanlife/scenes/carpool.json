@@ -1,0 +1,13 @@
+{
+  "id": "carpool",
+  "title": { "zh": "露营者想搭车", "en": "A camper wants a lift" },
+  "desc": { "zh": "2 号位的露营者走到路边举手，想搭你的车去镜湖。把车停到 TA 身边就算答应，开走也没关系。", "en": "The camper at pitch 2 walks to the roadside and raises a hand for a lift to Mirror Lake. Park beside them to say yes, or just drive on." },
+  "place": "home",
+  "quest": "free",
+  "time": "10:00",
+  "day": 2,
+  "seed": 5,
+  "gold": 1100,
+  "visitors": 2,
+  "carpool": { "pitch": "g2", "sight": "lake" }
+}
