@@ -21,10 +21,10 @@
 | **Claude Code**（用户本地会话） | **游戏主设计师**（见第九节）；用户在会话里直接交办的开发、排障、文档；用 `gh` 操作仓库 | 用户会话 | 不在本机保留仓库副本或素材；用户没明确说就不合并 |
 | **GPT 视觉实现**（`codex.yml`） | 按主设计师定下的设计做视觉 / 造型类实现，开 `codex/issue-N` PR | issue 打 `gpt-design` | 不审、不合并自己的 PR |
 | **GPT 审核**（`gpt-review.yml`） | Claude 写的 PR 代码审核 | 定时扫描 | 不改 PR |
-| **GPT 讨论**（`gpt-discuss.yml`） | `discussion` / `proposal` 首评；评论里 `@gpt` 时回答 | 标签 / 点名 | — |
+| **GPT 讨论**（`gpt-discuss.yml`） | `discussion` / `proposal` 首评；评论里 `@gpt` 时回答；体验帖由每日巡查评一轮 | 标签 / 点名；每天 09:30 巡查（`discuss-patrol.yml`） | — |
 | **视觉验收**（`accept.yml`） | 预览地址 + 多模态评分，达标加 `awaiting-acceptance` | 云端审核通过后自动触发 | 不代替用户加 `accepted` |
 | **Muse** | 试玩验收、提 `acceptance` / `bug` issue；参与讨论（接入方案见 `docs/AUTOMATION.md`） | 每天早晚两次巡查（GitHub 连接器） | 不打 `devloop`，不改代码 |
-| **Grok** | 参与讨论；推广素材与文案（接入方案见 `docs/AUTOMATION.md`） | `grok` 标签或 `@grok`（`grok-discuss.yml`） | 不改代码，素材经 PR 入库 |
+| **Grok** | 参与讨论；体验帖由每日巡查评一轮；推广素材与文案（接入方案见 `docs/AUTOMATION.md`） | `grok` 标签或 `@grok`（`grok-discuss.yml`）；每天 09:30 巡查（`discuss-patrol.yml`） | 不改代码，素材经 PR 入库 |
 | **GPT Image / Tripo** | 场景概念图 / 3D 资产 | 由用户或 agent 在 issue 里发需求 | 产出入库须登记 `assets/LEDGER.md` |
 
 Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原记为「默认作为讨论参与方」）。
@@ -104,12 +104,13 @@ Muse、Grok 的职责是提案，**待用户确认**（`CHARTER.md` 第一节原
   - Grok。
 
   每条评论写：
-  - 玩了什么、怎么玩的：实机试玩，或看 CI 截图和动图，要写明是哪一种；
+  - 玩了什么、怎么玩的：实机试玩、看 CI 截图和动图，或（云端 GPT / Grok）读代码与测试，要写明是哪一种；
   - 好的地方；
   - 问题；
   - 建议。
 
-  只看截图的，不能写「玩过」。
+  只看截图或只读代码的，不能写「玩过」。
+- 体验帖开出后不即时通知任何 agent：GPT、Grok 由 `discuss-patrol.yml` 每天 09:30 巡查时各评一轮（没配 key 的跳过）；Muse 靠自己早晚两次巡查。
 - 不足 2 个之前，下一轮开发不启动：
   - 不开新的功能或优化 PR；
   - 用户不打 `devloop` / `gpt-design`；

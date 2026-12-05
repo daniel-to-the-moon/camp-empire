@@ -11,18 +11,32 @@
  * 同一套判定也给 grok-discuss.yml 用（--agent grok）：点名词换成 @grok、跳过以「执行者：Grok」开头的评论；
  * 首次评审只在打上 `grok` 标签时触发（不随 discussion / proposal 自动跑，控制费用），点名在带讨论标签或 `grok` 标签的 issue 下有效。
  *
+ * 体验帖（AGENTS 第八节「体验 vanlife vX.Y」，`acceptance` 标签且标题以「体验 」开头）：**不由事件触发**（用户 2026-12-04 只同意巡查兜底），
+ * 只由 discuss-patrol.mjs 每天巡查时补一次首评（firstEligible）。别的 `acceptance` issue（Muse 提的验收问题等）不评，控制费用。
+ *
  * 用法：node discuss-gate.mjs <事件名> <事件 JSON 路径> [--agent gpt|grok]；结果写到 $GITHUB_OUTPUT（run=true|false、issue=<编号>、reason=…）
  */
 import { appendFileSync, readFileSync } from 'node:fs';
 
 export const DISCUSS_LABELS = ['discussion', 'proposal'];
+export const PLAYTEST_LABEL = 'acceptance';
 
 /** 各讨论方的触发口径。gpt 的行为与拆分前完全一致 */
 export const AGENTS = {
   gpt: { name: 'GPT', mention: /(^|[^\w@])@gpt\b/i, firstLabels: DISCUSS_LABELS, mentionLabels: DISCUSS_LABELS },
   grok: { name: 'Grok', mention: /(^|[^\w@])@grok\b/i, firstLabels: ['grok'], mentionLabels: [...DISCUSS_LABELS, 'grok'] },
 };
-const labelNames = (issue) => (issue?.labels ?? []).map((l) => (typeof l === 'string' ? l : l.name));
+export const labelNames = (issue) => (issue?.labels ?? []).map((l) => (typeof l === 'string' ? l : l.name));
+
+/** 体验帖：带 acceptance 标签且标题以「体验 」开头（AGENTS 第八节的固定标题） */
+export const isPlaytest = (issue) => labelNames(issue).includes(PLAYTEST_LABEL) && /^体验\s/.test(String(issue?.title ?? ''));
+
+/** 巡查用：该讨论方能不能在这个 issue 上补首评——带它自己的首评标签，或是体验帖（体验帖只走巡查，不走事件） */
+export function firstEligible(issue, agent = 'gpt') {
+  const a = AGENTS[agent];
+  if (!a) throw new Error(`未知讨论方：${agent}`);
+  return labelNames(issue).some((l) => a.firstLabels.includes(l)) || isPlaytest(issue);
+}
 
 export function gate(eventName, event, agent = 'gpt') {
   const a = AGENTS[agent];
