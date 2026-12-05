@@ -2,8 +2,10 @@
 // 只收白名单里的事件名与随机匿名 ID；不读、不存 IP、User-Agent、Referer 等任何请求元数据。
 // D1 绑定名 DB；未绑定（统计开关未开）时直接 204，什么都不存。测试：tests/analytics-endpoint.test.ts。
 
-/** 与 src/shared/analytics.ts 的 EVENTS 保持一致（测试校验） */
-export const EVENTS = ['session_start', 'collect', 'buy_awning', 'card_export', 'dex_open', 'drive_out'];
+/** 与 src/shared/analytics.ts 的 EVENTS 保持一致（测试校验）。
+ *  vl_ 开头的是体验版 vanlife 的「你不在的时候」（#208，public/vanlife/js/away.js）：请求体仍只有 aid / ev / v 三项，
+ *  所以 vl_return 的离开时长分档写进事件名（<30 分钟 / 30 分钟～6 小时 / 6～24 小时 / >24 小时）。 */
+export const EVENTS = ['session_start', 'collect', 'buy_awning', 'card_export', 'dex_open', 'drive_out', 'vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find'];
 const AID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const VER = /^[0-9a-z.-]{1,40}$/;
 const MAX_BODY = 512;
