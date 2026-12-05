@@ -492,6 +492,12 @@
     { id: 'camp', x: W.FIRE.x, z: W.FIRE.z, r: 32 }, { id: 'lake', x: W.LAKE.x, z: W.LAKE.z, r: 60 }, { id: 'town', x: W.SHOP.x, z: W.SHOP.z, r: 40 },
     { id: 'mill', x: W.WINDMILL.x, z: W.WINDMILL.z, r: 45 }, { id: 'hill', x: W.HILL.x, z: W.HILL.z, r: 30 }, { id: 'woods', x: W.WOODS.x, z: W.WOODS.z, r: 30 },
     { id: 'pass', x: W.MROAD[W.MROAD.length - 1][0], z: W.MROAD[W.MROAD.length - 1][1], r: 26 }, { id: 'dunes', x: W.DUNE.x, z: W.DUNE.z, r: 28 }]; };
+  // 照片里车露出来多少：车身 8 个角 + 车心，从机位连过去不被地形、房子、树挡住的比例（#208 冒烟用）
+  G.photoVis = function (cam) {
+    const C = G.Car, H = G.MD.vans[G.S.variant].H, fx = Math.sin(C.yaw), fz = Math.cos(C.yaw), rx = Math.cos(C.yaw), rz = -Math.sin(C.yaw), pts = [[C.x, C.rootY + H / 2, C.z]];
+    for (const a of [2.6, -2.6]) for (const b of [0.95, -0.95]) for (const y of [0.4, H - 0.15]) pts.push([C.x + fx * a + rx * b, C.rootY + y, C.z + fz * a + rz * b]);
+    return pts.filter(q => G.photoClear(cam.pos, q, false)).length / pts.length;
+  };
   G.photoCam = function () {
     const C = G.Car, Me = G.Me, W = G.W, S = G.S, cv = G.R.canvas, driving = Me.mode === 'drive';
     const fov = 2 * Math.atan(Math.tan(0.5) / Math.min(1.31, cv.width / Math.max(1, cv.height)));
@@ -500,15 +506,21 @@
     const inBox = (x, z, cx, cz, yaw, hw, hd) => { const dx = x - cx, dz = z - cz, c = Math.cos(yaw), s = Math.sin(yaw); return Math.abs(dx * c - dz * s) <= hw && Math.abs(dx * s + dz * c) <= hd; };
     const ground = (x, z) => Math.max(W.h(x, z), W.WATER + 0.3);
     const camAt = (cx, cz, a, r, hc) => { const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; return [x, ground(x, z) + hc, z]; };
-    const okPos = (p) => { if (inBox(p[0], p[2], C.x, C.z, C.yaw, 1.65, 3.4)) return false; const q = W.push(p[0], p[2], 0.8); if (q[0] || q[1]) return false; return !guests.some(e => inBox(p[0], p[2], e.x, e.z, e.yaw, 1.65, 3.4)); };
+    // #208：树也会挡镜头（云岭的松树把明信片挡了大半）：树干一根细柱，树冠一段圆柱
+    const trees = (W.TREES || []).filter(t => Math.hypot(t.x - C.x, t.z - C.z) < 60 || Math.hypot(t.x - Me.x, t.z - Me.z) < 60);
+    // q：目标点。目标本身就在树下时不算那棵
+    const treeHit = (x, y, z, q) => trees.some(t => { if (y > t.y + t.h || y < t.y) return false; if (q && Math.hypot(q[0] - t.x, q[2] - t.z) < t.r + 0.6) return false; const d = Math.hypot(x - t.x, z - t.z); return d < (y > t.y + 0.9 ? t.r * 0.95 : 0.35); });
+    const okPos = (p) => { if (inBox(p[0], p[2], C.x, C.z, C.yaw, 1.65, 3.4)) return false; const q = W.push(p[0], p[2], 0.8); if (q[0] || q[1]) return false; if (treeHit(p[0], p[1], p[2])) return false; return !guests.some(e => inBox(p[0], p[2], e.x, e.z, e.yaw, 1.65, 3.4)); };
     const clear = (p, q, own) => {
       const skip = W.boxes.filter(b => inBox(q[0], q[2], b.x, b.z, b.rot, b.hw, b.hd));   // 目标本身是建筑时，别让它挡自己
       for (let i = 1; i <= 12; i++) { const t = i / 12 * 0.9, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t, z = p[2] + (q[2] - p[2]) * t;
         if (y < W.h(x, z) + 0.25) return false;
         if (y < 5 && W.boxes.some(b => skip.indexOf(b) < 0 && inBox(x, z, b.x, b.z, b.rot, b.hw, b.hd))) return false;
         if (y < 3.1 && guests.some(e => inBox(x, z, e.x, e.z, e.yaw, 1.05, 2.8))) return false;
+        if (treeHit(x, y, z, q)) return false;
         if (own && y < C.rootY + H + 0.1 && inBox(x, z, C.x, C.z, C.yaw, 1.2, 2.95)) return false; }
       return true; };
+    G.photoClear = clear;   // 给 G.photoVis 用（同一套遮挡判断）
     const mk = (pos, target, tier, F) => (G.lastPhotoCam = { pos, target, fov, near: 0.3, focus: [F.x, F.rootY, F.z], shadowExt: 46, tier });
     const duo = G.snapDuo; G.snapDuo = null;
     if (duo) {   // 一起做完的合影（#174）：两人中点为目标，机位在连线的垂直方向
