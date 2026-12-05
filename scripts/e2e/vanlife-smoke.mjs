@@ -1365,7 +1365,7 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
     expect(!bad.length, bad.join(' ｜ '));
   });
   await step('托管（#208）：云岭垭口、沙湾的明信片看得见车：机位不被松树、地形挡住（车身 9 个点至少 7 个露出来），截图两张', async () => {
-    const bad = [];
+    const bad = [], { writeFileSync } = await import('node:fs');
     for (const [id, h, n] of [['pass', 7, 73], ['dunes', 15, 74]]) {
       await p.goto(url + '?auto=1&skip=1&goto=home'); await p.waitForFunction(() => typeof G !== 'undefined' && G.playing, null, { timeout: 30000 }); await p.waitForTimeout(300);
       await p.evaluate(([id, h]) => { const pc = G.photoCam; window.__vis = null;
@@ -1374,6 +1374,7 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
       await p.waitForFunction((id) => window.__vis && G.S.away && G.S.away.cards.some(c => c.at === id), id, { timeout: 15000 });
       const r = await p.evaluate((id) => ({ ...window.__vis, u: G.S.away.cards.find(c => c.at === id).u, back: Math.hypot(G.Car.x - G.W.pitches[0].x, G.Car.z - G.W.pitches[0].z) }), id);
       writeFileSync(join(out, `${n}-away-pc-${id}.jpg`), Buffer.from(r.u.split(',')[1], 'base64'));
+      console.log('  明信片 ' + id + ' ' + JSON.stringify({ ...r, u: undefined }));
       if (!(r.vis >= 7 / 9 && (r.tier === 'anchor' || r.tier === 'van') && r.back < 3)) bad.push(id + ' ' + JSON.stringify({ ...r, u: undefined }));
     }
     expect(!bad.length, '明信片里的车被挡住了 ' + bad.join(' ｜ '));
