@@ -26,16 +26,28 @@
   }
   G.begin = function () {
     G.A.init(); const S = G.S, first = !S.started; S.started = true; G.playing = true; document.body.classList.remove('pre'); G.UI.close(); G.Cam.snap = true; G.Cam.reset();
-    const gift = G.dailyGift();
+    const scene = !!(G.Scene && G.Scene.status === 'loading');   // v0.10：场景链接正在摆（scene.js apply 调的 begin，或场景还没读完就点了「出发」）：金币由场景定，不发见面礼、不弹那条通知
+    const gift = scene ? null : G.dailyGift();
     if (first) {
       G.note('moment', 'start', { paint: S.paint, variant: S.variant }); setTimeout(() => G.takePhoto('phFirst'), 1500);
-      G.UI.toast(tt('欢迎来到暮色山谷。第一天的见面礼：', 'Welcome to Dusk Valley. Your day-one welcome gift: ') + (gift ? gift.gold : 30) + tt(' 金。', ' gold.'), 'good'); setTimeout(() => G.UI.toast(kb(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.'), tt('往上推左下角的摇杆出发。拖动画面可以绕着车看；右上角的「视角」（窄屏在「⋯」里）换到座舱视角。', 'Push the stick at the bottom left upward to set off. Drag to look around the van; “View” at the top right (under “⋯” on narrow screens) switches to the cockpit view.'))), 2600);   // v0.9（#203）：触屏上不教键盘
+      if (!scene) G.UI.toast(tt('欢迎来到暮色山谷。第一天的见面礼：', 'Welcome to Dusk Valley. Your day-one welcome gift: ') + (gift ? gift.gold : 30) + tt(' 金。', ' gold.'), 'good');
+      // v0.10（#211）：触屏开场只留第一句；「视角」那句等第一次开出去再停下时说（viewTip）。键盘版不变
+      (S.ui = S.ui || {}).viewTip = 1;
+      setTimeout(() => G.UI.toast(kb(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.'), tt('往上推左下角的摇杆出发。', 'Push the stick at the bottom left upward to set off.'))), 2600);   // v0.9（#203）：触屏上不教键盘
     } else if (gift || (comeBackSum && comeBackSum.minutes > 3)) {
       // 回访：先拍一张“回来时的营地”，再翻开日历
       const sum = comeBackSum; comeBackSum = null; G.UI.openReturn(sum, gift, null);
       G.snapReq = (cv) => { try { const c = document.createElement('canvas'); c.width = 420; c.height = 300; const x = c.getContext('2d'), ar = 420 / 300; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 420, 300); G.UI.setMemoryPhoto(c.toDataURL('image/jpeg', 0.82)); } catch (e) { /* 拍不了就不放照片 */ } };
     }
     G.UI.dirty = true; G.save();
+  };
+  // v0.10（#211）：触屏新档第一次开出去再停下时，提示一次怎么看车、怎么换视角。viewTip：1 = 等开动，2 = 开动过、等停下；说完就删。老存档没有这个字段，不会补弹
+  G.viewTipTick = function () {
+    const ui = G.S.ui, C = G.Car; if (!ui || !ui.viewTip || G.Me.mode !== 'drive') return;
+    if (ui.viewTip === 1) { if (Math.abs(C.v) > 2) ui.viewTip = 2; return; }
+    if (Math.abs(C.v) > 0.3) return;
+    delete ui.viewTip;
+    if (G.touchUI()) G.UI.toast(tt('拖动画面可以绕着车看；右上角的「视角」（窄屏在「⋯」里）换到座舱视角。', 'Drag to look around the van; “View” at the top right (under “⋯” on narrow screens) switches to the cockpit view.'));
   };
   G.goHome = function () {
     if (!G.playing) return; const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Car.tele = 8; G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast(tt('回到家位了。', 'Back at the home pitch.')); G.A.play('pop');
@@ -305,7 +317,7 @@
     if (live) { G.rvTick(dt / G.GAME_HOUR); G.rvAutoLamp(); }
     if (G.playing) G.rvInsideTick(dt);   // 车厢里（#186）：开门后打开面板、洗澡做饭的几秒演出
     if (G.playing && S.rv.plug && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
-    if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
+    if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); G.questTick(dt); G.viewTipTick(); interactions(dt); } else G.UI.setPrompts([]);
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
     drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
