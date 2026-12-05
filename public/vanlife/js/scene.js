@@ -66,7 +66,9 @@
 
   if (G.GUIDE.some(q => !q.id) || new Set(G.GUIDE.map(q => q.id)).size !== G.GUIDE.length) console.warn('scene.js: G.GUIDE 有步骤没写 id 或 id 重复');
 
-  const SC = G.Scene = Object.assign(api, { id: null, status: 'none', errors: [], def: null, snap: null });
+  // status 一开始就按地址栏定：带 scene 参数就是 'loading'。main.js 的 boot（?auto=1）比下面的 run 先跑，G.begin 靠它知道这一局归场景管，不发见面礼（v0.10）
+  const asked = (() => { try { return new URLSearchParams(location.search).has('scene'); } catch (e) { return false; } })();
+  const SC = G.Scene = Object.assign(api, { id: null, status: asked ? 'loading' : 'none', errors: [], def: null, snap: null });
   SC.ids = () => ({ places: Object.keys(G.PLACES()), quests: G.GUIDE.map(q => q.id), upgrades: G.UPGRADES.map(u => u.id), sights: Object.keys(G.SIGHTS) });
   SC.questId = () => { const q = G.quest(); return q ? q.id : FREE; };
   const pick = (t) => tt(t.zh, t.en);
@@ -129,8 +131,8 @@
   }
 
   function run() {
-    if (!G.W || !G.W.STAMPS) return;   // WebGL 开不起来时 boot 没建世界，什么都不做
-    let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    if (!G.W || !G.W.STAMPS) { SC.status = 'none'; return; }   // WebGL 开不起来时 boot 没建世界，什么都不做
+    let q; try { q = new URLSearchParams(location.search); } catch (e) { SC.status = 'none'; return; }
     if (!q.has('scene')) { navHook(q); return; }
     SC.id = q.get('scene'); SC.status = 'loading'; bar(tt('正在摆场景…', 'Setting up the scene…'));
     if (!ID_RE.test(SC.id)) { fail(['bad scene id']); navHook(q); SC.ready = Promise.resolve(SC.status); return; }

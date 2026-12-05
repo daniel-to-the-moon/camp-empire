@@ -84,6 +84,10 @@ await step('存档写入', async () => { expect(await ev(() => { G.save(); retur
       if (s.id === 'first-campfire') { await p.waitForTimeout(700); await p.screenshot({ path: join(out, '61-scene-first-campfire.png') }); }
     }
     expect(!bad.length, bad.join(' ｜ '));
+    // v0.10：带 auto=1 时 boot 先于场景开局，也不发见面礼
+    await open('?scene=first-campfire&auto=1');
+    const au = await p.evaluate(() => ({ st: G.Scene.status, last: G.S.gift.last, gold: G.S.gold, want: (G.Scene.snap || {}).gold }));
+    expect(au.st === 'ok' && au.last === '' && au.gold === au.want, '?scene=…&auto=1 发了见面礼 ' + JSON.stringify(au));
   });
   await step('场景（#159）：同一条链接打开两次，地点、时间、金币、任务、来访车都一样', async () => {
     const a = []; for (let i = 0; i < 2; i++) { await open('?scene=dusk-camp'); a.push(await p.evaluate(() => JSON.stringify(G.Scene.snap))); }
