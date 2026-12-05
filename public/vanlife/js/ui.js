@@ -303,6 +303,7 @@
       } else L.push(tt('才离开一小会儿，山谷还是你走时的样子。', 'You were only gone a moment. The valley is just as you left it.'));
       const now = { late: tt('现在是深夜，串灯还亮着。', 'It is late at night now, and the string lights are still on.'), dawn: tt('现在是清晨，草上还有露水。', 'It is early morning now, with dew still on the grass.'), am: tt('现在是上午，太阳刚把车顶晒暖。', 'It is morning now; the sun has just warmed the roof.'), noon: tt('现在是中午，影子缩在车底下。', 'It is noon now; the shadows have shrunk under the van.'), pm: tt('现在是午后，风把帐子吹得一鼓一鼓。', 'It is afternoon now, and the wind keeps puffing the awning.'), dusk: tt('现在是黄昏，天边正在变成橘子色。', 'It is dusk now, and the sky is turning the colour of tangerines.'), eve: tt('天刚黑，该生火了。', 'It has just gone dark. Time to light a fire.') }[G.Env.part(S.clock)];
       L.push(now);
+      const aw = G.Away ? G.Away.album(L) : '';   // #208：「这趟出门」/「去找它」
       const cars = (sum && (sum.recent || sum.events) || []).slice(0, 3).map(e => this.vanSvg(G.PAINTS.find(p => p.id === e.paint).c, e.variant, 62)).join('');
       const stickers = Object.keys(S.stickers).slice(-4).map(id => this.stk(STK[id] || 'pin', '')).join('');
       let g = '';
@@ -310,9 +311,9 @@
       const h = tt('<div class="album"><div class="pg l"><div class="daytag">第 ', '<div class="album"><div class="pg l"><div class="daytag">Day ') + S.day + tt(' 天', '') + (sum && sum.prevDay !== S.day ? tt('<small>上次翻到第 ', '<small>last opened on day ') + sum.prevDay + tt(' 天</small>', '</small>') : '') + '</div>' +
         tt('<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="memPhoto" alt=""></span><span>回来时的营地</span></div>', '<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="memPhoto" alt=""></span><span>The camp when you came back</span></div>') +
         '<div class="stkrow">' + this.myVan(104) + cars + '</div><div class="stkrow">' + stickers + '</div></div>' +
-        tt('<div class="pg r"><h2>你不在的时候</h2>', '<div class="pg r"><h2>While you were away</h2>') + L.map(t => '<p class="hand">' + esc(t) + '</p>').join('') + g + tt('<div class="row"><button class="go" id="goBack">合上画册，回营地</button></div></div>', '<div class="row"><button class="go" id="goBack">Close the album, back to camp</button></div></div>') +
+        tt('<div class="pg r"><h2>你不在的时候</h2>', '<div class="pg r"><h2>While you were away</h2>') + L.map(t => '<p class="hand">' + esc(t) + '</p>').join('') + aw + g + tt('<div class="row"><button class="go" id="goBack">合上画册，回营地</button></div></div>', '<div class="row"><button class="go" id="goBack">Close the album, back to camp</button></div></div>') +
         tt('<div class="cover"><div class="label"><b>Vanilo</b><span>暮色山谷 · 画册</span></div>', '<div class="cover"><div class="label"><b>Vanilo</b><span>Dusk Valley · Album</span></div>') + this.myVan(150) + '</div></div>';
-      this.open('return', h, false, true); $('goBack').onclick = () => { G.A.init(); this.close(); };
+      this.open('return', h, false, true); $('goBack').onclick = () => { G.A.init(); this.close(); }; if (G.Away) G.Away.bindAlbum();
     },
     setMemoryPhoto(url) { const im = $('memPhoto'); if (im) im.src = url; },
     openShop() {
@@ -365,6 +366,7 @@
         const days = []; for (const n of S.diary) { let d = days.find(x => x.d === n.d); if (!d) days.push(d = { d: n.d, notes: [] }); d.notes.push(n); }
         if (!days.find(x => x.d === S.day)) days.push({ d: S.day, notes: [] });
         days.sort((a, b) => b.d - a.d);
+        if (G.Away) h += G.Away.bookStrip();   // #208：这趟想看什么、这趟出门、纪念盒
         h += '<div class="diary">';
         for (const d of days.slice(0, 7)) {
           const st = Object.keys(S.stickers).filter(id => S.stickers[id] === d.d), ph = (S.photos || []).filter(p => p.d === d.d);
@@ -409,6 +411,7 @@
       document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.openBook(+b.dataset.tab));
       document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const el = $('ph' + b.dataset.ph), box = $('bookBody'); if (el && box) { box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; G.A.play('tick'); } });   // #187：照片在日记下面，点一下翻过去
       document.querySelectorAll('[data-eq]').forEach(b => b.onclick = () => { const id = b.dataset.eq, i = S.equip.indexOf(id); if (i >= 0) S.equip.splice(i, 1); else if (S.equip.length < 3) S.equip.push(id); else this.toast(tt('最多带 3 张。先卸下一张。', 'You can carry 3 at most. Unequip one first.')); G.A.play('pop'); this.openBook(3); });
+      if (T === 0 && G.Away) G.Away.bindBook();
       const mk = $('mkCard'); if (mk) mk.onclick = () => { mk.disabled = true; G.snapReq = (cv) => { this.makeCard(cv); mk.disabled = false; }; };
     },
     makeCard(src) {

@@ -43,7 +43,8 @@
     up: {}, wood: 0, fireUntil: 0, quest: 0, qp: {}, stamps: {}, cards: { coffee: true }, equip: ['coffee'], dex: {}, receipts: [], love: 0,
     gift: { last: '', streak: 0 }, fuel: 100, stats: { dist: 0, guests: 0, earned: 0, greets: 0, waves: 0 }, pitches: {}, pos: null, mute: false, woodGone: {}, total: 0, assist: true, ui: { note: 1, keys: 1 },
     guideDone: false, photos: [], diary: [], stickers: {}, today: {}, did: {}, wish: { day: 0, list: [], done: {} },
-    rv: { fresh: 100, grey: 0, batt: 100, plug: false, lampDay: 0, lampK: 1, log: [] }   // 房车水电（#177，B 邀请版）
+    rv: { fresh: 100, grey: 0, batt: 100, plug: false, lampDay: 0, lampK: 1, log: [] },   // 房车水电（#177，B 邀请版）
+    away: null   // 你不在的时候自己出门（#208）：种子、行程、纪念盒；默认值由 away.js 补，老存档也一样
   });
   G.S = fresh();
   G.load = function () {
@@ -592,7 +593,8 @@
     return sum;
   };
   // 离线回来：把离开的时间折成游戏内分钟（最多 48 小时）
-  G.comeBack = function () { return G.catchUp((Date.now() - G.S.lastSeen) / 1000); };
+  // #208：先按存档（追帧之前）推出这趟有没有出门、去了哪儿（away.js），再照旧追帧；托管不碰金币、铁皮罐和 48 小时上限
+  G.comeBack = function () { const now = Date.now(); if (G.Away) G.Away.onReturn(G.S.lastSeen, now); return G.catchUp((now - G.S.lastSeen) / 1000); };
   // 临时导航（#142）：没有任务指向时，也能把补给站等地点标到小地图、车机和光柱上；开到跟前自动取消
   G.navTo = null;
   G.navTarget = function () { if (G.navTo) return G.navTo; const q = G.quest(); return q && q.target ? q.target() : null; };

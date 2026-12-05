@@ -89,6 +89,7 @@
     if (!G.playing) return;
     if (q.get('skip') === '1') G.endGuide(true); if (q.get('time') != null) window.Vanilo.time(q.get('time'));
     if (q.get('goto')) G.goto(q.get('goto')); if (q.get('view')) window.Vanilo.view(q.get('view'));
+    if (G.Away) G.Away.urlHook(q);   // #208：&gone=3 假装离开 3 小时再回来（&away=1 / 0 指定分组）
   }
   /* ---------- 输入 ---------- */
   function bindInput(cv) {

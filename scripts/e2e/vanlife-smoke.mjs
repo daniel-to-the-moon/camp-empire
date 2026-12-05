@@ -1250,6 +1250,99 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
   expect(after.start === '出发' && !after.nw && after.day === 1 && after.gold === 1000 && after.stamps === 0, '存档没清掉 ' + JSON.stringify(after));
 });
 
+// —— #208：你不在的时候自己出门（独立的浏览器上下文：正式存档里把 lastSeen 往前拨，再重载，模拟离开一段时间）——
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' }), p = await ctx.newPage(), KEY = 'manmankai.save.v1', AID = 'ce.analytics.aid';
+  p.on('pageerror', (e) => errors.push(`pageerror(托管): ${e.message}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console.error(托管): ${m.text()}`); });
+  await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  let base = null, ids = null;
+  // 同一份存档字符串写进正式存档键、写好匿名 ID，再重载；旧页面的 G.save 先关掉，免得 pagehide 把 lastSeen 改回现在
+  const open = async (raw, aid) => {
+    await p.evaluate(([K, raw, A, aid]) => { G.save = () => {}; localStorage.setItem(K, raw); localStorage.setItem(A, aid); }, [KEY, raw, AID, aid]);
+    await p.reload(); await p.waitForFunction(() => typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 }); await p.waitForTimeout(300);
+  };
+  const raw = (min, mut) => { const s = JSON.parse(base); s.lastSeen = Date.now() - min * 60e3; delete s.away; Object.assign(s, mut || {}); return JSON.stringify(s); };   // 删掉 away：同时验证老存档补默认值
+  const info = () => p.evaluate(() => { const C = G.Car, hp = G.W.pitches[0], a = G.S.away; return { ret: G.Away.ret && G.Away.ret.k, group: G.Away.group(), trip: a.trip, last: a.last, box: a.box.length, seed: typeof a.seed, sent: G.Away.sent.slice(), gold: G.S.gold, pending: G.S.pending, mode: G.Me.mode, home: Math.hypot(C.x - hp.x, C.z - hp.z), meHome: Math.hypot(G.Me.x - hp.x, G.Me.z - hp.z) }; });
+  const albumText = () => p.evaluate(() => (document.querySelector('.album .pg.r') || {}).textContent || '');
+  const start = async () => { await p.click('#goStart'); await p.waitForTimeout(500); };
+  await step('托管（#208）：准备一份过完第一天的正式存档，按 away.js 的哈希挑出 A、B 两组的匿名 ID', async () => {
+    await p.goto(url); await p.waitForTimeout(1200); await p.click('#goStart'); await p.waitForTimeout(300);
+    const r = await p.evaluate(([A]) => {
+      const S = G.S, d = new Date(); G.endGuide(true); S.gift.last = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();   // 今天的礼物已领：回来时不再加金币，好核对金币不变
+      S.fuel = 80; S.receipts.unshift({ name: '阿树', pitch: 'g1', hours: 3, fee: 30, car: '1-mist', greeted: false, story: '', day: 1 }); G.save();
+      const out = {}; for (let i = 1; i < 64 && !(out.A && out.B); i++) { const id = '00000000-0000-4000-8000-' + i.toString(16).padStart(12, '0'); localStorage.setItem(A, id); const g = G.Away.group(); if (!out[g]) out[g] = id; }
+      return { ids: out, base: localStorage.getItem('manmankai.save.v1') };
+    }, [AID]);
+    base = r.base; ids = r.ids; expect(ids.A && ids.B && base, '没挑出两组 ' + JSON.stringify(ids));
+  });
+  await step('托管（#208）：离开不到 30 分钟不出门，车还在家位；上报 vl_return_lt30m', async () => {
+    await open(raw(20), ids.B); const r = await info();
+    expect(!r.ret && !r.trip && !r.last && r.home < 1 && r.sent.includes('vl_return_lt30m') && r.seed === 'number', JSON.stringify(r));
+    await start(); const t = await albumText(); expect(!/房车出门|出门转了一趟/.test(t), '画册里写了出门 ' + t);
+  });
+  let first = null;
+  await step('托管（#208）：B 组离开 7 小时（一趟最长 50 分钟后出发 + 6 小时），行程已结束：车回家位，画册有「这趟出门」，明信片是游戏内实时拍的，纪念品进纪念盒，金币不变', async () => {
+    const r3 = raw(420); await open(r3, ids.B); const r = await info(); first = { raw: r3, last: r.last };
+    expect(r.group === 'B' && r.ret === 'back' && !r.trip && r.last && r.last.st === 'done' && r.last.how === 'home', '行程不对 ' + JSON.stringify(r));
+    expect(r.last.stops.length >= 1 && r.last.stops.length <= 2 && r.last.ev.length >= 1 && r.last.ev.length <= 3 && r.last.ev.some(e => e.k === 'gift'), '地点或事件数不对 ' + JSON.stringify(r.last));
+    const hrs = (r.last.end - r.last.dep) / 3600e3, wait = (r.last.dep - r.last.from) / 60e3; expect(hrs >= 1.5 && hrs <= 6 && wait >= 30, '时长 ' + hrs + ' 小时，出门前等了 ' + wait + ' 分钟');
+    expect(r.box >= 1 && r.home < 1 && r.sent.includes('vl_return_6h_24h'), JSON.stringify(r));
+    const g0 = JSON.parse(r3).gold; await start();
+    const t = await albumText(); expect(t.includes('房车自己出门转了一趟') && !/快回来|\d+\s*分钟后|\d+\s*小时后/.test(t), '画册 ' + t);
+    await p.click('#awTrip'); await p.waitForFunction(() => { const im = document.getElementById('awPc'); return im && /^data:image/.test(im.getAttribute('src') || ''); }, null, { timeout: 30000 });
+    const v = await p.evaluate(() => ({ modal: G.UI.modal, map: /^data:image/.test(document.getElementById('awMap').getAttribute('src') || ''), lines: document.querySelectorAll('.album .pg.r > p.hand').length, gifts: document.querySelectorAll('.awgift').length, kept: G.S.away.cards.length, row: document.getElementById('awPcRow').textContent, gold: G.S.gold, sent: G.Away.sent.slice() }));
+    expect(v.modal === 'trip' && v.map && v.lines >= 1 && v.lines <= 3 && v.gifts >= 1 && v.kept === 1 && v.row.includes('明信片留下了') && v.sent.includes('vl_trip_view'), '这趟出门页 ' + JSON.stringify(v));
+    expect(v.gold === g0, '金币变了 ' + g0 + ' → ' + v.gold);
+    await p.waitForTimeout(400); await p.screenshot({ path: join(out, '70-away-trip.png') });
+    // 不留 / 还是留下
+    await p.click('#awDrop'); const drop = await p.evaluate(() => ({ n: G.S.away.cards.length, src: !!document.getElementById('awPc').getAttribute('src') }));
+    expect(drop.n === 0 && !drop.src, '不留没生效 ' + JSON.stringify(drop));
+    await p.click('#awKeep'); await p.waitForFunction(() => G.S.away.cards.length === 1, null, { timeout: 30000 });
+    await p.click('#awBox3'); await p.waitForTimeout(300);
+    const b = await p.evaluate(() => ({ modal: G.UI.modal, items: document.querySelectorAll('.awbox .item').length, box: G.S.away.box.length, txt: document.getElementById('sheet').textContent, sent: G.Away.sent.slice(), gold: G.S.gold }));
+    expect(b.modal === 'box' && b.items === b.box && b.items >= 1 && b.txt.includes('没有金币价值') && b.sent.includes('vl_souvenir_open') && b.gold === g0, '纪念盒 ' + JSON.stringify({ ...b, txt: b.txt.slice(0, 80) }));
+    await p.screenshot({ path: join(out, '71-away-box.png') });
+  });
+  await step('托管（#208）：同一份存档重载再算一遍，行程、事件、纪念品一模一样；纯函数 plan 连算两次也一样', async () => {
+    await open(first.raw, ids.B); const r = await info();
+    expect(JSON.stringify(r.last) === JSON.stringify(first.last), '两次不一样：' + JSON.stringify(first.last) + ' ≠ ' + JSON.stringify(r.last));
+    const same = await p.evaluate(() => { const f = Date.now() - 5 * 3600e3; return JSON.stringify(G.Away.plan(G.S, f)) === JSON.stringify(G.Away.plan(G.S, f)); }); expect(same, 'plan 两次结果不同');
+  });
+  await step('托管（#208）：B 组离开 1 小时，还在路上：家位空着、人站在家位旁边，画册只写大概什么时候回来；「去找它」把车摆到它所在的地方、已经发生的事照样带回来', async () => {
+    await open(raw(60), ids.B); const r = await info();
+    expect(r.ret === 'out' && r.trip && r.trip.st === 'out' && r.home > 15 && r.mode === 'walk' && r.meHome < 8, '中途回来不对 ' + JSON.stringify(r));
+    await start(); const t = await albumText();
+    expect(/房车出门了，大概.+回来/.test(t) && !/快回来|\d+\s*分钟后|\d+\s*小时后|倒计时/.test(t) && await p.locator('#awFind').isVisible(), '画册 ' + t);
+    await p.click('#goBack'); await p.waitForTimeout(900); await p.screenshot({ path: join(out, '72-away-empty-pitch.png') });
+    const before = await p.evaluate(() => JSON.stringify(G.S.away.trip.ev));
+    await p.evaluate(() => G.UI.openBook(0)); expect(await p.locator('#awFind2').isVisible(), '路书里没有「去找它」');
+    await p.click('#awFind2'); await p.waitForTimeout(300);
+    const f = await p.evaluate(() => { const a = G.S.away, L = a.last, s = G.Away.spot(L.pcAt); return { trip: a.trip, how: L.how, back: L.back, ev: L.ev, d: Math.hypot(G.Car.x - s.x, G.Car.z - s.z), mode: G.Me.mode, modal: G.UI.modal, sent: G.Away.sent.slice() }; });
+    const kept = JSON.parse(before).filter(e => e.t <= f.back);
+    expect(!f.trip && f.how === 'found' && f.d < 1 && f.mode === 'drive' && !f.modal && JSON.stringify(f.ev) === JSON.stringify(kept) && f.sent.includes('vl_go_find'), '去找它 ' + JSON.stringify(f));
+  });
+  await step('托管（#208）：A 组离开 3 小时不出门，和现在一样', async () => {
+    await open(raw(180), ids.A); const r = await info();
+    expect(r.group === 'A' && !r.ret && !r.trip && !r.last && r.home < 1 && r.mode === 'drive' && r.sent.includes('vl_return_30m_6h'), JSON.stringify(r));
+    await start(); const t = await albumText(); expect(!/房车出门|出门转了一趟|看了一天云/.test(t), '画册 ' + t);
+  });
+  await step('托管（#208）：B 组没油就不出门，画册写「油不多了，就在营地看了一天云」', async () => {
+    await open(raw(180, { fuel: 5 }), ids.B); const r = await info();
+    expect(r.ret === 'fuel' && !r.trip && r.last && r.last.stay === 'fuel' && r.home < 1 && r.box === 0, JSON.stringify(r));
+    await start(); const t = await albumText(); expect(t.includes('油不多了，就在营地看了一天云'), '画册 ' + t);
+  });
+  await step('托管（#208）：沙盒快进 ?away=1&gone=7 不碰正式存档；?away=0 是 A 组', async () => {
+    const keep = await p.evaluate((K) => { G.save = () => {}; return localStorage.getItem(K); }, KEY);   // 先关掉这一页的 G.save：离开页面时不再写正式存档
+    await p.goto(url + '?auto=1&away=1&gone=7'); await p.waitForFunction(() => typeof G !== 'undefined' && G.playing, null, { timeout: 30000 }); await p.waitForTimeout(300);
+    const r = await p.evaluate(() => ({ sb: G.SANDBOX, g: G.Away.group(), ret: G.Away.ret && G.Away.ret.k, modal: G.UI.modal }));
+    await p.goto(url + '?auto=1&away=0'); await p.waitForFunction(() => typeof G !== 'undefined' && G.playing, null, { timeout: 30000 });
+    const a = await p.evaluate(() => G.Away.group()), now = await p.evaluate((K) => localStorage.getItem(K), KEY);
+    expect(r.sb && r.g === 'B' && r.ret === 'back' && r.modal === 'return' && a === 'A' && now === keep, JSON.stringify({ r, a, same: now === keep }));
+  });
+  await ctx.close();
+}
+
 console.log(steps.join('\n'));
 if (errors.length) console.log('页面错误：\n' + errors.join('\n'));
 await browser.close();

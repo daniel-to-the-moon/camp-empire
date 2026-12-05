@@ -65,6 +65,8 @@
 
 `?auto=1&skip=1&goto=hill&time=6&view=first`：跳过开场、跳过引导、到日出坡、早上 6 点、座舱视角。`carpool=1`：沙盒里露营者也会自己来问搭车。控制台里还有 `Vanilo.state()`、`Vanilo.goto()` 等。
 
+`gone=<小时>`（#208）：假装离开这么久再回来，看房车自己出门的结果（如 `?auto=1&away=1&gone=7`）；`away=1` / `away=0` 指定 B / A 组。这两个参数本身不开沙盒，要和上面任何一个一起用。控制台 `Vanilo.away(3)`、`Vanilo.trip()`。细节见 [PLAYTEST_VANLIFE.md](PLAYTEST_VANLIFE.md)「你不在的时候」。
+
 ## 还没做
 
 - `window.vanilo` 稳定 JS 接口：第二步。
