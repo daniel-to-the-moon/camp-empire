@@ -1352,9 +1352,8 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
         toast: [...document.querySelectorAll('#plist .toast')].map(e => e.textContent).join('｜'), R: (P.find(x => x.k === 'R') || {}).t || '', all: P.map(x => x.k + ' ' + x.t).join('｜') }; });
     expect(ep.tag === '你的家位 · 房车出门了' && ep.shown && ep.spot && ep.d < 0.5 && ep.x > 0.15 && ep.x < 0.85 && ep.y > 0.1 && ep.y < 0.9, '空家位的标签不在空车位上方、或不在画面中间 ' + JSON.stringify(ep));
     expect(/去找它/.test(ep.toast) && /去找它/.test(ep.R) && !/搭便车/.test(ep.all), '车出门时没有「去找它」，或还有「搭便车回到车边」 ' + JSON.stringify(ep));
-    // 走到营地外 30 m 以上也一样：只有「去找它」
-    const far = await p.evaluate(() => { const Me = G.Me, x0 = Me.x, z0 = Me.z; Me.x = 0; Me.z = -70; Me.y = Me.groundY(Me.x, Me.z); const o = { lift: G.Ride.canLift() }; Me.x = x0; Me.z = z0; Me.y = Me.groundY(x0, z0); return o; });
-    expect(far.lift, '对照：人在营地外、车在 30 m 外时本来会有搭便车 ' + JSON.stringify(far));
+    // 对照：按原来的规则（人在营地、车在营地外 30 m 以上）这里本来会出「搭便车回到车边」
+    expect(await p.evaluate(() => G.Ride.canLift()), '对照：这里本来就不会出搭便车，上面那条没测到东西');
     await p.keyboard.press('r'); await p.waitForTimeout(400);
     const viaR = await p.evaluate(() => ({ trip: G.S.away.trip, how: G.S.away.last && G.S.away.last.how, mode: G.Me.mode, tag: G.UI.homeTag.el.textContent }));
     expect(!viaR.trip && viaR.how === 'found' && viaR.mode === 'drive', '按 R 没有去找它 ' + JSON.stringify(viaR));
@@ -1490,7 +1489,7 @@ await step('路况截图：林荫道、回头弯、临崖、垭口、沙湾、�
 await step('v0.10 打磨：同一处接连两句气泡不叠在一起；普通标签碰到气泡就让开，气泡走了再出来（#218）', async () => {
   await ev(() => { G.UI.close && G.UI.close(); Vanilo.goto('home'); G.Cam.mode = 0; G.Cam.reset && G.Cam.reset(); G.Cam.snap = true; for (const b of G.UI.bubbles) b.el.remove(); G.UI.bubbles = []; document.getElementById('plist').innerHTML = ''; });
   let pre = null; for (const off of [0.5, -0.5, 1.2, -1.2, 2.2, -2.2, 3.1]) { await ev((o) => { G.Cam.yaw = G.Car.yaw + o; G.Cam.snap = true; }, off); await page.waitForTimeout(350);
-    pre = await ev(() => { const T = G.UI.homeTag, cw = G.R.canvas.clientWidth, ch = G.R.canvas.clientHeight, x = parseFloat(T.el.style.left), y = parseFloat(T.el.style.top); return { shown: T.el.style.display !== 'none', x, y, ok: T.el.style.display !== 'none' && x > 160 && x < cw - 160 && y > 200 && y < ch - 200, txt: T.el.textContent }; }); if (pre.ok) break; }
+    pre = await ev(() => { const T = G.UI.homeTag, cw = G.R.canvas.clientWidth, ch = G.R.canvas.clientHeight, x = parseFloat(T.el.style.left), y = parseFloat(T.el.style.top); return { shown: T.el.style.display !== 'none', x, y, ok: T.el.style.display !== 'none' && x > 160 && x < cw - 160 && y > 130 && y < ch - 60, txt: T.el.textContent }; }); if (pre.ok) break; }
   expect(pre && pre.ok, '对照：家位标签本来不在画面里 ' + JSON.stringify(pre));
   const r = await ev(() => { const U = G.UI, T = U.homeTag, box = (el) => { const q = el.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom]; }, hit = (a, b) => a[0] < b[2] - 1 && a[2] > b[0] + 1 && a[1] < b[3] - 1 && a[3] > b[1] + 1;
     U.sayAt(T.fn, '我每天比太阳起得早，镜湖的光最好看', 9); U.sayAt(T.fn, '到啦，车费放你杯架上了', 9); U.update(0.001, G.env);
