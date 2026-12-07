@@ -538,6 +538,10 @@
     const fx = Math.sin(V.yaw), fz = Math.cos(V.yaw), rx = Math.cos(V.yaw), rz = -Math.sin(V.yaw);
     const corners = [[2.8, 1.05], [2.8, -1.05], [-2.8, 1.05], [-2.8, -1.05]].map(([f, r]) => [V.x + fx * f + rx * r, V.z + fz * f + rz * r]);
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    // v0.10 打磨（#218）：机位先找和车差不多高的（上下差 2.6 m 以内）。机位站在陡坡上往下拍，脚下那面坡会糊住画面下方三分之一（云岭垭口的明信片）；实在没有再放开
+    const tgt = [V.x, V.rootY + 1.3, V.z];
+    for (const lv of [2.6, 1e9]) {
+    const lvl = (pos) => Math.abs(pos[1] - V.rootY - 2.2) < lv;
     if (O) {
       O.y = O.id === 'lake' ? W.WATER : W.h(O.x, O.z);
       const d = Math.hypot(V.x - O.x, V.z - O.z), phi = Math.atan2(V.x - O.x, V.z - O.z);
@@ -547,11 +551,11 @@
         let lo = 0, hi = 0; for (const p of corners.concat([[O.x, O.z]])) { const b = wrap(Math.atan2(p[0] - pos[0], p[1] - pos[2]) - bc); lo = Math.min(lo, b); hi = Math.max(hi, b); }
         if (hi - lo > 0.88) continue;
         const aim = bc + (lo + hi) / 2, dist = Math.hypot(V.x - pos[0], V.z - pos[2]), tgt = [pos[0] + Math.sin(aim) * dist, V.rootY + 1.3, pos[2] + Math.cos(aim) * dist];
-        if (okPos(pos) && clear(pos, tgt, false) && clear(pos, [O.x, O.y + 0.6, O.z], true)) return mk(pos, tgt, 'anchor', V);
+        if (lvl(pos) && okPos(pos) && clear(pos, tgt, false) && clear(pos, [O.x, O.y + 0.6, O.z], true)) return mk(pos, tgt, 'anchor', V);
       }
     }
-    const tgt = [V.x, V.rootY + 1.3, V.z];
-    for (const th of [-0.75, 0.75, -2.4, 2.4, -1.57, 1.57]) { const pos = camAt(V.x, V.z, V.yaw + th, 9.5, 2.2); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'van', V); }
+    for (const th of [-0.75, 0.75, -2.4, 2.4, -1.57, 1.57, -0.5, 0.5, -2.65, 2.65]) { const pos = camAt(V.x, V.z, V.yaw + th, 9.5, 2.2); if (lvl(pos) && okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'van', V); }
+    }
     for (let k = 0; k < 8; k++) { const pos = camAt(V.x, V.z, V.yaw - 0.75 + k * Math.PI / 4, 7, 9); if (okPos(pos)) return mk(pos, tgt, 'high', V); }
     return mk([V.x + 0.5, V.rootY + 14, V.z + 0.5], [V.x, V.rootY + 1, V.z], 'top', V);
   };

@@ -165,7 +165,8 @@
         }
         cand.push([d - 3, { k: 'E', t: e.st === 'touring' ? tt(`坐上 ${n} 的副驾（去${s}，再送你回营地）`, `Ride shotgun with ${n} (to ${s}, then back to camp)`) : tt(`坐上 ${n} 的副驾（回营地）`, `Ride shotgun with ${n} (back to camp)`), s: tt('搭车', 'Ride'), fn: () => this.board(e) }]);
       }
-      if (this.canLift()) list.push({ k: 'R', t: W.inCamp(C.x, C.z) ? tt('搭便车回营地', 'Hitch a ride back to camp') : tt('搭便车回到车边', 'Hitch a ride back to my van'), fn: () => this.liftStart() });
+      if (G.Away && G.Away.out()) G.Away.walkPrompt(list);   // v0.10 打磨（#218）：房车自己出门了，不说「搭便车回到车边」，换成「去找它」
+      else if (this.canLift()) list.push({ k: 'R', t: W.inCamp(C.x, C.z) ? tt('搭便车回营地', 'Hitch a ride back to camp') : tt('搭便车回到车边', 'Hitch a ride back to my van'), fn: () => this.liftStart() });
       else if (this.canLiftHome()) list.push(this.homePrompt());
     },
     /* ---------- R：搭便车回到自己车门边 ---------- */
