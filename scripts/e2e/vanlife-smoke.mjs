@@ -1527,7 +1527,7 @@ await step('NPC 不站桩（#200）：老秦在柜台 → 工具墙取扳手 →
   expect(r.fuelBtn && r.fuel === 100 && r.paid > 0, '找老秦加油不对 ' + JSON.stringify(r));
   await ev(() => { const Gar = G.Gar, S = G.S, Me = G.Me; S.clock = 9.2; for (let t = 0; t < 120 && G.Routines.qinStep() !== 'lift'; t += 0.05) { S.clock += 0.05 / G.GAME_HOUR; Gar.tick(0.05, true); } for (let t = 0; t < 2; t += 0.05) Gar.tick(0.05, true);
     const m = Gar.mechPos(), l = Gar.toLocal(m[0], m[1]), p = Gar.toWorld(l[0] < 0 ? l[0] + 3.2 : l[0] - 3.2, 4.2); Me.mode = 'walk'; Me.x = p[0]; Me.z = p[1]; G.Cam.mode = 0; G.Cam.dist = 9; G.Cam.pitch = 0.25; G.Cam.yaw = Math.atan2(m[0] - Me.x, m[1] - Me.z); G.Cam.snap = true; });
-  await page.waitForTimeout(700); await shot('70-qin-lift');
+  await page.waitForTimeout(700); await shot('83-qin-lift');
 });
 await step('NPC 不站桩（#200）：截图——上午的营地（电脑 / 手机竖屏）、镜湖边钓鱼；帧时对照', async () => {
   const setup = () => ev(() => {
@@ -1536,7 +1536,7 @@ await step('NPC 不站桩（#200）：截图——上午的营地（电脑 / 手
     N.step(9); Me.mode = 'walk'; Me.x = 1; Me.z = -17; G.Cam.mode = 0; G.Cam.dist = 30; G.Cam.pitch = 0.5; G.Cam.yaw = 0.05; G.Cam.snap = true; G.UI.hudT = 0;
     return G.Guests.list.map(e => e.p.id + ':' + (G.Routines.state(e) || {}).what + '@' + e.hx.toFixed(0) + ',' + e.hz.toFixed(0)).join(' ');
   });
-  const s1 = await setup(); await page.waitForTimeout(800); await shot('71-npc-busy-camp');
+  const s1 = await setup(); await page.waitForTimeout(800); await shot('80-npc-busy-camp');
   steps.push('  #200 截图时：' + s1);
   // 帧时：同一个画面，日程开 / 关各量 60 帧（软件渲染，只看相对变化）
   const frames = () => ev(() => new Promise(res => { const ts = []; const f = (t) => { ts.push(t); if (ts.length < 61) requestAnimationFrame(f); else { const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b); res({ mean: d.reduce((a, b) => a + b, 0) / d.length, p50: d[d.length >> 1] }); } }; requestAnimationFrame(f); }));
@@ -1544,7 +1544,7 @@ await step('NPC 不站桩（#200）：截图——上午的营地（电脑 / 手
   const cpu = await ev(() => { const L = G.Guests.list, t0 = performance.now(); for (let i = 0; i < 600; i++) G.Guests.update(1 / 60); const a = performance.now() - t0; G.Routines.off = true; const t1 = performance.now(); for (let i = 0; i < 600; i++) G.Guests.update(1 / 60); const b = performance.now() - t1; G.Routines.off = false; return { on: a / 600, off: b / 600 }; });
   steps.push('  #200 帧时（软件渲染，60 帧）：日程开 平均 ' + onF.mean.toFixed(1) + ' ms / 中位 ' + onF.p50.toFixed(1) + ' ms；日程关 平均 ' + offF.mean.toFixed(1) + ' ms / 中位 ' + offF.p50.toFixed(1) + ' ms；Guests.update 每帧 开 ' + cpu.on.toFixed(3) + ' ms / 关 ' + cpu.off.toFixed(3) + ' ms');
   expect(cpu.on < 1.5, '露营者日程每帧更新太慢 ' + JSON.stringify(cpu));
-  await page.setViewportSize({ width: 390, height: 844 }); await setup(); await ev(() => { G.Cam.dist = 26; G.Cam.snap = true; }); await page.waitForTimeout(900); await shot('72-npc-busy-camp-mobile'); await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 390, height: 844 }); await setup(); await ev(() => { G.Cam.dist = 26; G.Cam.snap = true; }); await page.waitForTimeout(900); await shot('81-npc-busy-camp-mobile'); await page.setViewportSize({ width: 1280, height: 800 });
   // 镜湖边钓鱼
   const f = await ev(() => { const N = window.__npc, S = G.S, Me = G.Me; N.clear(); S.clock = 11; const e = G.Guests.list.find(e => e.p.id === 'g1'); G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.t = 3000; G.Guests.update(0.05);
     const ok = G.Routines.force(e, 'fish'); let t = 0; for (; t < 400 && !(e.rt.q[e.rt.i] && e.rt.q[e.rt.i].pose === 'fish'); t += 0.1) N.step(0.1); N.step(3);
@@ -1552,7 +1552,7 @@ await step('NPC 不站桩（#200）：截图——上午的营地（电脑 / 手
     G.Cam.mode = 0; G.Cam.dist = 11; G.Cam.pitch = 0.3; G.Cam.yaw = Math.atan2(e.hx - Me.x, e.hz - Me.z) + 0.3; G.Cam.snap = true; return { ok, t: +t.toFixed(1), wet, lake: e.rt.lake, what: e.rt.what, x: +e.hx.toFixed(1), z: +e.hz.toFixed(1) }; });
   steps.push('  #200 钓鱼：' + JSON.stringify(f));
   expect(f.ok && f.lake && !f.wet && f.what === 'fish' && f.t < 400, '没走到镜湖岸边钓鱼，或站进了水里 ' + JSON.stringify(f));
-  await page.waitForTimeout(800); await shot('73-npc-fishing-lake');
+  await page.waitForTimeout(800); await shot('82-npc-fishing-lake');
   await ev(() => { window.__npc.clear(); G.Me.x = G.W.pitches[0].x - 3; G.Me.z = G.W.pitches[0].z; });
 });
 console.log(steps.join('\n'));
