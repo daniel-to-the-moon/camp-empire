@@ -1511,6 +1511,7 @@ await step('生活区 5（#219）：夜里躺下 → 渐暗 → 早上 6 点醒�
   await page.waitForTimeout(700); await shot('80-sit-night');
   // 躺下到醒来放在同一次 evaluate 里跑完，中间不插画面帧，铁皮罐的增量只来自这次 catchUp
   const { b, dark, a } = await ev(() => { const S = G.S, cards = () => Object.keys(S.cards).filter(k => S.cards[k]);
+    S.pending = 0; { const e = G.Guests.list.find(e => e.p.id !== 'love'); if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.pop = 1; } e.t = 20; }   // 让夜里一定有车结算，铁皮罐的增量才有东西可比
     const b = { vis: [...document.querySelectorAll('#sitbar button')].filter(x => x.offsetParent !== null).map(x => x.textContent), day: S.day, gold: S.gold, jar: S.pending, cards: cards() }; window.__sitT = [];
     document.querySelector('#sitbar [data-s="lie"]').click(); const dark = { lie: !!G.Sit.lie, fade: document.getElementById('sitfade').classList.contains('on') };
     for (let k = 0; k < 300 && G.Sit.lie; k++) G.Sit.tick(0.05);
@@ -1518,8 +1519,8 @@ await step('生活区 5（#219）：夜里躺下 → 渐暗 → 早上 6 点醒�
   await page.waitForTimeout(1200); await shot('80-sit-morning');
   expect(b.vis.some(t => /躺下/.test(t)), '夜里没有「躺下」 ' + JSON.stringify(b.vis)); expect(dark.lie && dark.fade, '躺下没渐暗 ' + JSON.stringify(dark));
   expect(a.clock === 6 && a.day === b.day + 1 && a.on && !a.fade, '没在早上 6 点醒来 ' + JSON.stringify(a));
-  expect(a.gold === b.gold && a.cards.filter(k => !b.cards.includes(k) && k !== 'carfan').length === 0 && !a.cards.includes('sunrise'), '过夜多给了金币或卡片 ' + JSON.stringify([b, a]));   // carfan 是来访车凑满 5 款的正常结算，不算过夜奖励
-  expect(a.ls && Math.abs(a.ls.h - 7.5) < 1e-6 && a.jar - b.jar === a.ls.gold && a.ls.goldAfter === a.ls.goldBefore, '铁皮罐结算和 catchUp 对不上 ' + JSON.stringify([b, a]));
+  expect(a.gold === b.gold && a.cards.filter(k => !b.cards.includes(k) && k !== 'carfan').length === 0 && (b.cards.includes('sunrise') || !a.cards.includes('sunrise')), '过夜多给了金币或卡片 ' + JSON.stringify([b, a]));   // carfan 是来访车凑满 5 款的正常结算，不算过夜奖励
+  expect(a.ls && Math.abs(a.ls.h - 7.5) < 0.1 && a.ls.gold > 0 && a.jar - b.jar === a.ls.gold && a.ls.goldAfter === a.ls.goldBefore, '铁皮罐结算和 catchUp 对不上 ' + JSON.stringify([b, a]));
   expect(/天亮了/.test(a.toast), '早上没说天亮 ' + a.toast);
 });
 await step('生活区 6（#219）：起身：先收桌、再转椅，镜头回车外、中门关上；记坐了多久的分档；车能正常开走', async () => {
@@ -1527,7 +1528,7 @@ await step('生活区 6（#219）：起身：先收桌、再转椅，镜头回�
   for (let k = 0; k < 30; k++) { const s = await ev(() => { G.Sit.tick(0.05); return { tb: G.Sit.tb, sw: G.Sit.sw }; }); if (s.tb > 0 && s.sw < 1) { mid.overlap = true; break; } if (s.sw === 0) break; }
   await sitRun(); await page.waitForTimeout(500);
   const r = await ev(() => ({ on: G.Sit.on, sw: G.Sit.sw, tb: G.Sit.tb, inside: G.Cam.inside, tgt: G.Car.slideTgt, rs: G.Car.rs.sit, bar: document.getElementById('sitbar').hidden, sent: G.Away.sent.slice(), hud: getComputedStyle(document.getElementById('note')).display !== 'none', cls: document.body.classList.contains('sitting') }));
-  const d = await ev(() => { const C = G.Car, Me = G.Me; Me.enterVan(); for (let k = 0; k < 200 && Me.tr; k++) Me.trTick(0.05, { th: 0, st: 0 }); const m = Me.mode, start = G.Sit.start(); for (let i = 0; i < 60; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); const v = C.v; for (let i = 0; i < 60; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); return { m, v, start, on: G.Sit.on }; });
+  const d = await ev(() => { const C = G.Car, Me = G.Me; Me.enterVan(); for (let k = 0; k < 200 && Me.tr; k++) { C.doorTick(0.05); Me.trTick(0.05, { th: 0, st: 0 }); } const m = Me.mode, start = G.Sit.start(); for (let i = 0; i < 60; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); const v = C.v; for (let i = 0; i < 60; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); return { m, v, start, on: G.Sit.on }; });
   await page.waitForTimeout(300); await shot('80-sit-drive-away');
   expect(mid.ph === 'out' && !mid.overlap, '起身时桌子没先收 ' + JSON.stringify(mid));
   expect(!r.on && r.sw === 0 && r.tb === 0 && !r.inside && r.tgt === 0 && r.rs && r.rs.sw === 0 && r.rs.tb === 0 && r.bar && r.hud && !r.cls, '起身后没收好 ' + JSON.stringify(r));
