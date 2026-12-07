@@ -727,7 +727,7 @@ await step('篝火弹吉他：火塘边木箱按 E 坐下开弹；1–4 换和�
   expect(lis.sat >= 1 && lis.n <= 3, '弹了两分钟没人来听 ' + JSON.stringify(lis));
   expect(lis.who.every(w => w.d < 0.3 && w.h > 0.2 && w.st === 'parked'), '听众没坐到原木上 ' + JSON.stringify(lis));
   expect(lis.minFire > 1.45 && lis.minVan > 0.2, '听众穿过了火塘或车 ' + JSON.stringify(lis));
-  await ev(() => { const Me = G.Me; G.Cam.mode = 0; G.Cam.yaw = -2.0; G.Cam.dist = 15; G.Cam.pitch = 0.42; G.Cam.snap = true; Me.yaw = Me.sitAt.yaw; for (const b of G.UI.bubbles) b.t = 0;   // 机位在火塘东北、隔着火看你和听众 });
+  await ev(() => { const Me = G.Me; G.Cam.mode = 0; G.Cam.yaw = -2.0; G.Cam.dist = 15; G.Cam.pitch = 0.42; G.Cam.snap = true; Me.yaw = Me.sitAt.yaw; for (const b of G.UI.bubbles) b.t = 0; /* 机位在火塘东北、隔着火看你和听众 */ });
   await page.waitForTimeout(800); await shot('35-guitar-campfire');
   await page.setViewportSize({ width: 390, height: 844 }); await ev(() => { G.Cam.snap = true; }); await page.waitForTimeout(700);
   const mob = await ev(() => { const b = document.getElementById('gtBar').getBoundingClientRect(), t = document.getElementById('tbtns').getBoundingClientRect(); return { w: b.width, h: b.height, l: b.left, r: b.right, top: b.top, bottom: b.bottom, tl: t.left, vis: getComputedStyle(document.getElementById('gtBar')).display }; });
