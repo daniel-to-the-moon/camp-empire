@@ -293,6 +293,16 @@ body.memory #stage{filter:blur(5px) sepia(.45) saturate(.75) brightness(1.1)}
 body.memory #hud{opacity:0;pointer-events:none}
 /* 在车厢里（#186）：收起便签、小地图、仪表条和按键提示，只留顶栏和通知，画面让给车厢 */
 body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #touch,body.invan #way,body.invan #prompt{display:none}
+/* 坐在副驾转椅上（#219）：不是面板，营地照常跑；底部一排按钮，手机最多 3 个（.opt 只在电脑上显示） */
+#sitbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:4;display:flex;flex-direction:column;align-items:center;gap:6px;width:min(620px,calc(100% - 20px));pointer-events:none}
+#sitbar[hidden]{display:none}
+#sitbar .sitcap{margin:0;padding:4px 12px;border-radius:12px;background:rgba(36,30,46,.55);color:#fff3da;font-size:13.5px;line-height:1.5;text-align:center}
+#sitbar .sitrow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:auto}
+#sitbar button{display:inline-flex;align-items:center;gap:7px}#sitbar .go{height:40px;padding:0 20px;font-size:16px;box-shadow:0 4px 0 #a94a22}
+#sitbar .kc{display:inline-block;min-width:18px;padding:0 4px;border-radius:5px;background:rgba(42,37,48,.18);font:600 12px/18px var(--body);text-align:center}
+#sitfade{position:fixed;inset:0;background:#120f1a;opacity:0;pointer-events:none;transition:opacity .9s ease;z-index:6}
+#sitfade.on{opacity:1}
+@media (pointer:coarse),(max-width:760px){#sitbar .opt,#sitbar .kc{display:none}#sitbar{bottom:12px}#sitbar button{padding-left:14px;padding-right:14px}}
 #modal.mem{background:radial-gradient(ellipse at 50% 45%,rgba(255,238,205,.22),rgba(70,48,58,.62));overflow:hidden}
 #modal.mem::before,#modal.mem::after{content:"";position:absolute;width:42vmax;height:42vmax;border-radius:50%;background:radial-gradient(circle,rgba(255,226,170,.28),rgba(255,226,170,0) 65%);animation:drift 14s ease-in-out infinite alternate;pointer-events:none}
 #modal.mem::before{left:-10vmax;top:-12vmax}
@@ -423,5 +433,6 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <script src="js/main.js"></script>
 <script src="js/scene.js"></script>
 <script src="js/away.js"></script>
+<script src="js/sit.js"></script>
 </body>
 </html>

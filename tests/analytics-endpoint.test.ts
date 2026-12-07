@@ -54,6 +54,10 @@ describe('T1 匿名统计：接收端 /api/ev', () => {
     for (const ev of ['vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find'])
       expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.10' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.10' });
     expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_return', v: 'vanlife-v0.10' }))).toBeNull();
+    // #219 生活区：开始坐、三档坐了多久、泡茶；不带分档的 vl_sit_end 不收
+    for (const ev of ['vl_sit_start', 'vl_sit_lt1m', 'vl_sit_1to5m', 'vl_sit_gt5m', 'vl_sit_tea'])
+      expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.10' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.10' });
+    expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_sit_end', v: 'vanlife-v0.10' }))).toBeNull();
     expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_return_30m_6h', v: 'vanlife-v0.10', away: '30m_6h' }))).toBeNull();
   });
 

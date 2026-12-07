@@ -1447,6 +1447,115 @@ await step('路况截图：林荫道、回头弯、临崖、垭口、沙湾、�
   const ok = await ev(() => { const c = document.getElementById('mini'); return !!c && c.width > 0; }); expect(ok, '小地图没画');
 });
 
+// —— #219 第 1 步：坐进房车生活区（副驾转椅 + 单腿小圆桌 + 第三人称坐姿机位）——
+const sitRun = () => ev(() => { for (let k = 0; k < 300 && (G.Sit.phase || G.Sit.brew || G.Sit.lie); k++) G.Sit.tick(0.05); return { on: G.Sit.on, sw: G.Sit.sw, tb: G.Sit.tb, camK: G.Sit.camK }; });
+const sitToasts = () => ev(() => (window.__sitT || []).join('|'));
+await ev(() => { window.__sitT = []; const t0 = G.UI.toast; G.UI.__t0 = t0; G.UI.toast = function (t) { window.__sitT.push(t); return t0.apply(this, arguments); }; });
+const toDoor = () => ev(() => { const C = G.Car, Me = G.Me, c = Math.cos(C.yaw), s = Math.sin(C.yaw); G.UI.close(); Me.mode = 'walk'; Me.sitAt = null; Me.tr = null; Me.x = C.x - 1.45 * c - 0.2 * s; Me.z = C.z + 1.45 * s - 0.2 * c; });
+await step('生活区 1（#219）：开着车或车在动时转不了椅子，面板里也没有「坐一会儿」；停稳熄火从中门进去才有', async () => {
+  await parkHome();
+  const r = await ev(() => { const C = G.Car, Me = G.Me, o = {}; G.UI.toastCool = 0;
+    Me.mode = 'drive'; G.rvEnter(); o.drive = G.Sit.start(); G.UI.openRV(); o.driveBtn = !!document.getElementById('rvSit'); G.UI.close(true); G.rvLeave();
+    Me.mode = 'walk'; C.v = 2; G.rvEnter(); o.moving = G.Sit.start(); C.v = 0; G.rvLeave(); o.on = G.Sit.on; Me.mode = 'drive'; return o; });
+  expect(!r.drive && !r.driveBtn && !r.moving && !r.on, '开车 / 车在动时也能坐 ' + JSON.stringify(r));
+  await toDoor(); await prompt0(); await page.keyboard.press('e'); await page.waitForFunction(() => G.UI.modal === 'rv', null, { timeout: 8000 }).catch(() => {});
+  expect(await page.locator('#rvSit').isVisible(), '停稳熄火进车厢后面板里没有「坐一会儿」');
+});
+await step('生活区 2（#219）：坐下：只转副驾、桌子放在过道、镜头落到第三人称坐姿；营地照常走、没有面板；转椅扫掠和小桌不穿模', async () => {
+  const c0 = await ev(() => { G.S.clock = 15.5; G.Car.openSlide(); G.Away.sent.length = 0; return G.S.clock; });
+  await page.click('#rvSit'); const st = await sitRun(); await page.waitForTimeout(900);
+  const r = await ev(() => { const C = G.Car, p = G.Cam.pos, c = Math.cos(C.yaw), s = Math.sin(C.yaw), dx = p[0] - C.x, dz = p[2] - C.z, lx = c * dx - s * dz, lz = s * dx + c * dz, bar = document.getElementById('sitbar');
+    const vis = [...bar.querySelectorAll('button')].filter(b => b.offsetParent !== null).map(b => b.textContent);
+    return { modal: G.UI.modal, on: G.Sit.on, inside: G.Cam.inside, vis, sent: G.Away.sent.slice(), prompts: G.UI.prompts.length, rsSit: C.rs && C.rs.sit, cam: [+lx.toFixed(2), +(p[1] - C.rootY).toFixed(2), +lz.toFixed(2)], clock: G.S.clock, me: G.Me.mode }; });
+  await shot('80-sit-pc');
+  // 不穿模：按 models.js 的坐标验算（车身本地，单位 m）。转椅占地：转轴前后 −0.34..+0.25、左右 ±0.26，扫一圈；小桌是放下后的圆
+  const g = await ev(() => { const V = G.VAN.SIT, P = V.seat, T = V.table, rect = (x0, x1, z0, z1) => ({ x0, x1, z0, z1 }), K = rect(0.44, 1.0, -0.65, 0.25), DS = rect(0.19, 0.71, 0.52, 1.11), SH = rect(-1.0, -0.32, -1.28, -0.88);
+    const dRect = (x, z, R) => Math.hypot(Math.max(R.x0 - x, 0, x - R.x1), Math.max(R.z0 - z, 0, z - R.z1));
+    let kit = 9, dash = 9, drv = 9, wall = 9; const cs = [[-0.26, -0.34], [0.26, -0.34], [0.26, 0.25], [-0.26, 0.25]];
+    for (let i = 0; i <= 60; i++) { const a = i / 60 * Math.PI, ca = Math.cos(a), sa = Math.sin(a); for (const q of cs) { const x = P.x + q[0] * ca + q[1] * sa, z = P.z - q[0] * sa + q[1] * ca; kit = Math.min(kit, dRect(x, z, K)); dash = Math.min(dash, 1.52 - z); drv = Math.min(drv, dRect(x, z, DS)); wall = Math.min(wall, x + 0.98); } }
+    const seatEnd = rect(P.x - 0.26, P.x + 0.26, P.z - 0.25, P.z + 0.34);
+    return { kit: +kit.toFixed(3), dash: +dash.toFixed(3), drv: +drv.toFixed(3), wall: +wall.toFixed(3), tSeat: +(dRect(T.x, T.z, seatEnd) - T.r).toFixed(3), tDrv: +(dRect(T.x, T.z, DS) - T.r).toFixed(3), tKit: +(dRect(T.x, T.z, K) - T.r).toFixed(3), tShower: +(dRect(T.x, T.z, SH) - T.r).toFixed(3) }; });
+  expect(st.on && st.sw === 1 && st.tb === 1 && st.camK === 1, '转椅 / 小桌 / 镜头没到位 ' + JSON.stringify(st));
+  expect(r.modal === null && r.on && r.inside && r.prompts === 0 && r.me === 'walk', '坐下后状态不对 ' + JSON.stringify(r));
+  expect(r.rsSit && r.rsSit.sw > 0.99 && r.rsSit.tb === 1, '车上的转椅没转过来 ' + JSON.stringify(r.rsSit));
+  expect(Math.abs(r.cam[0]) < 1.0 && r.cam[1] > 1.2 && r.cam[1] < 2.4 && Math.abs(r.cam[2]) < 2.7, '坐姿机位不在车厢里 ' + JSON.stringify(r.cam));
+  expect(r.clock > c0, '坐着时营地时间停了 ' + r.clock + ' / ' + c0);
+  expect(r.vis.length >= 3 && r.vis.length <= 4 && r.vis.some(t => /泡杯茶/.test(t)) && r.vis.some(t => /关上中门/.test(t)) && r.vis.some(t => /起身/.test(t)), '坐姿按钮 ' + JSON.stringify(r.vis));
+  expect(r.sent.includes('vl_sit_start'), '没记 vl_sit_start ' + JSON.stringify(r.sent));
+  expect(Object.values(g).every(v => v > 0), '穿模 ' + JSON.stringify(g));
+});
+await step('生活区 3（#219）：泡杯茶：清水 −1 L、灰水 +1 L、生活电 −1%，桌上一杯冒热气的茶；不动金币；车厢面板读得到', async () => {
+  await ev(() => { Object.assign(G.S.rv, { fresh: 50, grey: 10, batt: 40 }); G.rvLast = null; G.UI.dirty = true; });
+  const g0 = await ev(() => [G.S.gold, G.S.pending]); await page.click('#sitbar [data-s="tea"]'); const mid = await ev(() => !!G.Sit.brew); await sitRun();
+  await page.waitForTimeout(800); await shot('80-sit-tea');
+  const r = await ev(() => ({ f: G.S.rv.fresh, g: G.S.rv.grey, last: G.rvLast, tea: !!G.Sit.tea, gold: [G.S.gold, G.S.pending], sent: G.Away.sent.slice(), toast: (window.__sitT || []).join('|') }));
+  expect(mid, '点了泡茶没有烧水'); expect(r.f === 49 && r.g === 11 && r.last && r.last.k === 'tea' && r.last.f === -1 && r.last.g === 1 && r.last.b === -1 && r.tea, '泡茶读数不对 ' + JSON.stringify(r));
+  expect(r.gold[0] === g0[0], '泡茶动了金币 ' + JSON.stringify([g0, r.gold])); expect(r.sent.includes('vl_sit_tea'), '没记 vl_sit_tea'); expect(/泡了一杯茶/.test(r.toast), '没说泡了茶 ' + r.toast);
+});
+await step('生活区 4（#219）：关上中门车里亮暖灯，再拉开；下雨（假装）开着门坐只说一句「雨飘进来了」、不扣东西；画册在车厢画面上打开，合上还坐着', async () => {
+  await page.click('#sitbar [data-s="door"]'); await page.waitForFunction(() => G.Car.slide < 0.05, null, { timeout: 10000 }).catch(() => {}); await page.waitForTimeout(300);
+  const shut = await ev(() => ({ tgt: G.Car.slideTgt, slide: G.Car.slide, warm: G.Sit.warm(), dome: G.Car.rs.lights.dome, inside: G.Cam.inside, on: G.Sit.on, cap: document.querySelector('#sitbar .sitcap').textContent }));
+  await shot('80-sit-door-shut');
+  await page.keyboard.press('o'); await page.waitForFunction(() => G.Car.slide > 0.95, null, { timeout: 10000 }).catch(() => {});
+  const rv0 = await ev(() => { G.raining = () => true; G.Sit.rainSaid = false; G.UI.toastCool = 0; window.__sitT = []; return JSON.stringify([G.S.rv.fresh, G.S.rv.grey, G.S.gold]); });
+  await page.waitForTimeout(600);
+  const rain = await ev(() => { const c = () => window.__sitT.filter(x => /雨飘进来了/.test(x)).length, n = c(); G.Sit.tick(0.05); G.Sit.tick(0.05); const n2 = c(); delete G.raining; return { n, n2, rv: JSON.stringify([G.S.rv.fresh, G.S.rv.grey, G.S.gold]) }; });
+  await page.keyboard.press('j'); await page.waitForTimeout(400); const book = await ev(() => ({ modal: G.UI.modal, inside: G.Cam.inside, on: G.Sit.on })); await shot('80-sit-album');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200); const back = await ev(() => ({ modal: G.UI.modal, inside: G.Cam.inside, on: G.Sit.on, slide: G.Car.slideTgt }));
+  expect(shut.tgt === 0 && shut.slide < 0.05 && shut.warm > 0 && shut.dome >= 0.55 && shut.inside && shut.on && /关着/.test(shut.cap), '关门没亮暖灯 ' + JSON.stringify(shut));
+  expect(rain.n === 1 && rain.n2 === 1 && rain.rv === rv0, '雨天提示不对或扣了东西 ' + JSON.stringify(rain) + ' ' + rv0);
+  expect(book.modal === 'book' && book.inside && book.on, '画册没在车厢里打开 ' + JSON.stringify(book)); expect(back.modal === null && back.inside && back.on && back.slide === 1, '合上画册后没还坐着 ' + JSON.stringify(back));
+});
+await step('生活区 5（#219）：夜里躺下 → 渐暗 → 早上 6 点醒来；来访车照常结算进铁皮罐，金币、卡片不多给', async () => {
+  await ev(() => { G.S.clock = 22.5; G.env = G.Env.compute(22.5); G.Sit.tick(0.01); });
+  await page.waitForTimeout(700); await shot('80-sit-night');
+  // 躺下到醒来放在同一次 evaluate 里跑完，中间不插画面帧，铁皮罐的增量只来自这次 catchUp
+  const { b, dark, a } = await ev(() => { const S = G.S, cards = () => Object.keys(S.cards).filter(k => S.cards[k]);
+    const b = { vis: [...document.querySelectorAll('#sitbar button')].filter(x => x.offsetParent !== null).map(x => x.textContent), day: S.day, gold: S.gold, jar: S.pending, cards: cards() }; window.__sitT = [];
+    document.querySelector('#sitbar [data-s="lie"]').click(); const dark = { lie: !!G.Sit.lie, fade: document.getElementById('sitfade').classList.contains('on') };
+    for (let k = 0; k < 300 && G.Sit.lie; k++) G.Sit.tick(0.05);
+    const a = { clock: S.clock, day: S.day, gold: S.gold, jar: S.pending, cards: cards(), ls: G.Sit.lastSleep, on: G.Sit.on, fade: document.getElementById('sitfade').classList.contains('on'), toast: window.__sitT.join('|') }; return { b, dark, a }; });
+  await page.waitForTimeout(1200); await shot('80-sit-morning');
+  expect(b.vis.some(t => /躺下/.test(t)), '夜里没有「躺下」 ' + JSON.stringify(b.vis)); expect(dark.lie && dark.fade, '躺下没渐暗 ' + JSON.stringify(dark));
+  expect(a.clock === 6 && a.day === b.day + 1 && a.on && !a.fade, '没在早上 6 点醒来 ' + JSON.stringify(a));
+  expect(a.gold === b.gold && a.cards.filter(k => !b.cards.includes(k) && k !== 'carfan').length === 0 && !a.cards.includes('sunrise'), '过夜多给了金币或卡片 ' + JSON.stringify([b, a]));   // carfan 是来访车凑满 5 款的正常结算，不算过夜奖励
+  expect(a.ls && Math.abs(a.ls.h - 7.5) < 1e-6 && a.jar - b.jar === a.ls.gold && a.ls.goldAfter === a.ls.goldBefore, '铁皮罐结算和 catchUp 对不上 ' + JSON.stringify([b, a]));
+  expect(/天亮了/.test(a.toast), '早上没说天亮 ' + a.toast);
+});
+await step('生活区 6（#219）：起身：先收桌、再转椅，镜头回车外、中门关上；记坐了多久的分档；车能正常开走', async () => {
+  await page.keyboard.press('e'); const mid = await ev(() => ({ ph: G.Sit.phase, tb: G.Sit.tb, sw: G.Sit.sw }));
+  for (let k = 0; k < 30; k++) { const s = await ev(() => { G.Sit.tick(0.05); return { tb: G.Sit.tb, sw: G.Sit.sw }; }); if (s.tb > 0 && s.sw < 1) { mid.overlap = true; break; } if (s.sw === 0) break; }
+  await sitRun(); await page.waitForTimeout(500);
+  const r = await ev(() => ({ on: G.Sit.on, sw: G.Sit.sw, tb: G.Sit.tb, inside: G.Cam.inside, tgt: G.Car.slideTgt, rs: G.Car.rs.sit, bar: document.getElementById('sitbar').hidden, sent: G.Away.sent.slice(), hud: getComputedStyle(document.getElementById('note')).display !== 'none', cls: document.body.classList.contains('sitting') }));
+  const d = await ev(() => { const C = G.Car, Me = G.Me; Me.enterVan(); for (let k = 0; k < 200 && Me.tr; k++) Me.trTick(0.05, { th: 0, st: 0 }); const m = Me.mode, start = G.Sit.start(); for (let i = 0; i < 60; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); const v = C.v; for (let i = 0; i < 60; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); return { m, v, start, on: G.Sit.on }; });
+  await page.waitForTimeout(300); await shot('80-sit-drive-away');
+  expect(mid.ph === 'out' && !mid.overlap, '起身时桌子没先收 ' + JSON.stringify(mid));
+  expect(!r.on && r.sw === 0 && r.tb === 0 && !r.inside && r.tgt === 0 && r.rs && r.rs.sw === 0 && r.rs.tb === 0 && r.bar && r.hud && !r.cls, '起身后没收好 ' + JSON.stringify(r));
+  expect(r.sent.filter(e => /^vl_sit_(lt1m|1to5m|gt5m)$/.test(e)).length === 1, '坐了多久没记或记了不止一次 ' + JSON.stringify(r.sent));
+  expect(d.m === 'drive' && d.v > 2 && !d.start && !d.on, '起身后车开不走，或开车时又坐下了 ' + JSON.stringify(d));
+  await ev(() => { if (G.UI.__t0) G.UI.toast = G.UI.__t0; });
+});
+await step('生活区 7（#219）：手机竖屏坐姿：最多 3 个按钮、门框在上半屏（截图）', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'zh-CN' });
+  const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push(`pageerror(mobile sit): ${e.message}`)); await m.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  await m.goto(url + '?sandbox=1'); await m.waitForTimeout(1500); await m.click('#goStart'); await m.waitForTimeout(400);
+  await m.evaluate(() => { G.UI.close(); G.Me.mode = 'drive'; G.goHome(); const C = G.Car; C.tele = 0; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.Me.exitVan(); for (let k = 0; k < 200 && G.Me.tr; k++) G.Me.trTick(0.05, { th: 0, st: 0 }); G.S.clock = 16; G.UI.close(); G.rvEnter(); });
+  await m.waitForFunction(() => G.UI.modal === 'rv', null, { timeout: 8000 }).catch(() => {});
+  await m.evaluate(() => { G.Sit.start(); for (let k = 0; k < 300 && G.Sit.phase; k++) G.Sit.tick(0.05); G.Cam.snap = true; });
+  await m.waitForTimeout(1000);
+  const r = await m.evaluate(() => { const bar = document.getElementById('sitbar'), vis = [...bar.querySelectorAll('button')].filter(b => b.offsetParent !== null), rb = bar.getBoundingClientRect();
+    const C = G.Car, b = C.rs.bodyM, cam = G.Cam, proj = (p) => { const f = [cam.target[0] - cam.pos[0], cam.target[1] - cam.pos[1], cam.target[2] - cam.pos[2]], fl = Math.hypot(...f); f[0] /= fl; f[1] /= fl; f[2] /= fl; const u = [-f[0] * f[1], f[0] * f[0] + f[2] * f[2], -f[2] * f[1]], ul = Math.hypot(...u); u[0] /= ul; u[1] /= ul; u[2] /= ul;
+      const d = [p[0] - cam.pos[0], p[1] - cam.pos[1], p[2] - cam.pos[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2], y = d[0] * u[0] + d[1] * u[1] + d[2] * u[2], t = Math.tan(cam.fov / 2); return 0.5 - y / z / t / 2; };
+    const door = G.M.tp(b, -1.05, 1.5, -0.3), top = G.M.tp(b, -1.05, 2.22, -0.3);
+    return { n: vis.length, t: vis.map(x => x.textContent), over: rb.right > innerWidth + 1 || rb.left < -1, doorY: +proj(door).toFixed(2), topY: +proj(top).toFixed(2), fov: cam.fov, on: G.Sit.on }; });
+  await m.screenshot({ path: join(out, '81-sit-portrait.png') });
+  await m.evaluate(() => { G.S.clock = 22; G.Car.closeSlide(); G.Sit.bar(); }); await m.waitForTimeout(1500); await m.screenshot({ path: join(out, '81-sit-portrait-night.png') });
+  const n2 = await m.evaluate(() => [...document.querySelectorAll('#sitbar button')].filter(b => b.offsetParent !== null).length);
+  await ctx.close();
+  expect(r.on && r.n === 3 && n2 === 3 && !r.over, '手机按钮不是 3 个或溢出 ' + JSON.stringify(r) + ' 夜里 ' + n2);
+  expect(r.doorY < 0.5 && r.topY < r.doorY, '门框没在上半屏 ' + JSON.stringify(r));
+});
+
 console.log(steps.join('\n'));
 if (errors.length) console.log('页面错误：\n' + errors.join('\n'));
 await browser.close();

@@ -341,7 +341,7 @@
       const st = r.plug ? tt('岸电接着，电瓶在慢慢充满。', 'Shore power is plugged in; the battery is slowly filling.') : G.rvSolar() ? tt('太阳能在晒着，白天给电瓶慢慢充。', 'The solar panel is soaking up the sun and slowly charging the battery.') : tt('现在用的是车上的电瓶。', 'Running on the van’s own battery for now.');
       const gauge = (name, v, max, unit, cls) => '<div class="gauge ' + cls + '"><span class="gl">' + name + '</span><span class="gb"><i style="width:' + Math.round(G.clamp(v / max, 0, 1) * 100) + '%"></i></span><span class="gv">' + Math.round(v) + unit + '</span></div>';
       const num = (v, u) => (v > 0 ? '+' : '−') + Math.abs(Math.round(v)) + u;
-      const what = { shower: tt('刚洗完澡', 'After the shower'), cook: tt('刚做完饭', 'After cooking'), coffee: tt('火塘边煮咖啡', 'Coffee by the fire'), lamp: tt('今晚的暖灯', 'Tonight’s lamp') };
+      const what = { shower: tt('刚洗完澡', 'After the shower'), cook: tt('刚做完饭', 'After cooking'), coffee: tt('火塘边煮咖啡', 'Coffee by the fire'), tea: tt('转椅上泡的茶', 'Tea in the swivel seat'), lamp: tt('今晚的暖灯', 'Tonight’s lamp') };
       const last = L && what[L.k] ? what[L.k] + tt('：', ': ') + [L.f ? tt('清水 ', 'fresh ') + num(L.f, ' L') : '', L.g ? tt('灰水 ', 'grey ') + num(L.g, ' L') : '', L.b ? tt('电 ', 'power ') + num(L.b, '%') : ''].filter(Boolean).join(tt('，', ', ')) + tt('。', '.') : tt('水电不会自己少，只在你做事的时候用：洗澡、做饭、火塘边煮咖啡、天黑亮灯。', 'Water and power never drain on their own. They are used when you do things: shower, cook, brew coffee by the fire, light the lamp at night.');
       const act = (k, name, about, btn) => '<div class="item"><h4>' + name + '</h4><p>' + about + '</p><div class="act"><button class="sub" data-rv="' + k + '">' + btn + '</button></div></div>';
       const h = tt('<div class="head"><h2>车厢里</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>', '<div class="head"><h2>Inside the van</h2><button class="x" id="xClose" aria-label="Close">×</button></div>') +
@@ -352,10 +352,11 @@
         act('shower', tt('洗个热水澡', 'Take a hot shower'), r.fresh < 3 ? tt('水箱见底了，随车那桶水还够擦一把。', 'The tank is empty, but the spare jug is enough for a wash.') : r.batt < 2 ? tt('电不够烧热水，只能冲个凉。', 'Not enough power to heat water; it will be a cold rinse.') : tt('淋浴间就在中门后面，拉上帘子。', 'The shower is just behind the sliding door. Draw the curtain.'), tt('洗澡', 'Shower')) +
         act('cook', tt('煮点热的', 'Cook something warm'), r.batt < 3 ? tt('电不够，用卡式炉。', 'Not enough power; use the gas stove.') : tt('小厨台在对面，有水槽和电磁炉。', 'The kitchenette across the aisle has a sink and an induction hob.'), tt('煮碗面', 'Noodles')) +
         '</div><p class="note rvnote" style="margin-top:10px">' + (lampOn ? (r.lampK < 1 ? tt('今晚车里点着蜡烛灯。', 'A candle lantern is lit in the van tonight.') : tt('今晚的暖灯亮着。', 'Tonight’s warm lamp is on.')) : tt('天黑后车里的暖灯会自己亮。', 'The warm lamp comes on by itself after dark.')) + tt('家位的水电桩免费，旧镇也能添水。', ' The hookup post at the home pitch is free, and Old Town has water too.') + '</p>' +
-        '<div class="row" style="margin-top:12px"><button class="go" id="rvOut">' + tt('下车', 'Step out') + '</button><button class="sub" id="rvDrive">' + tt('去驾驶座', 'To the driver’s seat') + '</button></div>';
+        '<div class="row" style="margin-top:12px"><button class="go" id="rvOut">' + tt('下车', 'Step out') + '</button><button class="sub" id="rvDrive">' + tt('去驾驶座', 'To the driver’s seat') + '</button>' + (G.Sit && G.Sit.can() ? '<button class="sub" id="rvSit">' + tt('坐一会儿', 'Sit a while') + '</button>' : '') + '</div>';   // #219：副驾转过来坐一会儿
       this.open('rv', h); $('xClose').onclick = () => this.close(); $('rvOut').onclick = () => this.close();
       $('rvDrive').onclick = () => { this.close(true); G.rvLeave(); if (G.Me.mode !== 'drive') { G.Me.enterVan(); G.Cam.off = 0; } };
       document.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => G.rvDo(b.dataset.rv));
+      const sb = $('rvSit'); if (sb) sb.onclick = () => G.Sit.start();
     },
     verLine() { return '<p class="note ver" id="verLine">Vanilo ' + G.VERSION + tt(' · 暮色山谷体验版', ' · Dusk Valley preview') + '</p>'; },   // #187：版本原文
     openHelp() {
