@@ -12,7 +12,9 @@ import type { StorageLike } from './devgate';
 /** 与 functions/api/ev.js 的 EVENTS 一致（tests/analytics-endpoint.test.ts 校验） */
 export const EVENTS = ['session_start', 'collect', 'buy_awning', 'card_export', 'dex_open', 'drive_out',
   // 体验版 vanlife（#208，public/vanlife/js/away.js 发送，同一个匿名 ID 键）；vl_return 的离开时长分档写在事件名里
-  'vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find'] as const;
+  'vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find',
+  // 篝火弹吉他（#154，public/vanlife/js/guitar.js）：开弹一次记一次；停下时按这一场来听的人数分档记一次
+  'vl_guitar_start', 'vl_guitar_listeners_0', 'vl_guitar_listeners_1', 'vl_guitar_listeners_2', 'vl_guitar_listeners_3plus'] as const;
 export type AnalyticsEvent = (typeof EVENTS)[number];
 
 /**
@@ -127,7 +129,7 @@ export function payload(aid: string, ev: AnalyticsEvent, version: string): strin
 /** 隐私说明（界面“隐私与统计”面板原文；改这里同时改 docs/ANALYTICS.md） */
 export const PRIVACY_TEXT = [
   '为了知道有多少人在玩、第二天有多少人回来，游戏会记录几种匿名事件：打开游戏、收取停车费、购买侧边帐、导出露营卡片、打开车型图鉴、开车出门。',
-  '体验版 Vanilo 另记几种：回到游戏（只记离开时长落在哪一档：不到半小时、半小时到 6 小时、6 到 24 小时、一天以上）、翻开「这趟出门」、打开纪念盒、点「去找它」。',
+  '体验版 Vanilo 另记几种：回到游戏（只记离开时长落在哪一档：不到半小时、半小时到 6 小时、6 到 24 小时、一天以上）、翻开「这趟出门」、打开纪念盒、点「去找它」、在火塘边开弹吉他、弹完时有几个人来听（只记 0、1、2、3 人及以上哪一档）。',
   '每条记录只有：一串在你浏览器里随机生成的编号、事件名、游戏版本号，以及服务器收到的日期。不记录你的名字、联系方式、设备型号、IP 地址、存档内容或金币数。',
   '记录保存在本游戏自己的数据库里，满 180 天自动删除，只用于统计玩家数量和留存，不出售、不用于广告。',
   '你可以随时关闭。关闭后不再发送任何记录，并删除本机的随机编号；重新打开会生成新编号，与之前的记录无关。',
