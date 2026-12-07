@@ -1473,7 +1473,7 @@ await step('NPC 不站桩（#200）：快进 900 秒（清晨到第二天），�
       if (v.k === 'did' && v.far >= 8) o.far.push(v.what + '@' + v.x + ',' + v.z); if (v.k === 'home' && v.walked && o.far.length) o.home++; if (v.k === 'snap') o.snapped++; if (v.k === 'leave' && o.home) o.leave++; }
     const good = [...visits.values()].filter(o => o.far.length && o.home && o.leave && !o.snapped);
     return { off: { max: off.maxRatio, mean: +off.meanRatio.toFixed(3), ms: off.ms }, on: { max: on.maxRatio, mean: +on.meanRatio.toFixed(3), ms: on.ms, samples: on.samples, parkedMax: on.parkedMax, arrivals: on.arrivals, leaves: on.leaves, did: on.did, snaps: on.snaps, walkedHome: on.walkedHome },
-      good: good.slice(0, 4).map(o => o.name + '(' + o.pitch + ')：' + o.far.slice(0, 3).join(' / ')), names: new Set(good.map(o => o.name)).size, console: typeof Vanilo.busy === 'function' && Vanilo.busy(10) === false };
+      good: good.slice(0, 4).map(o => o.name + '(' + o.pitch + ')：' + o.far.slice(0, 3).join(' / ')), names: new Set(good.map(o => o.name)).size, console: (() => { if (typeof Vanilo.busy !== 'function') return false; const sb = G.SANDBOX, b = Vanilo.busy(10); G.SANDBOX = false; const n = Vanilo.busy(10); G.SANDBOX = sb; N.clear(); return n === false && b && typeof b.maxRatio === 'number'; })() };
   });
   steps.push('  #200 静止超过 60 秒的比例：日程关 最大 ' + r.off.max.toFixed(2) + ' / 平均 ' + r.off.mean + '；日程开 最大 ' + r.on.max.toFixed(2) + ' / 平均 ' + r.on.mean + '（' + r.on.samples + ' 次采样，最多同时停 ' + r.on.parkedMax + ' 辆）');
   steps.push('  #200 900 秒里：到达 ' + r.on.arrivals + '、离开 ' + r.on.leaves + '、走回车边 ' + r.on.walkedHome + ' 次、直接挪回 ' + r.on.snaps + ' 次；做过的事 ' + JSON.stringify(r.on.did) + '；快进耗时 开 ' + r.on.ms + ' ms / 关 ' + r.off.ms + ' ms');
@@ -1482,7 +1482,7 @@ await step('NPC 不站桩（#200）：快进 900 秒（清晨到第二天），�
   expect(r.off.mean > 0.5, '对照（日程关）量出来不像站桩，口径可能不对 ' + JSON.stringify(r.off));
   expect(r.names >= 2, '没有两位不同访客完整做完「去明确地点 → 走回原车 → 开走」 ' + JSON.stringify(r));
   expect(r.on.leaves >= 6 && r.on.arrivals >= 8, '快进里来去的车太少 ' + JSON.stringify(r.on));
-  expect(r.console, '控制台 Vanilo.busy 在正式存档里应当不生效（返回 false）');
+  expect(r.console, '控制台 Vanilo.busy 在沙盒里应返回静止比例、正式存档里返回 false');
 });
 await step('NPC 不站桩（#200）：招手时停下回一句，说完接着做原来的事；离开时只结算一次', async () => {
   const r = await ev(() => {
@@ -1495,7 +1495,7 @@ await step('NPC 不站桩（#200）：招手时停下回一句，说完接着做
     N.step(1.0); out.paused = Math.hypot(e.hx - x0, e.hz - z0); out.whatMid = e.rt.what;
     Me.x = -14; Me.z = 22; N.step(4); out.resumed = Math.hypot(e.hx - x0, e.hz - z0); out.whatAfter = e.rt.what;
     // 到点：走回车边、开走，收据 / 罐子只记一次
-    const name = e.g.name, rec0 = S.receipts.filter(x => x.name === name).length, pend0 = S.pending, love0 = S.love, fee = G.Guests.fee(e);
+    S.pending = 0; const name = e.g.name, rec0 = S.receipts.filter(x => x.name === name).length, pend0 = S.pending, love0 = S.love, fee = G.Guests.fee(e);
     e.t = 1; let t = 0; for (; t < 120 && e.st === 'parked'; t += 0.05) N.step(0.05); out.leftAfter = +t.toFixed(1); out.st = e.st;
     N.step(20); out.receipts = S.receipts.filter(x => x.name === name).length - rec0; out.pending = S.pending - pend0; out.fee = fee; out.greetedReceipt = (S.receipts.find(x => x.name === name) || {}).greeted;
     out.leaveLog = G.Routines.LOG.filter(v => v.k === 'leave' && v.name === name).slice(-1)[0];
