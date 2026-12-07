@@ -1492,10 +1492,10 @@ await step('v0.10 打磨：同一处接连两句气泡不叠在一起；普通�
     pre = await ev(() => { const T = G.UI.homeTag, cw = G.R.canvas.clientWidth, ch = G.R.canvas.clientHeight, x = parseFloat(T.el.style.left), y = parseFloat(T.el.style.top); return { shown: T.el.style.display !== 'none', x, y, ok: T.el.style.display !== 'none' && x > 160 && x < cw - 160 && y > 130 && y < ch - 60, txt: T.el.textContent }; }); if (pre.ok) break; }
   expect(pre && pre.ok, '对照：家位标签本来不在画面里 ' + JSON.stringify(pre));
   const r = await ev(() => { const U = G.UI, T = U.homeTag, box = (el) => { const q = el.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom]; }, hit = (a, b) => a[0] < b[2] - 1 && a[2] > b[0] + 1 && a[1] < b[3] - 1 && a[3] > b[1] + 1;
-    U.sayAt(T.fn, '我每天比太阳起得早，镜湖的光最好看', 9); U.sayAt(T.fn, '到啦，车费放你杯架上了', 9); U.update(0.001, G.env);
-    const bs = U.bubbles.slice(-2).map(b => box(b.el)), o = { two: hit(bs[0], bs[1]), tag: T.el.style.display !== 'none', newLow: bs[1][3] >= bs[0][3] };
+    U.sayAt(T.fn, '能捎我去镜湖吗？', 9); U.sayAt(T.fn, '我每天比太阳起得早，镜湖的光最好看', 9); U.sayAt(T.fn, '到啦，车费放你杯架上了', 9); U.update(0.001, G.env);
+    const bs = U.bubbles.slice(-2).map(b => box(b.el)), o = { two: hit(bs[0], bs[1]), tag: T.el.style.display !== 'none', newLow: bs[1][3] >= bs[0][3], third: U.bubbles[U.bubbles.length - 3].el.style.display === 'none' };
     for (const b of U.bubbles) b.el.remove(); U.bubbles = []; U.update(0.001, G.env); o.tagBack = T.el.style.display !== 'none'; return o; });
-  expect(!r.two && r.newLow, '两句气泡叠在一起了，或新的一句没留在原位 ' + JSON.stringify(r)); expect(!r.tag && r.tagBack, '标签没给气泡让开，或气泡走了标签没回来 ' + JSON.stringify(r));
+  expect(!r.two && r.newLow && r.third, '两句气泡叠在一起了，新的一句没留在原位，或第三句没收起来 ' + JSON.stringify(r)); expect(!r.tag && r.tagBack, '标签没给气泡让开，或气泡走了标签没回来 ' + JSON.stringify(r));
 });
 await step('v0.10 打磨：路书「还没做的」不再写托管出门没做，改成已经有了第一步（#218）', async () => {
   const t = await ev(() => { G.UI.openBook(6); const s = document.getElementById('sheet').textContent; G.UI.close(); return s; });

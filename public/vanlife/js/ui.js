@@ -228,7 +228,8 @@
       // v0.10 打磨（#218）：气泡、标签不互相压着。同一处接连说两句时，新的一句留在原位，旧的往上让一行；普通标签碰到气泡、通知栏或别的标签就先不显示
       const rects = [], hitR = (r) => rects.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
       for (let i = this.bubbles.length - 1; i >= 0; i--) { const b = this.bubbles[i]; if (!b.on) continue; const h = b.el.offsetHeight || 30; let y = b.y, r;
-        for (let k = 0; k < 5; k++) { r = [b.x - b.hw, y - h, b.x + b.hw, y]; const q = rects.find(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]); if (!q) break; y = q[1] - 3; }
+        let k = 0; for (; k < 2; k++) { r = [b.x - b.hw, y - h, b.x + b.hw, y]; const q = rects.find(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]); if (!q) break; y = q[1] - 3; }
+        if (k > 1) { b.el.style.display = 'none'; continue; }   // 最多叠两行：再早的话先收起来，不摞成一串
         if (y !== b.y) b.el.style.top = y + 'px'; rects.push([b.x - b.hw, y - h, b.x + b.hw, y]); }
       { const tw = $('toasts'); if (tw.classList.contains('has')) { const q = $('plist').getBoundingClientRect(); if (q.height > 4) rects.push([q.left, q.top, q.right, q.bottom]); } }
       const plain = [];
