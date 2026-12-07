@@ -1447,6 +1447,114 @@ await step('路况截图：林荫道、回头弯、临崖、垭口、沙湾、�
   const ok = await ev(() => { const c = document.getElementById('mini'); return !!c && c.width > 0; }); expect(ok, '小地图没画');
 });
 
+// —— #200：NPC 不站桩（营地露营者各忙各的、老秦有工位日常）——
+// 小工具：清场（所有车位空出来、关掉搭车 / 相遇），人站在营地西北角的空地上（不靠近任何车位），镜头摆好
+const npcInit = () => {
+  window.__npc = {
+    clear() {
+      const S = G.S, Me = G.Me; G.UI.close && G.UI.close(); G.Act = null; G.Ride.a = null; G.Ride.b = null; G.Ride.on = null; G.Ride.lift = null; G.setNav(null);
+      Vanilo.goto('home'); const C = G.Car; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); if (Me.mode === 'drive') Me.exitVan(); for (let k = 0; k < 200 && Me.tr; k++) Me.trTick(0.05, { th: 0, st: 0 });
+      Me.mode = 'walk'; Me.sitAt = null; Me.x = -14; Me.z = 22; Me.vel = 0; S.equip = []; G.Routines.off = false;
+      for (const e of G.Guests.list) { e.act = null; e.rb = null; e.hold = null; e.invite = null; e.inviteCool = 0; e.invHold = 0; e.rt = null; e.rtStill = 0; e.st = 'empty'; e.g = null; e.t = 9999; }
+    },
+    fill(t) { for (const e of G.Guests.list) { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.pop = 1; e.t = t; e.cx = null; } },
+    step(sec, dt) { dt = dt || 0.05; for (let t = 0; t < sec; t += dt) { G.S.clock += dt / G.GAME_HOUR; G.Guests.update(dt); G.Gar.tick(dt, true); } }
+  };
+};
+await ev(npcInit);
+await step('NPC 不站桩（#200）：快进 900 秒（清晨到第二天），停好车的露营者在自家车旁静止超过 60 秒的不超过 1/3；关掉日程对照', async () => {
+  const r = await ev(() => {
+    const N = window.__npc, S = G.S, keep = G.random, c0 = S.clock, d0 = S.day;
+    const run = (off) => { N.clear(); G.Routines.off = off; G.random = G.rng(200); S.clock = 6.5; G.Guests.list.forEach((e, i) => { e.t = 0.2 + i * 3; }); const t0 = performance.now(); const m = G.Routines.measure(900); m.ms = Math.round(performance.now() - t0); return m; };
+    const off = run(true), on = run(false); G.random = keep; S.clock = c0; S.day = d0;
+    // 两位不同访客：在离自家车 8 m 以外的明确地点做过事 → 走回（不是被直接挪回）原车 → 开走
+    const visits = new Map();
+    for (const v of on.log) { const k = v.pitch + '|' + v.name; if (!visits.has(k)) visits.set(k, { name: v.name, pitch: v.pitch, far: [], home: 0, leave: 0, snapped: 0 }); const o = visits.get(k);
+      if (v.k === 'did' && v.far >= 8) o.far.push(v.what + '@' + v.x + ',' + v.z); if (v.k === 'home' && v.walked && o.far.length) o.home++; if (v.k === 'snap') o.snapped++; if (v.k === 'leave' && o.home) o.leave++; }
+    const good = [...visits.values()].filter(o => o.far.length && o.home && o.leave && !o.snapped);
+    return { off: { max: off.maxRatio, mean: +off.meanRatio.toFixed(3), ms: off.ms }, on: { max: on.maxRatio, mean: +on.meanRatio.toFixed(3), ms: on.ms, samples: on.samples, parkedMax: on.parkedMax, arrivals: on.arrivals, leaves: on.leaves, did: on.did, snaps: on.snaps, walkedHome: on.walkedHome },
+      good: good.slice(0, 4).map(o => o.name + '(' + o.pitch + ')：' + o.far.slice(0, 3).join(' / ')), names: new Set(good.map(o => o.name)).size, console: typeof Vanilo.busy === 'function' && Vanilo.busy(10) === false };
+  });
+  steps.push('  #200 静止超过 60 秒的比例：日程关 最大 ' + r.off.max.toFixed(2) + ' / 平均 ' + r.off.mean + '；日程开 最大 ' + r.on.max.toFixed(2) + ' / 平均 ' + r.on.mean + '（' + r.on.samples + ' 次采样，最多同时停 ' + r.on.parkedMax + ' 辆）');
+  steps.push('  #200 900 秒里：到达 ' + r.on.arrivals + '、离开 ' + r.on.leaves + '、走回车边 ' + r.on.walkedHome + ' 次、直接挪回 ' + r.on.snaps + ' 次；做过的事 ' + JSON.stringify(r.on.did) + '；快进耗时 开 ' + r.on.ms + ' ms / 关 ' + r.off.ms + ' ms');
+  steps.push('  #200 不靠近也做完一趟的访客：' + r.good.join('；'));
+  expect(r.on.samples > 600 && r.on.max <= 1 / 3, '日程开着时静止比例超过 1/3 ' + JSON.stringify(r.on));
+  expect(r.off.mean > 0.5, '对照（日程关）量出来不像站桩，口径可能不对 ' + JSON.stringify(r.off));
+  expect(r.names >= 2, '没有两位不同访客完整做完「去明确地点 → 走回原车 → 开走」 ' + JSON.stringify(r));
+  expect(r.on.leaves >= 6 && r.on.arrivals >= 8, '快进里来去的车太少 ' + JSON.stringify(r.on));
+  expect(r.console, '控制台 Vanilo.busy 在正式存档里应当不生效（返回 false）');
+});
+await step('NPC 不站桩（#200）：招手时停下回一句，说完接着做原来的事；离开时只结算一次', async () => {
+  const r = await ev(() => {
+    const N = window.__npc, S = G.S, Me = G.Me, out = {}; N.clear(); S.clock = 9; G.random = G.rng(7);
+    const e = G.Guests.list.find(e => e.p.id === 'g2'); G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.t = 600; e.pop = 1;
+    G.Guests.update(0.05); G.Routines.force(e, 'water'); out.forced = e.rt.what;
+    // 走到路肩上、离车 6 m 以外再招手
+    for (let i = 0; i < 400 && !(e.rt.moving && Math.abs(e.hx + 3.3) < 0.3 && e.hz > -1); i++) N.step(0.05);
+    Me.x = e.hx + 2.5; Me.z = e.hz + 1; const g0 = S.stats.greets, x0 = e.hx, z0 = e.hz; Me.wave = 0; Me.doWave(); out.greets = S.stats.greets - g0; out.greeted = e.greeted;
+    N.step(1.0); out.paused = Math.hypot(e.hx - x0, e.hz - z0); out.whatMid = e.rt.what;
+    Me.x = -14; Me.z = 22; N.step(4); out.resumed = Math.hypot(e.hx - x0, e.hz - z0); out.whatAfter = e.rt.what;
+    // 到点：走回车边、开走，收据 / 罐子只记一次
+    const name = e.g.name, rec0 = S.receipts.filter(x => x.name === name).length, pend0 = S.pending, love0 = S.love, fee = G.Guests.fee(e);
+    e.t = 1; let t = 0; for (; t < 120 && e.st === 'parked'; t += 0.05) N.step(0.05); out.leftAfter = +t.toFixed(1); out.st = e.st;
+    N.step(20); out.receipts = S.receipts.filter(x => x.name === name).length - rec0; out.pending = S.pending - pend0; out.fee = fee; out.greetedReceipt = (S.receipts.find(x => x.name === name) || {}).greeted;
+    out.leaveLog = G.Routines.LOG.filter(v => v.k === 'leave' && v.name === name).slice(-1)[0];
+    return out;
+  });
+  expect(r.forced === 'water' && r.greets === 1 && r.greeted, '招手没算上 ' + JSON.stringify(r));
+  expect(r.paused < 0.25 && r.whatMid === 'water', '招手后没有停下回一句 ' + JSON.stringify(r));
+  expect(r.resumed > 2 && r.whatAfter === 'water', '说完没有接着去打水 ' + JSON.stringify(r));
+  expect(r.st !== 'parked' && r.receipts === 1 && r.pending === r.fee && r.greetedReceipt === true, '离开时结算不是恰好一次 ' + JSON.stringify(r));
+  expect(r.leaveLog && !r.leaveLog.snapped, '不是自己走回车边再开走的 ' + JSON.stringify(r));
+});
+await step('NPC 不站桩（#200）：老秦在柜台 → 工具墙取扳手 → 举升机旁检查 → 工具墙归位之间循环；交谈等手上这下做完；加油照常', async () => {
+  const r = await ev(() => {
+    const N = window.__npc, Gar = G.Gar, S = G.S, Me = G.Me, out = {}; N.clear(); Me.mode = 'drive'; G.Car.place(0, -14, 0); S.clock = 7.9;
+    const seq = [], spots = []; let last = '';
+    for (let t = 0; t < 160; t += 0.05) { S.clock += 0.05 / G.GAME_HOUR; Gar.tick(0.05, true); const k = G.Routines.qinStep(); if (k !== last) { last = k; if (!/walk|roll|closed|work/.test(k)) { seq.push(k); const m = Gar.mechPos(), l = Gar.toLocal(m[0], m[1]); spots.push([+l[0].toFixed(1), +l[1].toFixed(1)]); } } }
+    out.seq = seq.join('>'); out.kinds = [...new Set(seq)].sort().join(); let far = 0; for (const a of spots) for (const b of spots) far = Math.max(far, Math.hypot(a[0] - b[0], a[1] - b[1])); out.spread = +far.toFixed(1);
+    // 走到举升机那一步旁边按 E：先说「稍等」，手上这下做完才打开面板
+    for (let t = 0; t < 120 && G.Routines.qinStep() !== 'lift'; t += 0.05) { S.clock += 0.05 / G.GAME_HOUR; Gar.tick(0.05, true); }
+    Gar.tick(0.05, true); const m = Gar.mechPos(); Me.mode = 'walk'; Me.sitAt = null; Me.x = m[0] + 1.6; Me.z = m[1]; const list = [], cand = []; Gar.prompts(list, cand); const p = cand.find(c => /老秦/.test(c[1].t));
+    out.prompt = !!p; if (p) p[1].fn(); out.modal0 = G.UI.modal; let t2 = 0; for (; t2 < 5 && !G.UI.modal; t2 += 0.05) Gar.tick(0.05, true); out.wait = +t2.toFixed(2); out.modal = G.UI.modal;
+    S.fuel = 20; const g0 = S.gold; const fb = document.getElementById('garFuel'); out.fuelBtn = !!fb; if (fb) fb.click(); out.fuel = Math.round(S.fuel); out.paid = g0 - S.gold; G.UI.close(); S.fuel = 100;
+    out.after = G.Routines.qinStep();
+    return out;
+  });
+  steps.push('  #200 老秦 160 秒：' + r.seq + '（相距最远 ' + r.spread + ' m）');
+  expect(['back', 'counter', 'lift', 'take'].every(k => r.kinds.includes(k)) && r.spread > 8, '老秦没有在至少 3 个可辨识的步骤、2 个工位之间循环 ' + JSON.stringify(r));
+  expect(r.prompt && !r.modal0 && r.modal && r.wait > 0.3 && r.wait < 2.5, '交谈没有等手上这下做完再回应 ' + JSON.stringify(r));
+  expect(r.fuelBtn && r.fuel === 100 && r.paid > 0, '找老秦加油不对 ' + JSON.stringify(r));
+  await ev(() => { const Gar = G.Gar, S = G.S, Me = G.Me; S.clock = 9.2; for (let t = 0; t < 120 && G.Routines.qinStep() !== 'lift'; t += 0.05) { S.clock += 0.05 / G.GAME_HOUR; Gar.tick(0.05, true); } for (let t = 0; t < 2; t += 0.05) Gar.tick(0.05, true);
+    const m = Gar.mechPos(), l = Gar.toLocal(m[0], m[1]), p = Gar.toWorld(l[0] < 0 ? l[0] + 3.2 : l[0] - 3.2, 4.2); Me.mode = 'walk'; Me.x = p[0]; Me.z = p[1]; G.Cam.mode = 0; G.Cam.dist = 9; G.Cam.pitch = 0.25; G.Cam.yaw = Math.atan2(m[0] - Me.x, m[1] - Me.z); G.Cam.snap = true; });
+  await page.waitForTimeout(700); await shot('70-qin-lift');
+});
+await step('NPC 不站桩（#200）：截图——上午的营地（电脑 / 手机竖屏）、镜湖边钓鱼；帧时对照', async () => {
+  const setup = () => ev(() => {
+    const N = window.__npc, S = G.S, Me = G.Me; N.clear(); G.random = G.rng(31); S.clock = 9.3; N.fill(900); S.fireUntil = G.now() + 3;
+    G.Guests.update(0.05); const L = G.Guests.list, kinds = { g1: 'water', g2: 'wash', g3: 'wood', love: 'chair' }; for (const e of L) G.Routines.force(e, kinds[e.p.id]);
+    N.step(9); Me.mode = 'walk'; Me.x = 1; Me.z = -17; G.Cam.mode = 0; G.Cam.dist = 30; G.Cam.pitch = 0.5; G.Cam.yaw = 0.05; G.Cam.snap = true; G.UI.hudT = 0;
+    return G.Guests.list.map(e => e.p.id + ':' + (G.Routines.state(e) || {}).what + '@' + e.hx.toFixed(0) + ',' + e.hz.toFixed(0)).join(' ');
+  });
+  const s1 = await setup(); await page.waitForTimeout(800); await shot('71-npc-busy-camp');
+  steps.push('  #200 截图时：' + s1);
+  // 帧时：同一个画面，日程开 / 关各量 60 帧（软件渲染，只看相对变化）
+  const frames = () => ev(() => new Promise(res => { const ts = []; const f = (t) => { ts.push(t); if (ts.length < 61) requestAnimationFrame(f); else { const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b); res({ mean: d.reduce((a, b) => a + b, 0) / d.length, p50: d[d.length >> 1] }); } }; requestAnimationFrame(f); }));
+  const onF = await frames(); await ev(() => { G.Routines.off = true; }); const offF = await frames(); await ev(() => { G.Routines.off = false; });
+  const cpu = await ev(() => { const L = G.Guests.list, t0 = performance.now(); for (let i = 0; i < 600; i++) G.Guests.update(1 / 60); const a = performance.now() - t0; G.Routines.off = true; const t1 = performance.now(); for (let i = 0; i < 600; i++) G.Guests.update(1 / 60); const b = performance.now() - t1; G.Routines.off = false; return { on: a / 600, off: b / 600 }; });
+  steps.push('  #200 帧时（软件渲染，60 帧）：日程开 平均 ' + onF.mean.toFixed(1) + ' ms / 中位 ' + onF.p50.toFixed(1) + ' ms；日程关 平均 ' + offF.mean.toFixed(1) + ' ms / 中位 ' + offF.p50.toFixed(1) + ' ms；Guests.update 每帧 开 ' + cpu.on.toFixed(3) + ' ms / 关 ' + cpu.off.toFixed(3) + ' ms');
+  expect(cpu.on < 1.5, '露营者日程每帧更新太慢 ' + JSON.stringify(cpu));
+  await page.setViewportSize({ width: 390, height: 844 }); await setup(); await ev(() => { G.Cam.dist = 26; G.Cam.snap = true; }); await page.waitForTimeout(900); await shot('72-npc-busy-camp-mobile'); await page.setViewportSize({ width: 1280, height: 800 });
+  // 镜湖边钓鱼
+  const f = await ev(() => { const N = window.__npc, S = G.S, Me = G.Me; N.clear(); S.clock = 11; const e = G.Guests.list.find(e => e.p.id === 'g1'); G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.t = 3000; G.Guests.update(0.05);
+    const ok = G.Routines.force(e, 'fish'); let t = 0; for (; t < 400 && !(e.rt.q[e.rt.i] && e.rt.q[e.rt.i].pose === 'fish'); t += 0.1) N.step(0.1); N.step(3);
+    const W = G.W, wet = W.surface(e.hx, e.hz).type === 'water', yaw = e.hyaw; Me.mode = 'walk'; Me.x = e.hx - Math.sin(yaw) * 3 + Math.cos(yaw) * 2.5; Me.z = e.hz - Math.cos(yaw) * 3 - Math.sin(yaw) * 2.5;
+    G.Cam.mode = 0; G.Cam.dist = 11; G.Cam.pitch = 0.3; G.Cam.yaw = Math.atan2(e.hx - Me.x, e.hz - Me.z) + 0.3; G.Cam.snap = true; return { ok, t: +t.toFixed(1), wet, lake: e.rt.lake, what: e.rt.what, x: +e.hx.toFixed(1), z: +e.hz.toFixed(1) }; });
+  steps.push('  #200 钓鱼：' + JSON.stringify(f));
+  expect(f.ok && f.lake && !f.wet && f.what === 'fish' && f.t < 400, '没走到镜湖岸边钓鱼，或站进了水里 ' + JSON.stringify(f));
+  await page.waitForTimeout(800); await shot('73-npc-fishing-lake');
+  await ev(() => { window.__npc.clear(); G.Me.x = G.W.pitches[0].x - 3; G.Me.z = G.W.pitches[0].z; });
+});
 console.log(steps.join('\n'));
 if (errors.length) console.log('页面错误：\n' + errors.join('\n'));
 await browser.close();

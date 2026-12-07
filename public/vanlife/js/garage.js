@@ -226,12 +226,14 @@
       const T = this.truckState, s = Math.sin(T.yaw), c = Math.cos(T.yaw); if (!this.tow) for (const o of [-2.6, -0.4, 1.9]) G.dynCircles.push({ x: T.x + s * o, z: T.z + c * o, r: 1.15 });
       if (this.isOpen() && !this.rolling()) { const m = this.mechPos(); G.dynCircles.push({ x: m[0], z: m[1], r: 0.35 }); }
     },
-    mechPos() { if (this.rolling()) return this.toWorld(0.3, HD - 0.7); return this.toWorld(1.2, HD - 2.4); },
+    // #200：老秦不站桩，在柜台、工具墙、举升机之间干活（routines.js G.Routines.qin*）；卷闸门在动时站门口
+    mechPos() { if (this.rolling()) return this.toWorld(0.3, HD - 0.7); return G.Routines.qinPos(); },
     tick(dt, live) {
       const Me = G.Me;
-      // 师傅看着走近的人
+      // 师傅干自己的活（#200）；在柜台、或者等着回应你的时候，看着走近的人
+      G.Routines.qinTick(dt, live);
       const m = this.mechPos(), dx = Me.x - m[0], dz = Me.z - m[1], A = G.W.GAR;
-      const want = this.rolling() ? A.yaw + Math.PI : Math.hypot(dx, dz) < 7 && Me.mode !== 'drive' ? Math.atan2(dx, dz) : A.yaw + 0.5;
+      const want = this.rolling() ? A.yaw + Math.PI : Math.hypot(dx, dz) < 7 && Me.mode !== 'drive' && G.Routines.qinFace() ? Math.atan2(dx, dz) : G.Routines.qinYaw();
       this.mech.yaw += G.angDiff(this.mech.yaw, want) * Math.min(1, dt * 5);
       if (live) this.towTick(dt);
       // 车停稳在没油的状态：弹一次卡片；加上油以后再见底会再弹
@@ -253,9 +255,9 @@
       // 修车师傅：营业时间在；卷闸门正在动的时候站在门口、两手往上推
       if (open && d < 120) {
         const p = this.mechPos(), y = A.h, base = M.chain(M.trans(p[0], y, p[1]), M.rotY(this.mech.yaw)), t = G.now();
-        const pose = this.rolling() ? { handL: [0.28, 1.25 + k * 0.3, 0.3], handR: [-0.28, 1.25 + k * 0.3, 0.3], headPitch: -0.3 } : { handR: [-0.32, 0.55, 0.12], headYaw: Math.sin(t * 3) * 0.2, bob: Math.sin(t * 9) * 0.008 };
+        const pose = this.rolling() ? { handL: [0.28, 1.25 + k * 0.3, 0.3], handR: [-0.28, 1.25 + k * 0.3, 0.3], headPitch: -0.3 } : G.Routines.qinPose(t * G.GAME_HOUR);
         G.drawChar(this.chef, base, pose, glow * 0.2);
-        if (!this.rolling()) { const h = M.tp(base, -0.32, 0.55, 0.12); R.draw(G.MD.unit, M.chain(M.trans(h[0], h[1] - 0.12, h[2]), M.rotY(this.mech.yaw), M.scale(0.05, 0.3, 0.04)), { tint: [0.72, 0.76, 0.78] }); }
+        if (!this.rolling() && G.Routines.qin.wrench) { const hr = pose.handR || [-0.32, 0.55, 0.12], h = M.tp(base, hr[0], hr[1], hr[2]); R.draw(G.MD.unit, M.chain(M.trans(h[0], h[1] - 0.12, h[2]), M.rotY(this.mech.yaw), M.scale(0.05, 0.3, 0.04)), { tint: [0.72, 0.76, 0.78] }); }   // 扳手：从工具墙取下到放回去之间拿在手上
       }
       // 拖车
       const T = this.truckState, ty = G.W.h(T.x, T.z), tm = M.chain(M.trans(T.x, ty, T.z), M.rotY(T.yaw));
@@ -281,7 +283,7 @@
       }
       if (!this.near(Me.x, Me.z, 30)) return;
       const m = this.mechPos(), dm = Math.hypot(m[0] - Me.x, m[1] - Me.z);
-      if (this.isOpen() && !this.rolling() && dm < 2.8) cand.push([dm - 2, { k: 'E', t: tt('找老秦师傅', 'Talk to Old Qin'), s: tt('师傅', 'Qin'), fn: () => this.openPanel() }]);
+      if (this.isOpen() && !this.rolling() && dm < 2.8) cand.push([dm - 2, { k: 'E', t: tt('找老秦师傅', 'Talk to Old Qin'), s: tt('师傅', 'Qin'), fn: () => G.Routines.qinTalk() }]);   // #200：手上这一下做完再回应
       const dp = this.toWorld(0, HD + 0.8), dd = Math.hypot(dp[0] - Me.x, dp[1] - Me.z);
       if (!this.isOpen() && dd < 4.5) cand.push([dd - 3, { k: 'E', t: tt('看看卷闸门上贴的字', 'Read the note on the shutter'), s: tt('看看', 'Read'), fn: () => this.openClosed() }]);
     },

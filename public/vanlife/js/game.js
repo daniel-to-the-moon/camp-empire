@@ -225,12 +225,15 @@
         else if (e.st === 'sight') { e.t -= dm; e.v = 0; e.tourT -= dt; if (e.tourT <= 0) { e.st = 'returning'; e.path = e.backPath; e.pi = 0; } }
         else if (e.st === 'parked') {
           if (e.tourAt == null) e.tourAt = e.t * 0.8;
+          // #200：停好车以后各忙各的（routines.js）。人还在外面做事时，先不去观光、不开走；到点前他们会自己走回来
+          G.Routines.tick(e, dt); const away = G.Routines.away(e);
           // #187：邀请还挂着、你就在旁边时，先不开走也不去观光，最多多等 120 秒；停车费按原定时长算，不变
           e.nearT = Math.max(0, (e.nearT || 0) - dt); const wait = !e.act && !!e.invite && e.nearT > 0 && (e.heldT || 0) < 120; if (wait) e.heldT = (e.heldT || 0) + dt;
-          if (!e.toured && !e.act && !e.rb && !wait && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
+          if (!e.toured && !e.act && !e.rb && !wait && !away && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
           if (!e.act && !wait) e.t -= dm; e.v = 0;   // 一起做事的时候不会开走
-          if (e.t <= 0 && !e.act && !wait && !G.Ride.busy(e)) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toastMerge('dep', '', e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar'), tt('；', '; '), ''); G.UI.dirty = true; }
+          if (e.t <= 0 && !e.act && !wait && !away && !G.Ride.busy(e)) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toastMerge('dep', '', e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar'), tt('；', '; '), ''); G.UI.dirty = true; }
         }
+        if (e.st !== 'parked' && e.rt) G.Routines.reset(e);
         if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); this.unstick(e); }
       }
     },
@@ -252,12 +255,13 @@
         const bob = moving ? Math.sin(e.tw * 9) * 0.012 : 0;
         const v = { x: e.x, y: hy, z: e.z, yaw: e.yaw, bodyY: bob + (k - 1) * 0.4, pitch: 0, roll: moving ? Math.sin(e.tw * 5) * 0.006 : 0, spin: e.spin, steer: 0, variant: g.variant, paint: G.paintOf(g.paint), up: g.up, awning: home ? 1 : 0, campSet: home, night,
           lights: { head: moving && night > 0.35, tail: moving && night > 0.35, brake: moving && e.brake, rev: moving && e.rev && !e.brake, tl: !!e.hold && moving && Math.sin(e.tw * 9) > 0, tr: !!e.hold && moving && Math.sin(e.tw * 9) > 0, dome: !moving && night > 0.5 ? 1 : 0 } };
-        G.drawVan(v); e.bodyM = v.bodyM;
+        G.drawVan(v); e.bodyM = v.bodyM; if (home) G.Routines.vanProps(e, v);   // 折叠椅、晾衣绳（#200）
         if (G.Ride.on === e) G.Ride.drawRider(v.bodyM, night);   // 搭车的你坐在副驾（#178）
         const ch = G.MD.chars[g.ch];
         if (moving) { G.drawChar(ch, M.chain(v.bodyM, M.trans(0.45, 0.58, 0.85)), { legL: -1.4, legR: -1.4, handL: [0.2, 0.8, 0.55], handR: [-0.2, 0.8, 0.55] }, 0.12 + night * 0.2); }
         else if (e.act) G.actDrawGuest(e, ch, night);
         else if (e.rb) G.Ride.drawGuest(e, ch, night);   // 想搭你车的露营者：走到路边、上你的副驾（#178）
+        else if (G.Routines.draw(e, ch, night)) { /* 停好车以后在做自己的事（#200，routines.js） */ }
         else {
           const cp = this.charPos(e), fy = G.W.h(cp[0], cp[1]); let yaw = e.yaw + Math.PI / 2 + Math.sin(e.tw * 0.3) * 0.5;
           const P = G.Me.mode === 'drive' ? G.Car : G.Me, dd = Math.hypot(P.x - cp[0], P.z - cp[1]);

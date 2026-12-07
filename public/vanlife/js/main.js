@@ -95,6 +95,9 @@
     // #178 PR-B：让某个车位的露营者马上来问能不能搭你的车（沙盒；沙盒里他们不会自己来问，除非地址栏带 carpool=1）
     carpool: (pitch, sight) => { if (!G.SANDBOX) return false; const e = G.Guests.list.find(e => e.p.id === pitch); if (!e) return false;
       if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.pop = 1; } return !!G.Ride.ask(e, sight); },
+    // #200：营地里每位露营者此刻在做什么（只读）；busy(秒)：沙盒里快进，量「在自家车旁静止超过 60 秒」的比例（不站桩口径：不超过 1/3）
+    routines: () => G.Guests.list.filter(e => e.st === 'parked' && e.g).map(e => Object.assign({ pitch: e.p.id, name: G.nm(e.g.name) }, G.Routines.state(e) || { what: null })),
+    busy: (sec) => { if (!G.SANDBOX) return false; const r = G.Routines.measure(+sec || 600); delete r.log; delete r.before; return r; },
     state: () => { const S = G.S, P = G.Me.mode === 'drive' ? G.Car : G.Me, q = G.quest(); return { sandbox: G.SANDBOX, playing: G.playing, mode: G.Me.mode, x: +P.x.toFixed(1), z: +P.z.toFixed(1), kmh: Math.round(Math.abs(G.Car.v) * 3.6), day: S.day, clock: +S.clock.toFixed(2), gold: S.gold, jar: S.pending, wood: S.wood, fuel: Math.round(S.fuel), guide: q ? q.t : null, wishes: (S.wish.list || []).map(id => (G.WISHES.find(w => w.id === id) || {}).t + (S.wish.done[id] ? ' ✓' : '')), nav: G.navTo && G.navTo.label, modal: G.UI.modal, rv: { fresh: Math.round(S.rv.fresh), grey: Math.round(S.rv.grey), batt: Math.round(S.rv.batt), plug: S.rv.plug } }; }
   };
   function urlHooks() {
