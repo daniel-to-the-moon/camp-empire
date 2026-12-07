@@ -1403,7 +1403,8 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
         // v0.10 打磨（#218）：导航标到这一处、印章也没盖：平时这里有两道光柱。拍明信片的那一帧一道都不画；机位和车差不多高（不站在陡坡上往下拍）
         const sp = G.Away.spot(id), dr = G.R.draw, B = G.W.dyn.beacon; delete G.S.stamps[id]; G.setNav({ x: sp.x + 20, z: sp.z }, 'x', 'p_test'); window.__bc = { snap: 0, live: 0 };
         G.R.draw = function (m) { if (m === B) window.__bc[G.snapReq ? 'snap' : 'live']++; return dr.apply(this, arguments); };
-        G.photoCam = function () { const c = pc.apply(this, arguments); window.__vis = { tier: c.tier, vis: G.photoVis(c), pos: c.pos.map(n => +n.toFixed(1)), dy: +(c.pos[1] - G.Car.rootY - 2.2).toFixed(1) }; G.photoCam = pc; return c; };
+        G.photoCam = function () { const c = pc.apply(this, arguments); if (!G.Away.shooting) return c;   // 开局 1.5 秒那张「第一天」照片可能先拍：只记明信片这一张
+          window.__vis = { tier: c.tier, vis: G.photoVis(c), pos: c.pos.map(n => +n.toFixed(1)), dy: +(c.pos[1] - G.Car.rootY - 2.2).toFixed(1) }; G.photoCam = pc; return c; };
         G.Away.shoot({ from: 1e12 + h, pcAt: id, pcH: h, no: 1, dep: Date.now() }); }, [id, h]);
       await p.waitForFunction((id) => window.__vis && G.S.away && G.S.away.cards.some(c => c.at === id), id, { timeout: 15000 });
       // 对照：把车摆回这一处、不拍照，光柱照常画
