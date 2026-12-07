@@ -753,8 +753,8 @@ await step('篝火弹吉他：沙盒 ?guitar=1 直接坐到火塘边开弹，手
   await m.goto(url + '?sandbox=1&auto=1&skip=1&guitar=1&time=21'); await m.waitForTimeout(1500);
   const s0 = await m.evaluate(() => ({ on: G.Guitar.on, sandbox: G.SANDBOX, saved: !!localStorage.getItem('manmankai.save.v1'), parked: G.Guests.list.filter(e => e.st === 'parked').length }));
   expect(s0.on && s0.sandbox && !s0.saved && s0.parked >= 1, '沙盒没直接开弹 ' + JSON.stringify(s0));
-  await m.tap('#gtBar button[data-c="3"]'); await m.waitForTimeout(100);
-  const s1 = await m.evaluate(() => { const Gt = G.Guitar; for (const e of G.Guests.list) { e.invite = null; e.met = true; } for (let i = 0; i < 2400 && !Gt.ls.some(e => e.act && e.act.ph === 'do'); i++) Gt.tick(0.05); G.S.fireUntil = G.now() + 5; G.Cam.yaw = 0.45; G.Cam.dist = 8; G.Cam.pitch = 0.34; G.Cam.snap = true; return { cur: Gt.cur, sat: Gt.ls.filter(e => e.act && e.act.ph === 'do').length }; });
+  await m.tap('#gtBar button[data-c="3"]'); await m.waitForTimeout(100); const tapped = await m.evaluate(() => G.Guitar.cur);
+  const s1 = await m.evaluate((tapped) => { const Gt = G.Guitar; for (const e of G.Guests.list) { e.invite = null; e.met = true; } for (let i = 0; i < 2400 && !Gt.ls.some(e => e.act && e.act.ph === 'do'); i++) Gt.tick(0.05); G.S.fireUntil = G.now() + 5; G.Cam.yaw = 0.45; G.Cam.dist = 8; G.Cam.pitch = 0.34; G.Cam.snap = true; return { cur: tapped, sat: Gt.ls.filter(e => e.act && e.act.ph === 'do').length }; }, tapped);
   expect(s1.cur === 3, '点 Em 按钮没换和弦 ' + JSON.stringify(s1)); expect(s1.sat >= 1, '沙盒里没人来听 ' + JSON.stringify(s1));
   await m.waitForTimeout(800); await m.screenshot({ path: join(out, '37-guitar-sandbox-mobile.png') }); await ctx.close();
 });

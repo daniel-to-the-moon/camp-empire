@@ -132,7 +132,7 @@
     recruit(dt) {
       this.rollT -= dt; if (this.rollT > 0) return; this.rollT = 3 + rnd() * 2.5;
       if (this.ls.length >= 3) return;
-      const f = F(), cand = G.Guests.list.filter(e => G.isIdleCamper(e) && G.W.inCamp(e.cx, e.cz) && Math.hypot(e.cx - f.x, e.cz - f.z) < 48 && !this.ls.includes(e));
+      const f = F(), cand = G.Guests.list.filter(e => G.isIdleCamper(e) && G.W.inCamp(e.cx, e.cz) && Math.hypot(e.cx - f.x, e.cz - f.z) < 48 && !this.ls.includes(e) && !(e.gtBye > G.now()));   // 刚听完回去的，过两个山谷小时再来
       if (!cand.length || rnd() >= this.chance()) return;
       this.join(cand[rnd() * cand.length | 0]);
     },
@@ -170,7 +170,7 @@
           L.gpose = { legL: -1.35, legR: -1.35, h: L.gm.h, handL: [0.2, 0.42, 0.28], handR: [-0.2, 0.42, 0.28], headPitch: 0.06 + beat * 0.13, headYaw: Math.sin(L.t * 0.4 + L.si) * 0.18, bob: beat * 0.012 };
           if (this.on && (this.t - this.pressT) < 0.4) L.gpose.headPitch -= 0.08;   // 扫弦的一下抬抬头
           if (!this.on) { L.leaveT -= dt; if (L.leaveT <= 0) this.home(e, L, rnd() < 0.7 ? pick(SAY_BYE) : ''); }
-          else if (L.t > L.stay) this.home(e, L, tt('我先回去啦，明天再来听', 'I’ll head back. Same time tomorrow?'));
+          else if (L.t > L.stay) e.gtBye = G.now() + 2, this.home(e, L, tt('我先回去啦，明天再来听', 'I’ll head back. Same time tomorrow?'));
         } else {
           const w = L.path[L.pi], there = walk(e, w[0], w[1], dt);
           if (there && L.pi < L.path.length - 1) { L.pi++; continue; }
