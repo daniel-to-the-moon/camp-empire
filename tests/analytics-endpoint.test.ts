@@ -51,7 +51,7 @@ describe('T1 匿名统计：接收端 /api/ev', () => {
   });
 
   it('vanlife 托管事件（#208）：四档 vl_return 与三个页面事件可收；不收不带分档的 vl_return，也不收多带的分档字段', () => {
-    for (const ev of ['vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find'])
+    for (const ev of ['vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find', 'vl_guitar_start', 'vl_guitar_listeners_0', 'vl_guitar_listeners_1', 'vl_guitar_listeners_2', 'vl_guitar_listeners_3plus'])
       expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.10' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.10' });
     expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_return', v: 'vanlife-v0.10' }))).toBeNull();
     // #219 生活区：开始坐、三档坐了多久、泡茶；不带分档的 vl_sit_end 不收

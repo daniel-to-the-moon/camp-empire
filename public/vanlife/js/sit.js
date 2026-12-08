@@ -64,7 +64,7 @@
       G.UI.dirty = true; G.save();
     },
     // 给 drive.js 画车用：转椅转了多少、小桌放下多少（只给玩家的车）
-    vis() { return { sw: ease(this.sw), tb: this.tb }; },
+    vis() { return { sw: ease(this.sw), tb: this.tb, hide: this.on || this.sw > 0 }; },   // hide：坐着时收起台面上的锅和菜
     warm() { return this.on && G.Car.slide < 0.3 ? 0.55 : 0; },
     muffled() { return this.on && G.Car.slide < 0.3; },
     // 机位：站着的车厢机位和坐姿机位之间按 camK 过渡；没坐就返回 null，沿用 VAN.INSIDE
@@ -80,7 +80,7 @@
       if (!this.on) { this.sw = Math.max(0, this.sw - dt / SW_T); this.tb = Math.max(0, this.tb - dt / TB_T); this.camK = 0; return; }
       if (this.phase === 'in') { if (this.sw < 1) this.sw = Math.min(1, this.sw + dt / SW_T); else { this.tb = Math.min(1, this.tb + dt / TB_T); if (this.tb >= 1) { this.phase = null; this.bar(); } } this.camK = Math.min(1, this.camK + dt / (SW_T + TB_T * 0.5)); }
       else if (this.phase === 'out') { if (this.tb > 0) this.tb = Math.max(0, this.tb - dt / TB_T); else { this.sw = Math.max(0, this.sw - dt / SW_T); this.camK = Math.max(0, this.camK - dt / SW_T); if (this.sw <= 0) { this.camK = 0; this.finish(); G.rvLeave(); return; } } }
-      if (this.brew) { this.brew.t += dt; const b = C.rs && C.rs.bodyM; if (b && Math.random() < dt * 9) { const p = M.tp(b, 0.62 + (Math.random() - 0.5) * 0.12, 1.5, -0.2 + (Math.random() - 0.5) * 0.1); G.P.spawn({ x: p[0], y: p[1], z: p[2], vx: (Math.random() - 0.5) * 0.1, vy: 0.25, vz: (Math.random() - 0.5) * 0.1, life: 1.2, s0: 0.05, s1: 0.22, col: [1, 1, 1], a: 0.35, drag: 0.6 }); } if (this.brew.t >= TEA_T) this.brewDone(); }
+      if (this.brew) { this.brew.t += dt; if (this.brew.t >= TEA_T) this.brewDone(); }   // 烧水不在台面上冒白汽（设计评审：坐姿画面里是一大团白），只有桌上那杯茶冒热气
       if (this.tea) { this.tea.t += dt; const b = C.rs && C.rs.bodyM; if (b && this.tea.t < HOT && Math.random() < dt * 8) { const c = this.cupLocal(), p = M.tp(b, c[0] + (Math.random() - 0.5) * 0.05, c[1] + CUP * 0.1, c[2] + (Math.random() - 0.5) * 0.05); G.P.spawn({ x: p[0], y: p[1], z: p[2], vx: (Math.random() - 0.5) * 0.06, vy: 0.16, vz: (Math.random() - 0.5) * 0.06, life: 1.8, s0: 0.045, s1: 0.2, col: [1, 1, 1], a: 0.4, drag: 0.5, wob: 0.18 }); } }
       if (this.lie) { this.lie.t += dt; if (!this.lie.done && this.lie.t >= FADE_T) this.wake(); if (this.lie.done && this.lie.t >= FADE_T + 0.6) { this.lie = null; this.fade(0); this.bar(); } }
       // 下雨天开着门坐：说一句，不扣东西（天气系统还没有；G.raining 由它以后提供）

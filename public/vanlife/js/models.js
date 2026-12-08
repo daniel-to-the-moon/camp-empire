@@ -128,7 +128,7 @@
     // 小厨台在中门对面（驾驶侧 +x），让出中门进出的过道（#186）
     F.box(0.72, 0.95, -0.2, 0.56, 0.78, 0.9, cream); F.box(0.72, 1.36, -0.2, 0.6, 0.05, 0.94, wood);                       // 小厨台
     F.box(0.6, 1.39, 0.08, 0.26, 0.02, 0.22, hex('#9aa3ab')); F.box(0.82, 1.46, 0.05, 0.03, 0.18, 0.03, greyL);            // 水槽、龙头
-    F.box(0.74, 1.46, -0.42, 0.16, 0.16, 0.16, hex('#d2523c')); F.box(0.62, 1.42, -0.2, 0.12, 0.08, 0.12, hex('#7fb069')); F.box(0.62, 1.49, -0.2, 0.2, 0.06, 0.2, hex('#9cc36b'));
+    // 台面上的锅和菜（#219）：拆成 MD.counter 单独画，坐在转椅上时收起来，免得挤在坐姿画面的前景里
     // 小淋浴间：中门后沿，帘子朝过道（#186）
     F.box(-0.66, 1.38, -1.08, 0.68, 1.64, 0.4, creamD); F.box(-0.31, 1.44, -1.08, 0.02, 1.36, 0.34, hex('#7fb8b4'));
     F.box(-0.31, 2.14, -1.08, 0.04, 0.03, 0.4, greyL); F.box(-0.6, 2.06, -0.87, 0.12, 0.05, 0.03, greyL);                  // 帘杆、花洒
@@ -151,6 +151,7 @@
     // 四种车身：都关着 / 挖掉驾驶舱门 / 挖掉中门 / 都挖掉，开哪扇就换哪份，关着时不多花绘制次数
     MD.vans = VAN.VARIANTS.map(v => { const m = buildVan(v.H, true, true); m.cut = buildVan(v.H, false, true); m.cutS = buildVan(v.H, true, false); m.cutAll = buildVan(v.H, false, false); return m; });
     MD.slide = buildSlide();
+    g = new Geo(); g.box(0.74, 1.46, -0.42, 0.16, 0.16, 0.16, hex('#d2523c')); g.box(0.62, 1.42, -0.2, 0.12, 0.08, 0.12, hex('#7fb069')); g.box(0.62, 1.49, -0.2, 0.2, 0.06, 0.2, hex('#9cc36b')); MD.counter = g.build();
     // 副驾转椅（#219）：原点在转轴（车身本地 x −0.45、z 0.86 的地板高度 0），各件和原来并在车身里时一样
     g = new Geo(); g.box(0, 0.66, -0.01, 0.42, 0.2, 0.42, dark); g.box(0, 0.84, 0, 0.52, 0.16, 0.5, seat);
     g.box(0, 1.2, -0.28, 0.46, 0.6, 0.12, seat, { m: M.rotX(-0.1) }); g.box(0, 1.58, -0.33, 0.26, 0.15, 0.09, G.mul3(seat, 0.9)); MD.pseat = g.build();
@@ -291,6 +292,7 @@
     // 副驾转椅（#219）：所有车都画（它不再并进车身网格）；玩家的车带 v.sit = { sw 转椅 0..1, tb 小桌 0..1 }，别的车转角 0、不画小桌
     const SI = v.sit, ST = VAN.SIT;
     R.draw(MD.pseat, M.chain(body, M.trans(ST.seat.x, 0, ST.seat.z), M.rotY(SI ? SI.sw * Math.PI : 0)), { emitMul: emit });
+    if (!(SI && SI.hide)) R.draw(MD.counter, body, { emitMul: emit });   // 台面上的锅和菜；坐着时（v.sit.hide）收起来
     if (SI) {   // 小桌：收起时竖着贴在厨台侧面；放下时转平、挪到过道，桌腿最后伸到地板
       const k = G.smooth(0, 1, SI.tb), T0 = ST.stow, T1 = ST.table, tp = [G.lerp(T0.x, T1.x, k), G.lerp(T0.y, T1.y, k), G.lerp(T0.z, T1.z, k)];
       R.draw(MD.table, M.chain(body, M.trans(tp[0], tp[1], tp[2]), M.rotZ((1 - k) * Math.PI / 2)), { emitMul: emit });

@@ -687,6 +687,82 @@ await step('帐下喝茶：带帐车友才有提示，两人隔桌坐下、倒�
     return { ok, ph, cleared: G.Act === null, back: Math.hypot(g.hx - cp[0], g.hz - cp[1]), teas: G.S.diary.filter(n => n.k === 'tea').length - window.__tb.teas }; });
   expect(again.ok && again.ph === 'home' && again.cleared && again.back < 0.6 && again.teas === 1, '起身收尾或路书去重不对 ' + JSON.stringify(again));
 });
+await step('篝火弹吉他：火塘边木箱按 E 坐下开弹；1–4 换和弦、不按自己拨；M 静音对吉他生效；空闲露营者绕开火塘和车走来坐下听，停下后各自回去；金币、铁皮罐不变（#154）', async () => {
+  const setup = await ev(() => {
+    const S = G.S; G.UI.close && G.UI.close(); G.Act = null; if (G.Guitar.on) { G.Me.stand(); G.Guitar.stop(); }
+    const C = G.Car; if (G.Me.mode === 'drive') { for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.Me.exitVan(); for (let k = 0; k < 200 && G.Me.tr; k++) G.Me.trTick(0.05, { th: 0, st: 0 }); }
+    G.Me.mode = 'walk'; G.Me.sitAt = null; G.Cam.mode = 0; S.clock = 21; G.env = G.Env.compute(21); S.fireUntil = G.now() + 5; if (S.mute) G.A.setMute(false);
+    for (const e of G.Guests.list) { e.invite = null; e.act = null; e.rb = null; e.hold = null; if (e.st === 'parked') e.t = 600; }
+    const L = G.Guests.list.filter(e => e.p.id === 'g1' || e.p.id === 'g2');
+    for (const e of L) { if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; } e.invite = null; e.act = null; e.t = 600; e.inviteCool = 999; const cp = G.Guests.charPos(e); e.cx = cp[0]; e.cz = cp[1]; e.cyy = G.W.h(cp[0], cp[1]); }
+    window.__gm = G.Guests.list.map(e => [e.met, e.inviteCool || 0]); for (const e of G.Guests.list) { e.inviteCool = 999; e.met = true; }   // 别让技能卡邀请在测试中途冒出来抢 E、占住露营者
+    const c = G.Guitar.crate(), Me = G.Me; Me.x = c.x + 0.7; Me.z = c.z - 0.7; Me.vel = 0;
+    window.__gb = { gold: S.gold, pending: S.pending, notes: S.diary.filter(n => n.k === 'guitar').length, sent: G.Away.sent.length, cam: G.Cam.mode, idle: G.Guests.list.filter(e => G.isIdleCamper(e)).length };
+    return window.__gb;
+  });
+  expect(setup.idle >= 2, '营地里没有空闲的露营者 ' + JSON.stringify(setup));
+  await page.waitForTimeout(500);
+  const pr = await ev(() => ((G.UI.prompts || []).find(p => p.k === 'E') || {}).t || '');
+  expect(/弹一会儿吉他/.test(pr), '木箱边没有「弹一会儿吉他」提示：' + pr);
+  await page.keyboard.press('e'); await page.waitForTimeout(250);
+  const on = await ev(() => { const bar = document.getElementById('gtBar'); return { on: G.Guitar.on, mode: G.Me.mode, gt: !!(G.Me.sitAt && G.Me.sitAt.guitar), cls: document.body.classList.contains('guitar'), bar: !!bar && getComputedStyle(bar).display !== 'none' && bar.children.length, sent: G.Away.sent.slice(window.__gb.sent), audio: !!G.A.ctx, stand: ((G.UI.prompts || [])[0] || {}).t }; });
+  expect(on.on && on.mode === 'sit' && on.gt && on.cls && on.bar === 4, '没有坐下抱起吉他 ' + JSON.stringify(on));
+  expect(on.sent.includes('vl_guitar_start'), '没发 vl_guitar_start ' + JSON.stringify(on.sent));
+  await page.keyboard.press('2'); await page.waitForTimeout(80);
+  const k2 = await ev(() => ({ cur: G.Guitar.cur, cam: G.Cam.mode }));
+  expect(k2.cur === 1 && k2.cam === setup.cam, '按 2 没换到 C 和弦或者换了视角 ' + JSON.stringify(k2));
+  // 不按：分解和弦自己拨；静音时一个音都不排，取消静音后又有声音
+  const snd = await ev(() => { const Gt = G.Guitar, s = Gt.snd, n0 = s.n; Gt.pressT = -99; Gt.arpT = 0; for (let i = 0; i < 40; i++) Gt.tick(0.05); const idle = s.n - n0;
+    G.A.setMute(true); const n1 = s.n; Gt.strum(0); for (let i = 0; i < 40; i++) Gt.tick(0.05); const muted = s.n - n1, master = G.A.master ? G.A.master.gain.value : null;
+    G.A.setMute(false); const n2 = s.n; Gt.strum(3); const back = s.n - n2; return { idle, muted, master, back, ctx: !!G.A.ctx }; });
+  if (snd.ctx) { expect(snd.idle >= 4, '不按的时候没有自己拨 ' + JSON.stringify(snd)); expect(snd.muted === 0 && snd.master === 0, '静音后吉他还在响 ' + JSON.stringify(snd)); expect(snd.back >= 4, '取消静音后扫弦没声音 ' + JSON.stringify(snd)); }
+  else steps.push('  （CI 浏览器没有 AudioContext，声音断言跳过）');
+  await page.keyboard.press('m'); await page.waitForTimeout(60); const mk = await ev(() => G.S.mute); await page.keyboard.press('m'); await page.waitForTimeout(60);
+  expect(mk === true && await ev(() => G.S.mute) === false, 'M 键没切换静音');
+  // 夜里弹两分钟（游戏内逐帧推进）：至少一位空闲露营者走过来坐下；走路时不进火塘、不穿车
+  const lis = await ev(() => {
+    for (const e of G.Guests.list) e.invite = null; const Gt = G.Guitar, F = G.W.FIRE, C = G.Car; let minFire = 99, minVan = 99, sat = 0, steps = 0;
+    for (let i = 0; i < 2400; i++) { Gt.tick(0.05); steps++;
+      for (const e of Gt.ls) { const A = e.act; if (!A) continue; if (A.ph === 'gather' || A.ph === 'home') { minFire = Math.min(minFire, Math.hypot(e.hx - F.x, e.hz - F.z));
+        const s = Math.sin(C.yaw), c = Math.cos(C.yaw); for (const q of G.dynCircles.concat([-1.75, 0, 1.75].map(o => ({ x: C.x + s * o, z: C.z + c * o, r: 1.05 })))) minVan = Math.min(minVan, Math.hypot(e.hx - q.x, e.hz - q.z) - q.r); } }
+      sat = Gt.ls.filter(e => e.act && e.act.ph === 'do').length; if (sat >= 1 && i > 200) break; }
+    const seats = Gt.spots(), who = Gt.ls.filter(e => e.act && e.act.ph === 'do').map(e => ({ n: e.g.name, d: Math.min(...seats.map(s => Math.hypot(e.hx - s.x, e.hz - s.z))), st: e.st, h: e.act.gpose && e.act.gpose.h }));
+    window.__gl = Gt.ls.slice(); return { sat, steps, who, minFire: +minFire.toFixed(2), minVan: +minVan.toFixed(2), n: Gt.ls.length };
+  });
+  expect(lis.sat >= 1 && lis.n <= 3, '弹了两分钟没人来听 ' + JSON.stringify(lis));
+  expect(lis.who.every(w => w.d < 0.3 && w.h > 0.2 && w.st === 'parked'), '听众没坐到原木上 ' + JSON.stringify(lis));
+  expect(lis.minFire > 1.45 && lis.minVan > 0.2, '听众穿过了火塘或车 ' + JSON.stringify(lis));
+  await ev(() => { const Me = G.Me; G.Cam.mode = 0; G.Cam.yaw = -2.0; G.Cam.dist = 15; G.Cam.pitch = 0.42; G.Cam.snap = true; Me.yaw = Me.sitAt.yaw; for (const b of G.UI.bubbles) b.t = 0; /* 机位在火塘东北、隔着火看你和听众 */ });
+  await page.waitForTimeout(800); await shot('35-guitar-campfire');
+  await page.setViewportSize({ width: 390, height: 844 }); await ev(() => { G.Cam.snap = true; }); await page.waitForTimeout(700);
+  const mob = await ev(() => { const b = document.getElementById('gtBar').getBoundingClientRect(), t = document.getElementById('tbtns').getBoundingClientRect(); return { w: b.width, h: b.height, l: b.left, r: b.right, top: b.top, bottom: b.bottom, tl: t.left, vis: getComputedStyle(document.getElementById('gtBar')).display }; });
+  await shot('36-guitar-campfire-mobile'); await page.setViewportSize({ width: 1280, height: 800 });
+  expect(mob.vis === 'grid' && mob.r < mob.tl - 4 && mob.bottom <= 844 && mob.h > 120, '手机竖屏和弦按钮位置不对或压住右下按钮 ' + JSON.stringify(mob));
+  // 起身：E 放下吉他；听众待一会儿各自回车边，路书记一行，统计按人数分档
+  await page.waitForTimeout(200); await page.keyboard.press('e'); await page.waitForTimeout(150);
+  const end = await ev(() => { const Gt = G.Guitar, b = window.__gb, L = window.__gl; for (let i = 0; i < 1400 && Gt.ls.length; i++) Gt.tick(0.05);
+    const back = L.map(e => { const cp = G.Guests.charPos(e); return +Math.hypot(e.hx - cp[0], e.hz - cp[1]).toFixed(2); });
+    const notes = G.S.diary.filter(n => n.k === 'guitar'), last = notes[notes.length - 1];
+    return { on: Gt.on, mode: G.Me.mode, cls: document.body.classList.contains('guitar'), left: Gt.ls.length, acts: L.map(e => !!e.act), back, st: L.map(e => e.st), gold: G.S.gold - b.gold, pending: G.S.pending - b.pending, notes: notes.length - b.notes, line: last ? G.noteText(last) : '', sent: G.Away.sent.slice(b.sent) }; });
+  expect(!end.on && end.mode === 'walk' && !end.cls, '起身后还在弹 ' + JSON.stringify(end));
+  expect(end.left === 0 && end.acts.every(a => !a) && end.back.every(d => d < 0.6) && end.st.every(s => s === 'parked'), '听众没回到自己车边 ' + JSON.stringify(end));
+  expect(end.gold === 0 && end.pending === 0, '弹吉他改了金币或铁皮罐 ' + JSON.stringify(end));
+  expect(end.notes === 1 && /弹了一会儿吉他/.test(end.line) && /来听了/.test(end.line), '路书没记弹吉他 ' + JSON.stringify(end));
+  expect(end.sent.some(s => /^vl_guitar_listeners_(1|2|3plus)$/.test(s)), '没发听众人数分档 ' + JSON.stringify(end.sent));
+  await ev(() => { G.S.clock = 16.5; G.env = G.Env.compute(16.5); G.Guests.list.forEach((e, i) => { e.met = window.__gm[i][0]; e.inviteCool = window.__gm[i][1]; }); });
+});
+// 沙盒直达：?sandbox=1&auto=1&guitar=1&time=21，手机竖屏（真触屏）抱琴、四个大按钮
+await step('篝火弹吉他：沙盒 ?guitar=1 直接坐到火塘边开弹，手机竖屏四个和弦按钮可点（#154）', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'zh-CN' });
+  const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push(`pageerror(guitar mobile): ${e.message}`)); await m.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  await m.goto(url + '?sandbox=1&auto=1&skip=1&guitar=1&time=21'); await m.waitForTimeout(1500);
+  const s0 = await m.evaluate(() => ({ on: G.Guitar.on, sandbox: G.SANDBOX, saved: !!localStorage.getItem('manmankai.save.v1'), parked: G.Guests.list.filter(e => e.st === 'parked').length }));
+  expect(s0.on && s0.sandbox && !s0.saved && s0.parked >= 1, '沙盒没直接开弹 ' + JSON.stringify(s0));
+  await m.tap('#gtBar button[data-c="3"]'); await m.waitForTimeout(100); const tapped = await m.evaluate(() => G.Guitar.cur);
+  const s1 = await m.evaluate((tapped) => { const Gt = G.Guitar; for (const e of G.Guests.list) { e.invite = null; e.met = true; } for (let i = 0; i < 2400 && !Gt.ls.some(e => e.act && e.act.ph === 'do'); i++) Gt.tick(0.05); G.S.fireUntil = G.now() + 5; G.Cam.yaw = -2.0; G.Cam.dist = 12; G.Cam.pitch = 0.42; G.Cam.snap = true; return { cur: tapped, sat: Gt.ls.filter(e => e.act && e.act.ph === 'do').length }; }, tapped);
+  expect(s1.cur === 3, '点 Em 按钮没换和弦 ' + JSON.stringify(s1)); expect(s1.sat >= 1, '沙盒里没人来听 ' + JSON.stringify(s1));
+  await m.waitForTimeout(800); await m.screenshot({ path: join(out, '37-guitar-sandbox-mobile.png') }); await ctx.close();
+});
 await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、停车到点了，你在旁边就不收回也不开走；人在背后时标签钉在屏幕边（#187）', async () => {
   const setup = await ev(() => {
     const S = G.S, W = G.W, C = G.Car, Me = G.Me, g = window.__g; G.UI.close && G.UI.close(); G.Act = null; if (Me.sitAt) Me.stand();
@@ -1541,7 +1617,11 @@ await step('生活区 2（#219）：坐下：只转副驾、桌子放在过道�
 });
 await step('生活区 3（#219）：泡杯茶：清水 −1 L、灰水 +1 L、生活电 −1%，桌上一杯冒热气的茶；不动金币；车厢面板读得到', async () => {
   await ev(() => { Object.assign(G.S.rv, { fresh: 50, grey: 10, batt: 40 }); G.rvLast = null; G.UI.dirty = true; });
-  const g0 = await ev(() => [G.S.gold, G.S.pending]); await page.click('#sitbar [data-s="tea"]'); const mid = await ev(() => !!G.Sit.brew); await sitRun();
+  const g0 = await ev(() => [G.S.gold, G.S.pending]); await page.click('#sitbar [data-s="tea"]'); const mid = await ev(() => !!G.Sit.brew);
+  // 烧水时台面上不冒白汽（设计评审）；坐着时台面上的锅和菜收起来
+  const fg = await ev(() => { const sp = G.P.spawn; let n = 0; G.P.spawn = function () { n++; return sp.apply(this, arguments); }; for (let k = 0; k < 20 && G.Sit.brew; k++) G.Sit.tick(0.05); G.P.spawn = sp; return { n, hide: !!(G.Car.rs.sit && G.Car.rs.sit.hide) }; });
+  expect(fg.n === 0 && fg.hide, '烧水冒了白汽，或坐着时台面杂物没收 ' + JSON.stringify(fg));
+  await sitRun();
   await page.waitForTimeout(800); await shot('80-sit-tea');
   const r = await ev(() => ({ f: G.S.rv.fresh, g: G.S.rv.grey, last: G.rvLast, tea: !!G.Sit.tea, gold: [G.S.gold, G.S.pending], sent: G.Away.sent.slice(), toast: (window.__sitT || []).join('|') }));
   expect(mid, '点了泡茶没有烧水'); expect(r.f === 49 && r.g === 11 && r.last && r.last.k === 'tea' && r.last.f === -1 && r.last.g === 1 && r.last.b === -1 && r.tea, '泡茶读数不对 ' + JSON.stringify(r));
@@ -1586,7 +1666,7 @@ await step('生活区 6（#219）：起身：先收桌、再转椅，镜头回�
   const d = await ev(() => { const C = G.Car, Me = G.Me; Me.enterVan(); for (let k = 0; k < 200 && Me.tr; k++) { C.doorTick(0.05); Me.trTick(0.05, { th: 0, st: 0 }); } const m = Me.mode, start = G.Sit.start(); for (let i = 0; i < 60; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); const v = C.v; for (let i = 0; i < 60; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); return { m, v, start, on: G.Sit.on }; });
   await page.waitForTimeout(300); await shot('80-sit-drive-away');
   expect(mid.ph === 'out' && !mid.overlap, '起身时桌子没先收 ' + JSON.stringify(mid));
-  expect(!r.on && r.sw === 0 && r.tb === 0 && !r.inside && r.tgt === 0 && r.rs && r.rs.sw === 0 && r.rs.tb === 0 && r.bar && r.hud && !r.cls, '起身后没收好 ' + JSON.stringify(r));
+  expect(!r.on && r.sw === 0 && r.tb === 0 && !r.inside && r.tgt === 0 && r.rs && r.rs.sw === 0 && r.rs.tb === 0 && !r.rs.hide && r.bar && r.hud && !r.cls, '起身后没收好 ' + JSON.stringify(r));
   expect(r.sent.filter(e => /^vl_sit_(lt1m|1to5m|gt5m)$/.test(e)).length === 1, '坐了多久没记或记了不止一次 ' + JSON.stringify(r.sent));
   expect(d.m === 'drive' && d.v > 2 && !d.start && !d.on, '起身后车开不走，或开车时又坐下了 ' + JSON.stringify(d));
   await ev(() => { if (G.UI.__t0) G.UI.toast = G.UI.__t0; });

@@ -5,8 +5,9 @@
 /** 与 src/shared/analytics.ts 的 EVENTS 保持一致（测试校验）。
  *  vl_ 开头的是体验版 vanlife 的「你不在的时候」（#208，public/vanlife/js/away.js）：请求体仍只有 aid / ev / v 三项，
  *  所以 vl_return 的离开时长分档写进事件名（<30 分钟 / 30 分钟～6 小时 / 6～24 小时 / >24 小时）。
+ *  vl_guitar_ 是篝火弹吉他（#154，public/vanlife/js/guitar.js）：来听的人数分档同样写进事件名（0 / 1 / 2 / 3 及以上）。
  *  vl_sit_ 是生活区「坐一会儿」（#219，public/vanlife/js/sit.js）：坐了多久同样写进事件名（<1 分钟 / 1～5 分钟 / >5 分钟）。 */
-export const EVENTS = ['session_start', 'collect', 'buy_awning', 'card_export', 'dex_open', 'drive_out', 'vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find', 'vl_sit_start', 'vl_sit_lt1m', 'vl_sit_1to5m', 'vl_sit_gt5m', 'vl_sit_tea'];
+export const EVENTS = ['session_start', 'collect', 'buy_awning', 'card_export', 'dex_open', 'drive_out', 'vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find', 'vl_guitar_start', 'vl_guitar_listeners_0', 'vl_guitar_listeners_1', 'vl_guitar_listeners_2', 'vl_guitar_listeners_3plus', 'vl_sit_start', 'vl_sit_lt1m', 'vl_sit_1to5m', 'vl_sit_gt5m', 'vl_sit_tea'];
 const AID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const VER = /^[0-9a-z.-]{1,40}$/;
 const MAX_BODY = 512;
