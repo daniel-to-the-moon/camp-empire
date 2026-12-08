@@ -33,7 +33,7 @@
       if (!scene) G.UI.toast(tt('欢迎来到暮色山谷。第一天的见面礼：', 'Welcome to Dusk Valley. Your day-one welcome gift: ') + (gift ? gift.gold : 30) + tt(' 金。', ' gold.'), 'good');
       // v0.10（#211）：触屏开场只留第一句；「视角」那句等第一次开出去再停下时说（viewTip）。键盘版不变
       (S.ui = S.ui || {}).viewTip = 1;
-      setTimeout(() => G.UI.toast(kb(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.'), tt('往上推左下角的摇杆出发。', 'Push the stick at the bottom left upward to set off.'))), 2600);   // v0.9（#203）：触屏上不教键盘
+      if (!scene) setTimeout(() => G.UI.toast(kb(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.'), tt('往上推左下角的摇杆出发。', 'Push the stick at the bottom left upward to set off.'))), 2600);   // v0.9（#203）：触屏上不教键盘
     } else if (gift || (comeBackSum && comeBackSum.minutes > 3)) {
       // 回访：先拍一张“回来时的营地”，再翻开日历
       const sum = comeBackSum; comeBackSum = null; G.UI.openReturn(sum, gift, null);
@@ -276,9 +276,10 @@
     }
     // 柴火、印章亭光柱、任务光柱
     for (const w of W.woodSpots) { if (w.gone) continue; const d = Math.hypot(w.x - P.x, w.z - P.z); if (d > 70) continue; R.draw(D.wood, M.chain(M.trans(w.x, W.h(w.x, w.z) + 0.35 + Math.sin(time * 2.4 + w.x) * 0.1, w.z), M.rotY(time * 0.9 + w.z)), { emitAdd: 0.15 }); if (d < 40 && rnd() < dt * 1.5) G.P.spawn({ x: w.x + (rnd() - 0.5) * 0.6, y: W.h(w.x, w.z) + 0.6, z: w.z + (rnd() - 0.5) * 0.6, vy: 0.7, life: 1, s0: 0.07, s1: 0.02, col: [1, 0.9, 0.5], a: 0.9, add: true }); }
-    for (const s of W.STAMPS) if (!S.stamps[s.id] && Math.hypot(s.x - P.x, s.z - P.z) < 90) R.draw(D.beacon, M.trans(s.x, W.h(s.x, s.z) + 2, s.z), { pass: 'add', tint: [1, 0.78, 0.45], alpha: 0.55 + Math.sin(time * 2) * 0.15 });
+    const shot = !!G.snapReq;   // v0.10 打磨（#218）：拍照的这一帧不画光柱（明信片里有一道导航光柱竖在车前）
+    for (const s of W.STAMPS) if (!shot && !S.stamps[s.id] && Math.hypot(s.x - P.x, s.z - P.z) < 90) R.draw(D.beacon, M.trans(s.x, W.h(s.x, s.z) + 2, s.z), { pass: 'add', tint: [1, 0.78, 0.45], alpha: 0.55 + Math.sin(time * 2) * 0.15 });
     const t = G.playing ? G.navTarget() : null;
-    if (t && Math.hypot(t.x - P.x, t.z - P.z) > 7) R.draw(D.beacon, M.chain(M.trans(t.x, W.h(t.x, t.z), t.z), M.scale(1.5, 2.2, 1.5)), { pass: 'add', tint: [1, 0.5, 0.25], alpha: 0.6 + Math.sin(time * 3) * 0.2 });
+    if (t && !shot && Math.hypot(t.x - P.x, t.z - P.z) > 7) R.draw(D.beacon, M.chain(M.trans(t.x, W.h(t.x, t.z), t.z), M.scale(1.5, 2.2, 1.5)), { pass: 'add', tint: [1, 0.5, 0.25], alpha: 0.6 + Math.sin(time * 3) * 0.2 });
     // 罐子里有钱：金币转起来
     if (S.pending > 0) R.draw(D.coin, M.chain(M.trans(W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.0 + Math.sin(time * 3) * 0.08, W.JAR.z), M.rotY(time * 2.5)), { shadow: false });
     // 水电桩顶灯：接电后常亮；电缆从插座垂到地上再接到车尾右角

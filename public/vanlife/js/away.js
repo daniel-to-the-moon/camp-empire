@@ -150,6 +150,17 @@
       const id = aid(true); return (h32(SALT + ':' + (id || 'seed:' + st().seed)) & 1) ? 'B' : 'A';
     },
     on() { return this.group() === 'B'; },
+    // v0.10 打磨（#218）：房车这会儿在外面（家位空着）。空车位上方挂「你的家位 · 房车出门了」，合上画册后说一声，步行时 R 是「去找它」
+    out() { const a = G.S && G.S.away, t = a && a.trip; return !!(t && t.st === 'out'); },
+    pitchPos() { const hp = G.W.pitches[0]; return [hp.x, G.W.h(hp.x, hp.z) + 1.7, hp.z]; },
+    backText() { const t = st().trip, today = new Date(t.end).toDateString() === new Date().toDateString(); return tt('房车出门了，大概' + (today ? '' : '明天') + PART[partOf(t.end)]() + '回来。', 'The van has gone out and should be back ' + (today ? '' : 'tomorrow ') + PART[partOf(t.end)]() + '.'); },
+    walkPrompt(list) { const C = G.Car, Me = G.Me; if (Me.tr || Math.hypot(C.x - Me.x, C.z - Me.z) < 30) return; list.push({ k: 'R', t: tt('去找它（房车出门了）', 'Go find it (the van is out)'), s: tt('去找它', 'Find it'), fn: () => this.goFind() }); },
+    sync() {
+      const o = this.out(), T = G.UI && G.UI.homeTag;
+      if (T && T.out !== o) { T.out = o; T.w = 0; T.el.textContent = o ? tt('你的家位 · 房车出门了', 'Your home pitch · the van is out') : tt('你的家位', 'Your home pitch'); T.el.classList.toggle('spot', o); }
+      if (!o) { this.told = false; return; }
+      if (!this.told && G.playing && !G.UI.modal) { this.told = true; G.UI.toast(this.backText() + kb(tt('不去也行，它会自己回来；想去就按 R「去找它」。', ' No need to go: it will come back by itself. Press R to go find it if you like.'), tt('不去也行，它会自己回来；想去就点「去找它」。', ' No need to go: it will come back by itself. Tap “Find it” if you like.')), 'story'); }
+    },
     // 回来（开页面读到存档时，G.comeBack 调用；在追帧之前，输入只有存档本身）
     onReturn(from, now) {
       const S = G.S; this.ret = null; if (!S.started) return null;
@@ -194,8 +205,7 @@
       const R = this.ret; if (!R) return ''; const t = R.t, put = (s) => L.splice(Math.min(1, L.length), 0, s);
       if (R.k === 'fuel') { put(tt('油不多了，就在营地看了一天云。', 'Fuel was low, so it stayed at camp and watched the clouds all day.')); return ''; }
       if (R.k === 'out') {
-        const today = new Date(t.end).toDateString() === new Date().toDateString();
-        put(tt('房车出门了，大概' + (today ? '' : '明天') + PART[partOf(t.end)]() + '回来。', 'The van has gone out and should be back ' + (today ? '' : 'tomorrow ') + PART[partOf(t.end)]() + '.'));
+        put(this.backText());
         return tt('<div class="row awrow"><button class="sub" id="awFind">去找它</button><span class="note">不去也行，它会自己回来。</span></div>', '<div class="row awrow"><button class="sub" id="awFind">Go find it</button><span class="note">No need; it will come back by itself.</span></div>');
       }
       put(tt('房车自己出门转了一趟，已经停回家位了。', 'The van went out for a trip on its own and is back at the home pitch.'));
@@ -315,6 +325,6 @@
     '.awmap{display:flex;flex-direction:column;align-items:center;gap:4px;width:min(230px,80%)}.awmap img{width:100%;border-radius:50%;border:3px solid #fffdf6;box-shadow:0 4px 10px rgba(42,37,48,.28)}.awgifts{margin-top:10px;padding-top:8px;border-top:1.5px dashed var(--line)}.album .pg.r p.hand.awgift{margin:0 0 2px 6px}' +
     '.awcards{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}.awcards .polaroid{width:190px}';
   document.head.appendChild(css);
-  setInterval(() => { try { Away.tick(); } catch (e) { console.error(e); } }, 1000);
+  setInterval(() => { try { Away.tick(); Away.sync(); } catch (e) { console.error(e); } }, 1000);
   if (window.Vanilo) { window.Vanilo.away = (h) => Away.ff(h); window.Vanilo.trip = () => Away.info(); }
 })();
