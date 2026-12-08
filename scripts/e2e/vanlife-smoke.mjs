@@ -1477,6 +1477,7 @@ await step('生活区 2（#219）：坐下：只转副驾、桌子放在过道�
   const r = await ev(() => { const C = G.Car, p = G.Cam.pos, c = Math.cos(C.yaw), s = Math.sin(C.yaw), dx = p[0] - C.x, dz = p[2] - C.z, lx = c * dx - s * dz, lz = s * dx + c * dz, bar = document.getElementById('sitbar');
     const vis = [...bar.querySelectorAll('button')].filter(b => b.offsetParent !== null).map(b => b.textContent);
     return { modal: G.UI.modal, on: G.Sit.on, inside: G.Cam.inside, vis, sent: G.Away.sent.slice(), prompts: G.UI.prompts.length, rsSit: C.rs && C.rs.sit, cam: [+lx.toFixed(2), +(p[1] - C.rootY).toFixed(2), +lz.toFixed(2)], clock: G.S.clock, me: G.Me.mode }; });
+  await page.waitForFunction(() => Math.abs(G.Cam.fov - G.VAN.SIT.cam.fov) < 0.005, null, { timeout: 20000 }).catch(() => {});   // 视角宽度是阻尼过去的，等它到位
   await shot('80-sit-pc');
   const fr = await ev((f) => eval(f)(), '(' + sitFrame + ')');
   expect(fr.doorOn && fr.tableOn && fr.headH <= 0.22 && fr.headA <= 0.045, '电脑坐姿取景：门洞或小桌出画、头太大 ' + JSON.stringify(fr));
@@ -1559,6 +1560,7 @@ await step('生活区 7（#219）：手机竖屏坐姿：最多 3 个按钮、�
   await m.waitForFunction(() => G.UI.modal === 'rv', null, { timeout: 8000 }).catch(() => {});
   await m.evaluate(() => { G.Sit.start(); for (let k = 0; k < 300 && G.Sit.phase; k++) G.Sit.tick(0.05); G.Cam.snap = true; });
   await m.waitForTimeout(2600);   // 开场第二条通知（触屏是「往上推左下角的摇杆出发。」）在出发后 2.6 秒弹，这时已经坐下了
+  await m.waitForFunction(() => Math.abs(G.Cam.fov - G.VAN.SIT.tall.fov) < 0.005, null, { timeout: 20000 }).catch(() => {});
   const mfr = await m.evaluate((f) => eval(f)(), '(' + sitFrame + ')');
   const mhint = await m.evaluate(() => [...document.querySelectorAll('#plist .toast')].map(x => x.textContent).filter(t => /摇杆|出发|视角/.test(t)));
   const r = await m.evaluate(() => { const bar = document.getElementById('sitbar'), vis = [...bar.querySelectorAll('button')].filter(b => b.offsetParent !== null), rb = bar.getBoundingClientRect();
