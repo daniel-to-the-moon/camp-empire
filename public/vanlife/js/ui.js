@@ -223,7 +223,7 @@
     },
     update(dt, env) {
       const S = G.S, C = G.Car, R = G.R, driving = G.Me.mode === 'drive';
-      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]); if (s) { b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.el.style.left = (hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]) + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
+      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]), vh = innerHeight, m = 60; if (s && s[2] < 80 && s[0] > -m && s[0] < innerWidth + m && s[1] > -m && s[1] < vh + m) {   // #200：在镜头外、或离镜头太远的人说的话不显示（以前会被收到屏幕边上） b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.el.style.left = (hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]) + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
  b.el.style.top = (s[1] - 8) + 'px'; } else b.el.style.display = 'none'; return true; });
       const P = driving ? C : G.Me;
       const pinN = [0, 0];   // 左右两边各钉了几枚邀请标签：往下错开，不叠在一起

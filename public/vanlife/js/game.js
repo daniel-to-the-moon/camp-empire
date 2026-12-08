@@ -55,6 +55,8 @@
   let wiping = false;   // 清空存档后到页面重载之间不再写：否则 pagehide 的 G.save() 会把旧档写回去
   G.save = function () { if (wiping) return; try { G.S.lastSeen = Date.now(); if (G.Car && G.S.started) G.S.pos = { x: G.Car.x, z: G.Car.z, yaw: G.Car.yaw }; G.Guests.store(); localStorage.setItem(KEY, JSON.stringify(G.S)); } catch (e) { /* 存不了就算了 */ } };
   G.resetSave = function () { wiping = true; try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); };
+  // 按钟点问好（#200 设计评审：上午不说「晚上好」）
+  G.dayHello = () => { const h = G.S.clock; return h >= 4.5 && h < 11 ? tt('早上好', 'Morning!') : h >= 11 && h < 13.5 ? tt('中午好', 'Good afternoon') : h >= 13.5 && h < 18 ? tt('下午好', 'Good afternoon') : tt('晚上好', 'Good evening'); };
   G.now = () => (G.S.day - 1) * 24 + G.S.clock;       // 游戏内累计小时
   G.isNight = () => G.S.clock >= 20 || G.S.clock < 5;
   G.isDawn = () => G.S.clock >= 5 && G.S.clock < 8.5;
@@ -179,6 +181,8 @@
       if (Math.hypot(C.x - nx, C.z - nz) < 4.6 && Math.hypot(C.x - e.x, C.z - e.z) > Math.hypot(C.x - nx, C.z - nz) - 0.01) return true;
       // 坐在副驾上的你不会拦住载你的车（#178）。v0.9（#203）：按车身三个圆判断，车头不再顶着人往前拱；「我先走啦」之后（goT）慢慢开走，不再被站在旁边的人一直拦着
       if (M.mode !== 'drive' && M.mode !== 'ride' && !(e.goT > 0)) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) if (Math.hypot(M.x - nx - s * o, M.z - nz - c * o) < 1.75) { e.meBlk = true; return true; } }
+      // #200：走路的露营者在车头前：停车等人过去；等了 12 秒还没让开（人站在路上做事），就像对你一样说一声慢慢开过去
+      if (!(e.goT > 0) && G.Routines.blocks(e, nx, nz)) { e.pedBlk = true; return true; }
       for (const o of this.list) if (o.act && Math.hypot(o.hx - nx, o.hz - nz) < 2.6) return true;
       for (const o of this.list) {
         if (o === e || o.st === 'empty' || o.st === 'parked' || o.st === 'sight') continue;
@@ -208,15 +212,16 @@
         else if (e.st === 'arriving' || e.st === 'leaving' || e.st === 'touring' || e.st === 'returning') {
           if (TOURING[e.st]) e.t -= dm;   // 观光时车位照样留着、照样计时；到点了回到车位再结算
           const tgt = e.path[e.pi + 1]; if (!tgt) { if (e.st === 'arriving' || e.st === 'returning') { e.st = 'parked'; e.v = 0; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; G.A.play('pop'); } else if (e.st === 'touring') { e.st = 'sight'; e.v = 0; e.tourT = 25 + rnd() * 15; } else { e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); } continue; }
-          if (e.goT > 0) e.goT -= dt; e.meBlk = false;
+          if (e.goT > 0) e.goT -= dt; e.meBlk = false; e.pedBlk = false;
           const rev = e.path[e.pi][2] === 1 && tgt[2] === 1, sp = e.goT > 0 ? 1.6 : rev ? 2.2 : TOURING[e.st] && !W().inCamp(e.x, e.z) ? 7 : 4.2, dx = tgt[0] - e.x, dz = tgt[1] - e.z, d = Math.hypot(dx, dz);
           const step = sp * dt, nx = e.x + dx / (d || 1) * Math.min(step, d), nz = e.z + dz / (d || 1) * Math.min(step, d);
           if (e.hold && G.Ride.holdTick(e, dt)) { /* 靠边打双闪等搭车的人（ride.js） */ }
           else if (this.blocked(e, nx, nz)) { e.v = 0; e.brake = true;
             // v0.9（#203）：被站着的人拦了 20 秒：说一声，慢慢开过去（goT 期间不再被人拦，人会被车身挤到一边，挤不开就由 unstick 挪出来）
+            if (e.pedBlk && (e.pedT = (e.pedT || 0) + dt) > 12) { e.pedT = 0; e.goT = 4; }
             if (e.meBlk && (e.meT = (e.meT || 0) + dt) > 20) { e.meT = 0; e.goT = 6; G.Ride.sayVan(e, e.st === 'arriving' ? tt('借过一下', 'Excuse me, coming through') : tt('借过一下，我先走啦', 'Excuse me, I’ll be on my way'), 2.4); } }
           else {
-            e.meT = 0; e.brake = false; e.v = rev ? -sp : sp; e.rev = rev;
+            e.meT = 0; e.pedT = 0; e.brake = false; e.v = rev ? -sp : sp; e.rev = rev;
             if (d > 0.01) { const want = Math.atan2(dx, dz) + (rev ? Math.PI : 0); e.yaw += G.angDiff(e.yaw, want) * Math.min(1, dt * 6); }
             e.x = nx; e.z = nz; e.spin += e.v * dt / G.VAN.R; if (d <= step + 0.01) e.pi++;
             if (rnd() < dt * 5) { const s = G.W.surface(e.x, e.z); if (s.type !== 'water') G.P.spawn({ x: e.x - Math.sin(e.yaw) * 2 * Math.sign(e.v), y: G.W.h(e.x, e.z) + 0.2, z: e.z - Math.cos(e.yaw) * 2 * Math.sign(e.v), vx: (rnd() - 0.5), vy: 0.5 + rnd() * 0.5, vz: (rnd() - 0.5), life: 1.1, s0: 0.3, s1: 1.1, col: [0.86, 0.75, 0.6], a: 0.35, drag: 1 }); }

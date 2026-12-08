@@ -18,7 +18,7 @@
   function vanCircles() { VC.length = 0; for (const o of G.Guests.list) { if (o.st === 'empty') continue; const s = Math.sin(o.yaw), c = Math.cos(o.yaw); for (const k of [-1.7, 0, 1.7]) VC.push({ x: o.x + s * k, z: o.z + c * k, r: 1.15 }); }
     const C = G.Car, s = Math.sin(C.yaw), c = Math.cos(C.yaw); for (const k of [-1.75, 0, 1.75]) VC.push({ x: C.x + s * k, z: C.z + c * k, r: 1.05 }); return VC; }
   const secOf = (min) => min / 60 * G.GAME_HOUR;   // 游戏分钟 → 现实秒
-  const MOVING = { arriving: 1, leaving: 1, touring: 1, returning: 1 };
+  const MOVING = { arriving: 1, leaving: 1, touring: 1, returning: 1 }, OVL = [];
   const part = () => { const h = G.S.clock; return h >= 20 || h < 5 ? 'night' : h < 10 ? 'am' : h < 17 ? 'day' : 'dusk'; };
 
   /* ---------- 营地步行网：路肩 + 火塘外圈 ---------- */
@@ -202,6 +202,7 @@
       if (r.busy) { r.busy = false; r.wcx = e.cx = e.hx; r.wcz = e.cz = e.hz; this.repath(e); }
       // 外部把人摆到了别处（存档回放、测试、场景）：就从那里接着做
       if (e.cx != null && (Math.abs(e.cx - r.wcx) > 1e-6 || Math.abs(e.cz - r.wcz) > 1e-6)) { e.hx = e.cx; e.hz = e.cz; r.lake = false; this.repath(e); }
+      if (!this.hidden(e)) this.clearOf(e);   // 开着的车（等太久后慢慢开过去）把人挤到一边
       const cp = charPos(e), Pl = P(), dP = Math.hypot(Pl.x - e.hx, Pl.z - e.hz), atVan = Math.hypot(e.hx - cp[0], e.hz - cp[1]) < HOME_R;
       // 招手（F）或表情：停下回一句（气泡由 drive.js 给），说完接着做原来的事
       if (e.wave > r.lw + 0.3 && dP < 16) r.greet = Math.min(2.2, e.wave);
@@ -278,9 +279,25 @@
       e.hyaw += G.angDiff(e.hyaw, Math.atan2(ux, uz)) * Math.min(1, dt * 8); e.hx = nx; e.hz = nz; e.walkT += dt * 9 * Math.min(1.6, sp / WALK); r.moving = true; return false;
     },
     // 路上有开着的车（来访车进出、观光，或者你正在开）靠近：在路肩等它过去
+    // 开着的来访车下一步会不会碰到走路的露营者（game.js 的 blocked 用）：车停下等人走过去
+    blocks(v, nx, nz) {
+      if (this.off) return false; const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+      for (const o of G.Guests.list) { if (o === v || o.st !== 'parked' || !o.rt || o.rt.g !== o.g || o.act || o.rb || this.hidden(o)) continue;
+        for (const k of [-1.7, 0, 1.7]) if (Math.hypot(o.hx - nx - s * k, o.hz - nz - c * k) < 1.75) return true; }
+      return false;
+    },
+    hidden(e) { const s = e.rt && e.rt.q[e.rt.i]; return !!(s && s.k === 'hide'); },
+    // 人落在任何一辆车（停着的、开着的、你的车）的车身里：挪到车身外（等太久的车慢慢开过去时、或车落位时）
+    clearOf(e) { for (const o of G.Guests.list) { if (!MOVING[o.st]) continue; const s = Math.sin(o.yaw), c = Math.cos(o.yaw);
+        for (const k of [-1.7, 0, 1.7]) { const ex = e.hx - o.x - s * k, ez = e.hz - o.z - c * k, dd = Math.hypot(ex, ez), m = 1.5; if (dd < m && dd > 1e-4) { e.hx += ex / dd * (m - dd); e.hz += ez / dd * (m - dd); } } } },
+    // 量：露营者此刻站在哪辆车的车身里（冒烟用：应当一直是 0）
+    overlaps() { let n = 0; const vs = G.Guests.list.filter(o => o.st !== 'empty').map(o => o).concat([G.Car]);
+      for (const e of G.Guests.list) { if (e.st !== 'parked' || !e.rt || this.hidden(e) || e.hx == null) continue;
+        for (const v of vs) { const dx = e.hx - v.x, dz = e.hz - v.z, cs = Math.cos(v.yaw), sn = Math.sin(v.yaw); if (Math.abs(dx * cs - dz * sn) <= 1.0 && Math.abs(dx * sn + dz * cs) <= 2.7) { n++; if (OVL.length < 8) OVL.push([e.p.id, v.p ? v.p.id : 'car', v.st || 'car', +e.hx.toFixed(1), +e.hz.toFixed(1)].join(' ')); } } }
+      return n; },
     yieldVan(x, z, rad) {
       rad = rad || 2.4;
-      for (const o of G.Guests.list) { if (!MOVING[o.st]) continue; const s = Math.sin(o.yaw), c = Math.cos(o.yaw); for (const k of [-1.7, 0, 1.7]) if (Math.hypot(o.x + s * k - x, o.z + c * k - z) < rad) return true; }
+      for (const o of G.Guests.list) { if (!MOVING[o.st] || o.v === 0) continue; const s = Math.sin(o.yaw), c = Math.cos(o.yaw); for (const k of [-1.7, 0, 1.7]) if (Math.hypot(o.x + s * k - x, o.z + c * k - z) < rad) return true; }   // 停着让人的车不等它（它在等我们）
       const C = G.Car; if (G.Me.mode === 'drive' && Math.abs(C.v) > 0.5 && Math.hypot(C.x - x, C.z - z) < rad + 1.6) return true;
       return false;
     },
@@ -312,9 +329,10 @@
         S.clock += dt / G.GAME_HOUR; if (S.clock >= 24) { S.clock -= 24; S.day++; }
         const st0 = G.Guests.list.map(e => e.st); G.Guests.update(dt); if (o.social !== false) { G.encounters(dt); G.actTick(dt); }
         G.Guests.list.forEach((e, i) => { if (st0[i] === 'empty' && e.st === 'arriving') out.arrivals++; if (st0[i] === 'parked' && e.st === 'leaving') out.leaves++; });
+        out.overlaps = (out.overlaps || 0) + this.overlaps();
         if ((acc += dt) >= 1) { acc -= 1; const n = this.idleNow(); if (n.parked) { out.samples++; out.sumRatio += n.ratio; out.maxRatio = Math.max(out.maxRatio, n.ratio); out.maxIdle = Math.max(out.maxIdle, n.idle); out.parkedMax = Math.max(out.parkedMax, n.parked); } }
       }
-      out.meanRatio = out.samples ? out.sumRatio / out.samples : 0; delete out.sumRatio; out.before = before;
+      out.meanRatio = out.samples ? out.sumRatio / out.samples : 0; delete out.sumRatio; out.before = before; out.overlaps = out.overlaps || 0; out.ovl = OVL.splice(0);
       const ev = LOG.slice(L0); out.did = {}; for (const v of ev) if (v.k === 'did') out.did[v.what] = (out.did[v.what] || 0) + 1;
       out.snaps = ev.filter(v => v.k === 'snap').length; out.walkedHome = ev.filter(v => v.k === 'home' && v.walked).length; out.log = ev;
       return out;
