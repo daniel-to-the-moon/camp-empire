@@ -12,7 +12,8 @@
 (function () {
   const M = G.M, clamp = G.clamp, lerp = G.lerp, $ = (id) => document.getElementById(id);
   const SW_T = 1.0, TB_T = 0.8, TEA_T = 2.4, FADE_T = 1.0, HOT = 60;   // 转椅、放桌、烧水、渐暗（秒）；茶冒热气多久（秒）
-  const TEA = [-1, 1, -1];   // 泡茶：清水、灰水、生活电（洗澡 −12 / +12 / −2 的十分之一左右）
+  const TEA = [-1, 1, -1];
+  const CUP = 1.8;   // 茶杯和热气画大一点（设计评审：原尺寸在坐姿机位里一眼看不出来）   // 泡茶：清水、灰水、生活电（洗澡 −12 / +12 / −2 的十分之一左右）
   const ease = (t) => t * t * (3 - 2 * t);
   const Sit = G.Sit = {
     on: false, sw: 0, tb: 0, phase: null, t0: 0, tea: null, brew: null, lie: null, rainSaid: false, lastSleep: null, camK: 0,
@@ -23,7 +24,7 @@
       if (!this.can()) { G.UI.toast(G.Me.mode === 'drive' || Math.abs(G.Car.v) >= 0.1 ? tt('车停稳、熄了火才能转椅子。', 'Stop and switch off the engine before turning the seat.') : tt('先拉开中门进车里。', 'Slide the door open and step in first.')); return false; }
       if (G.UI.modal) G.UI.close(true);
       this.on = true; this.phase = 'in'; this.t0 = Date.now(); this.rainSaid = false; this.lie = null; G.Cam.look = 0; G.Cam.lookP = 0;
-      document.body.classList.add('sitting'); send('vl_sit_start'); G.A.play('pop'); this.bar(); return true;
+      document.body.classList.add('sitting'); clearHints(); send('vl_sit_start'); G.A.play('pop'); this.bar(); return true;
     },
     stand() {
       if (!this.on || this.phase === 'out' || this.lie) return;
@@ -80,13 +81,13 @@
       if (this.phase === 'in') { if (this.sw < 1) this.sw = Math.min(1, this.sw + dt / SW_T); else { this.tb = Math.min(1, this.tb + dt / TB_T); if (this.tb >= 1) { this.phase = null; this.bar(); } } this.camK = Math.min(1, this.camK + dt / (SW_T + TB_T * 0.5)); }
       else if (this.phase === 'out') { if (this.tb > 0) this.tb = Math.max(0, this.tb - dt / TB_T); else { this.sw = Math.max(0, this.sw - dt / SW_T); this.camK = Math.max(0, this.camK - dt / SW_T); if (this.sw <= 0) { this.camK = 0; this.finish(); G.rvLeave(); return; } } }
       if (this.brew) { this.brew.t += dt; const b = C.rs && C.rs.bodyM; if (b && Math.random() < dt * 9) { const p = M.tp(b, 0.62 + (Math.random() - 0.5) * 0.12, 1.5, -0.2 + (Math.random() - 0.5) * 0.1); G.P.spawn({ x: p[0], y: p[1], z: p[2], vx: (Math.random() - 0.5) * 0.1, vy: 0.25, vz: (Math.random() - 0.5) * 0.1, life: 1.2, s0: 0.05, s1: 0.22, col: [1, 1, 1], a: 0.35, drag: 0.6 }); } if (this.brew.t >= TEA_T) this.brewDone(); }
-      if (this.tea) { this.tea.t += dt; const b = C.rs && C.rs.bodyM; if (b && this.tea.t < HOT && Math.random() < dt * 5) { const c = this.cupLocal(), p = M.tp(b, c[0] + (Math.random() - 0.5) * 0.03, c[1] + 0.1, c[2] + (Math.random() - 0.5) * 0.03); G.P.spawn({ x: p[0], y: p[1], z: p[2], vx: (Math.random() - 0.5) * 0.05, vy: 0.12, vz: (Math.random() - 0.5) * 0.05, life: 1.6, s0: 0.025, s1: 0.11, col: [1, 1, 1], a: 0.32, drag: 0.5, wob: 0.15 }); } }
+      if (this.tea) { this.tea.t += dt; const b = C.rs && C.rs.bodyM; if (b && this.tea.t < HOT && Math.random() < dt * 8) { const c = this.cupLocal(), p = M.tp(b, c[0] + (Math.random() - 0.5) * 0.05, c[1] + CUP * 0.1, c[2] + (Math.random() - 0.5) * 0.05); G.P.spawn({ x: p[0], y: p[1], z: p[2], vx: (Math.random() - 0.5) * 0.06, vy: 0.16, vz: (Math.random() - 0.5) * 0.06, life: 1.8, s0: 0.045, s1: 0.2, col: [1, 1, 1], a: 0.4, drag: 0.5, wob: 0.18 }); } }
       if (this.lie) { this.lie.t += dt; if (!this.lie.done && this.lie.t >= FADE_T) this.wake(); if (this.lie.done && this.lie.t >= FADE_T + 0.6) { this.lie = null; this.fade(0); this.bar(); } }
       // 下雨天开着门坐：说一句，不扣东西（天气系统还没有；G.raining 由它以后提供）
       if (!this.rainSaid && C.slide > 0.5 && typeof G.raining === 'function' && G.raining()) { this.rainSaid = true; G.UI.toast(tt('雨飘进来了。', 'The rain is drifting in.')); }
       if (this.isNight !== G.isNight()) { this.isNight = G.isNight(); this.bar(); }
     },
-    cupLocal() { const T = G.VAN.SIT.table; return [T.x - 0.08, T.y, T.z + 0.06]; },
+    cupLocal() { const T = G.VAN.SIT.table; return [T.x - 0.07, T.y, T.z + 0.05]; },
     // 坐在转椅上的自己（第三人称看得见）和桌上的茶杯
     draw(body, env) {
       if (!(this.on || this.sw > 0) || !G.Cam.inside) return;
@@ -98,7 +99,7 @@
       G.drawChar(G.MD.chars[0], base, pose, 0.14 + night * 0.3);
       if (this.tea && this.tb > 0.98) {
         const c = this.cupLocal(), up = sip > 0.92 ? M.tp(base, -0.1, 0.86, 0.3) : null;
-        G.R.draw(G.MD.cup, up ? M.chain(M.trans(up[0], up[1], up[2]), M.rotY(Math.atan2(base[8], base[10]))) : M.chain(body, M.trans(c[0], c[1], c[2])), { emitAdd: 0.05 + night * 0.2 });
+        G.R.draw(G.MD.cup, M.chain(up ? M.chain(M.trans(up[0], up[1], up[2]), M.rotY(Math.atan2(base[8], base[10]))) : M.chain(body, M.trans(c[0], c[1], c[2])), M.scale(CUP, CUP, CUP)), { emitAdd: 0.08 + night * 0.25 });
       }
     },
     /* —— 坐着时屏幕下方的按钮（不是面板，营地照常跑）。手机最多 3 个：泡茶或躺下 / 中门 / 起身 —— */
@@ -116,6 +117,12 @@
   };
   function send(ev) { if (G.Away && G.Away.send) G.Away.send(ev); else (Sit.sent = Sit.sent || []).push(ev); }
 
+  // 坐着或站在车厢里时不弹开车 / 开场提示（「往上推左下角的摇杆出发。」「按住 W 出发……」「拖动画面可以绕着车看……」）；进车厢时把已经在屏上的也收掉
+  const DRIVE_HINT = /摇杆|按住 W|座舱视角|绕着车看|Push the stick|Hold W|cockpit view|look around the van/;
+  Sit.hintOK = (t) => !(G.Cam && G.Cam.inside && DRIVE_HINT.test(String(t)));
+  const toast0 = G.UI.toast; G.UI.toast = function (t) { if (!Sit.hintOK(t)) return; return toast0.apply(this, arguments); };
+  const clearHints = () => { const box = $('plist'); if (box) for (const o of [...box.children]) if (DRIVE_HINT.test(o.textContent)) o.remove(); };
+  const enter0 = G.rvEnter; G.rvEnter = function () { const r = enter0.apply(this, arguments); clearHints(); return r; };
   // 每帧跟在车厢演出后面走；出车厢（关面板、传送、回营地）先收好
   const inTick = G.rvInsideTick; G.rvInsideTick = function (dt) { inTick(dt); Sit.tick(dt); };
   const leave = G.rvLeave; G.rvLeave = function () { Sit.reset(); return leave.apply(this, arguments); };

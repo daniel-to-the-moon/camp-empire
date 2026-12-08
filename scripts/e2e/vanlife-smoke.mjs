@@ -1449,6 +1449,16 @@ await step('路况截图：林荫道、回头弯、临崖、垭口、沙湾、�
 
 // —— #219 第 1 步：坐进房车生活区（副驾转椅 + 单腿小圆桌 + 第三人称坐姿机位）——
 const sitRun = () => ev(() => { for (let k = 0; k < 300 && (G.Sit.phase || G.Sit.brew || G.Sit.lie); k++) G.Sit.tick(0.05); return { on: G.Sit.on, sw: G.Sit.sw, tb: G.Sit.tb, camK: G.Sit.camK }; });
+// 坐姿画面取景（设计评审）：把门洞四角、小桌一圈、头的包围盒投到屏幕（0..1，左上为原点），门洞和小桌要整个在画面里，头的包围盒不能太大
+const sitFrame = () => { const C = G.Car, b = C.rs.bodyM, cam = G.Cam, cv = G.R.canvas, asp = cv.clientWidth / cv.clientHeight, t = Math.tan(cam.fov / 2);
+  const f = [cam.target[0] - cam.pos[0], cam.target[1] - cam.pos[1], cam.target[2] - cam.pos[2]], fl = Math.hypot(...f); f[0] /= fl; f[1] /= fl; f[2] /= fl;
+  const r = [-f[2], 0, f[0]], rl = Math.hypot(...r); r[0] /= rl; r[2] /= rl; const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const P = (x, y, z) => { const p = G.M.tp(b, x, y, z), d = [p[0] - cam.pos[0], p[1] - cam.pos[1], p[2] - cam.pos[2]], zz = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; return [0.5 + (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / zz / t / asp / 2, 0.5 - (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / zz / t / 2, zz]; };
+  const box = (L) => { const xs = L.map(q => q[0]), ys = L.map(q => q[1]); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(v => +v.toFixed(3)); };
+  const door = [[-0.86, 0.56], [-0.86, 2.22], [0.27, 0.56], [0.27, 2.22]].map(q => P(-1.05, q[1], q[0])), T = G.VAN.SIT.table, table = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; table.push(P(T.x + Math.cos(a) * T.r, T.y, T.z + Math.sin(a) * T.r)); }
+  const S0 = G.VAN.SIT.seat, head = []; for (const a of [-1, 1]) for (const c of [-1, 1]) for (const e of [-1, 1]) head.push(P(S0.x + a * 0.28, 1.62 + c * 0.25, S0.z + e * 0.26));
+  const on = (L) => L.every(q => q[2] > 0 && q[0] >= 0 && q[0] <= 1 && q[1] >= 0 && q[1] <= 1), hb = box(head);
+  return { door: box(door), doorOn: on(door), table: box(table), tableOn: on(table), head: hb, headH: +(hb[3] - hb[2]).toFixed(3), headA: +((hb[1] - hb[0]) * (hb[3] - hb[2])).toFixed(3), asp: +asp.toFixed(2), fov: +cam.fov.toFixed(2) }; };
 const sitToasts = () => ev(() => (window.__sitT || []).join('|'));
 await ev(() => { window.__sitT = []; const t0 = G.UI.toast; G.UI.__t0 = t0; G.UI.toast = function (t) { window.__sitT.push(t); return t0.apply(this, arguments); }; });
 const toDoor = () => ev(() => { const C = G.Car, Me = G.Me, c = Math.cos(C.yaw), s = Math.sin(C.yaw); G.UI.close(); Me.mode = 'walk'; Me.sitAt = null; Me.tr = null; Me.x = C.x - 1.45 * c - 0.2 * s; Me.z = C.z + 1.45 * s - 0.2 * c; });
@@ -1468,6 +1478,11 @@ await step('生活区 2（#219）：坐下：只转副驾、桌子放在过道�
     const vis = [...bar.querySelectorAll('button')].filter(b => b.offsetParent !== null).map(b => b.textContent);
     return { modal: G.UI.modal, on: G.Sit.on, inside: G.Cam.inside, vis, sent: G.Away.sent.slice(), prompts: G.UI.prompts.length, rsSit: C.rs && C.rs.sit, cam: [+lx.toFixed(2), +(p[1] - C.rootY).toFixed(2), +lz.toFixed(2)], clock: G.S.clock, me: G.Me.mode }; });
   await shot('80-sit-pc');
+  const fr = await ev((f) => eval(f)(), '(' + sitFrame + ')');
+  expect(fr.doorOn && fr.tableOn && fr.headH <= 0.22 && fr.headA <= 0.045, '电脑坐姿取景：门洞或小桌出画、头太大 ' + JSON.stringify(fr));
+  // 坐着时不弹开车提示（设计评审）：直接调一次开场那句，屏上不该出现
+  const hint = await ev(() => { G.UI.toast('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。'); G.UI.toast('往上推左下角的摇杆出发。'); return [...document.querySelectorAll('#plist .toast')].filter(x => /出发/.test(x.textContent)).length; });
+  expect(hint === 0, '坐着时还弹了开车提示 ' + hint);
   // 不穿模：按 models.js 的坐标验算（车身本地，单位 m）。转椅占地：转轴前后 −0.34..+0.25、左右 ±0.26，扫一圈；小桌是放下后的圆
   const g = await ev(() => { const V = G.VAN.SIT, P = V.seat, T = V.table, rect = (x0, x1, z0, z1) => ({ x0, x1, z0, z1 }), K = rect(0.44, 1.0, -0.65, 0.25), DS = rect(0.19, 0.71, 0.52, 1.11), SH = rect(-1.0, -0.32, -1.28, -0.88);
     const dRect = (x, z, R) => Math.hypot(Math.max(R.x0 - x, 0, x - R.x1), Math.max(R.z0 - z, 0, z - R.z1));
@@ -1543,7 +1558,9 @@ await step('生活区 7（#219）：手机竖屏坐姿：最多 3 个按钮、�
   await m.evaluate(() => { G.UI.close(); G.Me.mode = 'drive'; G.goHome(); const C = G.Car; C.tele = 0; for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.Me.exitVan(); for (let k = 0; k < 200 && G.Me.tr; k++) G.Me.trTick(0.05, { th: 0, st: 0 }); G.S.clock = 16; G.UI.close(); G.rvEnter(); });
   await m.waitForFunction(() => G.UI.modal === 'rv', null, { timeout: 8000 }).catch(() => {});
   await m.evaluate(() => { G.Sit.start(); for (let k = 0; k < 300 && G.Sit.phase; k++) G.Sit.tick(0.05); G.Cam.snap = true; });
-  await m.waitForTimeout(1000);
+  await m.waitForTimeout(2600);   // 开场第二条通知（触屏是「往上推左下角的摇杆出发。」）在出发后 2.6 秒弹，这时已经坐下了
+  const mfr = await m.evaluate((f) => eval(f)(), '(' + sitFrame + ')');
+  const mhint = await m.evaluate(() => [...document.querySelectorAll('#plist .toast')].map(x => x.textContent).filter(t => /摇杆|出发|视角/.test(t)));
   const r = await m.evaluate(() => { const bar = document.getElementById('sitbar'), vis = [...bar.querySelectorAll('button')].filter(b => b.offsetParent !== null), rb = bar.getBoundingClientRect();
     const C = G.Car, b = C.rs.bodyM, cam = G.Cam, proj = (p) => { const f = [cam.target[0] - cam.pos[0], cam.target[1] - cam.pos[1], cam.target[2] - cam.pos[2]], fl = Math.hypot(...f); f[0] /= fl; f[1] /= fl; f[2] /= fl; const u = [-f[0] * f[1], f[0] * f[0] + f[2] * f[2], -f[2] * f[1]], ul = Math.hypot(...u); u[0] /= ul; u[1] /= ul; u[2] /= ul;
       const d = [p[0] - cam.pos[0], p[1] - cam.pos[1], p[2] - cam.pos[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2], y = d[0] * u[0] + d[1] * u[1] + d[2] * u[2], t = Math.tan(cam.fov / 2); return 0.5 - y / z / t / 2; };
@@ -1555,6 +1572,8 @@ await step('生活区 7（#219）：手机竖屏坐姿：最多 3 个按钮、�
   await ctx.close();
   expect(r.on && r.n === 3 && n2 === 3 && !r.over, '手机按钮不是 3 个或溢出 ' + JSON.stringify(r) + ' 夜里 ' + n2);
   expect(r.doorY < 0.5 && r.topY < r.doorY, '门框没在上半屏 ' + JSON.stringify(r));
+  expect(mfr.doorOn && mfr.tableOn && mfr.headH <= 0.22 && mfr.headA <= 0.045, '竖屏坐姿取景：门洞或小桌出画、头太大 ' + JSON.stringify(mfr));
+  expect(mhint.length === 0, '竖屏坐着时弹了开车 / 开场提示 ' + JSON.stringify(mhint));
 });
 
 console.log(steps.join('\n'));
