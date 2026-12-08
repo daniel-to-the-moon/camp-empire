@@ -1539,8 +1539,8 @@ await step('NPC 不站桩（#200）：截图——上午的营地（电脑 / 手
   // 西边一排车位：g2 折叠椅喝咖啡、g1 晾衣服、g3 拎着桶打水回来；镜头站在营地主路上朝西看
   const setup = (mobile) => ev((mobile) => {
     const N = window.__npc, S = G.S, Me = G.Me; N.clear(); G.random = G.rng(31); S.clock = 9.3; N.fill(900);
-    G.Guests.update(0.05); const L = G.Guests.list, by = (id) => L.find(e => e.p.id === id), kinds = { g1: 'laundry', g2: 'chair', g3: 'water', love: 'wash' }; for (const e of L) G.Routines.force(e, kinds[e.p.id]);
-    const g3 = by('g3'); for (let t = 0; t < 90 && !((q => q && ((q.carry === 'bucket' && g3.hx < -6) || q.what === 'pour'))(g3.rt.q[g3.rt.i])); t += 0.1) N.step(0.1); N.step(0.3);
+    G.Guests.update(0.05); const L = G.Guests.list, by = (id) => L.find(e => e.p.id === id), kinds = { g1: 'laundry', g2: 'chair', love: 'wash' };
+    const g3 = by('g3'); G.Routines.force(g3, 'water'); for (let t = 0; t < 90 && !((q => q && ((q.carry === 'bucket' && g3.hx < -6) || q.what === 'pour'))(g3.rt.q[g3.rt.i])); t += 0.1) { const q = g3.rt.q[g3.rt.i]; if (q && q.carry === 'bucket' && !g3.__f) { g3.__f = 1; for (const e of L) if (kinds[e.p.id]) G.Routines.force(e, kinds[e.p.id]); } N.step(0.1); } delete g3.__f; N.step(0.3);   // 拎着桶往回走时才给其他三位排上椅子 / 晾衣 / 洗漱，拍照时正在做
     for (const b of G.UI.bubbles) b.el.remove(); G.UI.bubbles = [];
     Me.mode = 'walk'; Me.x = 0.5; Me.z = mobile ? 4 : 1.5; Me.y = Me.groundY(Me.x, Me.z); Me.yaw = -Math.PI / 2;
     G.Cam.mode = 0; G.Cam.dist = mobile ? 16 : 12; G.Cam.pitch = 0.42; G.Cam.off = 0; G.Cam.yaw = -Math.PI / 2 + (mobile ? 0 : 0.12); G.Cam.snap = true; G.UI.hudT = 0;
