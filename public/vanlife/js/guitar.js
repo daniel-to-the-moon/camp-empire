@@ -192,7 +192,7 @@
     // 抱琴的手：左手按在琴颈上，右手在音孔上方，扫弦时上下一下，分解和弦时轻轻一勾
     pose(t) {
       if (!this.on) return null; const k = this.strumK, sw = Math.sin((1 - k) * Math.PI * 2) * 0.07 * k;
-      return { handL: [0.4, 0.62, 0.32], handR: [-0.04, 0.52 + sw - this.pickK * 0.015, 0.34 + this.pickK * 0.012], headPitch: 0.26 + Math.sin(t * 1.1) * 0.04, headYaw: 0.22, bob: Math.max(0, Math.sin(this.t * Math.PI / STEP / 2)) * 0.008 };
+      return { handL: [0.46, 0.64, 0.36], handR: [-0.06, 0.5 + sw - this.pickK * 0.015, 0.42 + this.pickK * 0.012], headPitch: 0.26 + Math.sin(t * 1.1) * 0.04, headYaw: 0.22, bob: Math.max(0, Math.sin(this.t * Math.PI / STEP / 2)) * 0.008 };
     },
     draw(env) {
       const P = G.Me.mode === 'drive' ? G.Car : G.Me, f = F(); if (Math.hypot(P.x - f.x, P.z - f.z) > 80) return;
@@ -201,8 +201,8 @@
       // 木箱：一只旧苹果箱，侧面两道板缝
       G.R.draw(G.MD.unit, M.chain(M.trans(c.x, gy + 0.21, c.z), M.rotY(0.35), M.scale(0.62, 0.42, 0.44)), { tint: [0.66, 0.47, 0.3] });
       for (const y of [0.14, 0.28]) G.R.draw(G.MD.unit, M.chain(M.trans(c.x, gy + y, c.z), M.rotY(0.35), M.scale(0.64, 0.025, 0.46)), { tint: [0.42, 0.29, 0.18] });
-      if (this.on && G.Me.baseM && G.Me.mode === 'sit') drawGuitar(M.chain(G.Me.baseM, M.trans(-0.02, 0.52, 0.27), M.rotZ(0.25)));
-      else { const s = Math.sin(0.35), co = Math.cos(0.35); drawGuitar(M.chain(M.trans(c.x - s * 0.33, gy + 0.25, c.z - co * 0.33), M.rotY(Math.PI + 0.35), M.rotX(-0.22), M.rotZ(Math.PI / 2))); }
+      if (this.on && G.Me.baseM && G.Me.mode === 'sit') drawGuitar(M.chain(G.Me.baseM, M.trans(0.02, 0.5, 0.33), M.rotZ(0.22)));
+      else { const s = Math.sin(0.35), co = Math.cos(0.35); drawGuitar(M.chain(M.trans(c.x - s * 0.36, gy + 0.39, c.z - co * 0.36), M.rotY(Math.PI + 0.35), M.rotX(-0.22), M.rotZ(Math.PI / 2))); }
     }
   };
 
@@ -215,7 +215,8 @@
     { o: [0.37, 0, 0.03], s: [0.36, 0.052, 0.03], c: NECK }, { o: [0.6, 0, 0.026], s: [0.11, 0.075, 0.026], c: DARK },
     { o: [0.2, 0, 0.056], s: [0.72, 0.03, 0.003], c: STR }
   ];
-  function drawGuitar(m0) { for (const p of GUITAR) G.R.draw(G.MD.unit, M.chain(m0, M.trans(p.o[0], p.o[1], p.o[2]), M.scale(p.s[0], p.s[1], p.s[2])), { tint: p.c }); }
+  const GK = 1.7;   // 设计要求：坐着的远景里也要认得出是吉他，模型整体放大 1.7 倍（原尺寸按真琴比例偏小）
+  function drawGuitar(m0) { m0 = M.chain(m0, M.scale(GK, GK, GK)); for (const p of GUITAR) G.R.draw(G.MD.unit, M.chain(m0, M.trans(p.o[0], p.o[1], p.o[2]), M.scale(p.s[0], p.s[1], p.s[2])), { tint: p.c }); }
 
   // 走路：和 acts.js 的 walkTo 同一套（静态碰撞 + 来访车），再加上你自己的车；3 秒走不近就直接到位
   function walk(e, tx, tz, dt) {
