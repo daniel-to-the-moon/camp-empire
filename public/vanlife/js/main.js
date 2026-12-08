@@ -120,6 +120,7 @@
       if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start') G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
+      if (G.Guitar && G.Guitar.key(k)) return;   // #154：抱着吉他时 1–4 是和弦，不换视角
       if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
       else if (k === 'b') { const p = UI.prompts.find(x => x.k === 'B'); if (p) p.fn(); else G.navShop(); }
       else if (k === 'n') G.cycleNav();
@@ -216,7 +217,7 @@
       if (S.up.awning && Math.abs(C.v) < 0.3) list.push({ k: 'T', t: C.awningOpen ? tt('收起侧边帐', 'Fold the side awning') : tt('支开侧边帐', 'Open the side awning'), fn: () => C.toggleAwning() });
     } else if (Me.mode === 'ride') { G.Ride.ridePrompts(list);   // 坐在别人的副驾上（#178）
     } else if (Me.mode === 'sit') {
-      list.push(Me.sitAt.act ? { k: 'E', t: tt('先走了', 'Head off'), s: tt('先走', 'Go'), fn: () => Me.stand() } : { k: 'E', t: tt('起身', 'Stand up'), s: tt('起身', 'Up'), fn: () => Me.stand() });
+      list.push(Me.sitAt.guitar ? G.Guitar.standPrompt() : Me.sitAt.act ? { k: 'E', t: tt('先走了', 'Head off'), s: tt('先走', 'Go'), fn: () => Me.stand() } : { k: 'E', t: tt('起身', 'Stand up'), s: tt('起身', 'Up'), fn: () => Me.stand() });
       if (Me.sitAt === W.SEAT && G.fireLit()) { if (!S.today.sitfire) G.ev('sitfire'); if (G.isNight()) { G.ev('sit'); if (!S.cards.stars) G.grantCard('stars'); } }
       else if (Me.sitAt.pier) { if (!S.today.sitpier) G.ev('sitpier'); if (!S.today.duskpier && S.clock > 16.8 && S.clock < 19.7) G.ev('duskpier'); }
     } else {
@@ -230,7 +231,7 @@
       const dj = Math.hypot(W.JAR.x - Me.x, W.JAR.z - Me.z); if (dj < 2.8) cand.push([dj - 1, { k: 'E', t: S.pending > 0 ? tt('收取 ', 'Collect ') + S.pending + tt(' 金', ' gold') : tt('看看铁皮罐', 'Check the tin jar'), s: S.pending > 0 ? tt('收取', 'Collect') : tt('罐子', 'Jar'), fn: () => G.collect() }]);
       const dp = Math.hypot(W.PIER_END.x - Me.x, W.PIER_END.z - Me.z); if (dp < 2.2) cand.push([dp, { k: 'E', t: tt('在栈桥边朝西坐下', 'Sit on the pier facing west'), s: tt('坐下', 'Sit'), fn: () => Me.sit(PIER_SEAT || (PIER_SEAT = { x: W.PIER_END.x, z: W.PIER_END.z, yaw: W.PIER.rot, h: -0.28, pier: 1 })) }]);
       const dh = Math.hypot(W.HILL.x - 3.5 - Me.x, W.HILL.z - 1.5 - Me.z); if (dh < 2.6) cand.push([dh, { k: 'E', t: tt('在长椅上朝东坐下', 'Sit on the bench facing east'), s: tt('坐下', 'Sit'), fn: () => Me.sit({ x: W.HILL.x - 3.5, z: W.HILL.z - 1.5, yaw: 2.2, h: 0.47, hill: 1 }) }]);
-      G.actPrompts(cand); G.Gar.prompts(list, cand); G.Ride.walkPrompts(cand, list);
+      G.actPrompts(cand); if (G.Guitar) G.Guitar.prompts(cand); G.Gar.prompts(list, cand); G.Ride.walkPrompts(cand, list);
       if (dv > 14) list.push({ k: 'K', t: tt('钥匙找车', 'Find van'), fn: () => C.fob() });
       cand.sort((a, b) => a[0] - b[0]); if (cand.length) list.unshift(cand[0][1]);
       let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
@@ -322,10 +323,10 @@
     if (live) { G.rvTick(dt / G.GAME_HOUR); G.rvAutoLamp(); }
     if (G.playing) G.rvInsideTick(dt);   // 车厢里（#186）：开门后打开面板、洗澡做饭的几秒演出
     if (G.playing && S.rv.plug && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
-    if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); G.questTick(dt); G.viewTipTick(); interactions(dt); } else G.UI.setPrompts([]);
+    if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); if (G.Guitar) G.Guitar.tick(dt); G.questTick(dt); G.viewTipTick(); interactions(dt); } else G.UI.setPrompts([]);
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
-    drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
+    drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); if (G.Guitar) G.Guitar.draw(env); G.Birds.draw(dt, env);
     let cam = G.Cam.update(dt);
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
     if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）

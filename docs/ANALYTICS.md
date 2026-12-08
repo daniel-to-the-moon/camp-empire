@@ -26,6 +26,8 @@
 | `vl_trip_view` | vanlife：翻开「这趟出门」页（同一趟只记一次） | #208：回来就看 |
 | `vl_souvenir_open` | vanlife：打开纪念盒（每次打开页面只记一次） | #208 |
 | `vl_go_find` | vanlife：行程中点「去找它」 | #208：中途来找（只观察） |
+| `vl_guitar_start` | vanlife：在火塘边抱起吉他开弹（每次坐下弹记一次） | #154：篝火弹吉他有没有人玩 |
+| `vl_guitar_listeners_0` / `_1` / `_2` / `_3plus` | vanlife：弹了 4 秒以上再起身时记一次，按这一场来听过的露营者人数分档（人数写在事件名里，请求体仍只有三项） | #154：有人来听是不是让人愿意多弹 |
 
 **vanlife 托管的 A/B（#208）**：`public/vanlife/js/away.js` 读同一个 `ce.analytics.aid`（不发统计时不新建），按 `FNV-1a("vl208:" + aid)` 的奇偶分组：偶数 A 组（不出门，保持现状），奇数 B 组（出门）。分组不上报，按 `aid` 离线重算即可；没有匿名 ID 时按存档里的种子分。沙盒里 `?away=1` / `?away=0` 强制分组，沙盒不发统计。vanlife 没有自己的「隐私与统计」面板，主游戏面板里关掉统计同样对 vanlife 生效（同一个键）。
 

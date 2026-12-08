@@ -143,7 +143,7 @@
   /* ---------- 对外 ---------- */
   const Away = G.Away = {
     sent: [], ret: null, found: null, viewed: {}, boxOpened: false,
-    plan, spot, bucket, st,
+    plan, spot, bucket, st, send,   // send：guitar.js（#154）也走这一个口子发统计
     // A/B：按匿名 ID 哈希（加盐 vl208）分两半，奇数是 B 组（出门）。没有匿名 ID 时按存档种子分。沙盒 ?away=1 / ?away=0 强制
     group() {
       if (G.SANDBOX && (q0.get('away') === '1' || q0.get('away') === '0')) return q0.get('away') === '1' ? 'B' : 'A';

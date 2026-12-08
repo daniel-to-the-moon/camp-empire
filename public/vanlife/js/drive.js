@@ -376,7 +376,7 @@
         base = M.chain(M.trans(h.x, h.y, h.z), M.rotY(h.yaw));
       } else if (this.mode === 'sit') {
         pose = { legL: -1.35, legR: -1.35, headYaw: Math.sin(this.t * 0.5) * 0.35, headPitch: -0.12 + Math.sin(this.t * 0.8) * 0.05, bob: Math.sin(this.t * 1.6) * 0.008, blink: this.blink > 0, handL: [0.2, 0.42, 0.28], handR: [-0.2, 0.42, 0.28] };
-        const ap = this.sitAt.act && G.actPlayerPose(); if (ap) Object.assign(pose, ap);   // 一起做事时的动作（acts.js）
+        const ap = (this.sitAt.act && G.actPlayerPose()) || (this.sitAt.guitar && G.Guitar && G.Guitar.pose(this.t)); if (ap) Object.assign(pose, ap);   // 一起做事时的动作（acts.js）、抱着吉他（guitar.js，#154）
         base = M.chain(M.trans(this.x, y + (ap && ap.h != null ? ap.h : this.sitAt.h != null ? this.sitAt.h : 0.3), this.z), M.rotY(this.yaw));
       } else {
         const mv = this.sp > 0.1, w = mv ? Math.sin(this.walkT) : 0, c2 = mv ? Math.cos(this.walkT) : 0, k = clamp(this.sp / 3.4, 0, 2.2), kk = Math.min(k, 1.5), run = this.running || 0;
