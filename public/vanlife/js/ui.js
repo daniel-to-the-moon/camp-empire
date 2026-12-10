@@ -66,7 +66,7 @@
       mk(tt('山口修车厂', 'Hillfoot Garage'), () => G.Gar.tagPos(), 70);
       mk(tt('铁皮罐', 'Tin jar'), () => [W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.2, W.JAR.z], 22);
       mk(tt('火塘', 'Fire pit'), () => [W.FIRE.x, W.FIRE.y + 1.9, W.FIRE.z], 30);
-      mk(tt('你的家位', 'Your home pitch'), () => [W.pitches[0].x + 4.3, W.h(9, 6) + 2.2, W.pitches[0].z + 1.6], 34);
+      mk(tt('你的家位', 'Your home pitch'), () => G.Away && G.Away.out() ? G.Away.pitchPos() : [W.pitches[0].x + 4.3, W.h(9, 6) + 2.2, W.pitches[0].z + 1.6], 34); this.homeTag = this.tags[this.tags.length - 1];   // v0.10 打磨（#218）：房车出门时，标签挪到空车位正上方（away.js 改字）
       for (let i = 0; i < 4; i++) { mk(tt('想一起做点什么', 'Fancy doing something together?'), () => { const e = G.Guests.list[i]; return e && e.st === 'parked' && e.invite && !e.act && !(e.inviteCool > 0) && e.cx != null ? [e.cx, (e.cyy || 0) + 2.2, e.cz] : null; }, 30);
         const t = this.tags[this.tags.length - 1]; t.edge = 1; t.base = t.el.textContent; }   // #187：邀请的人不在画面里（背后、被镜头切掉）时，标签钉在屏幕边上指过去
       // v0.9（#203）：接了邀请后要站过去的发光处也挂一枚标签；光点在镜头外时同样钉在屏幕边上、带箭头
@@ -223,8 +223,18 @@
     },
     update(dt, env) {
       const S = G.S, C = G.Car, R = G.R, driving = G.Me.mode === 'drive';
-      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]), vh = innerHeight, m = 60; if (s && s[2] < 80 && s[0] > -m && s[0] < innerWidth + m && s[1] > -m && s[1] < vh + m) {   // #200：在镜头外、或离镜头太远的人说的话不显示（以前会被收到屏幕边上） b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.el.style.left = (hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]) + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
- b.el.style.top = (s[1] - 8) + 'px'; } else b.el.style.display = 'none'; return true; });
+      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]), vh = innerHeight, m = 60;
+        // #200：在镜头外、或离镜头太远的人说的话不显示（以前会被收到屏幕边上）
+        if (s && s[2] < 80 && s[0] > -m && s[0] < innerWidth + m && s[1] > -m && s[1] < vh + m) { b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.x = hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]; b.el.style.left = b.x + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
+ b.hw = hw; b.y = s[1] - 8; b.on = true; b.el.style.top = b.y + 'px'; } else { b.on = false; b.el.style.display = 'none'; } return true; });
+      // v0.10 打磨（#218）：气泡、标签不互相压着。同一处接连说两句时，新的一句留在原位，旧的往上让一行；普通标签碰到气泡、通知栏或别的标签就先不显示
+      const rects = [], hitR = (r) => rects.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+      for (let i = this.bubbles.length - 1; i >= 0; i--) { const b = this.bubbles[i]; if (!b.on) continue; const h = b.el.offsetHeight || 30; let y = b.y, r;
+        let k = 0; for (; k < 2; k++) { r = [b.x - b.hw, y - h, b.x + b.hw, y]; const q = rects.find(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]); if (!q) break; y = q[1] - 3; }
+        if (k > 1) { b.el.style.display = 'none'; continue; }   // 最多叠两行：再早的话先收起来，不摞成一串
+        if (y !== b.y) b.el.style.top = y + 'px'; rects.push([b.x - b.hw, y - h, b.x + b.hw, y]); }
+      { const tw = $('toasts'); if (tw.classList.contains('has')) { const q = $('plist').getBoundingClientRect(); if (q.height > 4) rects.push([q.left, q.top, q.right, q.bottom]); } }
+      const plain = [];
       const P = driving ? C : G.Me;
       const pinN = [0, 0];   // 左右两边各钉了几枚邀请标签：往下错开，不叠在一起
       for (const t of this.tags) { const p = this.modal ? null : t.fn(); let show = false; if (p && Math.hypot(p[0] - P.x, p[2] - P.z) < t.r) { const s = R.project(p[0], p[1], p[2]);
@@ -236,7 +246,9 @@
               let left; if (s) left = s[0] < cw / 2; else { const m = R.project(2 * P.x - p[0], p[1], 2 * P.z - p[2]); left = m ? m[0] > cw / 2 : false; }   // 在背后：拿它关于玩家的对称点判断左右
               txt = left ? '← ' + t.base : t.base + ' →'; t.el.style.left = (left ? 120 : cw - 120) + 'px'; t.el.style.top = Math.round(ch * 0.44 + 26 * pinN[left ? 0 : 1]++) + 'px'; show = true; }
             if (t.txt !== txt) { t.txt = txt; t.el.textContent = txt; } t.off = show && !on;
-          } else if (s && s[0] > 0 && s[1] > 40) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; show = true; } } t.el.style.display = show ? '' : 'none'; }
+            if (show) { const x = parseFloat(t.el.style.left), y = parseFloat(t.el.style.top); rects.push([x - 70, y - 24, x + 70, y + 2]); }
+          } else if (s && s[0] > 0 && s[1] > 40) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; t.sx = s[0]; t.sy = s[1]; plain.push(t); show = true; } } t.el.style.display = show ? '' : 'none'; }
+      for (const t of plain) { const w = (t.w || (t.w = t.el.offsetWidth) || 90) / 2 + 3, r = [t.sx - w, t.sy - 23, t.sx + w, t.sy + 2]; if (hitR(r)) t.el.style.display = 'none'; else rects.push(r); }
       const cl = (id, on) => { const e = $(id); if (e._on !== on) { e._on = on; e.classList.toggle('on', on); } };
       cl('sigL', driving && C.sigL && C.blinkOn); cl('sigR', driving && C.sigR && C.blinkOn); cl('iBrake', driving && C.braking); cl('iLamp', C.headOn); cl('iBoost', driving && C.boost > 0.3);
       this.hudT -= dt; this.miniT -= dt;
@@ -408,7 +420,7 @@
           tt('<h3>搭车与拼车</h3><p>露营者有时会开车去镜湖或旧镇转转。步行时朝开着的观光车按 F 招手，它会靠边打双闪等你；走到副驾门边按 E 坐上去，V 换副驾视角。到了可以下车走走，走之前它会按喇叭；没赶上也没关系，走远了随时按 R 搭便车回到自己的车门边。搭车不花钱。</p><p>有时露营者会走到路边举手，想搭你的车。把车停到 TA 身边 9 米内停稳，就算答应；开走就是婉拒，没有任何损失。送到景点停稳后，车费直接进金币：8 金起步，每 10 米加 1 金，单程最多 30 金；回程再捎一次再付一次。</p>', '<h3>Hitching and carpooling</h3><p>Campers sometimes drive out to Mirror Lake or Old Town for a look. On foot, press F to wave at a touring van on the move: it pulls over with its hazard lights on and waits. Walk to the passenger door and press E to ride along; V switches to the passenger view. You can get out and stroll at the stop, and the van honks before it leaves. If you miss it, press R any time you are far from your van to hitch a ride back to its door. Riding along is free.</p><p>Sometimes a camper walks to the roadside and raises a hand for a lift in your van. Stop within 9 m of them to say yes; drive on to decline, at no cost. Once you stop at the sight the fare goes straight into your gold: 8 gold to start, plus 1 per 10 m, at most 30 one way. Bring them back as well and they pay again.</p>') +
           tt('<h3>人车比例</h3><dl class="kv"><dt>人</dt><dd>高 1.4 米，头 0.56 米，约 2.5 头身的方块 Q 版。</dd><dt>车</dt><dd>长 5.6 × 宽 2.1 × 高 2.5 / 2.8 / 3.05 米，轴距 3.4 米，轮径 0.76 米。</dd><dt>关系</dt><dd>人高 : 车长 = 1 : 4，人高 : 车高 ≈ 1 : 2。</dd></dl>', '<h3>Scale of person and van</h3><dl class="kv"><dt>Person</dt><dd>1.4 m tall with a 0.56 m head: a blocky chibi figure about 2.5 heads tall.</dd><dt>Van</dt><dd>5.6 long × 2.1 wide × 2.5 / 2.8 / 3.05 m high, 3.4 m wheelbase, 0.76 m wheels.</dd><dt>Ratio</dt><dd>Person height : van length = 1 : 4, person height : van height ≈ 1 : 2.</dd></dl>') +
           tt('<h3>来自 camp-empire 讨论的做法</h3><p>开局 1000 金、侧边帐 800 金、停靠费 10 金/小时、单次 12 小时封顶、待收取上限 1300 金、7 日连登梯度、爱心车位只计公益时长、邀请与收据取代贴条和没收、技能卡规则表、放心离开和期待再见的回访。</p>', '<h3>Ideas taken from the camp-empire discussions</h3><p>1000 starting gold, an 800-gold side awning, a parking fee of 10 gold/hour capped at 12 hours per stay, a 1300-gold cap on uncollected fees, a 7-day return ladder, a kindness pitch that only counts goodwill hours, invitations and receipts instead of tickets and confiscation, a skill-card rule table, and return visits built on leaving at ease and looking forward to coming back.</p>') +
-          tt('<h3>还没做的</h3><p>真人好友代客停靠与双方收据、托管中的自己继续旅行并带回见闻、天气与「雨天搭帐」、更远的山路。</p><p class="note">所有数值都是提案值，等试玩后再定。山谷里 1 小时等于现实 20 秒；打开面板时时间会停。</p>', '<h3>Not built yet</h3><p>Real friends parking as guests with receipts on both sides, a hosted self that keeps travelling and brings back stories, weather and the “Rain shelter” card, and mountain roads farther out.</p><p class="note">All numbers are proposals, to be settled after playtests. One hour in the valley is 20 real seconds; time stops while a panel is open.</p>') + this.verLine();
+          tt('<h3>还没做的</h3><p>真人好友代客停靠与双方收据、天气与「雨天搭帐」、更远的山路。你不在的时候房车自己出门已经有了第一步（一趟去一两处，带回一样纪念品和一张明信片，见路书「画册」页最上面）；出门时自己遇到更多事、带回更长的见闻还没做。</p><p class="note">所有数值都是提案值，等试玩后再定。山谷里 1 小时等于现实 20 秒；打开面板时时间会停。</p>', '<h3>Not built yet</h3><p>Real friends parking as guests with receipts on both sides, weather and the “Rain shelter” card, and mountain roads farther out. The van going out by itself while you are away has its first step (one or two stops per trip, one keepsake and one postcard brought back; see the top of the logbook’s Album page); meeting more along the way and bringing back longer stories is not built yet.</p><p class="note">All numbers are proposals, to be settled after playtests. One hour in the valley is 20 real seconds; time stops while a panel is open.</p>') + this.verLine();
       }
       h += '</div>';
       this.open('book', h); $('xClose').onclick = () => this.close();
