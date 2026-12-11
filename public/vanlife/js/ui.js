@@ -223,7 +223,9 @@
     },
     update(dt, env) {
       const S = G.S, C = G.Car, R = G.R, driving = G.Me.mode === 'drive';
-      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]); if (s) { b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.x = hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]; b.el.style.left = b.x + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
+      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]), vh = innerHeight, m = 60;
+        // #200：在镜头外、或离镜头太远的人说的话不显示（以前会被收到屏幕边上）
+        if (s && s[2] < 80 && s[0] > -m && s[0] < innerWidth + m && s[1] > -m && s[1] < vh + m) { b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.x = hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]; b.el.style.left = b.x + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
  b.hw = hw; b.y = s[1] - 8; b.on = true; b.el.style.top = b.y + 'px'; } else { b.on = false; b.el.style.display = 'none'; } return true; });
       // v0.10 打磨（#218）：气泡、标签不互相压着。同一处接连说两句时，新的一句留在原位，旧的往上让一行；普通标签碰到气泡、通知栏或别的标签就先不显示
       const rects = [], hitR = (r) => rects.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);

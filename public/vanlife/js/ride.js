@@ -202,6 +202,7 @@
       if (this.b || !e || e.st !== 'parked' || e.act || !e.g || G.Me.mode === 'ride') return false;
       if (!id) { const dusk = G.S.clock > 16.8 && G.S.clock < 19.7; id = rnd() < (dusk ? 0.75 : 0.5) ? 'lake' : 'town'; }
       if (!G.SIGHTS[id]) return false;
+      G.Routines.release(e);   // #200：人在湖边钓鱼或在车里时，先回到车边再来问
       const cp = G.Guests.charPos(e);
       const b = this.b = e.rb = { e, s: id, ph: 'ask', leg: 1, t: 0, grace: 0, hint: '', hintT: 0, stop: 0, out: 0, sayT: 0, hand: 0, spot: [e.p.side * 3.8, cp[1]], said: {}, paid: 0 };
       e.hx = e.cx != null ? e.cx : cp[0]; e.hz = e.cz != null ? e.cz : cp[1]; e.hyaw = e.cy || 0; e.walkT = 0; e.wBest = null; e.asked = true; e.toured = true; e.invite = null;
@@ -343,7 +344,7 @@
       if (this.askT <= 0) {
         this.askT = 8; const P = Me.mode === 'drive' ? G.Car : Me;
         if (this.auto && !this.b && !this.a && this.cool <= 0 && !G.Act && !G.isNight() && !G.quest() && Me.mode !== 'ride' && W.inCamp(P.x, P.z))
-          for (const g of list) if (g.st === 'parked' && g.g && !g.act && !g.invite && !g.asked && g.t > 240 && g.cx != null) { g.asked = true; if (rnd() < 0.4 && this.ask(g)) break; }
+          for (const g of list) if (g.st === 'parked' && g.g && !g.act && !g.invite && !g.asked && g.t > 240 && g.cx != null && G.Routines.askable(g)) { g.asked = true; if (rnd() < 0.4 && this.ask(g)) break; }
       }
       this.tickB(dt);
     }
