@@ -39,6 +39,14 @@
   // 车厢里的机位：站在厨台前（+x），朝中门、略往车尾看
   // 竖屏（手机）：面板占下半屏，机位退到厨台上方、正对门洞，门顶的表落在上半屏
   VAN.INSIDE = { pos: [0.5, 1.8, 0.42], tgt: [-1.05, 1.86, -0.62], fov: 1.2, tall: { pos: [0.86, 1.78, -0.1], tgt: [-1.05, 1.5, -0.38], fov: 1.5 } };
+  /* 生活区（#219 第 1 步）：副驾转椅中心、单腿小圆桌（放下时立在过道、副驾膝前；收起时竖着贴在厨台朝过道那一面）、坐姿第三人称机位。
+     坐着时副驾转 180° 面朝车尾（−z），右手边是厨台和小圆桌，中门在左前方约 30°。
+     第三人称机位：贴着厨台一侧（+x 墙）、厨台后沿上方，朝中门看、略偏车头——中门整个门洞在画面中间偏右，坐在转椅上、头朝中门的自己和桌上的杯子在左边。
+     （首版放在主驾座椅上方、从背后看，离头只有 0.7 m，Q 版大头占了半屏、挡住门；第二版在右后角但离得还近。现在离头约 2.2 m，头高不到画面的 1/5，
+     机位不越过淋浴间前沿 z −0.88，门洞后沿不被淋浴间挡住。）竖屏同一位置、更高、视角更广、往下看：门洞在上半屏，小桌在中间偏左。
+     坐标都是车身本地，三种车身相同。 */
+  VAN.SIT = { seat: { x: -0.45, z: 0.86 }, table: { x: -0.15, y: 1.18, z: 0.35, r: 0.225 }, stow: { x: 0.415, y: 1.0, z: -0.2 }, floor: 0.56,
+    cam: { pos: [0.9, 2.2, -0.9], tgt: [-0.9, 1.4, 0.1], fov: 1.45 }, tall: { pos: [0.92, 2.25, -0.9], tgt: [-0.9, 1.0, 0.15], fov: 1.95 } };
   const GAUGE = VAN.GAUGE = { x: -0.968, y: 2.315, z: -0.3, h: 0.16, l: 0.62 };
   function slideParts(P, F, GL) {
     const S = VAN.SILL, hw = 1.05, z0 = SLIDE.z0, z1 = SLIDE.z1, zc = (z0 + z1) / 2, zl = z1 - z0;
@@ -113,14 +121,14 @@
     const MY = Math.min(T - 0.17, 2.24); F.box(0, (T + MY) / 2, 1.39, 0.04, T - MY, 0.04, dark); F.box(0, MY, 1.36, 0.38, 0.12, 0.05, dark); F.box(0, MY, 1.334, 0.34, 0.09, 0.005, hex('#2a3036'));
     for (const s of [-1, 1]) F.box(s * 0.7 - 0.05, 1.33, 1.53, 0.18, 0.07, 0.03, dark);
     F.m = M.seg([0.45, 1.32, 1.38], [0.45, 1.14, 1.7], 0.07, 0.07); F.box(0, 0, 0, 1, 1, 1, dark); F.m = null; // 转向柱接仪表台
-    for (const sx of [0.45, -0.45]) {
+    for (const sx of [0.45]) {   // 主驾座椅并进车身；副驾是转椅（#219），单独一份网格 MD.pseat，在 drawVan 里按转角画
       F.box(sx, 0.66, 0.85, 0.42, 0.2, 0.42, dark); F.box(sx, 0.84, 0.86, 0.52, 0.16, 0.5, seat);
       F.box(sx, 1.2, 0.58, 0.46, 0.6, 0.12, seat, { m: M.rotX(-0.1) }); F.box(sx, 1.58, 0.53, 0.26, 0.15, 0.09, G.mul3(seat, 0.9));
     }
     // 小厨台在中门对面（驾驶侧 +x），让出中门进出的过道（#186）
     F.box(0.72, 0.95, -0.2, 0.56, 0.78, 0.9, cream); F.box(0.72, 1.36, -0.2, 0.6, 0.05, 0.94, wood);                       // 小厨台
     F.box(0.6, 1.39, 0.08, 0.26, 0.02, 0.22, hex('#9aa3ab')); F.box(0.82, 1.46, 0.05, 0.03, 0.18, 0.03, greyL);            // 水槽、龙头
-    F.box(0.74, 1.46, -0.42, 0.16, 0.16, 0.16, hex('#d2523c')); F.box(0.62, 1.42, -0.2, 0.12, 0.08, 0.12, hex('#7fb069')); F.box(0.62, 1.49, -0.2, 0.2, 0.06, 0.2, hex('#9cc36b'));
+    // 台面上的锅和菜（#219）：拆成 MD.counter 单独画，坐在转椅上时收起来，免得挤在坐姿画面的前景里
     // 小淋浴间：中门后沿，帘子朝过道（#186）
     F.box(-0.66, 1.38, -1.08, 0.68, 1.64, 0.4, creamD); F.box(-0.31, 1.44, -1.08, 0.02, 1.36, 0.34, hex('#7fb8b4'));
     F.box(-0.31, 2.14, -1.08, 0.04, 0.03, 0.4, greyL); F.box(-0.6, 2.06, -0.87, 0.12, 0.05, 0.03, greyL);                  // 帘杆、花洒
@@ -143,6 +151,14 @@
     // 四种车身：都关着 / 挖掉驾驶舱门 / 挖掉中门 / 都挖掉，开哪扇就换哪份，关着时不多花绘制次数
     MD.vans = VAN.VARIANTS.map(v => { const m = buildVan(v.H, true, true); m.cut = buildVan(v.H, false, true); m.cutS = buildVan(v.H, true, false); m.cutAll = buildVan(v.H, false, false); return m; });
     MD.slide = buildSlide();
+    g = new Geo(); g.box(0.74, 1.46, -0.42, 0.16, 0.16, 0.16, hex('#d2523c')); g.box(0.62, 1.42, -0.2, 0.12, 0.08, 0.12, hex('#7fb069')); g.box(0.62, 1.49, -0.2, 0.2, 0.06, 0.2, hex('#9cc36b')); MD.counter = g.build();
+    // 副驾转椅（#219）：原点在转轴（车身本地 x −0.45、z 0.86 的地板高度 0），各件和原来并在车身里时一样
+    g = new Geo(); g.box(0, 0.66, -0.01, 0.42, 0.2, 0.42, dark); g.box(0, 0.84, 0, 0.52, 0.16, 0.5, seat);
+    g.box(0, 1.2, -0.28, 0.46, 0.6, 0.12, seat, { m: M.rotX(-0.1) }); g.box(0, 1.58, -0.33, 0.26, 0.15, 0.09, G.mul3(seat, 0.9)); MD.pseat = g.build();
+    // 单腿小圆桌的桌面（原点在桌面中心，直径约 0.45 m）；桌腿在 drawVan 里按放下的程度画
+    g = new Geo(); g.cyl(0, -0.018, 0, VAN.SIT.table.r, VAN.SIT.table.r, 0.036, 18, wood, { cap: hex('#d8ab78') }); g.cyl(0, -0.04, 0, 0.05, 0.05, 0.012, 8, greyL); MD.table = g.build();
+    // 茶杯（原点在杯底）：杯身、把手、茶面
+    g = new Geo(); g.cyl(0, 0.04, 0, 0.032, 0.038, 0.08, 10, cream); g.box(0.045, 0.045, 0, 0.012, 0.045, 0.012, cream); g.cyl(0, 0.079, 0, 0.033, 0.033, 0.004, 10, hex('#b8782e')); MD.cup = g.build();
     MD.doors = [buildDoor(1), buildDoor(-1)];   // [驾驶侧(+x), 副驾侧(-x)]
     // 车轮（轴沿 X）
     g = new Geo(); g.cyl(0, 0, 0, VAN.R, VAN.R, 0.26, 14, hex('#2e2b32'), { axis: 'x', cap: hex('#3b3840') });
@@ -272,6 +288,16 @@
     if (sk > 0.001) {   // 中门：先往外让，再顺着车身往后滑
       const D = MD.slide, e = 1 - (1 - sk) * (1 - sk), m = M.chain(body, M.trans(-VAN.SLIDE.out * Math.min(1, e * 4), 0, -VAN.SLIDE.back * e));
       R.draw(D.paint, m, { tint: v.paint }); R.draw(D.fixed, m, { emitMul: emit }); R.draw(D.glass, m, { pass: 'a', alpha: ga, shadow: false });
+    }
+    // 副驾转椅（#219）：所有车都画（它不再并进车身网格）；玩家的车带 v.sit = { sw 转椅 0..1, tb 小桌 0..1 }，别的车转角 0、不画小桌
+    const SI = v.sit, ST = VAN.SIT;
+    R.draw(MD.pseat, M.chain(body, M.trans(ST.seat.x, 0, ST.seat.z), M.rotY(SI ? SI.sw * Math.PI : 0)), { emitMul: emit });
+    if (!(SI && SI.hide)) R.draw(MD.counter, body, { emitMul: emit });   // 台面上的锅和菜；坐着时（v.sit.hide）收起来
+    if (SI) {   // 小桌：收起时竖着贴在厨台侧面；放下时转平、挪到过道，桌腿最后伸到地板
+      const k = G.smooth(0, 1, SI.tb), T0 = ST.stow, T1 = ST.table, tp = [G.lerp(T0.x, T1.x, k), G.lerp(T0.y, T1.y, k), G.lerp(T0.z, T1.z, k)];
+      R.draw(MD.table, M.chain(body, M.trans(tp[0], tp[1], tp[2]), M.rotZ((1 - k) * Math.PI / 2)), { emitMul: emit });
+      const lg = G.clamp((SI.tb - 0.6) / 0.4, 0, 1); if (lg > 0) R.draw(MD.unit, M.chain(body, M.seg([tp[0], tp[1] - 0.04, tp[2]], [tp[0], tp[1] - 0.04 - (tp[1] - 0.04 - ST.floor) * lg, tp[2]], 0.045, 0.045)), { tint: [0.77, 0.78, 0.8], emitMul: emit });
+      if (lg >= 1) R.draw(MD.unit, M.chain(body, M.trans(tp[0], ST.floor + 0.01, tp[2]), M.scale(0.26, 0.02, 0.26)), { tint: [0.55, 0.56, 0.6], emitMul: emit });
     }
     // 中门顶的水电仪表盘：门开着或人在车里时才画读数（三根发光条），平时只是一块深色底板
     if (v.gauge) {

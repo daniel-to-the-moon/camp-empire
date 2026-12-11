@@ -26,16 +26,28 @@
   }
   G.begin = function () {
     G.A.init(); const S = G.S, first = !S.started; S.started = true; G.playing = true; document.body.classList.remove('pre'); G.UI.close(); G.Cam.snap = true; G.Cam.reset();
-    const gift = G.dailyGift();
+    const scene = !!(G.Scene && G.Scene.status === 'loading');   // v0.10：场景链接正在摆（scene.js apply 调的 begin，或场景还没读完就点了「出发」）：金币由场景定，不发见面礼、不弹那条通知
+    const gift = scene ? null : G.dailyGift();
     if (first) {
       G.note('moment', 'start', { paint: S.paint, variant: S.variant }); setTimeout(() => G.takePhoto('phFirst'), 1500);
-      G.UI.toast(tt('欢迎来到暮色山谷。第一天的见面礼：', 'Welcome to Dusk Valley. Your day-one welcome gift: ') + (gift ? gift.gold : 30) + tt(' 金。', ' gold.'), 'good'); setTimeout(() => G.UI.toast(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.')), 2600);
+      if (!scene) G.UI.toast(tt('欢迎来到暮色山谷。第一天的见面礼：', 'Welcome to Dusk Valley. Your day-one welcome gift: ') + (gift ? gift.gold : 30) + tt(' 金。', ' gold.'), 'good');
+      // v0.10（#211）：触屏开场只留第一句；「视角」那句等第一次开出去再停下时说（viewTip）。键盘版不变
+      (S.ui = S.ui || {}).viewTip = 1;
+      if (!scene) setTimeout(() => G.UI.toast(kb(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.'), tt('往上推左下角的摇杆出发。', 'Push the stick at the bottom left upward to set off.'))), 2600);   // v0.9（#203）：触屏上不教键盘
     } else if (gift || (comeBackSum && comeBackSum.minutes > 3)) {
       // 回访：先拍一张“回来时的营地”，再翻开日历
       const sum = comeBackSum; comeBackSum = null; G.UI.openReturn(sum, gift, null);
       G.snapReq = (cv) => { try { const c = document.createElement('canvas'); c.width = 420; c.height = 300; const x = c.getContext('2d'), ar = 420 / 300; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 420, 300); G.UI.setMemoryPhoto(c.toDataURL('image/jpeg', 0.82)); } catch (e) { /* 拍不了就不放照片 */ } };
     }
     G.UI.dirty = true; G.save();
+  };
+  // v0.10（#211）：触屏新档第一次开出去再停下时，提示一次怎么看车、怎么换视角。viewTip：1 = 等开动，2 = 开动过、等停下；说完就删。老存档没有这个字段，不会补弹
+  G.viewTipTick = function () {
+    const ui = G.S.ui, C = G.Car; if (!ui || !ui.viewTip || G.Me.mode !== 'drive') return;
+    if (ui.viewTip === 1) { if (Math.abs(C.v) > 2) ui.viewTip = 2; return; }
+    if (Math.abs(C.v) > 0.3) return;
+    delete ui.viewTip;
+    if (G.touchUI()) G.UI.toast(tt('拖动画面可以绕着车看；右上角的「视角」（窄屏在「⋯」里）换到座舱视角。', 'Drag to look around the van; “View” at the top right (under “⋯” on narrow screens) switches to the cockpit view.'));
   };
   G.goHome = function () {
     if (!G.playing) return; const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Car.tele = 8; G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast(tt('回到家位了。', 'Back at the home pitch.')); G.A.play('pop');
@@ -53,10 +65,13 @@
        每次从新档开始，只写沙盒键，不碰正式存档；HUD 上有「沙盒」标记。auto=1 跳过开场面板。
        控制台：Vanilo.goto('lake') 直接到达 / Vanilo.time(6) / Vanilo.view('first') / Vanilo.skipGuide()
      正式存档：Vanilo.places() 和 Vanilo.state() 只读；Vanilo.goto('lake') 只把导航标到那儿，不传送；time 和 skipGuide 不生效。 */
-  G.PLACES = () => { const W = G.W, hp = W.pitches[0], st = (id) => W.STAMPS.find(s => s.id === id); return {
+  // #207 的云岭垭口、沙湾（#208 主设计师定：也进 G.PLACES）：停在离印章亭最近的那段新路上，车头顺着路
+  const roadAt = (W, id, ri) => { const s = W.STAMPS.find(s => s.id === id), r = W.roads[ri]; let i = 0, d = 1e9; r.forEach((p, k) => { const e = Math.hypot(p[0] - s.x, p[1] - s.z); if (e < d) { d = e; i = k; } }); const a = r[Math.max(0, i - 1)], b = r[Math.min(r.length - 1, i + 1)]; return [r[i][0], r[i][1], Math.atan2(b[0] - a[0], b[1] - a[1])]; };
+  G.PLACES = () => { const W = G.W, hp = W.pitches[0], st = (id) => W.STAMPS.find(s => s.id === id), pa = roadAt(W, 'pass', W.NR1), du = roadAt(W, 'dunes', W.NR1 + 2); return {
     home: { x: hp.x, z: hp.z, yaw: hp.yaw, name: tt('家位', 'Home pitch') }, shop: { x: 78, z: -65.5, yaw: Math.PI, name: tt('旧镇补给站', 'Old Town Supply') }, gate: { x: 0, z: -38, yaw: 0, name: tt('营地大门', 'Camp gate') },
     lake: { x: st('lake').x + 4, z: st('lake').z - 3, yaw: -1.9, name: tt('镜湖', 'Mirror Lake') }, hill: { x: W.HILL.x + 2, z: W.HILL.z + 2, yaw: Math.PI / 2, name: tt('日出坡', 'Sunrise Hill') },
     woods: { x: W.WOODS.x, z: W.WOODS.z - 4, yaw: 0, name: tt('松林空地', 'Pine Clearing') }, mill: { x: W.MILL.x - 5, z: W.MILL.z - 3, yaw: 0.6, name: tt('麦田风车', 'Wheatfield Windmill') }, ford: { x: W.FORD.x - 8, z: W.FORD.z - 13, yaw: 0.55, name: tt('浅滩', 'The Ford') },
+    pass: { x: pa[0], z: pa[1], yaw: pa[2], name: tt('云岭垭口', 'Cloud Ridge Pass') }, dunes: { x: du[0], z: du[1], yaw: du[2], name: tt('沙湾', 'Sand Cove') },
     garage: { x: W.GAR.x + 11.5, z: W.GAR.z, yaw: -Math.PI / 2, name: tt('山口修车厂', 'Hillfoot Garage') }, garagein: { x: W.GAR.x + 3.5, z: W.GAR.z + 0.5, yaw: -Math.PI / 2, name: tt('修车厂车间里', 'Inside the garage'), foot: true },
     fire: { x: W.FIRE.x + 2.4, z: W.FIRE.z - 2.4, yaw: -0.8, name: tt('火塘', 'Fire pit'), foot: true }, jar: { x: W.JAR.x + 1.4, z: W.JAR.z, yaw: -1.57, name: tt('铁皮罐', 'Tin jar'), foot: true } }; };
   G.goto = function (id) {
@@ -89,6 +104,7 @@
     if (!G.playing) return;
     if (q.get('skip') === '1') G.endGuide(true); if (q.get('time') != null) window.Vanilo.time(q.get('time'));
     if (q.get('goto')) G.goto(q.get('goto')); if (q.get('view')) window.Vanilo.view(q.get('view'));
+    if (G.Away) G.Away.urlHook(q);   // #208：&gone=3 假装离开 3 小时再回来（&away=1 / 0 指定分组）
   }
   /* ---------- 输入 ---------- */
   function bindInput(cv) {
@@ -101,9 +117,10 @@
       if (UI.wheel && !UI.modal && (k === 'Tab' || k === 'Enter' || k === ' ')) { e.preventDefault(); UI.wheelKey(k, e.shiftKey); return; }
       if (UI.wheel) { const n = +k; if (n >= 1 && n <= G.EMOTES.length) G.Me.emote(G.EMOTES[n - 1].k); UI.closeWheel(); if (n >= 1 || k === 'Escape' || k === 'f') return; }
       if (keys.f && /^[1-9]$/.test(k) && +k <= G.EMOTES.length && !UI.modal && G.playing && G.Me.mode !== 'drive') { fHeld = false; clearTimeout(fTimer); G.Me.emote(G.EMOTES[+k - 1].k); UI.closeWheel(); return; }   // F+数字：直接做表情，松开 F 不再招手
-      if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start') G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); return; }
+      if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start') G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
+      if (G.Guitar && G.Guitar.key(k)) return;   // #154：抱着吉他时 1–4 是和弦，不换视角
       if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
       else if (k === 'b') { const p = UI.prompts.find(x => x.k === 'B'); if (p) p.fn(); else G.navShop(); }
       else if (k === 'n') G.cycleNav();
@@ -113,9 +130,9 @@
       else if (k === 'l') G.Car.cycleLights();
       else if (k === 't') { if (driving) G.Car.toggleAwning(); else UI.toast(tt('回车上再支帐子。', 'Get back in the van to open the awning.')); }
       else if (k === 'v') G.Cam.cycle();
-      else if (k === 'r') { if (driving) G.Dash.togglePip(); else { const p = UI.prompts.find(x => x.k === 'R'); if (p) p.fn(); } }   // 步行：R 搭便车回到车边（#178）
+      else if (k === 'r') { const p = UI.prompts.find(x => x.k === 'R'); if (p) p.fn(); else if (driving) G.Dash.togglePip(); }   // 步行：R 搭便车回到车边（#178）
       else if (k === 'c') { G.Cam.reset(); G.Cam.yaw = G.Car.yaw; }
-      else if (k === '1') { G.Cam.mode = 1; G.Cam.cycle(); } else if (k === '2') { G.Cam.mode = 0; G.Cam.cycle(); } else if (k === '3') { G.Cam.mode = 2; G.Cam.snap = true; UI.toast(tt('视角：远眺（按 V 回到跟随）', 'View: far (press V for follow)')); }
+      else if (k === '1') { G.Cam.mode = 1; G.Cam.cycle(); } else if (k === '2') { G.Cam.mode = 0; G.Cam.cycle(); } else if (k === '3') { G.Cam.mode = 2; G.Cam.snap = true; UI.toast(kb(tt('视角：远眺（按 V 回到跟随）', 'View: far (press V for follow)'), tt('视角：远眺（点「视角」回到跟随）', 'View: far (tap “View” for follow)'))); }
       else if (k === 'j') UI.openBook();
       else if (k === 'k' && !driving) G.Car.fob();
       else if (k === 'k') { G.S.assist = !G.S.assist; UI.toast(G.S.assist ? tt('车道保持：开（松开方向时帮你沿着路走）', 'Lane keeping: on (follows the road when you let go of the steering)') : tt('车道保持：关', 'Lane keeping: off')); }
@@ -200,7 +217,7 @@
       if (S.up.awning && Math.abs(C.v) < 0.3) list.push({ k: 'T', t: C.awningOpen ? tt('收起侧边帐', 'Fold the side awning') : tt('支开侧边帐', 'Open the side awning'), fn: () => C.toggleAwning() });
     } else if (Me.mode === 'ride') { G.Ride.ridePrompts(list);   // 坐在别人的副驾上（#178）
     } else if (Me.mode === 'sit') {
-      list.push(Me.sitAt.act ? { k: 'E', t: tt('先走了', 'Head off'), s: tt('先走', 'Go'), fn: () => Me.stand() } : { k: 'E', t: tt('起身', 'Stand up'), s: tt('起身', 'Up'), fn: () => Me.stand() });
+      list.push(Me.sitAt.guitar ? G.Guitar.standPrompt() : Me.sitAt.act ? { k: 'E', t: tt('先走了', 'Head off'), s: tt('先走', 'Go'), fn: () => Me.stand() } : { k: 'E', t: tt('起身', 'Stand up'), s: tt('起身', 'Up'), fn: () => Me.stand() });
       if (Me.sitAt === W.SEAT && G.fireLit()) { if (!S.today.sitfire) G.ev('sitfire'); if (G.isNight()) { G.ev('sit'); if (!S.cards.stars) G.grantCard('stars'); } }
       else if (Me.sitAt.pier) { if (!S.today.sitpier) G.ev('sitpier'); if (!S.today.duskpier && S.clock > 16.8 && S.clock < 19.7) G.ev('duskpier'); }
     } else {
@@ -214,7 +231,7 @@
       const dj = Math.hypot(W.JAR.x - Me.x, W.JAR.z - Me.z); if (dj < 2.8) cand.push([dj - 1, { k: 'E', t: S.pending > 0 ? tt('收取 ', 'Collect ') + S.pending + tt(' 金', ' gold') : tt('看看铁皮罐', 'Check the tin jar'), s: S.pending > 0 ? tt('收取', 'Collect') : tt('罐子', 'Jar'), fn: () => G.collect() }]);
       const dp = Math.hypot(W.PIER_END.x - Me.x, W.PIER_END.z - Me.z); if (dp < 2.2) cand.push([dp, { k: 'E', t: tt('在栈桥边朝西坐下', 'Sit on the pier facing west'), s: tt('坐下', 'Sit'), fn: () => Me.sit(PIER_SEAT || (PIER_SEAT = { x: W.PIER_END.x, z: W.PIER_END.z, yaw: W.PIER.rot, h: -0.28, pier: 1 })) }]);
       const dh = Math.hypot(W.HILL.x - 3.5 - Me.x, W.HILL.z - 1.5 - Me.z); if (dh < 2.6) cand.push([dh, { k: 'E', t: tt('在长椅上朝东坐下', 'Sit on the bench facing east'), s: tt('坐下', 'Sit'), fn: () => Me.sit({ x: W.HILL.x - 3.5, z: W.HILL.z - 1.5, yaw: 2.2, h: 0.47, hill: 1 }) }]);
-      G.actPrompts(cand); G.Gar.prompts(list, cand); G.Ride.walkPrompts(cand, list);
+      G.actPrompts(cand); if (G.Guitar) G.Guitar.prompts(cand); G.Gar.prompts(list, cand); G.Ride.walkPrompts(cand, list);
       if (dv > 14) list.push({ k: 'K', t: tt('钥匙找车', 'Find van'), fn: () => C.fob() });
       cand.sort((a, b) => a[0] - b[0]); if (cand.length) list.unshift(cand[0][1]);
       let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
@@ -260,9 +277,10 @@
     }
     // 柴火、印章亭光柱、任务光柱
     for (const w of W.woodSpots) { if (w.gone) continue; const d = Math.hypot(w.x - P.x, w.z - P.z); if (d > 70) continue; R.draw(D.wood, M.chain(M.trans(w.x, W.h(w.x, w.z) + 0.35 + Math.sin(time * 2.4 + w.x) * 0.1, w.z), M.rotY(time * 0.9 + w.z)), { emitAdd: 0.15 }); if (d < 40 && rnd() < dt * 1.5) G.P.spawn({ x: w.x + (rnd() - 0.5) * 0.6, y: W.h(w.x, w.z) + 0.6, z: w.z + (rnd() - 0.5) * 0.6, vy: 0.7, life: 1, s0: 0.07, s1: 0.02, col: [1, 0.9, 0.5], a: 0.9, add: true }); }
-    for (const s of W.STAMPS) if (!S.stamps[s.id] && Math.hypot(s.x - P.x, s.z - P.z) < 90) R.draw(D.beacon, M.trans(s.x, W.h(s.x, s.z) + 2, s.z), { pass: 'add', tint: [1, 0.78, 0.45], alpha: 0.55 + Math.sin(time * 2) * 0.15 });
+    const shot = !!G.snapReq;   // v0.10 打磨（#218）：拍照的这一帧不画光柱（明信片里有一道导航光柱竖在车前）
+    for (const s of W.STAMPS) if (!shot && !S.stamps[s.id] && Math.hypot(s.x - P.x, s.z - P.z) < 90) R.draw(D.beacon, M.trans(s.x, W.h(s.x, s.z) + 2, s.z), { pass: 'add', tint: [1, 0.78, 0.45], alpha: 0.55 + Math.sin(time * 2) * 0.15 });
     const t = G.playing ? G.navTarget() : null;
-    if (t && Math.hypot(t.x - P.x, t.z - P.z) > 7) R.draw(D.beacon, M.chain(M.trans(t.x, W.h(t.x, t.z), t.z), M.scale(1.5, 2.2, 1.5)), { pass: 'add', tint: [1, 0.5, 0.25], alpha: 0.6 + Math.sin(time * 3) * 0.2 });
+    if (t && !shot && Math.hypot(t.x - P.x, t.z - P.z) > 7) R.draw(D.beacon, M.chain(M.trans(t.x, W.h(t.x, t.z), t.z), M.scale(1.5, 2.2, 1.5)), { pass: 'add', tint: [1, 0.5, 0.25], alpha: 0.6 + Math.sin(time * 3) * 0.2 });
     // 罐子里有钱：金币转起来
     if (S.pending > 0) R.draw(D.coin, M.chain(M.trans(W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.0 + Math.sin(time * 3) * 0.08, W.JAR.z), M.rotY(time * 2.5)), { shadow: false });
     // 水电桩顶灯：接电后常亮；电缆从插座垂到地上再接到车尾右角
@@ -305,10 +323,10 @@
     if (live) { G.rvTick(dt / G.GAME_HOUR); G.rvAutoLamp(); }
     if (G.playing) G.rvInsideTick(dt);   // 车厢里（#186）：开门后打开面板、洗澡做饭的几秒演出
     if (G.playing && S.rv.plug && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
-    if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); G.questTick(dt); interactions(dt); } else G.UI.setPrompts([]);
+    if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); if (G.Guitar) G.Guitar.tick(dt); G.questTick(dt); G.viewTipTick(); interactions(dt); } else G.UI.setPrompts([]);
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
-    drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); G.Birds.draw(dt, env);
+    drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); if (G.Guitar) G.Guitar.draw(env); G.Birds.draw(dt, env);
     let cam = G.Cam.update(dt);
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
     if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）

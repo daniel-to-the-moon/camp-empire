@@ -134,7 +134,7 @@ WASD 开车、空格刹车、Shift 加速挡；E 上下车与互动；H 喇叭�
 | #157 用钥匙找车 | 下车后按 K：车灯和转向灯闪、嘀嘀两声，小地图、方向条和橙色光柱标出车；离车 14 米外屏幕下方也会出现按钮 |
 | #158 长按 F 表情轮 | 短按招手，长按（触屏长按「招手」）打开六个表情：招手、点赞、大笑、谢谢、跳一下、比心；附近露营者会回应；只是动作和气泡 |
 | #161 看日出在东、看日落在西 | 修正太阳轨迹（原先从西边升起）：东偏南升、过正南、西偏南落。日出坡长椅朝东可坐；镜湖栈桥朝西，黄昏坐下记一笔看日落；两处加路牌文字和对应的「今天想做的事」 |
-| #159 让 agent 一句话到达某处（讨论中，负责人未裁决） | 只按首评、Grok、Muse 三方意见一致的部分放了一个最小入口，结论出来前随时可改可撤：带参数的链接进**沙盒**（每次新档，只写 `manmankai.sandbox.v1`，不读不写正式存档，HUD 有「沙盒 · 不动存档」标记），如 `?auto=1&skip=1&goto=hill&time=6&view=first`；地点用短字符串 ID（home shop gate lake hill woods mill ford fire jar）。正式存档里 `Vanilo.goto('lake')` 只标导航，不传送，`time` 和 `skipGuide` 不生效；`Vanilo.state()` 只读。没有做：`?scene=` 场景包、`agent.json`、种子入参、MCP |
+| #159 让 agent 一句话到达某处（讨论中，负责人未裁决） | 只按首评、Grok、Muse 三方意见一致的部分放了一个最小入口，结论出来前随时可改可撤：带参数的链接进**沙盒**（每次新档，只写 `manmankai.sandbox.v1`，不读不写正式存档，HUD 有「沙盒 · 不动存档」标记），如 `?auto=1&skip=1&goto=hill&time=6&view=first`；地点用短字符串 ID（home shop gate lake hill woods mill ford fire jar）。正式存档里 `Vanilo.goto('lake')` 只标导航，不传送，`time` 和 `skipGuide` 不生效；`Vanilo.state()` 只读。没有做：`?scene=` 场景包、`agent.json`、种子入参、MCP。**2026-12-04 第一步已按主设计师定稿实现**：`?scene=<id>` 场景链接（一律沙盒、带种子可复现、顶部「场景试玩 · 不会存档」）、`?nav=<地点 id>`（正式存档只放导航标记）、引导步骤的字符串 id、`/vanlife/agent.json`，首批 6 个场景，见 [AGENT_LINKS.md](AGENT_LINKS.md) |
 
 **这版没做，留给讨论**：#154 篝火音乐会、#156 更多道具互动、#160 车尾爬梯上车顶、#162 小动物。四项都要新模型和新动画，范围不小，见同批提交的讨论 issue。#151 喇叭采样已有 PR #163 在做，这里没有碰。
 

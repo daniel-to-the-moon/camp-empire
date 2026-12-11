@@ -1,0 +1,330 @@
+/* Vanilo · 你不在的时候：房车自己出门（#208 第 0 阶段，v0.10 第 1 项，主设计师定稿）
+   规则版托管，纯前端、可复现。不调模型、不花钱、不催、不推送。
+   - 时钟：行程按现实时间走（#208 设计首评选项 A）。营地追帧（G.catchUp，游戏内最多 48 小时）照旧，停车收入、铁皮罐一概不动。
+   - 离开满 30 分钟才可能出门；一趟 1.5～6 小时，去 1～2 个现有地点。去哪儿按一个小规则打分：想看的、还没盖章的、出发时段、油量、水电。
+     云岭垭口、沙湾（#207）运行时有那两枚印章才算进来。麦田风车要过浅滩，装了涉水喉才去。
+   - 油 < 15% 不出门，画册写「油不多了，就在营地看了一天云」。出门不耗油、不耗水电（不让托管间接花钱）。
+   - 每趟 1～3 件事，只取游戏里真有的东西：一样纪念品（必有）、到点的景（日出坡的日出、镜湖的日落、松林的夜）、
+     碰见来营地停过的露营者、爆胎后老秦来帮忙（修车厂营业时间里才有，不收钱）。没有天气系统，所以不写天气。
+   - 全部由 lastSeen 和存档里的种子推出来：同一份存档重算，结果一字不差（G.Away.plan）。
+   - 回来时：没出门 / 还在路上（家位空着，「去找它」）/ 已经回来（画册多一页「这趟出门」：路线、明信片、经历、纪念品）。
+   - 统计：vl_return_<离开时长分档>、vl_trip_view、vl_souvenir_open、vl_go_find，走 functions/api/ev.js，只带匿名 ID、事件名、版本。
+     A/B：按匿名 ID 哈希分组，A 组不出门（保持现状），B 组出门。沙盒里 ?away=1 / ?away=0 强制分组。
+   - 切到后台再回来不算「回来」：不出门、不发 vl_return（首评：否则分母虚高）。 */
+'use strict';
+(function () {
+  const MIN = 60e3, HOUR = 3600e3;
+  const GO_AFTER = 30 * MIN, FUEL_MIN = 15, BOX_MAX = 60, CARDS_MAX = 8, SALT = 'vl208';
+  const AID_KEY = 'ce.analytics.aid', OPT_OUT_KEY = 'ce.analytics.optout', ENDPOINT = '../api/ev';   // 与 src/shared/analytics.ts 同一套键和接口
+  const AID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const h32 = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };   // FNV-1a
+
+  /* ---------- 存档：S.away，老存档没有就补默认值 ---------- */
+  const WANTS = { any: () => tt('随便走走', 'Just wander'), dawn: () => tt('看日出', 'See a sunrise'), water: () => tt('找个安静的水边', 'Find some quiet water') };
+  function st() {
+    const S = G.S; let a = S.away; if (!a || typeof a !== 'object') a = S.away = {};
+    if (!(typeof a.seed === 'number' && (a.seed >>> 0) === a.seed)) a.seed = h32(SALT + ':' + (S.lastSeen || 0));   // 由存档推出来，不用随机数：老存档第一次重算也一样
+    if (!WANTS[a.want]) a.want = 'any';
+    if (!Array.isArray(a.box)) a.box = []; if (!Array.isArray(a.cards)) a.cards = [];
+    if (a.trip === undefined) a.trip = null; if (a.last === undefined) a.last = null; a.n = a.n | 0;
+    return a;
+  }
+
+  /* ---------- 去哪儿 ---------- */
+  const DEST = [
+    { id: 'lake', water: 3, dusk: 2 }, { id: 'hill', dawn: 3 }, { id: 'woods', night: 1 }, { id: 'mill', need: () => !!G.S.up.snorkel }, { id: 'shop', day: 1 },
+    { id: 'pass', dawn: 1 }, { id: 'dunes', water: 1 }   // #207 合入后才有这两枚印章
+  ];
+  const NAME = { shop: () => tt('旧镇', 'Old Town') };
+  function spot(id) {
+    const W = G.W, P = G.PLACES(), p = P[id];
+    if (p && !p.foot) return { id, x: p.x, z: p.z, yaw: p.yaw, name: NAME[id] ? NAME[id]() : p.name };
+    const s = (W.STAMPS || []).find(s => s.id === id); if (!s) return null;
+    const r = W.route(0, -20, s.x, s.z); let x = s.x + 4, z = s.z, yaw = 0;
+    if (r && r.length > 1) { const a = r[r.length - 2], b = r[r.length - 1]; x = b[0]; z = b[1]; yaw = Math.atan2(b[0] - a[0], b[1] - a[1]); }
+    return { id, x, z, yaw, name: s.name };
+  }
+  const nm = (id) => { const s = spot(id); return s ? s.name : id; };
+
+  /* ---------- 现实时段（行程用现实时间） ---------- */
+  const partOf = (ms) => { const h = new Date(ms).getHours(); return h < 5 ? 'night' : h < 9 ? 'dawn' : h < 11 ? 'am' : h < 14 ? 'noon' : h < 17 ? 'pm' : h < 20 ? 'dusk' : 'night'; };
+  const PART = { night: () => tt('夜里', 'at night'), dawn: () => tt('清晨', 'early in the morning'), am: () => tt('上午', 'in the morning'), noon: () => tt('中午', 'around noon'), pm: () => tt('下午', 'in the afternoon'), dusk: () => tt('傍晚', 'towards evening') };
+  const hourOf = (ms) => { const d = new Date(ms); return d.getHours() + d.getMinutes() / 60; };
+  const dateOf = (ms) => { const d = new Date(ms); return tt((d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日', d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })); };
+
+  /* ---------- 纪念品：每处两样，都是那儿真有的东西 ---------- */
+  const GIFTS = {
+    lake: [['一颗被湖水磨圆的小石子', 'a pebble worn smooth by the lake'], ['一根野鸭掉下的羽毛', 'a feather a wild duck left behind']],
+    hill: [['坡顶长椅边的一朵小野花，夹平了', 'a little wildflower from beside the hilltop bench, pressed flat'], ['一块晒得发暖的石片', 'a flake of stone, warm from the sun']],
+    woods: [['一颗完整的松果', 'a whole pine cone'], ['一小截带松香的枯枝', 'a twig that still smells of resin']],
+    mill: [['一小束麦穗', 'a small bunch of wheat ears'], ['风车底下捡的一角旧帆布', 'a corner of old sailcloth from under the windmill']],
+    shop: [['补给站老板顺手给的一盒火柴', 'a box of matches the supply-stop owner handed over'], ['砖墙根捡的一枚旧瓶盖', 'an old bottle cap from the foot of a brick wall']],
+    pass: [['垭口风里落下的一束松针', 'a tuft of pine needles that fell in the wind at the pass'], ['一块云岭的碎石', 'a chip of stone from Cloud Ridge']],
+    dunes: [['一小瓶沙湾的细沙', 'a little jar of fine sand from Sand Cove'], ['一截被风磨白的漂流木', 'a piece of driftwood bleached by the wind']]
+  };
+  const giftName = (b) => { const g = (GIFTS[b.at] || GIFTS.lake)[b.g] || GIFTS.lake[0]; return tt(g[0], g[1]); };
+  const MOMENT = { hill: 'dawn', lake: 'dusk', woods: 'night' };   // 只有时段对上了才写这一句
+
+  /* ---------- 规则版行程：纯函数，同一份存档 + 同一个 lastSeen → 同一趟 ---------- */
+  function plan(S, from) {
+    const a = st(), r = G.rng(h32(SALT + ':' + from + ':' + a.seed));
+    const dep = from + GO_AFTER + Math.floor(r() * 21) * MIN, fuel = S.fuel == null ? 100 : S.fuel;
+    if (fuel < FUEL_MIN) return { v: 1, from, dep, stay: 'fuel' };
+    const part = partOf(dep), pk = part === 'dawn' || part === 'dusk' || part === 'night' ? part : 'day', rv = S.rv || {}, low = rv.fresh < 15 || rv.batt < 20, cand = [];
+    for (const d of DEST) {
+      if (d.need && !d.need()) continue; if (!spot(d.id)) continue;
+      let s = 1 + r() * 1.5;
+      if (!S.stamps[d.id]) s += 1.5;
+      if (a.want === 'dawn' && d.dawn) s += 3; if (a.want === 'water' && d.water) s += d.water;
+      if (d[pk]) s += d[pk];
+      cand.push({ id: d.id, s: Math.round(s * 1000) / 1000 });
+    }
+    cand.sort((x, y) => y.s - x.s || (x.id < y.id ? -1 : 1));
+    const two = r() < 0.55, n = fuel < 35 || low || cand.length < 2 || !two ? 1 : 2;   // 油少、水电低：只去一处，早点回来
+    const stops = cand.slice(0, n).map(c => c.id), hours = n === 1 ? 1.5 + r() * 2 : 3 + r() * 3;
+    const end = dep + Math.round(hours * 60) * MIN, seg = (end - dep) / n, ev = [];
+    const at = (i, k) => Math.round(dep + (i + k) * seg);
+    // 1）纪念品：每趟一样
+    const gi = r() * n | 0; ev.push({ k: 'gift', at: stops[gi], i: gi, g: r() * 2 | 0, t: at(gi, 0.35 + r() * 0.45) });
+    // 2）到点的景：在那儿的时段对上了才有
+    for (let i = 0; i < n; i++) { const p = MOMENT[stops[i]], tm = at(i, 0.5); if (p && partOf(tm) === p) ev.push({ k: 'scene', at: stops[i], i, t: tm }); }
+    // 3）碰见来营地停过的露营者（收据里有的人）
+    const names = []; for (const x of S.receipts || []) if (x && x.name && !names.some(y => y.name === x.name)) names.push(x);
+    if (names.length && r() < 0.6) { const x = names[r() * names.length | 0], i = r() * n | 0; ev.push({ k: 'meet', at: stops[i], i, n: x.name, car: x.car || '', t: at(i, 0.2 + r() * 0.6) }); }
+    // 4）小意外：去那儿的路上爆胎，老秦（营业时间 8–18 点）来帮忙，不收钱
+    if (r() < 0.25) { const i = r() * n | 0, tm = at(i, 0.05); if (hourOf(tm) >= 8 && hourOf(tm) < 18) ev.push({ k: 'flat', at: stops[i], i, t: tm }); }
+    const keep = [ev[0]].concat(ev.slice(1).sort((x, y) => x.t - y.t).slice(0, 2)).sort((x, y) => x.t - y.t);   // 1～3 件，纪念品一定在
+    return { v: 1, from, dep, end, stops, ev: keep, st: 'out', want: a.want };
+  }
+  const stopAt = (t, now) => Math.max(0, Math.min(t.stops.length - 1, Math.floor((now - t.dep) / ((t.end - t.dep) / t.stops.length))));
+
+  /* ---------- 摆车和人 ---------- */
+  function placeVan(id) { const s = spot(id); if (!s) return; G.Car.place(s.x, s.z, s.yaw); G.Car.awningOpen = false; }
+  function homeVan() { const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); }
+  // 车不在：人站在家位旁边，朝着空出来的车位
+  function walkAtHome() {
+    const W = G.W, Me = G.Me, hp = W.pitches[0]; let x = null, z = null;
+    for (const k of [3.4, -3.4, 4.6, -4.6]) { const px = hp.x + k * Math.cos(hp.yaw), pz = hp.z - k * Math.sin(hp.yaw), q = W.push(px, pz, 0.4); if (Math.hypot(q[0], q[1]) < 0.3 && W.WATER - W.h(px, pz) < 0.2) { x = px; z = pz; break; } }
+    if (x == null) { const f = G.PLACES().fire; x = f.x; z = f.z; }
+    Me.tr = null; Me.hopPose = null; Me.mode = 'walk'; Me.sitAt = null; Me.emo = null; Me.vel = 0; Me.x = x; Me.z = z; Me.y = Me.groundY(x, z); Me.yaw = Math.atan2(hp.x - x, hp.z - z);
+    G.Cam.mode = 0; G.Cam.yaw = Me.yaw; G.Cam.snap = true;
+  }
+  function driveAt() { const Me = G.Me; Me.tr = null; Me.hopPose = null; Me.mode = 'drive'; Me.sitAt = null; G.Cam.off = 0; G.Cam.yaw = G.Car.yaw; G.Cam.snap = true; }
+
+  /* ---------- 结束一趟：已经发生的照样带回来 ---------- */
+  function finish(t, at, how) {
+    const a = st(); t.st = 'done'; t.back = Math.min(at, t.end); t.how = how; t.ev = t.ev.filter(e => e.t <= t.back);
+    t.seen = 0; t.no = a.n = a.n + 1; t.pcAt = how === 'home' ? t.stops[t.stops.length - 1] : t.stops[stopAt(t, t.back)];
+    t.pcT = how === 'home' ? Math.round(t.dep + (t.stops.length - 0.5) * (t.end - t.dep) / t.stops.length) : t.back; t.pcH = Math.round(hourOf(t.pcT) * 100) / 100;   // 明信片：它在那儿的时段
+    for (const e of t.ev) if (e.k === 'gift') a.box.unshift({ g: e.g, at: e.at, t: e.t, no: t.no });
+    if (a.box.length > BOX_MAX) a.box.length = BOX_MAX;
+    a.last = t; a.trip = null; G.UI.dirty = true; return t;
+  }
+
+  /* ---------- 统计（与 src/shared/analytics.ts 同规则：本机地址、?dev、沙盒、关闭了统计都不发） ---------- */
+  const q0 = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(''); } })();
+  function canSend() {
+    try { if (G.SANDBOX || q0.has('dev')) return false; const h = location.hostname; if (!h || h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h.endsWith('.localhost')) return false; return localStorage.getItem(OPT_OUT_KEY) !== '1'; } catch (e) { return false; }
+  }
+  function uuid() { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80; const h = [...b].map(x => x.toString(16).padStart(2, '0')).join(''); return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20); }
+  // 匿名 ID：本机已有就用；没有时只在会发统计的情况下新建（和主游戏 getOrCreateAid 一样），不发统计就不造 ID
+  function aid(create) {
+    try { const cur = localStorage.getItem(AID_KEY); if (AID_RE.test(cur || '')) return cur; if (!create || !canSend()) return null; const id = uuid(); localStorage.setItem(AID_KEY, id); return localStorage.getItem(AID_KEY) === id ? id : null; } catch (e) { return null; }
+  }
+  const ver = () => ('vanlife-' + G.VERSION).toLowerCase().replace(/[^0-9a-z.-]/g, '').slice(0, 40) || 'unknown';
+  function send(ev) {
+    Away.sent.push(ev); if (!canSend()) return; const id = aid(true); if (!id) return;
+    try { if (navigator.sendBeacon) navigator.sendBeacon(ENDPOINT, new Blob([JSON.stringify({ aid: id, ev, v: ver() })], { type: 'text/plain' })); } catch (e) { /* 统计失败不影响游戏 */ }
+  }
+  const bucket = (ms) => ms < 30 * MIN ? 'lt30m' : ms < 6 * HOUR ? '30m_6h' : ms < 24 * HOUR ? '6h_24h' : 'gt24h';
+
+  /* ---------- 对外 ---------- */
+  const Away = G.Away = {
+    sent: [], ret: null, found: null, viewed: {}, boxOpened: false,
+    plan, spot, bucket, st, send,   // send：guitar.js（#154）、sit.js（#219 生活区）也走这一个口子发统计
+    // A/B：按匿名 ID 哈希（加盐 vl208）分两半，奇数是 B 组（出门）。没有匿名 ID 时按存档种子分。沙盒 ?away=1 / ?away=0 强制
+    group() {
+      if (G.SANDBOX && (q0.get('away') === '1' || q0.get('away') === '0')) return q0.get('away') === '1' ? 'B' : 'A';
+      const id = aid(true); return (h32(SALT + ':' + (id || 'seed:' + st().seed)) & 1) ? 'B' : 'A';
+    },
+    on() { return this.group() === 'B'; },
+    // v0.10 打磨（#218）：房车这会儿在外面（家位空着）。空车位上方挂「你的家位 · 房车出门了」，合上画册后说一声，步行时 R 是「去找它」
+    out() { const a = G.S && G.S.away, t = a && a.trip; return !!(t && t.st === 'out'); },
+    pitchPos() { const hp = G.W.pitches[0]; return [hp.x, G.W.h(hp.x, hp.z) + 1.7, hp.z]; },
+    backText() { const t = st().trip, today = new Date(t.end).toDateString() === new Date().toDateString(); return tt('房车出门了，大概' + (today ? '' : '明天') + PART[partOf(t.end)]() + '回来。', 'The van has gone out and should be back ' + (today ? '' : 'tomorrow ') + PART[partOf(t.end)]() + '.'); },
+    walkPrompt(list) { const C = G.Car, Me = G.Me; if (Me.tr || Math.hypot(C.x - Me.x, C.z - Me.z) < 30) return; list.push({ k: 'R', t: tt('去找它（房车出门了）', 'Go find it (the van is out)'), s: tt('去找它', 'Find it'), fn: () => this.goFind() }); },
+    sync() {
+      const o = this.out(), T = G.UI && G.UI.homeTag;
+      if (T && T.out !== o) { T.out = o; T.w = 0; T.el.textContent = o ? tt('你的家位 · 房车出门了', 'Your home pitch · the van is out') : tt('你的家位', 'Your home pitch'); T.el.classList.toggle('spot', o); }
+      if (!o) { this.told = false; return; }
+      if (!this.told && G.playing && !G.UI.modal) { this.told = true; G.UI.toast(this.backText() + kb(tt('不去也行，它会自己回来；想去就按 R「去找它」。', ' No need to go: it will come back by itself. Press R to go find it if you like.'), tt('不去也行，它会自己回来；想去就点「去找它」。', ' No need to go: it will come back by itself. Tap “Find it” if you like.')), 'story'); }
+    },
+    // 回来（开页面读到存档时，G.comeBack 调用；在追帧之前，输入只有存档本身）
+    onReturn(from, now) {
+      const S = G.S; this.ret = null; if (!S.started) return null;
+      const a = st(); if (!G.SANDBOX) send('vl_return_' + bucket(now - from));
+      let t = a.trip;
+      if (t && t.st === 'out') {   // 上回出门还没回来（中途来过一次、没去找它）
+        if (now >= t.end) { finish(t, t.end, 'home'); homeVan(); this.ret = { k: 'back', t }; }
+        else { placeVan(t.stops[stopAt(t, now)]); t.cur = stopAt(t, now); walkAtHome(); this.ret = { k: 'out', t }; }
+        return this.ret;
+      }
+      if (!this.on() || !S.guideDone || now - from < GO_AFTER) return null;   // A 组、第一天引导没过完、离开不到 30 分钟：照旧
+      t = plan(S, from);
+      if (t.stay) { t.st = 'done'; a.last = t; this.ret = { k: 'fuel', t }; return this.ret; }
+      if (now < t.dep) return null;   // 还没来得及出门
+      a.trip = t;
+      if (now >= t.end) { finish(t, t.end, 'home'); homeVan(); this.ret = { k: 'back', t }; }
+      else {
+        const r = S.rv; if (r && r.plug) { r.batt = 100; r.plug = false; }   // 出门前一直接着岸电：电是满的；车开走了，线收好
+        placeVan(t.stops[stopAt(t, now)]); t.cur = stopAt(t, now); walkAtHome(); this.ret = { k: 'out', t };
+      }
+      return this.ret;
+    },
+    // 去找它：车出现在它这会儿在的地方，人坐进驾驶位，行程提前结束，已经发生的照样带回来
+    goFind() {
+      const a = st(), t = a.trip; if (!t || t.st !== 'out') return false; const now = Date.now(), id = t.stops[stopAt(t, now)];
+      send('vl_go_find'); placeVan(id); driveAt(); finish(t, now, 'found'); this.found = t; G.UI.close();
+      G.UI.toast(tt('在', 'Found it at ') + nm(id) + tt('找到了它。这趟出门记在路书「画册」页最上面。', '. This trip is at the top of the logbook’s Album page.'), 'story'); G.A.play('chime'); G.save(); return true;
+    },
+    // 在线时：行程到点自己回家位；走过去上了车也算找到它；人不在跟前时，换到下一处
+    tick() {
+      const a = G.S.away, t = a && a.trip; if (!t || t.st !== 'out' || !G.playing || this.shooting) return;
+      const now = Date.now(), C = G.Car, Me = G.Me, near = Math.hypot(Me.x - C.x, Me.z - C.z) < 30;
+      if (Me.mode === 'drive' && !Me.tr) { finish(t, now, 'found'); this.found = t; G.UI.toast(tt('找到它了。这趟出门记在路书「画册」页最上面。', 'Found it. This trip is at the top of the logbook’s Album page.'), 'story'); G.save(); return; }
+      if (now >= t.end) {
+        if (near) return;   // 你就在它旁边：等你上车
+        finish(t, t.end, 'home'); homeVan(); G.UI.toast(tt('房车自己回来了，停回了家位。这趟出门记在路书「画册」页最上面。', 'The van came back by itself and is at the home pitch. This trip is at the top of the logbook’s Album page.'), 'story'); G.save(); return;
+      }
+      const i = stopAt(t, now); if (i !== t.cur && !near) { placeVan(t.stops[i]); t.cur = i; }
+    },
+    // 「你不在的时候」画册：往右页加几行、加按钮（ui.js openReturn 调用）
+    album(L) {
+      const R = this.ret; if (!R) return ''; const t = R.t, put = (s) => L.splice(Math.min(1, L.length), 0, s);
+      if (R.k === 'fuel') { put(tt('油不多了，就在营地看了一天云。', 'Fuel was low, so it stayed at camp and watched the clouds all day.')); return ''; }
+      if (R.k === 'out') {
+        put(this.backText());
+        return tt('<div class="row awrow"><button class="sub" id="awFind">去找它</button><span class="note">不去也行，它会自己回来。</span></div>', '<div class="row awrow"><button class="sub" id="awFind">Go find it</button><span class="note">No need; it will come back by itself.</span></div>');
+      }
+      put(tt('房车自己出门转了一趟，已经停回家位了。', 'The van went out for a trip on its own and is back at the home pitch.'));
+      return tt('<div class="row awrow"><button class="sub" id="awTrip">这趟出门 →</button></div>', '<div class="row awrow"><button class="sub" id="awTrip">This trip →</button></div>');
+    },
+    bindAlbum() { const f = $('awFind'), p = $('awTrip'); if (f) f.onclick = () => this.goFind(); if (p) p.onclick = () => this.openTrip(); },
+    // 路书「画册」页最上面一条：这趟想看什么（三选一）、这趟出门、纪念盒
+    bookStrip() {
+      const S = G.S, a = st(); if (!S.guideDone && !a.box.length) return ''; const on = this.on(), t = a.trip, L = a.last;
+      if (!on && !L && !a.box.length) return '';
+      let h = '<div class="awstrip">';
+      if (on) h += '<div class="awrow"><span class="hand">' + tt('这趟想看什么：', 'Next time, it would like to: ') + '</span><div class="seg" id="awWant">' + Object.keys(WANTS).map(k => '<button data-w="' + k + '" class="' + (a.want === k ? 'on' : '') + '">' + WANTS[k]() + '</button>').join('') + '</div></div>';
+      if (t && t.st === 'out') h += '<div class="awrow"><span class="hand">' + tt('房车出门了，大概' + PART[partOf(t.end)]() + '回来。', 'The van is out and should be back ' + PART[partOf(t.end)]() + '.') + '</span>' + tt('<button class="sub" id="awFind2">去找它</button>', '<button class="sub" id="awFind2">Go find it</button>') + '</div>';
+      h += '<div class="awrow">' + (L && !L.stay ? tt('<button class="sub" id="awTrip2">这趟出门</button>', '<button class="sub" id="awTrip2">This trip</button>') : '') + tt('<button class="sub" id="awBox">纪念盒（', '<button class="sub" id="awBox">Keepsake box (') + a.box.length + tt('）</button>', ')</button>') + '</div></div>';
+      return h;
+    },
+    bindBook() {
+      document.querySelectorAll('#awWant [data-w]').forEach(b => b.onclick = () => { st().want = b.dataset.w; G.A.play('pop'); G.UI.openBook(0); });
+      const f = $('awFind2'), p = $('awTrip2'), x = $('awBox'); if (f) f.onclick = () => this.goFind(); if (p) p.onclick = () => this.openTrip(); if (x) x.onclick = () => this.openBox();
+    },
+    // 「这趟出门」：左页路线和明信片，右页经历和纪念品
+    openTrip() {
+      const a = st(), t = a.last; if (!t || t.stay) return false;
+      if (!this.viewed[t.from]) { this.viewed[t.from] = 1; send('vl_trip_view'); } t.seen = 1;
+      const stops = t.stops.slice(0, t.how === 'home' ? t.stops.length : stopAt(t, t.back) + 1), route = [tt('家位', 'Home')].concat(stops.map(nm)).concat(t.how === 'home' ? [tt('家位', 'Home')] : []).join(' → ');
+      const card = a.cards.find(c => c.id === t.from), lines = t.ev.map(e => this.line(e)), gifts = t.ev.filter(e => e.k === 'gift');
+      const h = '<div class="album"><div class="pg l"><div class="daytag">' + tt('第 ' + t.no + ' 次出门', 'Trip ' + t.no) + '<small>' + dateOf(t.dep) + '</small></div>' +
+        '<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="awPc" alt=""' + (card ? ' src="' + card.u + '"' : '') + '></span><span id="awPcCap">' + esc(nm(t.pcAt) + tt(' · ', ' · ') + PART[partOf(t.pcT)]()) + '</span></div>' +
+        '<div class="awmap"><img id="awMap" alt="" src="' + this.mapURL(stops, t.how === 'home') + '"><span class="note">' + esc(route) + '</span></div></div>' +
+        '<div class="pg r"><h2>' + tt('这趟出门', 'This trip') + '</h2>' + (lines.length ? lines.map(s => '<p class="hand">' + esc(s) + '</p>').join('') : '<p class="hand">' + tt('刚出门不久，还没遇上什么事。', 'It had only just set off; nothing had happened yet.') + '</p>') +
+        (gifts.length ? '<div class="awgifts"><p class="hand">' + tt('带回来的：', 'Brought back:') + '</p>' + gifts.map(e => '<p class="hand awgift">· ' + esc(giftName(e)) + '</p>').join('') + '<p class="note">' + tt('放进了纪念盒。纪念品没有金币价值，不能卖，也不改车和营地。', 'Into the keepsake box. Keepsakes have no gold value, cannot be sold, and change nothing about the van or the camp.') + '</p></div>' : '') +
+        '<div class="row awrow" id="awPcRow"></div>' +
+        tt('<div class="row"><button class="sub" id="awBox3">打开纪念盒</button><button class="go" id="awClose">合上画册，回营地</button></div></div>', '<div class="row"><button class="sub" id="awBox3">Open the keepsake box</button><button class="go" id="awClose">Close the album, back to camp</button></div></div></div>');   // 画册已经翻开，这一页不再演封面
+      G.UI.open('trip', h, false, true);
+      $('awClose').onclick = () => { G.A.init(); G.UI.close(); }; $('awBox3').onclick = () => this.openBox();
+      this.pcRow(t);
+      if (!card && t.keep !== 0) this.shoot(t);
+      return true;
+    },
+    // 明信片：默认留下；可以不留，不留了还能改主意
+    pcRow(t) {
+      const row = $('awPcRow'); if (!row) return; const kept = st().cards.some(c => c.id === t.from);
+      row.innerHTML = kept ? tt('<span class="note">明信片留下了。</span><button class="sub" id="awDrop">不留这张</button>', '<span class="note">Postcard kept.</span><button class="sub" id="awDrop">Don’t keep it</button>')
+        : t.keep === 0 ? tt('<span class="note">明信片没留。</span><button class="sub" id="awKeep">还是留下</button>', '<span class="note">Postcard not kept.</span><button class="sub" id="awKeep">Keep it after all</button>') : tt('<span class="note">正在冲洗明信片……</span>', '<span class="note">Developing the postcard…</span>');
+      const d = $('awDrop'), k = $('awKeep');
+      if (d) d.onclick = () => { const a = st(); a.cards = a.cards.filter(c => c.id !== t.from); t.keep = 0; const im = $('awPc'); if (im) im.removeAttribute('src'); G.A.play('pop'); this.pcRow(t); G.save(); };
+      if (k) k.onclick = () => { t.keep = 1; this.pcRow(t); this.shoot(t); };
+    },
+    // 用游戏内相机在目的地实时拍一帧：车摆到那儿、时间拨到它在那儿的时段，拍完原样放回
+    shoot(t) {
+      const go = () => {
+        if (G.snapReq || !G.playing) { requestAnimationFrame(go); return; }
+        const sp = spot(t.pcAt); if (!sp) return; const C = G.Car, Me = G.Me, S = G.S, keep = { x: C.x, z: C.z, yaw: C.yaw, mode: Me.mode, sitAt: Me.sitAt, x0: Me.x, z0: Me.z, yaw0: Me.yaw, clock: S.clock, aw: C.awningOpen };
+        this.shooting = true; C.place(sp.x, sp.z, sp.yaw); Me.mode = 'drive'; S.clock = t.pcH; G.snapHint = t.pcAt === 'shop' ? 'town' : t.pcAt;
+        G.snapReq = (cv) => {
+          let u = null;
+          try { const c = document.createElement('canvas'); c.width = 336; c.height = 240; const x = c.getContext('2d'), ar = 336 / 240; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 336, 240); u = c.toDataURL('image/jpeg', 0.78); } catch (e) { /* 拍不了就不放 */ }
+          C.place(keep.x, keep.z, keep.yaw); C.awningOpen = keep.aw; Me.mode = keep.mode; Me.sitAt = keep.sitAt; Me.x = keep.x0; Me.z = keep.z0; Me.yaw = keep.yaw0; S.clock = keep.clock; G.env = G.Env.compute(S.clock); G.Cam.snap = true; this.shooting = false;
+          if (!u || t.keep === 0) return; const a = st(); a.cards = a.cards.filter(c => c.id !== t.from); a.cards.unshift({ id: t.from, at: t.pcAt, no: t.no, d: t.dep, u }); if (a.cards.length > CARDS_MAX) a.cards.length = CARDS_MAX;
+          const im = $('awPc'); if (im && G.UI.modal === 'trip') im.src = u; this.pcRow(t); G.save();
+        };
+      };
+      go();
+    },
+    // 纪念盒：每样一句来历；留下的明信片也在这里
+    openBox() {
+      const a = st(); if (!this.boxOpened) { this.boxOpened = true; send('vl_souvenir_open'); }
+      let h = tt('<div class="head"><h2>纪念盒</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><p>房车自己出门时带回来的小东西。没有金币价值，不能卖，也不改车和营地，只是留个念想。</p>', '<div class="head"><h2>Keepsake box</h2><button class="x" id="xClose" aria-label="Close">×</button></div><p>Little things the van brought back from trips on its own. No gold value, cannot be sold, and they change nothing about the van or the camp. Just keepsakes.</p>') + '<div class="list awbox">';
+      if (!a.box.length) h += tt('<p class="note">还空着。房车自己出门时，会带点小东西回来。</p>', '<p class="note">Still empty. When the van goes out on its own, it brings little things back.</p>');
+      for (const b of a.box) h += '<div class="item"><h4>' + esc(giftName(b)) + '</h4><p>' + esc(tt('第 ' + b.no + ' 次出门，' + dateOf(b.t) + PART[partOf(b.t)]() + '在' + nm(b.at) + '捡的。', 'From trip ' + b.no + ': picked up at ' + nm(b.at) + ' ' + PART[partOf(b.t)]() + ', ' + dateOf(b.t) + '.')) + '</p></div>';
+      h += '</div>';
+      if (a.cards.length) h += tt('<h3>明信片</h3>', '<h3>Postcards</h3>') + '<div class="awcards">' + a.cards.map(c => '<div class="polaroid"><span class="ph"><img src="' + c.u + '" alt=""></span><span>' + esc(nm(c.at) + tt(' · 第 ' + c.no + ' 次出门', ' · trip ' + c.no)) + '</span></div>').join('') + '</div>';
+      G.UI.open('box', h); $('xClose').onclick = () => G.UI.close();
+      return true;
+    },
+    // 只写真的发生过的事
+    line(e) {
+      const p = nm(e.at);
+      if (e.k === 'gift') return tt('在' + p + '捡到' + giftName(e) + '。', 'Picked up ' + giftName(e) + ' at ' + p + '.');
+      if (e.k === 'scene') return e.at === 'hill' ? tt('清晨到了日出坡，太阳从山谷那头升起来。', 'Reached Sunrise Hill early in the morning as the sun came up at the far end of the valley.')
+        : e.at === 'lake' ? tt('傍晚停在镜湖边，太阳落进了山后面。', 'Parked by Mirror Lake towards evening while the sun dropped behind the hills.') : tt('夜里停在' + p + '，四周很静。', 'Stopped at ' + p + ' for the night. Everything was quiet.');
+      if (e.k === 'meet') { const c = String(e.car || '').split('-'), van = c.length > 1 && G.VAN.VARIANTS[+c[0]] ? G.vanName({ variant: +c[0], paint: c.slice(1).join('-') }) : tt('房车', 'camper');
+        return tt('在' + p + '碰见了来营地停过的' + G.nm(e.n) + '，还开着那辆' + van + '，停下来打了个招呼。', 'At ' + p + ' it ran into ' + G.nm(e.n) + ', who once parked at the camp, still in that ' + van + '. They stopped to say hello.'); }
+      if (e.k === 'flat') return tt('去' + p + '的路上爆了个胎。老秦开着拖车过来，帮忙换上了备胎，没收钱。', 'On the way to ' + p + ' a tyre blew. Old Qin came out with the tow truck and fitted the spare, free of charge.');
+      return '';
+    },
+    // 路线：在小地图底图上画出去过的地方
+    mapURL(stops, home) {
+      const U = G.UI, base = U.miniBase, k = U.miniS, W = G.W; if (!base) return '';
+      try {
+        const c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'), P = (wx, wz) => [150 - wx * k, 150 - wz * k], hp = W.pitches[0];
+        x.drawImage(base, 0, 0, 300, 300);
+        const pts = [[hp.x, hp.z]].concat(stops.map(id => { const s = spot(id); return [s.x, s.z]; })); if (home) pts.push([hp.x, hp.z]);
+        x.strokeStyle = '#e5713a'; x.lineWidth = 3.2; x.lineCap = x.lineJoin = 'round'; x.setLineDash([7, 5]); x.beginPath();
+        for (let i = 1; i < pts.length; i++) { const r = W.route(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]) || [pts[i - 1], pts[i]]; r.forEach((p, j) => { const q = P(p[0], p[1]); if (i === 1 && j === 0) x.moveTo(q[0], q[1]); else x.lineTo(q[0], q[1]); }); }
+        x.stroke(); x.setLineDash([]);
+        const dot = (wx, wz, col, r, label) => { const q = P(wx, wz); x.fillStyle = col; x.strokeStyle = '#2a2530'; x.lineWidth = 1.6; x.beginPath(); x.arc(q[0], q[1], r, 0, 6.3); x.fill(); x.stroke(); if (label) { x.fillStyle = '#fff'; x.font = 'bold 11px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, q[0], q[1] + 0.5); } };
+        dot(hp.x, hp.z, '#f2a93c', 6); stops.forEach((id, i) => { const s = spot(id); dot(s.x, s.z, '#e5713a', 8, String(i + 1)); });
+        return c.toDataURL('image/png');
+      } catch (e) { return ''; }
+    },
+    // 沙盒快进：假装离开了 h 小时再回来（画册照常翻开）。已经在路上的那一趟也一起往前推 h 小时
+    ff(h) {
+      if (!G.SANDBOX || !G.playing || !(h >= 0)) return false; const S = G.S, a = st(), now = Date.now(), d = Math.round(h * HOUR);
+      if (!S.guideDone) G.endGuide(true);
+      const t = a.trip; if (t && t.st === 'out') { t.dep -= d; t.end -= d; for (const e of t.ev) e.t -= d; }
+      S.lastSeen = now - d; G.UI.close(); this.onReturn(now - d, now); const sum = G.catchUp(d / 1000); G.UI.openReturn(sum, null);
+      return this.info();
+    },
+    info() { const a = st(); return { group: this.group(), ret: this.ret && this.ret.k, trip: a.trip, last: a.last, box: a.box.length, cards: a.cards.length, sent: this.sent.slice() }; },
+    urlHook(q) { const g = q.get('gone'); if (g != null && G.SANDBOX && G.playing) this.ff(+g); }
+  };
+
+  // 本模块自己的几行样式（其余沿用画册、清单的样式）
+  const css = document.createElement('style');
+  css.textContent = '.awrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 0}.awstrip{border:1.5px dashed var(--line);border-radius:10px;padding:8px 12px 10px;margin:0 0 12px;background:#fffaf0}.awstrip .awrow{margin:4px 0}' +
+    '.awmap{display:flex;flex-direction:column;align-items:center;gap:4px;width:min(230px,80%)}.awmap img{width:100%;border-radius:50%;border:3px solid #fffdf6;box-shadow:0 4px 10px rgba(42,37,48,.28)}.awgifts{margin-top:10px;padding-top:8px;border-top:1.5px dashed var(--line)}.album .pg.r p.hand.awgift{margin:0 0 2px 6px}' +
+    '.awcards{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}.awcards .polaroid{width:190px}';
+  document.head.appendChild(css);
+  setInterval(() => { try { Away.tick(); Away.sync(); } catch (e) { console.error(e); } }, 1000);
+  if (window.Vanilo) { window.Vanilo.away = (h) => Away.ff(h); window.Vanilo.trip = () => Away.info(); }
+})();

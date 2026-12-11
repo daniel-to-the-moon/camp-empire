@@ -69,7 +69,7 @@ button.chip:hover{transform:translateY(-1px)}
 #note .x:hover{background:rgba(42,37,48,.1);color:var(--ink)}
 #note.min{width:auto;padding:0;transform:rotate(-2deg)}
 #note.min::before{width:34px;margin-left:-17px;height:12px;top:-6px}
-#note.min .tab{display:block;padding:9px 13px 6px;font:500 15px/1.2 var(--hand);color:var(--ink)}
+#note.min .tab{display:block;padding:9px 13px 6px;font:500 15px/1.2 var(--hand);color:var(--ink);max-width:calc(100vw - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #keys .kx{position:absolute;top:-9px;right:-7px;width:24px;height:24px;border-radius:50%;background:rgba(36,30,46,.88);color:#fff3da;font:400 15px/1 var(--body);opacity:0;transition:opacity .15s}
 #keys:hover .kx,#keys .kx:focus-visible{opacity:1}
 #keys.off{padding:7px 10px 6px}
@@ -96,6 +96,9 @@ button.chip:hover{transform:translateY(-1px)}
 .bubble{max-width:calc(100vw - 24px);width:max-content;white-space:normal;text-align:center}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-5px;border:5px solid transparent;border-top-color:var(--ink);border-bottom:0}
 .tag{position:absolute;transform:translate(-50%,-100%);background:rgba(36,30,46,.62);color:#fff3da;border-radius:9px;padding:2px 8px;font-size:11.5px;white-space:nowrap}
+.tag.spot{background:rgba(229,113,58,.92);color:#fff;font-size:13px;font-weight:700;padding:3px 10px;box-shadow:0 2px 0 rgba(42,37,48,.35)}
+.pr.hint{background:rgba(36,30,46,.72);border:1.5px dashed rgba(255,243,218,.6)}
+#goNew.sure{color:var(--persimmon)}
 
 /* 键帽：底部操作引导与眼前能做的事 */
 .kc{display:inline-block;min-width:30px;height:30px;padding:0 8px;border-radius:8px;background:linear-gradient(#fffaf0,#f1e2c2);color:var(--ink);font:700 12.5px/29px var(--body);text-align:center;box-shadow:0 3px 0 #b39c72,0 4px 0 rgba(42,37,48,.55);transition:transform .05s,box-shadow .05s,background .05s}
@@ -153,6 +156,7 @@ button.chip:hover{transform:translateY(-1px)}
   .ind{display:none}
   #prompt{bottom:78px;left:auto;right:140px;transform:none;width:auto;max-width:calc(100% - 290px);justify-content:flex-end}
   #prompt .pr:first-child{display:none}
+  #prompt .pr.hint:first-child{display:inline-flex}
 }
 @media (max-width:760px){
   #cJar .lb{display:none}
@@ -176,6 +180,7 @@ button.chip:hover{transform:translateY(-1px)}
   #btns.open{flex-direction:column;align-items:flex-end;flex-wrap:nowrap}#btns.open .x2{display:inline-block}
   #btns.open>:not(.x2){display:none}#btns.open>#bMore{display:inline-block;background:var(--persimmon)}
   #note.min{top:92px}
+  body.notemin #toasts{top:140px}
   html[lang=en] #note h2{font-size:17px;padding-right:22px}
   html[lang=en] .seg button{padding:0 7px;font-size:12px}
   #prompt{right:10px;bottom:226px;max-width:60%}
@@ -288,6 +293,16 @@ body.memory #stage{filter:blur(5px) sepia(.45) saturate(.75) brightness(1.1)}
 body.memory #hud{opacity:0;pointer-events:none}
 /* 在车厢里（#186）：收起便签、小地图、仪表条和按键提示，只留顶栏和通知，画面让给车厢 */
 body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #touch,body.invan #way,body.invan #prompt{display:none}
+/* 坐在副驾转椅上（#219）：不是面板，营地照常跑；底部一排按钮，手机最多 3 个（.opt 只在电脑上显示） */
+#sitbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:4;display:flex;flex-direction:column;align-items:center;gap:6px;width:min(620px,calc(100% - 20px));pointer-events:none}
+#sitbar[hidden]{display:none}
+#sitbar .sitcap{margin:0;padding:4px 12px;border-radius:12px;background:rgba(36,30,46,.55);color:#fff3da;font-size:13.5px;line-height:1.5;text-align:center}
+#sitbar .sitrow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:auto}
+#sitbar button{display:inline-flex;align-items:center;gap:7px}#sitbar .go{height:40px;padding:0 20px;font-size:16px;box-shadow:0 4px 0 #a94a22}
+#sitbar .kc{display:inline-block;min-width:18px;padding:0 4px;border-radius:5px;background:rgba(42,37,48,.18);font:600 12px/18px var(--body);text-align:center}
+#sitfade{position:fixed;inset:0;background:#120f1a;opacity:0;pointer-events:none;transition:opacity .9s ease;z-index:6}
+#sitfade.on{opacity:1}
+@media (pointer:coarse),(max-width:760px){#sitbar .opt,#sitbar .kc{display:none}#sitbar{bottom:12px}#sitbar button{padding-left:14px;padding-right:14px}}
 #modal.mem{background:radial-gradient(ellipse at 50% 45%,rgba(255,238,205,.22),rgba(70,48,58,.62));overflow:hidden}
 #modal.mem::before,#modal.mem::after{content:"";position:absolute;width:42vmax;height:42vmax;border-radius:50%;background:radial-gradient(circle,rgba(255,226,170,.28),rgba(255,226,170,0) 65%);animation:drift 14s ease-in-out infinite alternate;pointer-events:none}
 #modal.mem::before{left:-10vmax;top:-12vmax}
@@ -405,6 +420,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <div id="err"></div>
 <script src="js/core.js"></script>
 <script src="js/world.js"></script>
+<script src="js/roads.js"></script>
 <script src="js/models.js"></script>
 <script src="js/game.js"></script>
 <script src="js/drive.js"></script>
@@ -415,5 +431,9 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <script src="js/ui.js"></script>
 <script src="js/dash.js"></script>
 <script src="js/main.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/away.js"></script>
+<script src="js/guitar.js"></script>
+<script src="js/sit.js"></script>
 </body>
 </html>

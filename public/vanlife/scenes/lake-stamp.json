@@ -1,0 +1,12 @@
+{
+  "id": "lake-stamp",
+  "title": { "zh": "镜湖印章亭", "en": "Mirror Lake stamp post" },
+  "desc": { "zh": "车停在镜湖边，印章亭就在前面几步。往前挪一点就能在路书上盖章，再去栈桥坐坐。", "en": "Parked by Mirror Lake with the stamp post a few steps ahead. Roll forward to stamp your logbook, then sit on the pier." },
+  "place": "lake",
+  "quest": "free",
+  "time": "08:10",
+  "day": 2,
+  "seed": 11,
+  "gold": 1180,
+  "visitors": 1
+}

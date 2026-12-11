@@ -66,33 +66,40 @@
       mk(tt('山口修车厂', 'Hillfoot Garage'), () => G.Gar.tagPos(), 70);
       mk(tt('铁皮罐', 'Tin jar'), () => [W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.2, W.JAR.z], 22);
       mk(tt('火塘', 'Fire pit'), () => [W.FIRE.x, W.FIRE.y + 1.9, W.FIRE.z], 30);
-      mk(tt('你的家位', 'Your home pitch'), () => [W.pitches[0].x + 4.3, W.h(9, 6) + 2.2, W.pitches[0].z + 1.6], 34);
+      mk(tt('你的家位', 'Your home pitch'), () => G.Away && G.Away.out() ? G.Away.pitchPos() : [W.pitches[0].x + 4.3, W.h(9, 6) + 2.2, W.pitches[0].z + 1.6], 34); this.homeTag = this.tags[this.tags.length - 1];   // v0.10 打磨（#218）：房车出门时，标签挪到空车位正上方（away.js 改字）
       for (let i = 0; i < 4; i++) { mk(tt('想一起做点什么', 'Fancy doing something together?'), () => { const e = G.Guests.list[i]; return e && e.st === 'parked' && e.invite && !e.act && !(e.inviteCool > 0) && e.cx != null ? [e.cx, (e.cyy || 0) + 2.2, e.cz] : null; }, 30);
         const t = this.tags[this.tags.length - 1]; t.edge = 1; t.base = t.el.textContent; }   // #187：邀请的人不在画面里（背后、被镜头切掉）时，标签钉在屏幕边上指过去
+      // v0.9（#203）：接了邀请后要站过去的发光处也挂一枚标签；光点在镜头外时同样钉在屏幕边上、带箭头
+      { mk(tt('走到这儿', 'Walk here'), () => { const A = G.Act; return A && A.ph === 'gather' && !A.placed && A.pm && G.Me.mode === 'walk' ? [A.pm.x, G.W.h(A.pm.x, A.pm.z) + 1.2, A.pm.z] : null; }, 60);
+        const t = this.tags[this.tags.length - 1]; t.edge = 1; t.spot = 1; t.base = t.el.textContent; t.el.classList.add('spot'); }
       mk(tt('爱心车位', 'Kindness pitch'), () => [W.pitches[4].x + 4.3, W.h(9, -6) + 2.2, W.pitches[4].z + 1.6], 26);
       mk(tt('路口　往东：旧镇补给站　往西：日出坡', 'Junction  East: Old Town Supply  West: Sunrise Hill'), () => [0, W.h(0, -44) + 3.2, -44], 36);
       mk(tt('路口　往北：营地　往东：旧镇补给站', 'Junction  North: Camp  East: Old Town Supply'), () => [70, W.h(70, -58) + 3.2, -58], 36);
+      // #204 新路口
+      mk(tt('路口　往南：盘山公路 · 云岭垭口', 'Junction  South: Switchbacks · Cloud Ridge Pass'), () => [46, W.h(46, -58) + 3.2, -58], 36);
+      mk(tt('路口　往西北：沙地 · 沙湾', 'Junction  Northwest: Sand track · Sand Cove'), () => [-32, W.h(-32, 62) + 3.2, 62], 36);
+      mk(tt('临崖公路　往东上云岭', 'Cliff road  East up to Cloud Ridge'), () => [-77, W.h(-77, -64) + 3.2, -64], 30);
       mk(tt('长椅　朝东看日出', 'Bench  Sunrise to the east'), () => [W.HILL.x - 3.5, W.h(W.HILL.x - 3.5, W.HILL.z - 1.5) + 1.9, W.HILL.z - 1.5], 26);
       mk(tt('栈桥　朝西看日落', 'Pier  Sunset to the west'), () => [W.PIER_END.x, W.PIER.y + 1.7, W.PIER_END.z], 30);
       mk(tt('浅滩', 'The Ford'), () => [W.FORD.x, W.WATER + 2.4, W.FORD.z], 40);
       for (const s of W.STAMPS) mk(s.name + tt(' 印章亭', ' stamp hut'), () => G.S.stamps[s.id] ? null : [s.x, W.h(s.x, s.z) + 2.6, s.z], 34);
     },
-    // 通知（#155）：桌面和触屏都是一条半透明通知栏，不接收点击。同样的话不重复堆，最多留 3 条
+    // 通知（#155）：桌面和触屏都是一条半透明通知栏，不接收点击。同样的话不重复堆，同时最多留 2 条（v0.9 #203，原来 3 条）
     toast(text, kind) {
       const box = $('plist'), wrap = $('toasts');
       for (const o of [...box.children]) if (o.textContent === text) o.remove();
       const el = document.createElement('div'); el.className = 'toast ' + (kind || ''); el.textContent = text; box.appendChild(el);
-      while (box.children.length > 3) box.removeChild(box.firstChild);
+      while (box.children.length > 2) box.removeChild(box.firstChild);
       wrap.classList.add('has');
       setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); if (!box.children.length) wrap.classList.remove('has'); }, kind === 'story' ? 7500 : 4200);
     },
     // #187：同一类的通知（路书记了一笔、多了一枚贴纸）在上一条还没消失时并成一条，不再一条条叠起来
-    toastMerge(key, head, item, sep) {
+    toastMerge(key, head, item, sep, kind) {
       const g = this.tg || (this.tg = {}), now = Date.now(); let o = g[key];
       if (!o || !o.el || !o.el.parentNode || now > o.until) o = g[key] = { items: [] };
       if (o.items.indexOf(item) < 0) o.items.push(item); if (o.items.length > 4) o.items.shift();
       if (o.el && o.el.parentNode) o.el.remove();
-      this.toast(head + o.items.join(sep || ''), 'story'); o.el = $('plist').lastElementChild; o.until = now + 7000;
+      this.toast(head + o.items.join(sep || ''), kind == null ? 'story' : kind); o.el = $('plist').lastElementChild; o.until = now + 7000;
     },
     /* —— 表情轮（#158）：长按 F 或长按触屏「招手」。六格扇形，点一格或按数字键；不开轮盘时 F+数字 直接触发 —— */
     openWheel() {
@@ -138,7 +145,7 @@
     setPrompts(list) {
       const key = list.map(p => p.k + p.t).join('|'); this.prompts = list; if (key === this.promptKey) return; this.promptKey = key;
       const box = $('prompt'); box.innerHTML = '';
-      for (const p of list) { const b = document.createElement('button'); b.className = 'pr'; b.innerHTML = '<span class="kc" data-k="' + esc(p.k.toLowerCase()) + '">' + esc(p.k) + '</span>' + esc(p.t); b.onclick = () => { G.A.init(); p.fn(); }; box.appendChild(b); }
+      for (const p of list) { const b = document.createElement('button'); b.className = 'pr' + (p.hint ? ' hint' : ''); b.innerHTML = '<span class="kc" data-k="' + esc(p.k.toLowerCase()) + '">' + esc(p.k) + '</span>' + esc(p.t); b.onclick = () => { G.A.init(); p.fn(); }; box.appendChild(b); }
       const main = list[0]; $('tE').textContent = main ? (main.s || (G.EN ? main.t.split(' ')[0] : main.t.slice(0, 2))) : 'E';
     },
     /* —— 键帽引导：跟着当前状态换说明，按下时键帽会陷下去 —— */
@@ -162,11 +169,12 @@
     /* —— 小地图底图 —— */
     buildMini() {
       const W = G.W, c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'), S = 300 / 264; this.miniS = S;
-      const col = { road: '#c9a071', dirt: '#e2c58c', grass: '#b3c96d', sand: '#ecdcae', wheat: '#e2b85a', water: '#6fb7c4' };
+      const col = { road: '#c9a071', dirt: '#e2c58c', grass: '#b3c96d', sand: '#ecdcae', wheat: '#e2b85a', water: '#6fb7c4', asphalt: '#8d8a90', gravel: '#c4b6a0' };
       for (let j = 0; j < 100; j++) for (let i = 0; i < 100; i++) { const wx = (150 - (i * 3 + 1.5)) / S, wz = (150 - (j * 3 + 1.5)) / S; x.fillStyle = col[W.surface(wx, wz).type]; x.fillRect(i * 3, j * 3, 3, 3); }
       x.strokeStyle = '#a97f55'; x.lineWidth = 4; x.lineCap = 'round'; x.lineJoin = 'round';
-      for (const r of W.roads) { x.beginPath(); r.forEach((p, i) => { const px = 150 - p[0] * S, py = 150 - p[1] * S; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); x.stroke(); }
-      x.strokeStyle = '#f0dcb4'; x.lineWidth = 2; for (const r of W.roads) { x.beginPath(); r.forEach((p, i) => { const px = 150 - p[0] * S, py = 150 - p[1] * S; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); x.stroke(); }
+      // #204：盘山沥青画灰色、临崖碎石画浅灰、沙地车辙画沙色
+      const RC = { dirt: ['#a97f55', '#f0dcb4'], mtn: ['#5f5c64', '#9d9aa2'], cliff: ['#8f8373', '#d6cbb8'], sand: ['#c9ad78', '#f3e6c4'] };
+      for (const L of [0, 1]) W.roads.forEach((r, ri) => { const k = (W.roadKinds && W.roadKinds[ri]) || 'dirt'; x.strokeStyle = RC[k][L]; x.lineWidth = L ? 2 : 4; x.beginPath(); r.forEach((p, i) => { const px = 150 - p[0] * S, py = 150 - p[1] * S; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); x.stroke(); });
       this.miniBase = c;
     },
     drawMini() {
@@ -190,16 +198,17 @@
     /* —— 便签：第一天是引导，之后是今天想做的事 —— */
     renderNote() {
       const S = G.S, q = G.quest(), el = $('note'); let h; const ui = S.ui = S.ui || {};
-      const phone = !q && window.matchMedia && matchMedia('(max-width:760px)').matches;   // 手机屏幕小：「今天想做的事」默认收成纸签，点了才展开
-      if (ui.note === 0 || (phone && ui.note !== 2)) {   /* 收起：只留一枚小纸签，点一下再翻开 */
+      const phone = !!(window.matchMedia && matchMedia('(max-width:760px)').matches);   // 手机屏幕小：便签默认收成一行纸签，点了才展开。v0.9（#203）：第一天的引导也一样，收起时写着这一步要做什么
+      const min = ui.note === 0 || (phone && ui.note !== 2); document.body.classList.toggle('notemin', min);
+      if (min) {   /* 收起：只留一枚小纸签，点一下再翻开 */
         const w = S.wish || { list: [], done: {} }, n = w.list.filter(id => w.done[id]).length;
-        el.className = 'min'; el.innerHTML = tt('<button class="tab" id="noteOpen" title="翻开便签">', '<button class="tab" id="noteOpen" title="Open the note">') + (q ? tt('引导 ', 'Guide ') + (S.quest + 1) + ' / ' + G.GUIDE.length : tt('今天想做的事 ', 'Today ') + n + ' / ' + w.list.length) + '</button>';
+        el.className = 'min'; el.innerHTML = tt('<button class="tab" id="noteOpen" title="翻开便签">', '<button class="tab" id="noteOpen" title="Open the note">') + (q ? tt('引导 ', 'Guide ') + (S.quest + 1) + ' / ' + G.GUIDE.length + (phone ? ' · ' + esc(q.t) : '') : tt('今天想做的事 ', 'Today ') + n + ' / ' + w.list.length) + '</button>';
         $('noteOpen').onclick = () => { ui.note = phone ? 2 : 1; G.A.play('tick'); this.renderNote(); G.save && G.save(); }; return;
       }
       el.className = '';
       if (q) {
         const pr = q.prog ? q.prog(S.qp) : null;
-        h = tt('<p class="sub2">第一天 · 学着开车和安家</p><h2>', '<p class="sub2">Day one · learning to drive and settle in</p><h2>') + esc(q.t) + '</h2><p class="sub2">' + esc(q.hint) + '<span id="qProg">' + (pr ? tt('　', '  ') + pr.join(' / ') : '') + '</span></p>' +
+        h = tt('<p class="sub2">第一天 · 学着开车和安家</p><h2>', '<p class="sub2">Day one · learning to drive and settle in</p><h2>') + esc(q.t) + '</h2><p class="sub2">' + esc(G.touchUI() && q.hintT || q.hint) + '<span id="qProg">' + (pr ? tt('　', '  ') + pr.join(' / ') : '') + '</span></p>' +
           '<div class="dots">' + G.GUIDE.map((g, i) => '<i class="' + (i < S.quest ? 'on' : '') + '"></i>').join('') + tt('</div><div class="foot"><span>只有第一天有引导</span><button id="skipGuide">跳过</button></div>', '</div><div class="foot"><span>The guide is for day one only</span><button id="skipGuide">Skip</button></div>');
       } else {
         const w = S.wish || { list: [], done: {} };
@@ -214,8 +223,16 @@
     },
     update(dt, env) {
       const S = G.S, C = G.Car, R = G.R, driving = G.Me.mode === 'drive';
-      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]); if (s) { b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.el.style.left = (hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]) + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
- b.el.style.top = (s[1] - 8) + 'px'; } else b.el.style.display = 'none'; return true; });
+      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]); if (s) { b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.x = hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]; b.el.style.left = b.x + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
+ b.hw = hw; b.y = s[1] - 8; b.on = true; b.el.style.top = b.y + 'px'; } else { b.on = false; b.el.style.display = 'none'; } return true; });
+      // v0.10 打磨（#218）：气泡、标签不互相压着。同一处接连说两句时，新的一句留在原位，旧的往上让一行；普通标签碰到气泡、通知栏或别的标签就先不显示
+      const rects = [], hitR = (r) => rects.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+      for (let i = this.bubbles.length - 1; i >= 0; i--) { const b = this.bubbles[i]; if (!b.on) continue; const h = b.el.offsetHeight || 30; let y = b.y, r;
+        let k = 0; for (; k < 2; k++) { r = [b.x - b.hw, y - h, b.x + b.hw, y]; const q = rects.find(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]); if (!q) break; y = q[1] - 3; }
+        if (k > 1) { b.el.style.display = 'none'; continue; }   // 最多叠两行：再早的话先收起来，不摞成一串
+        if (y !== b.y) b.el.style.top = y + 'px'; rects.push([b.x - b.hw, y - h, b.x + b.hw, y]); }
+      { const tw = $('toasts'); if (tw.classList.contains('has')) { const q = $('plist').getBoundingClientRect(); if (q.height > 4) rects.push([q.left, q.top, q.right, q.bottom]); } }
+      const plain = [];
       const P = driving ? C : G.Me;
       const pinN = [0, 0];   // 左右两边各钉了几枚邀请标签：往下错开，不叠在一起
       for (const t of this.tags) { const p = this.modal ? null : t.fn(); let show = false; if (p && Math.hypot(p[0] - P.x, p[2] - P.z) < t.r) { const s = R.project(p[0], p[1], p[2]);
@@ -227,16 +244,19 @@
               let left; if (s) left = s[0] < cw / 2; else { const m = R.project(2 * P.x - p[0], p[1], 2 * P.z - p[2]); left = m ? m[0] > cw / 2 : false; }   // 在背后：拿它关于玩家的对称点判断左右
               txt = left ? '← ' + t.base : t.base + ' →'; t.el.style.left = (left ? 120 : cw - 120) + 'px'; t.el.style.top = Math.round(ch * 0.44 + 26 * pinN[left ? 0 : 1]++) + 'px'; show = true; }
             if (t.txt !== txt) { t.txt = txt; t.el.textContent = txt; } t.off = show && !on;
-          } else if (s && s[0] > 0 && s[1] > 40) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; show = true; } } t.el.style.display = show ? '' : 'none'; }
+            if (show) { const x = parseFloat(t.el.style.left), y = parseFloat(t.el.style.top); rects.push([x - 70, y - 24, x + 70, y + 2]); }
+          } else if (s && s[0] > 0 && s[1] > 40) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; t.sx = s[0]; t.sy = s[1]; plain.push(t); show = true; } } t.el.style.display = show ? '' : 'none'; }
+      for (const t of plain) { const w = (t.w || (t.w = t.el.offsetWidth) || 90) / 2 + 3, r = [t.sx - w, t.sy - 23, t.sx + w, t.sy + 2]; if (hitR(r)) t.el.style.display = 'none'; else rects.push(r); }
       const cl = (id, on) => { const e = $(id); if (e._on !== on) { e._on = on; e.classList.toggle('on', on); } };
       cl('sigL', driving && C.sigL && C.blinkOn); cl('sigR', driving && C.sigR && C.blinkOn); cl('iBrake', driving && C.braking); cl('iLamp', C.headOn); cl('iBoost', driving && C.boost > 0.3);
       this.hudT -= dt; this.miniT -= dt;
       if (this.miniT <= 0) { this.miniT = 0.12; this.drawMini(); }
       if (this.hudT <= 0) {
         this.hudT = 0.15; this.renderKeys();
-        $('vSpeed').textContent = driving ? Math.round(Math.abs(C.v) * 3.6) : Math.round(G.Me.sp * 3.6);
+        const rv = G.Me.mode === 'ride' && G.Ride.on ? G.Ride.on.v || 0 : null, dv = driving ? C.v : rv;   // v0.9（#203）：坐在别人副驾上时，仪表显示那辆车的车速和挡位
+        $('vSpeed').textContent = dv != null ? Math.round(Math.abs(dv) * 3.6) : Math.round(G.Me.sp * 3.6);
         document.body.classList.toggle('cock', driving && G.Cam.mode === 1);
-        $('gear').textContent = !driving ? tt('步', '–') : C.v < -0.05 ? 'R' : Math.abs(C.v) < 0.05 ? 'P' : 'D';
+        $('gear').textContent = dv == null ? tt('步', '–') : dv < -0.05 ? 'R' : Math.abs(dv) < 0.05 ? 'P' : 'D';
         $('iLamp').textContent = tt('大灯 ', 'Lights ') + ({ auto: tt('自动', 'auto'), on: tt('常开', 'on'), off: tt('关', 'off') })[C.lightMode];
         const tf = $('tF'), tfl = driving ? tt('喇叭', 'Horn') : tt('招手', 'Wave'); if (tf.textContent !== tfl) { tf.textContent = tfl; tf.setAttribute('aria-label', tfl); }
         const tb = $('tB'), tbl = driving ? tt('加速', 'Boost') : tt('奔跑', 'Run'); if (tb.textContent !== tbl) tb.textContent = tbl;
@@ -269,7 +289,18 @@
         '<div class="row" style="margin-top:16px"><button class="go" id="goStart">' + (hasSave ? tt('翻开画册', 'Open the album') : tt('出发', 'Set off')) + '</button>' + (hasSave ? tt('<button class="sub" id="goNew">重新开始</button>', '<button class="sub" id="goNew">Start over</button>') : '') + '<button class="sub" id="goLang">' + tt('English', '中文') + '</button></div>' + this.verLine();
       this.open('start', html, true); this.bindPickers(() => this.openStart(hasSave));
       $('goLang').onclick = () => G.setLang(G.EN ? 'zh' : 'en');
-      $('goStart').onclick = () => G.begin(); const n = $('goNew'); if (n) n.onclick = () => { if (n.dataset.sure) G.resetSave(); else { n.dataset.sure = 1; n.textContent = tt('再点一次，清空存档', 'Tap again to erase the save'); } };
+      $('goStart').onclick = () => G.begin(); this.bindWipe();
+    },
+    // 「重新开始」二次确认。v0.9（#203）：6 秒内没点第二次就收回，并写明「已取消」，免得看起来像点了没反应；开始页重画（换车型、车漆）时状态留着
+    bindWipe() {
+      const n = $('goNew'); if (!n) return; const w = this.wipe || (this.wipe = { on: false, msg: false, tm: 0 });
+      const paint = () => { const b = $('goNew'); if (!b) return; b.textContent = w.on ? tt('再点一次，清空存档', 'Tap again to erase the save') : w.msg ? tt('已取消，再点需重新确认', 'Cancelled. Tap to confirm again') : tt('重新开始', 'Start over'); b.classList.toggle('sure', w.on); };
+      n.onclick = () => {
+        clearTimeout(w.tm); if (w.on) { G.resetSave(); return; }
+        w.on = true; w.msg = false; paint();
+        w.tm = setTimeout(() => { w.on = false; w.msg = true; paint(); w.tm = setTimeout(() => { w.msg = false; paint(); }, 4000); }, this.wipeMs || 6000);
+      };
+      paint();
     },
     /* —— 回访：在朦胧的回忆里翻开画册。左页是照片和贴纸，右页是手写的“你不在的时候” —— */
     openReturn(sum, gift) {
@@ -287,6 +318,7 @@
       } else L.push(tt('才离开一小会儿，山谷还是你走时的样子。', 'You were only gone a moment. The valley is just as you left it.'));
       const now = { late: tt('现在是深夜，串灯还亮着。', 'It is late at night now, and the string lights are still on.'), dawn: tt('现在是清晨，草上还有露水。', 'It is early morning now, with dew still on the grass.'), am: tt('现在是上午，太阳刚把车顶晒暖。', 'It is morning now; the sun has just warmed the roof.'), noon: tt('现在是中午，影子缩在车底下。', 'It is noon now; the shadows have shrunk under the van.'), pm: tt('现在是午后，风把帐子吹得一鼓一鼓。', 'It is afternoon now, and the wind keeps puffing the awning.'), dusk: tt('现在是黄昏，天边正在变成橘子色。', 'It is dusk now, and the sky is turning the colour of tangerines.'), eve: tt('天刚黑，该生火了。', 'It has just gone dark. Time to light a fire.') }[G.Env.part(S.clock)];
       L.push(now);
+      const aw = G.Away ? G.Away.album(L) : '';   // #208：「这趟出门」/「去找它」
       const cars = (sum && (sum.recent || sum.events) || []).slice(0, 3).map(e => this.vanSvg(G.PAINTS.find(p => p.id === e.paint).c, e.variant, 62)).join('');
       const stickers = Object.keys(S.stickers).slice(-4).map(id => this.stk(STK[id] || 'pin', '')).join('');
       let g = '';
@@ -294,9 +326,9 @@
       const h = tt('<div class="album"><div class="pg l"><div class="daytag">第 ', '<div class="album"><div class="pg l"><div class="daytag">Day ') + S.day + tt(' 天', '') + (sum && sum.prevDay !== S.day ? tt('<small>上次翻到第 ', '<small>last opened on day ') + sum.prevDay + tt(' 天</small>', '</small>') : '') + '</div>' +
         tt('<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="memPhoto" alt=""></span><span>回来时的营地</span></div>', '<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="memPhoto" alt=""></span><span>The camp when you came back</span></div>') +
         '<div class="stkrow">' + this.myVan(104) + cars + '</div><div class="stkrow">' + stickers + '</div></div>' +
-        tt('<div class="pg r"><h2>你不在的时候</h2>', '<div class="pg r"><h2>While you were away</h2>') + L.map(t => '<p class="hand">' + esc(t) + '</p>').join('') + g + tt('<div class="row"><button class="go" id="goBack">合上画册，回营地</button></div></div>', '<div class="row"><button class="go" id="goBack">Close the album, back to camp</button></div></div>') +
+        tt('<div class="pg r"><h2>你不在的时候</h2>', '<div class="pg r"><h2>While you were away</h2>') + L.map(t => '<p class="hand">' + esc(t) + '</p>').join('') + aw + g + tt('<div class="row"><button class="go" id="goBack">合上画册，回营地</button></div></div>', '<div class="row"><button class="go" id="goBack">Close the album, back to camp</button></div></div>') +
         tt('<div class="cover"><div class="label"><b>Vanilo</b><span>暮色山谷 · 画册</span></div>', '<div class="cover"><div class="label"><b>Vanilo</b><span>Dusk Valley · Album</span></div>') + this.myVan(150) + '</div></div>';
-      this.open('return', h, false, true); $('goBack').onclick = () => { G.A.init(); this.close(); };
+      this.open('return', h, false, true); $('goBack').onclick = () => { G.A.init(); this.close(); }; if (G.Away) G.Away.bindAlbum();
     },
     setMemoryPhoto(url) { const im = $('memPhoto'); if (im) im.src = url; },
     openShop() {
@@ -319,7 +351,7 @@
       const st = r.plug ? tt('岸电接着，电瓶在慢慢充满。', 'Shore power is plugged in; the battery is slowly filling.') : G.rvSolar() ? tt('太阳能在晒着，白天给电瓶慢慢充。', 'The solar panel is soaking up the sun and slowly charging the battery.') : tt('现在用的是车上的电瓶。', 'Running on the van’s own battery for now.');
       const gauge = (name, v, max, unit, cls) => '<div class="gauge ' + cls + '"><span class="gl">' + name + '</span><span class="gb"><i style="width:' + Math.round(G.clamp(v / max, 0, 1) * 100) + '%"></i></span><span class="gv">' + Math.round(v) + unit + '</span></div>';
       const num = (v, u) => (v > 0 ? '+' : '−') + Math.abs(Math.round(v)) + u;
-      const what = { shower: tt('刚洗完澡', 'After the shower'), cook: tt('刚做完饭', 'After cooking'), coffee: tt('火塘边煮咖啡', 'Coffee by the fire'), lamp: tt('今晚的暖灯', 'Tonight’s lamp') };
+      const what = { shower: tt('刚洗完澡', 'After the shower'), cook: tt('刚做完饭', 'After cooking'), coffee: tt('火塘边煮咖啡', 'Coffee by the fire'), tea: tt('转椅上泡的茶', 'Tea in the swivel seat'), lamp: tt('今晚的暖灯', 'Tonight’s lamp') };
       const last = L && what[L.k] ? what[L.k] + tt('：', ': ') + [L.f ? tt('清水 ', 'fresh ') + num(L.f, ' L') : '', L.g ? tt('灰水 ', 'grey ') + num(L.g, ' L') : '', L.b ? tt('电 ', 'power ') + num(L.b, '%') : ''].filter(Boolean).join(tt('，', ', ')) + tt('。', '.') : tt('水电不会自己少，只在你做事的时候用：洗澡、做饭、火塘边煮咖啡、天黑亮灯。', 'Water and power never drain on their own. They are used when you do things: shower, cook, brew coffee by the fire, light the lamp at night.');
       const act = (k, name, about, btn) => '<div class="item"><h4>' + name + '</h4><p>' + about + '</p><div class="act"><button class="sub" data-rv="' + k + '">' + btn + '</button></div></div>';
       const h = tt('<div class="head"><h2>车厢里</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>', '<div class="head"><h2>Inside the van</h2><button class="x" id="xClose" aria-label="Close">×</button></div>') +
@@ -330,10 +362,11 @@
         act('shower', tt('洗个热水澡', 'Take a hot shower'), r.fresh < 3 ? tt('水箱见底了，随车那桶水还够擦一把。', 'The tank is empty, but the spare jug is enough for a wash.') : r.batt < 2 ? tt('电不够烧热水，只能冲个凉。', 'Not enough power to heat water; it will be a cold rinse.') : tt('淋浴间就在中门后面，拉上帘子。', 'The shower is just behind the sliding door. Draw the curtain.'), tt('洗澡', 'Shower')) +
         act('cook', tt('煮点热的', 'Cook something warm'), r.batt < 3 ? tt('电不够，用卡式炉。', 'Not enough power; use the gas stove.') : tt('小厨台在对面，有水槽和电磁炉。', 'The kitchenette across the aisle has a sink and an induction hob.'), tt('煮碗面', 'Noodles')) +
         '</div><p class="note rvnote" style="margin-top:10px">' + (lampOn ? (r.lampK < 1 ? tt('今晚车里点着蜡烛灯。', 'A candle lantern is lit in the van tonight.') : tt('今晚的暖灯亮着。', 'Tonight’s warm lamp is on.')) : tt('天黑后车里的暖灯会自己亮。', 'The warm lamp comes on by itself after dark.')) + tt('家位的水电桩免费，旧镇也能添水。', ' The hookup post at the home pitch is free, and Old Town has water too.') + '</p>' +
-        '<div class="row" style="margin-top:12px"><button class="go" id="rvOut">' + tt('下车', 'Step out') + '</button><button class="sub" id="rvDrive">' + tt('去驾驶座', 'To the driver’s seat') + '</button></div>';
+        '<div class="row" style="margin-top:12px"><button class="go" id="rvOut">' + tt('下车', 'Step out') + '</button><button class="sub" id="rvDrive">' + tt('去驾驶座', 'To the driver’s seat') + '</button>' + (G.Sit && G.Sit.can() ? '<button class="sub" id="rvSit">' + tt('坐一会儿', 'Sit a while') + '</button>' : '') + '</div>';   // #219：副驾转过来坐一会儿
       this.open('rv', h); $('xClose').onclick = () => this.close(); $('rvOut').onclick = () => this.close();
       $('rvDrive').onclick = () => { this.close(true); G.rvLeave(); if (G.Me.mode !== 'drive') { G.Me.enterVan(); G.Cam.off = 0; } };
       document.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => G.rvDo(b.dataset.rv));
+      const sb = $('rvSit'); if (sb) sb.onclick = () => G.Sit.start();
     },
     verLine() { return '<p class="note ver" id="verLine">Vanilo ' + G.VERSION + tt(' · 暮色山谷体验版', ' · Dusk Valley preview') + '</p>'; },   // #187：版本原文
     hornCredit() { return '<p class="note">Horn Honk.wav by mkoenig -- https://freesound.org/s/81173/ -- License: Attribution 3.0</p>'; },
@@ -350,6 +383,7 @@
         const days = []; for (const n of S.diary) { let d = days.find(x => x.d === n.d); if (!d) days.push(d = { d: n.d, notes: [] }); d.notes.push(n); }
         if (!days.find(x => x.d === S.day)) days.push({ d: S.day, notes: [] });
         days.sort((a, b) => b.d - a.d);
+        if (G.Away) h += G.Away.bookStrip();   // #208：这趟想看什么、这趟出门、纪念盒
         h += '<div class="diary">';
         for (const d of days.slice(0, 7)) {
           const st = Object.keys(S.stickers).filter(id => S.stickers[id] === d.d), ph = (S.photos || []).filter(p => p.d === d.d);
@@ -383,7 +417,7 @@
       } else {
         h += tt('<h3>这游戏怎么过日子</h3><p>没有主线。第一天有九步引导，教会开车、生火、招手、收罐和去补给站，可以跳过。之后便签上每天写三件「今天想做的事」，做不做都行，做了只在路书里留一枚贴纸。</p>', '<h3>How life goes in this game</h3><p>There is no main quest. Day one has a nine-step guide that teaches driving, lighting a fire, waving, collecting the jar and visiting the supply stop; you can skip it. After that the note lists three things for today, every day. They are all optional, and doing one only leaves a sticker in the logbook.</p>') +
           tt('<p>金币有三个来处：露营者留在铁皮罐里的停车费、每天回来时书页里夹的见面礼，还有捎露营者去景点的拼车费。金币只有一个去处：给车添装备、加油。引导、印章、贴纸都不给金币。</p>', '<p>Gold comes from three places: parking fees campers leave in the tin jar, the welcome gift tucked in the pages each day you return, and carpool fares for driving campers to a sight. Gold goes to one place only: upgrades and fuel for the van. The guide, stamps and stickers give no gold.</p>') +
-          tt('<h3>搭车与拼车</h3><p>露营者有时会开车去镜湖或旧镇转转。步行时朝开着的观光车按 F 招手，它会靠边打双闪等你；走到副驾门边按 E 坐上去，V 换副驾视角。到了可以下车走走，走之前它会按喇叭；没赶上也没关系，走远了随时按 R 搭便车回到自己的车门边。搭车不花钱。</p><p>有时露营者会走到路边举手，想搭你的车。把车停到 TA 身边 8 米内停稳，就算答应；开走就是婉拒，没有任何损失。送到景点停稳后，车费直接进金币：8 金起步，每 10 米加 1 金，单程最多 30 金；回程再捎一次再付一次。</p>', '<h3>Hitching and carpooling</h3><p>Campers sometimes drive out to Mirror Lake or Old Town for a look. On foot, press F to wave at a touring van on the move: it pulls over with its hazard lights on and waits. Walk to the passenger door and press E to ride along; V switches to the passenger view. You can get out and stroll at the stop, and the van honks before it leaves. If you miss it, press R any time you are far from your van to hitch a ride back to its door. Riding along is free.</p><p>Sometimes a camper walks to the roadside and raises a hand for a lift in your van. Stop within 8 m of them to say yes; drive on to decline, at no cost. Once you stop at the sight the fare goes straight into your gold: 8 gold to start, plus 1 per 10 m, at most 30 one way. Bring them back as well and they pay again.</p>') +
+          tt('<h3>搭车与拼车</h3><p>露营者有时会开车去镜湖或旧镇转转。步行时朝开着的观光车按 F 招手，它会靠边打双闪等你；走到副驾门边按 E 坐上去，V 换副驾视角。到了可以下车走走，走之前它会按喇叭；没赶上也没关系，走远了随时按 R 搭便车回到自己的车门边。搭车不花钱。</p><p>有时露营者会走到路边举手，想搭你的车。把车停到 TA 身边 9 米内停稳，就算答应；开走就是婉拒，没有任何损失。送到景点停稳后，车费直接进金币：8 金起步，每 10 米加 1 金，单程最多 30 金；回程再捎一次再付一次。</p>', '<h3>Hitching and carpooling</h3><p>Campers sometimes drive out to Mirror Lake or Old Town for a look. On foot, press F to wave at a touring van on the move: it pulls over with its hazard lights on and waits. Walk to the passenger door and press E to ride along; V switches to the passenger view. You can get out and stroll at the stop, and the van honks before it leaves. If you miss it, press R any time you are far from your van to hitch a ride back to its door. Riding along is free.</p><p>Sometimes a camper walks to the roadside and raises a hand for a lift in your van. Stop within 9 m of them to say yes; drive on to decline, at no cost. Once you stop at the sight the fare goes straight into your gold: 8 gold to start, plus 1 per 10 m, at most 30 one way. Bring them back as well and they pay again.</p>') +
           tt('<h3>人车比例</h3><dl class="kv"><dt>人</dt><dd>高 1.4 米，头 0.56 米，约 2.5 头身的方块 Q 版。</dd><dt>车</dt><dd>长 5.6 × 宽 2.1 × 高 2.5 / 2.8 / 3.05 米，轴距 3.4 米，轮径 0.76 米。</dd><dt>关系</dt><dd>人高 : 车长 = 1 : 4，人高 : 车高 ≈ 1 : 2。</dd></dl>', '<h3>Scale of person and van</h3><dl class="kv"><dt>Person</dt><dd>1.4 m tall with a 0.56 m head: a blocky chibi figure about 2.5 heads tall.</dd><dt>Van</dt><dd>5.6 long × 2.1 wide × 2.5 / 2.8 / 3.05 m high, 3.4 m wheelbase, 0.76 m wheels.</dd><dt>Ratio</dt><dd>Person height : van length = 1 : 4, person height : van height ≈ 1 : 2.</dd></dl>') +
           tt('<h3>来自 camp-empire 讨论的做法</h3><p>开局 1000 金、侧边帐 800 金、停靠费 10 金/小时、单次 12 小时封顶、待收取上限 1300 金、7 日连登梯度、爱心车位只计公益时长、邀请与收据取代贴条和没收、技能卡规则表、放心离开和期待再见的回访。</p>', '<h3>Ideas taken from the camp-empire discussions</h3><p>1000 starting gold, an 800-gold side awning, a parking fee of 10 gold/hour capped at 12 hours per stay, a 1300-gold cap on uncollected fees, a 7-day return ladder, a kindness pitch that only counts goodwill hours, invitations and receipts instead of tickets and confiscation, a skill-card rule table, and return visits built on leaving at ease and looking forward to coming back.</p>') +
           tt('<h3>还没做的</h3><p>真人好友代客停靠与双方收据、托管中的自己继续旅行并带回见闻、天气与「雨天搭帐」、更远的山路。</p><p class="note">所有数值都是提案值，等试玩后再定。山谷里 1 小时等于现实 20 秒；打开面板时时间会停。</p>', '<h3>Not built yet</h3><p>Real friends parking as guests with receipts on both sides, a hosted self that keeps travelling and brings back stories, weather and the “Rain shelter” card, and mountain roads farther out.</p><p class="note">All numbers are proposals, to be settled after playtests. One hour in the valley is 20 real seconds; time stops while a panel is open.</p>') + this.verLine() + this.hornCredit();
@@ -394,6 +428,7 @@
       document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.openBook(+b.dataset.tab));
       document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const el = $('ph' + b.dataset.ph), box = $('bookBody'); if (el && box) { box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; G.A.play('tick'); } });   // #187：照片在日记下面，点一下翻过去
       document.querySelectorAll('[data-eq]').forEach(b => b.onclick = () => { const id = b.dataset.eq, i = S.equip.indexOf(id); if (i >= 0) S.equip.splice(i, 1); else if (S.equip.length < 3) S.equip.push(id); else this.toast(tt('最多带 3 张。先卸下一张。', 'You can carry 3 at most. Unequip one first.')); G.A.play('pop'); this.openBook(3); });
+      if (T === 0 && G.Away) G.Away.bindBook();
       const mk = $('mkCard'); if (mk) mk.onclick = () => { mk.disabled = true; G.snapReq = (cv) => { this.makeCard(cv); mk.disabled = false; }; };
     },
     makeCard(src) {

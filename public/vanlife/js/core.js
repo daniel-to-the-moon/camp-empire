@@ -12,6 +12,9 @@ G.LANG = (() => {
 })();
 G.EN = G.LANG === 'en';
 const tt = (zh, en) => G.EN ? en : zh;
+// v0.9（#203）：触屏上不教键盘。判定和 index.html 里显示触屏按钮（#touch）的媒体查询是同一条；kb(键盘说法, 触屏说法)
+G.touchUI = () => !!(window.matchMedia && matchMedia('(pointer:coarse),(max-width:760px)').matches);
+const kb = (desk, touch) => G.touchUI() ? touch : desk;
 const ttb = (zh, en) => zh + '\u001f' + en;
 G.pk = (s) => { s = String(s); const i = s.indexOf('\u001f'); return i < 0 ? s : G.EN ? s.slice(i + 1) : s.slice(0, i); };
 G.setLang = (l) => {

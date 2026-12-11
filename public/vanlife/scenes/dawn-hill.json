@@ -1,0 +1,12 @@
+{
+  "id": "dawn-hill",
+  "title": { "zh": "清晨的日出坡", "en": "Sunrise Hill at dawn" },
+  "desc": { "zh": "第二天清晨五点四十，车停在日出坡顶。朝东看太阳从山谷那头升起来，顺手盖一枚印章。", "en": "5:40 am on day two, parked on top of Sunrise Hill. Face east to watch the sun rise over the valley, and get the stamp while you are here." },
+  "place": "hill",
+  "quest": "free",
+  "time": "05:40",
+  "day": 2,
+  "seed": 3,
+  "gold": 1100,
+  "view": "far"
+}

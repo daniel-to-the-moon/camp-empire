@@ -276,6 +276,7 @@
       if (this.tow) return;
       if (driving) {
         if (this.stranded() && Math.abs(C.v) < 0.4 && !this.atGarage(C.x, C.z)) list.unshift({ k: 'E', t: tt('叫道路救援（拖去山口修车厂）', 'Call roadside rescue (tow to Hillfoot Garage)'), s: tt('救援', 'Rescue'), fn: () => this.call() });
+        if (G.Ride.canLiftHome()) list.push(G.Ride.homePrompt());   // v0.9（#203）：也可以先搭便车回营地，车留在这儿
         return;
       }
       if (!this.near(Me.x, Me.z, 30)) return;
@@ -325,9 +326,12 @@
       const h = tt('<div class="head"><h2>车走不动了</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>', '<div class="head"><h2>The van won’t go</h2><button class="x" id="xClose" aria-label="Close">×</button></div>') +
         tt('<p class="lead">油见底了，车慢慢停在了路边。</p><p>这一带只有山口修车厂。叫道路救援，拖车会顺着公路过来，把车拖到修车厂；到了找老秦师傅加油就行，钱不够他也先给你加上。</p>', '<p class="lead">The tank is empty and the van rolls to a stop.</p><p>The only garage around here is Hillfoot Garage. Call roadside rescue and the tow truck will come down the road and take the van there. Old Qin will fill you up, even if you are short on gold.</p>') +
         '<div class="row" style="margin-top:12px"><button class="go" id="garCall">' + tt('叫道路救援', 'Call roadside rescue') + '</button><button class="sub" id="garLater">' + tt('先等等', 'Not yet') + '</button></div>' +
-        tt('<p class="note" style="margin-top:8px">想晚点再叫也行：车里一直有「叫道路救援」。招手搭顺风车下一版再做。</p>', '<p class="note" style="margin-top:8px">You can call later too: “Call roadside rescue” stays on the van’s prompts. Hitching a ride comes in a later version.</p>');
+        // v0.9（#203）：去掉过期的「下一版再做」；车停在营地外时多一个「R 搭便车回营地（车留在这儿）」
+        (G.Ride.canLiftHome() ? '<div class="row" style="margin-top:8px"><button class="sub" id="garHitch">' + kb('R ', '') + tt('搭便车回营地（车留在这儿）', 'Hitch a ride back to camp (the van stays here)') + '</button></div>' : '') +
+        tt('<p class="note" style="margin-top:8px">想晚点再叫也行：车里一直有「叫道路救援」。搭便车回营地后，想回来时再搭一次便车就到车边。</p>', '<p class="note" style="margin-top:8px">You can call later too: “Call roadside rescue” stays on the van’s prompts. If you hitch back to camp, hitch once more whenever you want to return to the van.</p>');
       UI.open('stranded', h); document.getElementById('xClose').onclick = () => UI.close(); document.getElementById('garLater').onclick = () => UI.close();
       document.getElementById('garCall').onclick = () => { UI.close(); this.call(); };
+      const gh = document.getElementById('garHitch'); if (gh) gh.onclick = () => { UI.close(); G.Ride.liftHome(); };
     },
     call() {
       const C = G.Car, Me = G.Me, W = G.W, UI = G.UI; if (this.tow) return false;

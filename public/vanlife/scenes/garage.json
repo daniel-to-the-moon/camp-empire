@@ -1,0 +1,11 @@
+{
+  "id": "garage",
+  "title": { "zh": "山口修车厂", "en": "Hillfoot Garage" },
+  "desc": { "zh": "上午十点半，修车厂卷闸门开着，你站在车间里。去找老秦师傅聊聊，看看举升机上别人的车。", "en": "10:30 in the morning; the garage door is up and you are standing in the workshop. Go talk to old Qin and look at the vans on the lifts." },
+  "place": "garagein",
+  "quest": "free",
+  "time": "10:30",
+  "day": 2,
+  "seed": 7,
+  "gold": 900
+}

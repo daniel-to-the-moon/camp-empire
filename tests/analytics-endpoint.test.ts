@@ -50,6 +50,17 @@ describe('T1 匿名统计：接收端 /api/ev', () => {
     expect(JSON.stringify(db.rows)).not.toMatch(/1\.2\.3\.4|UA/);
   });
 
+  it('vanlife 托管事件（#208）：四档 vl_return 与三个页面事件可收；不收不带分档的 vl_return，也不收多带的分档字段', () => {
+    for (const ev of ['vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find', 'vl_guitar_start', 'vl_guitar_listeners_0', 'vl_guitar_listeners_1', 'vl_guitar_listeners_2', 'vl_guitar_listeners_3plus'])
+      expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.10' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.10' });
+    expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_return', v: 'vanlife-v0.10' }))).toBeNull();
+    // #219 生活区：开始坐、三档坐了多久、泡茶；不带分档的 vl_sit_end 不收
+    for (const ev of ['vl_sit_start', 'vl_sit_lt1m', 'vl_sit_1to5m', 'vl_sit_gt5m', 'vl_sit_tea'])
+      expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.10' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.10' });
+    expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_sit_end', v: 'vanlife-v0.10' }))).toBeNull();
+    expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_return_30m_6h', v: 'vanlife-v0.10', away: '30m_6h' }))).toBeNull();
+  });
+
   it('跨站请求 403、非法请求 400，都不写入；未绑定数据库时 204 且不存', async () => {
     const db = fakeDb();
     expect((await onRequestPost({ request: req(ok, { Origin: 'https://evil.example' }), env: { DB: db } })).status).toBe(403);

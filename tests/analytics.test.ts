@@ -107,8 +107,8 @@ describe('T1 匿名统计：客户端规则', () => {
 
   it('白名单里的每个事件在隐私说明里都有写', () => {
     const text = PRIVACY_TEXT.join('');
-    for (const word of ['打开游戏', '收取停车费', '购买侧边帐', '导出露营卡片', '打开车型图鉴', '开车出门']) expect(text).toContain(word);
-    expect(EVENTS).toHaveLength(6);
+    for (const word of ['打开游戏', '收取停车费', '购买侧边帐', '导出露营卡片', '打开车型图鉴', '开车出门', '回到游戏', '离开时长', '这趟出门', '纪念盒', '去找它', '开弹吉他', '几个人来听', '在车里坐一会儿', '泡一杯茶']) expect(text).toContain(word);
+    expect(EVENTS).toHaveLength(23);
     expect(isValidAid(UUID)).toBe(true);
   });
 });

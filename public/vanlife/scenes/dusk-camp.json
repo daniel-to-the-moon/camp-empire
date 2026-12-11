@@ -1,0 +1,16 @@
+{
+  "id": "dusk-camp",
+  "title": { "zh": "黄昏营地 · 三辆来访车", "en": "Camp at dusk · three visitors" },
+  "desc": { "zh": "第三天黄昏，三个车位都停了人，侧边帐支着，火塘点着。下车走一圈，招招手，看谁来邀请你。", "en": "Dusk on day three: all three pitches are taken, the awning is open and the fire is lit. Walk around, wave, and see who invites you over." },
+  "place": "home",
+  "quest": "free",
+  "time": "18:20",
+  "day": 3,
+  "seed": 42,
+  "gold": 1460,
+  "wood": 4,
+  "visitors": 3,
+  "upgrades": ["awning"],
+  "awning": true,
+  "fire": true
+}
