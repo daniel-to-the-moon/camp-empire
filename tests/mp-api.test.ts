@@ -49,6 +49,55 @@ async function befriend(a: P, b: P) {
   expect(acc.status, JSON.stringify(acc.body)).toBe(200);
 }
 
+/**
+ * 复现并发：把全局 db 换成一层包装，第一条让 match 返回 true 的查询执行完后停住，等测试 release() 再继续。
+ * 停住期间测试可以让另一个请求整个跑完，模拟「一个请求读完数据、还没写入时，另一个请求改了数据」。
+ */
+function pauseAfter(match: (sql: string) => boolean) {
+  const base = db;
+  let used = false;
+  let onReached: () => void = () => {};
+  let release: () => void = () => {};
+  const reached = new Promise<void>((r) => (onReached = () => r()));
+  const gate = new Promise<void>((r) => (release = () => r()));
+  const hold = async (sql: string) => {
+    if (used || !match(sql)) return;
+    used = true;
+    onReached();
+    await gate;
+  };
+  type Stmt = ReturnType<typeof base.prepare>;
+  const wrap = (sql: string, s: Stmt): Stmt => ({
+    bind: (...a: unknown[]) => wrap(sql, s.bind(...a) as Stmt),
+    async first() {
+      const r = await s.first();
+      await hold(sql);
+      return r;
+    },
+    async all() {
+      const r = await s.all();
+      await hold(sql);
+      return r;
+    },
+    async run() {
+      const r = await s.run();
+      await hold(sql);
+      return r;
+    },
+    exec: () => s.exec(),
+  });
+  db = {
+    raw: base.raw,
+    get queries() {
+      return base.queries;
+    },
+    prepare: (sql: string) => wrap(sql, base.prepare(sql)),
+    batch: (stmts: Parameters<typeof base.batch>[0]) => base.batch(stmts),
+    all: base.all,
+  };
+  return { reached, release };
+}
+
 const state = (p: P) => call(p, 'GET', 'state');
 const visit = (host: P, guest: P, treat = 'tea', vid = hex(16)) => call(host, 'POST', 'visit', { vid, friend: guest.pid, treat });
 
@@ -384,6 +433,111 @@ describe('来访：完整链路', () => {
     for (const t of ['mp_players', 'mp_friends', 'mp_visits', 'mp_receipts', 'mp_rate', 'mp_invites'])
       expect(JSON.stringify(db.all(`SELECT * FROM ${t}`)), t).not.toContain(b.pid);
     expect((await state(b)).status).toBe(401);
+  });
+});
+
+describe('并发与边界（PR #232 Codex 审核意见）', () => {
+  it('请来坐坐读完开关后、插入前，来客关掉开关或删好友：插入语句里再判一次，不会插进去', async () => {
+    const a = await player(1);
+    const b = await player(2);
+    const c = await player(3);
+    await befriend(a, b);
+    await befriend(a, c);
+    // 甲的请求读完乙的开关后停住，乙这时关掉开关
+    let gate = pauseAfter((sql) => sql.includes('SELECT card, allow_visit FROM mp_players'));
+    let p = visit(a, b);
+    await gate.reached;
+    expect((await call(b, 'POST', 'hello', { allowVisit: false })).status).toBe(200);
+    gate.release();
+    let r = await p;
+    expect(r.status).toBe(409);
+    expect(r.body.error).toBe('not_allowed');
+    // 甲的请求读完丙的开关后停住，丙这时删了甲
+    gate = pauseAfter((sql) => sql.includes('SELECT card, allow_visit FROM mp_players'));
+    p = visit(a, c);
+    await gate.reached;
+    expect((await call(c, 'POST', 'unfriend', { friend: a.pid })).status).toBe(200);
+    gate.release();
+    r = await p;
+    expect(r.status).toBe(403);
+    expect(r.body.error).toBe('not_friends');
+    expect(db.all(`SELECT * FROM mp_visits WHERE state IN ('pending', 'travel', 'parked')`)).toEqual([]);
+  });
+
+  it('邀请人已有 29 个好友、两条邀请被并发接受：只成一个，不超过 30；被拒的那条邀请仍可用', async () => {
+    const x = await player(1);
+    for (let i = 0; i < RULES.maxFriends - 1; i++) await befriend(await player(i + 2), x);
+    const i1 = await call(x, 'POST', 'invite', {});
+    const i2 = await call(x, 'POST', 'invite', {});
+    const y = await player(90);
+    const z = await player(91);
+    // 乙的接受读完双方好友数（29、0）后停住，丙这时接受另一条邀请
+    let k = 0;
+    const gate = pauseAfter((sql) => sql.includes('COUNT(*) AS n FROM mp_friends') && ++k === 2);
+    const p = call(y, 'POST', 'accept', { code: i1.body.code });
+    await gate.reached;
+    expect((await call(z, 'POST', 'accept', { code: i2.body.code })).status).toBe(200);
+    gate.release();
+    const r = await p;
+    expect(r.status).toBe(409);
+    expect(r.body.error).toBe('friend_limit');
+    expect(db.all('SELECT COUNT(*) AS n FROM mp_friends WHERE a = ? OR b = ?', x.pid, x.pid)[0].n).toBe(RULES.maxFriends);
+    expect(db.all('SELECT used_by FROM mp_invites WHERE code = ?', i1.body.code)).toEqual([{ used_by: null }]);
+  });
+
+  it('来客一直在线到 23:55、下一次拉取已过本该出发的时间：按截止时间先到算取消，不出发', async () => {
+    const a = await player(1);
+    const b = await player(2);
+    await befriend(a, b);
+    await visit(a, b);
+    for (let t = 0; t <= 24 * 60 - 5; t += 5) {
+      now = T0 + t * MIN;
+      await call(b, 'POST', 'hello', {});
+    }
+    now = T0 + 25 * HOUR; // 本该 24:05 出发，晚于 24 小时截止
+    expect((await state(a)).body.visits).toEqual([]);
+    expect(db.all('SELECT state, reason FROM mp_visits')).toEqual([{ state: 'cancelled', reason: 'expired' }]);
+    expect(db.all('SELECT * FROM mp_receipts')).toEqual([]);
+
+    // 对照：来客 23:45 离开，23:55 出发，在截止前，隔很久才拉取也照常出发
+    const T1 = T0 + 2 * 24 * HOUR;
+    now = T1;
+    const c = await player(3);
+    const d = await player(4);
+    await befriend(c, d);
+    await visit(c, d);
+    for (let t = 0; t <= 23 * 60 + 45; t += 5) {
+      now = T1 + t * MIN;
+      await call(d, 'POST', 'hello', {});
+    }
+    now = T1 + 25 * HOUR;
+    const v = (await state(c)).body.visits[0];
+    expect(v).toMatchObject({ state: 'parked', depart: T1 + 23 * HOUR + 55 * MIN });
+  });
+
+  it('来客拉取时读到「路上」、营主同时把它改成「停着」：来客这边重读后照样叫回车，收据每人一张', async () => {
+    const a = await player(1);
+    const b = await player(2);
+    await befriend(a, b);
+    const vid = hex(16);
+    await visit(a, b, 'tea', vid);
+    now = T0 + 20 * MIN;
+    expect((await state(a)).body.visits[0].state).toBe('travel');
+    now = T0 + 41 * MIN; // 已到达 1 分钟，库里还记着 travel
+    // 乙的拉取读完进行中的来访（travel）后停住，甲这时拉取，把它改成 parked
+    const gate = pauseAfter((sql) => sql.includes('v.host = ?1 OR v.guest = ?1'));
+    const p = state(b);
+    await gate.reached;
+    expect((await state(a)).body.visits[0].state).toBe('parked');
+    gate.release();
+    const sb = await p;
+    expect(sb.status).toBe(200);
+    expect(sb.body.visits).toEqual([]);
+    expect(sb.body.receipts).toHaveLength(1);
+    expect(sb.body.receipts[0]).toMatchObject({ vid, role: 'guest', reason: 'guest_back', stayMin: 1 });
+    expect(db.all('SELECT state, reason FROM mp_visits')).toEqual([{ state: 'done', reason: 'guest_back' }]);
+    expect((await state(a)).body.receipts).toHaveLength(1);
+    expect(db.all('SELECT vid, pid FROM mp_receipts')).toHaveLength(2);
   });
 });
 

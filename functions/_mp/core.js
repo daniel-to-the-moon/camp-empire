@@ -220,27 +220,49 @@ async function advance(db, pid, now, self) {
   for (const v of results) await step(db, v, now, self && v.guest === pid);
 }
 
+/**
+ * 推进一条来访。带旧状态条件的写入可能因为对方同时推进而落空（例如来客拉取时读到 travel，营主那边刚把它改成 parked）：
+ * 这时重新读一遍，按新状态再推进一次（来客回来照样当场叫回车、写收据），直到写入生效、来访已结束或无事可做。
+ */
 async function step(db, v, now, guestBack) {
+  for (let i = 0; i < 4; i++) {
+    if (await stepOnce(db, v, now, guestBack)) return;
+    const cur = await db
+      .prepare(`SELECT v.*, p.last_seen AS guest_seen FROM mp_visits v LEFT JOIN mp_players p ON p.pid = v.guest WHERE v.vid = ?1`)
+      .bind(v.vid)
+      .first();
+    if (!cur || !ACTIVE.includes(cur.state)) return; // 对方已经把它结束了（收据由生效的那一方写）
+    v = cur;
+  }
+}
+
+/** 推进一步；返回 false 表示写入因并发落空（0 行），需要重读重试 */
+async function stepOnce(db, v, now, guestBack) {
   let { state, depart, arrive } = v;
   if (state === 'pending') {
     const seen = v.guest_seen ?? v.created;
     const departAt = Math.max(v.created, seen + RULES.awayBeforeDepart);
-    if (now < departAt) {
-      if (now - v.created >= RULES.pendingTtl) return finish(db, v, 'pending', now, 'expired', false);
-      return;
-    }
+    // 24 小时没出发就取消：按「本该出发的时间」和截止时间比，谁先到算谁，不看拉取得勤不勤
+    const deadline = v.created + RULES.pendingTtl;
+    if (now >= deadline && departAt > deadline) return changed(await finish(db, v, 'pending', now, 'expired', false));
+    if (now < departAt) return true;
     depart = departAt;
     arrive = depart + RULES.travel;
     state = 'travel';
   }
   if (state === 'travel' && now >= arrive) state = 'parked';
   const planned = arrive + v.stay;
-  if (state === 'parked' && now >= planned) return finish(db, v, v.state, planned, 'done', true, depart, arrive);
-  if (guestBack) return finish(db, v, v.state, now, 'guest_back', true, depart, arrive);
+  if (state === 'parked' && now >= planned) return changed(await finish(db, v, v.state, planned, 'done', true, depart, arrive));
+  if (guestBack) return changed(await finish(db, v, v.state, now, 'guest_back', true, depart, arrive));
   if (state !== v.state) {
-    await db.prepare('UPDATE mp_visits SET state = ?1, depart = ?2, arrive = ?3 WHERE vid = ?4 AND state = ?5').bind(state, depart, arrive, v.vid, v.state).run();
+    const r = await db.prepare('UPDATE mp_visits SET state = ?1, depart = ?2, arrive = ?3 WHERE vid = ?4 AND state = ?5').bind(state, depart, arrive, v.vid, v.state).run();
+    return r.meta.changes > 0;
   }
+  return true;
 }
+
+/** finish 的批量结果：第一条是带旧状态条件的 UPDATE */
+const changed = (results) => results[0].meta.changes > 0;
 
 /** 结束一次来访。receipts = false 时是没开始就取消（不写收据）。 */
 function finish(db, v, fromState, end, reason, receipts, depart = v.depart, arrive = v.arrive) {
@@ -351,6 +373,8 @@ const ROUTES = {
       // 先用上次的 last_seen 推进（他不在的这段时间车可能已出发），再按「本人在线」把车叫回来，最后才更新 last_seen
       await advance(db, me.pid, now, true);
       if (body.allowVisit === false && me.allowVisit) {
+        // 先落下开关：之后任何「请来坐坐」的插入语句都会看到 allow_visit = 0 而落空；之前已插入的，下面一并结束
+        await db.prepare('UPDATE mp_players SET allow_visit = 0 WHERE pid = ?1').bind(me.pid).run();
         const { results } = await db
           .prepare(`SELECT v.*, p.last_seen AS guest_seen FROM mp_visits v LEFT JOIN mp_players p ON p.pid = v.guest WHERE v.guest = ?1 AND v.state IN ('pending', 'travel', 'parked')`)
           .bind(me.pid)
@@ -439,12 +463,35 @@ const ROUTES = {
         return { friend: from, already: true };
       }
       if ((await friendCount(db, me.pid)) >= RULES.maxFriends || (await friendCount(db, from)) >= RULES.maxFriends) fail(409, 'friend_limit');
-      // 先占用邀请（一次有效，并发接受只有一方成功），再结好友
-      const used = await db.prepare('UPDATE mp_invites SET used_by = ?1 WHERE code = ?2 AND used_by IS NULL AND expires > ?3').bind(me.pid, code, now).run();
-      if (!used.meta.changes) fail(404, 'invite_gone');
+      // 上面的检查只为给出准确的错误码；真正的判定在一个批次（一个事务）里：
+      // 邀请仍有效、双方都没满 30 个好友、没有拉黑时才结好友；结成了才占用邀请。并发接受不会超上限，被拒的那条邀请仍可用
       const [a, b] = me.pid < from ? [me.pid, from] : [from, me.pid];
-      await db.prepare('INSERT OR IGNORE INTO mp_friends (a, b, since) VALUES (?1, ?2, ?3)').bind(a, b, now).run();
-      return { friend: from, already: false };
+      const [ins, used] = await db.batch([
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO mp_friends (a, b, since)
+             SELECT ?1, ?2, ?3
+             WHERE EXISTS (SELECT 1 FROM mp_invites WHERE code = ?4 AND from_pid = ?5 AND used_by IS NULL AND expires > ?3)
+               AND (SELECT COUNT(*) FROM mp_friends WHERE a = ?1 OR b = ?1) < ?6
+               AND (SELECT COUNT(*) FROM mp_friends WHERE a = ?2 OR b = ?2) < ?6
+               AND NOT EXISTS (SELECT 1 FROM mp_blocks WHERE (pid = ?1 AND blocked = ?2) OR (pid = ?2 AND blocked = ?1))`,
+          )
+          .bind(a, b, now, code, from, RULES.maxFriends),
+        db
+          .prepare(
+            `UPDATE mp_invites SET used_by = ?1 WHERE code = ?2 AND used_by IS NULL AND expires > ?3
+               AND EXISTS (SELECT 1 FROM mp_friends WHERE a = ?4 AND b = ?5)`,
+          )
+          .bind(me.pid, code, now, a, b),
+      ]);
+      if (!used.meta.changes) {
+        const still = await db.prepare('SELECT 1 AS x FROM mp_invites WHERE code = ?1 AND used_by IS NULL AND expires > ?2').bind(code, now).first();
+        const nowBlocked = await db.prepare('SELECT 1 AS x FROM mp_blocks WHERE (pid = ?1 AND blocked = ?2) OR (pid = ?2 AND blocked = ?1)').bind(me.pid, from).first();
+        if (still && !nowBlocked) fail(409, 'friend_limit');
+        fail(404, 'invite_gone');
+      }
+      // 另一条并发请求刚好先结成了这对好友：照「已经是好友」处理
+      return { friend: from, already: !ins.meta.changes };
     },
   },
 
@@ -477,17 +524,27 @@ const ROUTES = {
       ).n;
       if (pairToday >= RULES.pairPerDay) fail(409, 'pair_limit');
       const stay = RULES.stayMin + Math.floor(rand() * (RULES.stayMax - RULES.stayMin + 1));
-      // 一条语句里判占位再插入（SQLite 单语句原子）：好友位同一时段只接一位，来客的车同一时间只去一处
+      // 一条语句里判占位、判许可再插入（SQLite 单语句原子）：好友位同一时段只接一位，来客的车同一时间只去一处；
+      // 上面的好友、开关检查之后隔了好几次查询，来客可能刚关掉开关、刚删好友或拉黑，所以插入时再按当前数据判一次
+      const [fa, fb] = me.pid < guest ? [me.pid, guest] : [guest, me.pid];
       const r = await db
         .prepare(
           `INSERT INTO mp_visits (vid, host, guest, slot, treat, created, day, stay, state, card, host_card)
            SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', ?9, ?10
            WHERE NOT EXISTS (SELECT 1 FROM mp_visits WHERE host = ?2 AND slot = ?4 AND state IN ('pending', 'travel', 'parked'))
-             AND NOT EXISTS (SELECT 1 FROM mp_visits WHERE guest = ?3 AND state IN ('pending', 'travel', 'parked'))`,
+             AND NOT EXISTS (SELECT 1 FROM mp_visits WHERE guest = ?3 AND state IN ('pending', 'travel', 'parked'))
+             AND EXISTS (SELECT 1 FROM mp_players WHERE pid = ?3 AND allow_visit = 1)
+             AND EXISTS (SELECT 1 FROM mp_friends WHERE a = ?11 AND b = ?12)
+             AND NOT EXISTS (SELECT 1 FROM mp_blocks WHERE (pid = ?2 AND blocked = ?3) OR (pid = ?3 AND blocked = ?2))`,
         )
-        .bind(body.vid, me.pid, guest, slot, body.treat, now, day, stay, g.card, JSON.stringify(me.card))
+        .bind(body.vid, me.pid, guest, slot, body.treat, now, day, stay, g.card, JSON.stringify(me.card), fa, fb)
         .run();
       if (!r.meta.changes) {
+        if (!(await areFriends(db, me.pid, guest))) fail(403, 'not_friends');
+        const blocked = await db.prepare('SELECT 1 AS x FROM mp_blocks WHERE (pid = ?1 AND blocked = ?2) OR (pid = ?2 AND blocked = ?1)').bind(me.pid, guest).first();
+        if (blocked) fail(403, 'not_friends');
+        const g2 = await db.prepare('SELECT allow_visit FROM mp_players WHERE pid = ?1').bind(guest).first();
+        if (!g2 || !g2.allow_visit) fail(409, 'not_allowed');
         const hostBusy = await db.prepare(`SELECT 1 AS x FROM mp_visits WHERE host = ?1 AND slot = ?2 AND state IN ('pending', 'travel', 'parked')`).bind(me.pid, slot).first();
         fail(409, hostBusy ? 'slot_busy' : 'guest_busy');
       }
@@ -569,7 +626,8 @@ const ROUTES = {
 };
 
 async function unfriend(db, x, y, now, reason) {
-  await endBetween(db, x, y, now, reason);
+  // 先删好友关系：之后「请来坐坐」的插入语句会因不是好友而落空；之前已插入的，再一并结束
   const [a, b] = x < y ? [x, y] : [y, x];
   await db.prepare('DELETE FROM mp_friends WHERE a = ?1 AND b = ?2').bind(a, b).run();
+  await endBetween(db, x, y, now, reason);
 }
