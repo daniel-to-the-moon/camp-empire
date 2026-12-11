@@ -1775,6 +1775,8 @@ await step('NPC 不站桩（#200）：招手时停下回一句，说完接着做
     N.step(1.0); out.paused = Math.hypot(e.hx - x0, e.hz - z0); out.whatMid = e.rt.what;
     Me.x = -14; Me.z = 22; N.step(4); out.resumed = Math.hypot(e.hx - x0, e.hz - z0); out.whatAfter = e.rt.what;
     // 到点：走回车边、开走，收据 / 罐子只记一次
+    // #216：收据只留最近 24 张（game.js），冒烟跑到这里早已满了；新收据插到最前、挤掉最老的一张，被挤掉的若恰好同名，按名字前后相减会得 0。先清空再数
+    S.receipts.length = 0;
     S.pending = 0; const name = e.g.name, rec0 = S.receipts.filter(x => x.name === name).length, pend0 = S.pending, love0 = S.love, fee = G.Guests.fee(e);
     e.t = 1; let t = 0; for (; t < 120 && e.st === 'parked'; t += 0.05) N.step(0.05); out.leftAfter = +t.toFixed(1); out.st = e.st;
     N.step(20); out.receipts = S.receipts.filter(x => x.name === name).length - rec0; out.pending = S.pending - pend0; out.fee = fee; out.greetedReceipt = (S.receipts.find(x => x.name === name) || {}).greeted;
