@@ -241,6 +241,7 @@
         if (e.st !== 'parked' && e.rt) G.Routines.reset(e);
         if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); this.unstick(e); }
       }
+      G.Routines.afterMove();   // #200：所有车都动完以后，再把被开着的车拱到的露营者挤到车身外
     },
     // 开车去营地附近转一圈；全场同时只放一辆出去
     startTour(e, id) {

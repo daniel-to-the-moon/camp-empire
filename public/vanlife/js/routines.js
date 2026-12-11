@@ -275,7 +275,7 @@
         for (const o of G.dynCircles) if (o.r < 1) push(o.x, o.z, o.r);   // 修车厂门洞、老秦等小圆
         if (G.Me.mode === 'walk' || G.Me.mode === 'sit') push(G.Me.x, G.Me.z, 0.3);
       }
-      if (d < s.best - 0.3) { s.best = d; s.stT = 0; } else if ((s.stT += dt) > 4) { e.hx = q[0]; e.hz = q[1]; s.pi++; s.best = 1e9; s.stT = 0; return s.pi >= s.path.length; }   // 卡住 4 秒：挪到这一段的终点
+      if (d < s.best - 0.3) { s.best = d; s.stT = 0; } else if ((s.stT += dt) > 4) { s.stT = 0; s.best = 1e9; if (this.clearAt(q[0], q[1])) { e.hx = q[0]; e.hz = q[1]; } s.pi++; return s.pi >= s.path.length; }   // 卡住 4 秒：挪到这一段的终点；终点被车占着就不挪，直接朝下一个点走（不挪进车身）
       e.hyaw += G.angDiff(e.hyaw, Math.atan2(ux, uz)) * Math.min(1, dt * 8); e.hx = nx; e.hz = nz; e.walkT += dt * 9 * Math.min(1.6, sp / WALK); r.moving = true; return false;
     },
     // 路上有开着的车（来访车进出、观光，或者你正在开）靠近：在路肩等它过去
@@ -290,6 +290,12 @@
     // 人落在任何一辆车（停着的、开着的、你的车）的车身里：挪到车身外（等太久的车慢慢开过去时、或车落位时）
     clearOf(e) { for (const o of G.Guests.list) { if (!MOVING[o.st]) continue; const s = Math.sin(o.yaw), c = Math.cos(o.yaw);
         for (const k of [-1.7, 0, 1.7]) { const ex = e.hx - o.x - s * k, ez = e.hz - o.z - c * k, dd = Math.hypot(ex, ez), m = 1.5; if (dd < m && dd > 1e-4) { e.hx += ex / dd * (m - dd); e.hz += ez / dd * (m - dd); } } } },
+    // 这一点有没有被车身（停着的、开着的、你的车）占着
+    clearAt(x, z) { return vanCircles().every(o => Math.hypot(x - o.x, z - o.z) >= 0.34 + o.r); },
+    // 每帧所有车都动完以后（Guests.update 末尾）：露营者走路在前、车动在后，开着的车这一帧刚好拱到人身上，就把人挤到车身外
+    afterMove() { if (this.off) return;
+      for (const e of G.Guests.list) { const r = e.rt; if (e.st !== 'parked' || !r || r.g !== e.g || e.act || e.rb || e.hx == null || this.hidden(e)) continue;
+        const x0 = e.hx, z0 = e.hz; this.clearOf(e); if (e.hx !== x0 || e.hz !== z0) { e.cx = r.wcx = e.hx; e.cz = r.wcz = e.hz; e.cyy = G.W.h(e.hx, e.hz); } } },
     // 量：露营者此刻站在哪辆车的车身里（冒烟用：应当一直是 0）
     overlaps() { let n = 0; const vs = G.Guests.list.filter(o => o.st !== 'empty').map(o => o).concat([G.Car]);
       for (const e of G.Guests.list) { if (e.st !== 'parked' || !e.rt || this.hidden(e) || e.hx == null) continue;
