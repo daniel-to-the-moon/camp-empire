@@ -362,7 +362,10 @@ test('匿名统计（ANALYTICS=on）：没有库就创建，逐条建表、清�
   const id = '0000aaaa-bbbb-4ccc-8ddd-eeeeffff0001';
   const sqls = state.d1.queries.map((q) => q.sql);
   assert.ok(state.d1.queries.every((q) => q.db === id));
-  assert.equal(sqls.filter((x) => /^(-- .*\n)?CREATE (TABLE|INDEX) IF NOT EXISTS/.test(x)).length, 3, sqls.join('\n---\n'));
+  // schema.sql 里每条 CREATE 都要逐条执行（T1 统计 3 条 + 多人在线 M1 的 mp_* 表，#231）
+  const creates = (readFileSync(join(HERE, '../../functions/schema.sql'), 'utf8').match(/CREATE (TABLE|INDEX) IF NOT EXISTS/g) || []).length;
+  assert.ok(creates > 3);
+  assert.equal(sqls.filter((x) => /^(-- .*\n)?CREATE (TABLE|INDEX) IF NOT EXISTS/.test(x)).length, creates, sqls.join('\n---\n'));
   const del = state.d1.queries.at(-1);
   assert.equal(del.sql, 'DELETE FROM events WHERE ts < ?1');
   const cutoff = del.params[0];
@@ -372,10 +375,22 @@ test('匿名统计（ANALYTICS=on）：没有库就创建，逐条建表、清�
   assert.match(toml, /binding = "DB"/);
   assert.match(toml, new RegExp(`database_id = "${id}"`));
   assert.match(toml, /database_name = "camp-empire-analytics"/);
+  assert.doesNotMatch(toml, /MP_ENABLED/, '没开 MP_ENABLED 时不写多人在线开关');
   assert.equal(t.read('deployed-functions').trim(), 'yes');
   assert.equal(t.read('deployed-schema'), '', 'schema.sql 不随站点发布');
   assert.equal(t.read('deployed-dist').trim(), 'yes');
   assert.match(t.wrangler(), /^pages deploy dist --project-name camp-empire --branch main --commit-hash sha1 /m);
+});
+
+test('多人在线 M1（#231）：MP_ENABLED=on 才把开关写进 Pages 环境变量，其他值不写', async () => {
+  for (const [MP_ENABLED, on] of [['on', true], ['off', false], ['1', false], ['', false]]) {
+    const t = setup({ projects: ['camp-empire'], d1: { dbs: [{ name: 'camp-empire-analytics', uuid: '1111aaaa-bbbb-4ccc-8ddd-eeeeffff0002' }] } });
+    const r = await t.run({ DEPLOY: 'true', ANALYTICS: 'on', FUNCTIONS_DIR: t.fdir, MP_ENABLED });
+    assert.equal(r.code, 0, r.err);
+    const toml = t.read('deployed.toml');
+    if (on) assert.match(toml, /\n\[vars\]\nMP_ENABLED = "on"\n/, MP_ENABLED);
+    else assert.doesNotMatch(toml, /MP_ENABLED/, MP_ENABLED);
+  }
 });
 
 test('匿名统计：已有同名库直接复用，不重复创建', async () => {
