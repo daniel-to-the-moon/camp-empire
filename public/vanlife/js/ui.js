@@ -143,10 +143,12 @@
       this.bubbles[this.bubbles.length - 1].who = who;
     },
     setPrompts(list) {
-      const key = list.map(p => p.k + p.t).join('|'); this.prompts = list; if (key === this.promptKey) return; this.promptKey = key;
+      const key = list.map(p => p.k + p.t).join('|'); this.prompts = list;
+      // 触屏大按钮：只在眼前有事可做时出现，写上那件事；没有就藏起来（位置留着），不摆一个光秃秃的「E」（#228）
+      { const main = list[0] && !list[0].tf ? list[0] : null, te = $('tE'), lb = main ? (main.s || (G.EN ? main.t.split(' ')[0] : main.t.slice(0, 2))) : '', vis = lb ? '' : 'hidden'; if (te.textContent !== lb) te.textContent = lb; if (te.style.visibility !== vis) te.style.visibility = vis; }
+      if (key === this.promptKey) return; this.promptKey = key;
       const box = $('prompt'); box.innerHTML = '';
       for (const p of list) { const b = document.createElement('button'); b.className = 'pr' + (p.hint ? ' hint' : '') + (p.tf ? ' tf' : ''); b.innerHTML = '<span class="kc" data-k="' + esc(p.k.toLowerCase()) + '">' + esc(p.k) + '</span>' + esc(p.t); b.onclick = () => { G.A.init(); p.fn(); }; box.appendChild(b); }
-      const main = list[0] && !list[0].tf ? list[0] : null; $('tE').textContent = main ? (main.s || (G.EN ? main.t.split(' ')[0] : main.t.slice(0, 2))) : 'E';
     },
     /* —— 键帽引导：跟着当前状态换说明，按下时键帽会陷下去 —— */
     renderKeys() {

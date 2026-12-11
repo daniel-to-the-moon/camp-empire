@@ -1811,7 +1811,7 @@ await step('NPC 不站桩（#200）：老秦在柜台 → 工具墙取扳手 →
     const m = Gar.mechPos(), l = Gar.toLocal(m[0], m[1]), p = Gar.toWorld(l[0] < 0 ? l[0] - 1.2 : l[0] + 1.2, l[1] + 3.2); Me.mode = 'walk'; Me.x = p[0]; Me.z = p[1]; Me.y = Me.groundY(Me.x, Me.z); Me.yaw = Math.atan2(m[0] - Me.x, m[1] - Me.z);
     G.Cam.mode = 1; G.Cam.look = 0; G.Cam.lookP = -0.12; G.Cam.snap = true; G.UI.hudT = 0; });
   const qp = await ev(() => G.Routines.qinStep() === 'lift' ? G.Routines.qinPose(0) : null);
-  expect(!qp || (qp.headPitch > -0.4 && Math.abs(qp.handL[0]) >= 0.3 && Math.abs(qp.handR[0]) >= 0.3), '老秦检查车底时两手还并在脸前，或头仰得太狠（#228） ' + JSON.stringify(qp));
+  expect(!qp || (qp.headPitch > -0.4 && Math.abs(qp.headYaw) >= 0.4 && Math.max(qp.handL[1], qp.handR[1]) > 1.3 && Math.min(qp.handL[1], qp.handR[1]) < 0.9 && (qp.headYaw < 0 ? qp.handR[1] : qp.handL[1]) < 0.9), '老秦检查车底时靠门口的那只手还举在脸前，或头仰得太狠（#228） ' + JSON.stringify(qp));
   await page.waitForTimeout(700); await shot('83-qin-lift'); await ev(() => { G.Cam.mode = 0; G.Cam.snap = true; });
 });
 await step('NPC 不站桩（#200）：截图——上午的营地（电脑 / 手机竖屏）、镜湖边钓鱼；帧时对照', async () => {
@@ -1835,9 +1835,10 @@ await step('NPC 不站桩（#200）：截图——上午的营地（电脑 / 手
   expect(cpu.on < 1.5, '露营者日程每帧更新太慢 ' + JSON.stringify(cpu));
   await page.setViewportSize({ width: 390, height: 844 }); await setup(true); await page.waitForTimeout(900); await shot('81-npc-busy-camp-mobile');
   // v0.11 打磨（#228）：手机上「招手」只留一个键（常驻的那个），情境提示和大按钮不再重复
-  const wv = await ev(() => { const P = G.UI.prompts || [], vis = (el) => el.offsetParent !== null && getComputedStyle(el).display !== 'none'; return { n: [...document.querySelectorAll('#tbtns button, #prompt .pr')].filter(el => vis(el) && /^F?招手$/.test(el.textContent.trim())).length, wave: P.some(p => p.tf), tE: document.getElementById('tE').textContent, touch: getComputedStyle(document.getElementById('touch')).display }; });
+  const wv = await ev(() => { const P = G.UI.prompts || [], vis = (el) => el.offsetParent !== null && getComputedStyle(el).display !== 'none'; return { n: [...document.querySelectorAll('#tbtns button, #prompt .pr')].filter(el => vis(el) && /^F?招手$/.test(el.textContent.trim())).length, wave: P.some(p => p.tf), tE: document.getElementById('tE').textContent.trim(), tEvis: getComputedStyle(document.getElementById('tE')).visibility !== 'hidden' && document.getElementById('tE').offsetParent !== null, touch: getComputedStyle(document.getElementById('touch')).display }; });
   await page.setViewportSize({ width: 1280, height: 800 });
   expect(wv.touch !== 'none' && wv.n === 1, '手机竖屏「招手」键不是正好一个 ' + JSON.stringify(wv));
+  expect(!wv.tEvis || (wv.tE !== '' && wv.tE !== 'E'), '手机竖屏橙色大按钮露着，却没写要做的事 ' + JSON.stringify(wv));
   // 镜湖边钓鱼
   const f = await ev(() => { const N = window.__npc, S = G.S, Me = G.Me; N.clear(); S.clock = 11; const e = G.Guests.list.find(e => e.p.id === 'g1'); G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.t = 3000; G.Guests.update(0.05);
     const ok = G.Routines.force(e, 'fish'); let t = 0; for (; t < 400 && !(e.rt.q[e.rt.i] && e.rt.q[e.rt.i].pose === 'fish'); t += 0.1) N.step(0.1); N.step(3);
