@@ -58,6 +58,10 @@ describe('T1 匿名统计：接收端 /api/ev', () => {
     for (const ev of ['vl_sit_start', 'vl_sit_lt1m', 'vl_sit_1to5m', 'vl_sit_gt5m', 'vl_sit_tea'])
       expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.10' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.10' });
     expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_sit_end', v: 'vanlife-v0.10' }))).toBeNull();
+    // #162 营地小动物：摸猫、扔树枝、松鼠叼走松果；不收没有动物名的 vl_pet
+    for (const ev of ['vl_pet_cat', 'vl_pet_dog', 'vl_pet_squirrel'])
+      expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.11' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.11' });
+    expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_pet', v: 'vanlife-v0.11' }))).toBeNull();
     expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_return_30m_6h', v: 'vanlife-v0.10', away: '30m_6h' }))).toBeNull();
   });
 
