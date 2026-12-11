@@ -188,7 +188,9 @@
     tick(dt) {
       const Me = G.Me;
       if (this.on && (Me.mode !== 'sit' || Me.sitAt !== seat() || !G.playing)) this.stop();
-      if (this.on) { this.t += dt; this.music(dt); this.recruit(dt); this.chat(dt); }
+      if (this.on) { this.t += dt; this.music(dt); this.recruit(dt); this.chat(dt);
+        // v0.11 打磨（#228）：火塘是凉的就提醒一句（每次打开页面只说一次）。不替你点：生火要用 3 捆柴，花不花由你定
+        if (!this.coldSaid && this.t > 9 && !G.fireLit()) { this.coldSaid = true; G.UI.toast(tt('火塘还是凉的。想围着火弹，起身到火塘边生一堆火（3 捆柴）再回来。', 'The fire pit is cold. To play by a fire, stand up, light one at the pit (3 bundles) and come back.')); } }
       if (this.ls.length) this.listeners(dt);
     },
     // 抱琴的手：左手按在琴颈上，右手在音孔上方，扫弦时上下一下，分解和弦时轻轻一勾
