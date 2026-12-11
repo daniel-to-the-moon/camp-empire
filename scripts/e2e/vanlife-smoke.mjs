@@ -1940,9 +1940,9 @@ await step('小动物（#162）：狗跟着你走一小段（不超过 20 m、�
     P.place('dog', -3.8, 4, 'sniff'); T.me(-5.4, 4.5, 0.15); const res = [], n0 = T.pets('dog');
     for (let i = 0; i < 3; i++) {
       const p = T.prompt('dog'); if (!p) { res.push('没有提示 ' + g.st); break; }
-      p.fn(); const L = P.A.stick ? [P.A.stick.tx, P.A.stick.tz] : null, land = L ? +Math.hypot(L[0] - Me.x, L[1] - Me.z).toFixed(1) : -1;
+      const yaw0 = Me.yaw; p.fn(); const L = P.A.stick ? [P.A.stick.tx, P.A.stick.tz] : null, land = L ? +Math.hypot(L[0] - Me.x, L[1] - Me.z).toFixed(1) : -1, dyaw = +Math.abs(Math.atan2(Math.sin(Me.yaw - yaw0), Math.cos(Me.yaw - yaw0))).toFixed(2);
       let t = 0, far = 0; for (; t < 25 && g.st === 'fetch'; t += 0.05) { T.step(0.05); far = Math.max(far, Math.hypot(g.x - Me.x, g.z - Me.z)); }
-      res.push({ land, t: +t.toFixed(1), far: +far.toFixed(1), back: +Math.hypot(g.x - Me.x, g.z - Me.z).toFixed(2), st: g.st });
+      res.push({ land, dyaw, t: +t.toFixed(1), far: +far.toFixed(1), back: +Math.hypot(g.x - Me.x, g.z - Me.z).toFixed(2), st: g.st });
       if (i < 2) T.step(7);
     }
     const tired = T.prompt('dog');
@@ -1951,12 +1951,19 @@ await step('小动物（#162）：狗跟着你走一小段（不超过 20 m、�
   steps.push('  #162 跟着走：' + JSON.stringify(r.follow) + '；扔树枝：' + JSON.stringify(r.res) + '；之后：' + r.st + ' / ' + r.tired + '；路书 +' + r.n);
   expect(r.follow.fol && r.follow.fd <= 21.5 && r.follow.after !== 'follow', '狗没跟上来，或跟了超过 20 m ' + JSON.stringify(r.follow));
   expect(r.res.length === 3 && r.res.every(x => x.land >= 5.9 && x.land <= 8.1 && x.back < 2 && x.far > 4), '有一次树枝没扔到 6～8 m，或狗没叼回到 2 m 内 ' + JSON.stringify(r.res));
+  expect(r.res.every(x => x.dyaw <= 1.61), '扔树枝时人被转了超过 1.6 rad（找落点的方向没按扔之前的朝向算）' + JSON.stringify(r.res));
   expect(r.st === 'tired' && /累了/.test(r.tired || ''), '连扔 3 次后没趴下喘气 ' + JSON.stringify(r));
   expect(r.n === 1 && /营地狗/.test(r.text) && r.gold === 0, '路书没写一行（或写了多行）、金币变了 ' + JSON.stringify(r));
   // 截图：狗叼着树枝往回跑
   await ev((LOOK_DOWN) => { const T = window.__pet, P = G.Pets, Me = G.Me; T.clear(10); const g = P.place('dog', -3.8, 4, 'sniff'); T.me(-5.2, 2.2, 0.1); T.prompt('dog').fn();
     for (let t = 0; t < 20 && !(g.st === 'fetch' && g.ph === 'back' && Math.hypot(g.x - Me.x, g.z - Me.z) < 4); t += 0.05) T.step(0.05); T.eye(g.x, g.z, LOOK_DOWN); }, LOOK_DOWN);
   await page.waitForTimeout(250); await shot('84-pet-dog-stick'); await ev(() => { G.Cam.mode = 0; });
+  // 狗叼着树枝往回跑时按喇叭：狗跑开，树枝掉在地上（不留在嘴里），过一会儿照常消失（Codex #234）
+  const hs = await ev(() => { const T = window.__pet, P = G.Pets, Me = G.Me, g = P.A.dog, before = { st: g.st, ph: g.ph, stick: P.A.stick && P.A.stick.ph };
+    P.horn(Me.x, Me.z); const after = { st: g.st, stick: P.A.stick && P.A.stick.ph }; T.step(12);
+    return { before, after, later: P.A.stick ? P.A.stick.ph : null, dog: g.st }; });
+  steps.push('  #162 叼树枝时按喇叭：' + JSON.stringify(hs));
+  expect(hs.before.stick !== 'mouth' || ((hs.after.st !== 'flee' || hs.after.stick !== 'mouth') && hs.later !== 'mouth' && hs.dog !== 'fetch'), '狗叼着树枝时按喇叭，树枝还留在嘴里 ' + JSON.stringify(hs));
 });
 await step('小动物（#162）：白天走近松鼠，2 秒内窜上树，过几秒探头；捡松果、在松林边放下、退开，松鼠下来叼走带上树，路书一行；夜里松鼠不出现（截图：松鼠在树上探头）', async () => {
   const r = await ev(() => {

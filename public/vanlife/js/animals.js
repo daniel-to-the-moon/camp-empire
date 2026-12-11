@@ -266,11 +266,12 @@
   // 扔树枝：落在你前方 6～8 m（营地里、能站、不在车身边）；狗跑去叼回来放到你脚边
   function throwStick() {
     const a = A.dog, Me = G.Me; if (!a || a.st === 'fetch' || a.st === 'tired' || a.st === 'flee') return false;
-    vans(); let L = null;
-    for (const r of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6]) for (const d of [K.stickMax - rnd() * (K.stickMax - K.stickMin), K.stickMin]) {
-      const yaw = Me.yaw + r, x = Me.x + Math.sin(yaw) * d, z = Me.z + Math.cos(yaw) * d;
-      if (G.W.inCamp(x, z) && clear(x, z, 0.3, 1.2) && G.W.surface(x, z).type !== 'water') { L = [x, z]; Me.yaw = yaw; break; } if (L) break; }
+    vans(); let L = null, LY = 0; const yaw0 = Me.yaw;   // 方向都按扔之前的朝向算；找到第一个能落的点就停（正前方能落就扔正前方）
+    search: for (const r of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6]) for (const d of [K.stickMax - rnd() * (K.stickMax - K.stickMin), K.stickMin]) {
+      const yaw = yaw0 + r, x = Me.x + Math.sin(yaw) * d, z = Me.z + Math.cos(yaw) * d;
+      if (G.W.inCamp(x, z) && clear(x, z, 0.3, 1.2) && G.W.surface(x, z).type !== 'water') { L = [x, z]; LY = yaw; break search; } }
     if (!L) { G.UI.toast(tt('前面没地方扔，换个方向。', 'No room to throw that way; turn around.')); return false; }
+    Me.yaw = LY;
     const y0 = Me.y + 1.3;
     A.stick = { x0: Me.x + Math.sin(Me.yaw) * 0.3, z0: Me.z + Math.cos(Me.yaw) * 0.3, y0, x: Me.x, z: Me.z, y: y0, tx: L[0], tz: L[1], t: 0, fly: 0.75, ph: 'hand', spin: 0 };
     Me.emo = { k: 'throw', t: 0.7, dur: 0.7 }; Me.vel = 0; G.A.play('step');
@@ -298,6 +299,8 @@
         if (a.throws >= K.tired) { a.st = 'tired'; a.t = 0; } else { a.st = 'beg'; a.t = 0; } }   // 没扔够 3 次：蹲在你脚边摇尾巴，等下一根
     }
   }
+  // 狗被吓跑（车开过来、喇叭）时嘴里叼着树枝：放在原地，按掉在地上的树枝照常过一会儿消失
+  function dropStick(a) { const S = A.stick; if (a.st === 'fetch' && S && S.ph === 'mouth') { S.ph = 'ground'; S.x = a.x; S.z = a.z; S.y = G.W.h(a.x, a.z) + 0.03; S.drop = 1; S.left = 8; } }
   function stickTick(dt) {
     const S = A.stick; if (!S) return;
     S.t += dt;
@@ -387,7 +390,7 @@
         const th = onTree || a.hide ? null : threat(a);
         if (th) {
           if (a.id === 'squirrel') { const t = treeOf(a); if (t && Math.hypot(t.x - a.x, t.z - a.z) < 6) { if (a.st !== 'toTree') { a.tree = t; a.st = 'toTree'; a.t = 0; a.why = 'car'; } } else { a.st = 'flee'; } }
-          else { if (a.st === 'pet' && G.Me.emo && G.Me.emo.k === 'pet') G.Me.emo = null; if (a.st === 'fetch' && A.stick && A.stick.ph === 'mouth') { A.stick.ph = 'ground'; A.stick.x = a.x; A.stick.z = a.z; A.stick.y = G.W.h(a.x, a.z) + 0.03; A.stick.drop = 1; A.stick.left = 8; } a.st = 'flee'; a.mood = null; }
+          else { if (a.st === 'pet' && G.Me.emo && G.Me.emo.k === 'pet') G.Me.emo = null; dropStick(a); a.st = 'flee'; a.mood = null; }
           a.fx = th.x; a.fz = th.z; a.fsp = th.sp; a.fleeT = 1; a.carFlee = (a.carFlee || 0) + (a.wasThreat ? 0 : 1); a.wasThreat = true;
           if (a.id === 'squirrel' && a.st === 'toTree') sqTick(a, dt);
           else { move(a, a.fx, a.fz, a.fsp, dt, { flee: 1 }); a.t = 0; }
@@ -415,7 +418,7 @@
       if (a.id === 'squirrel') { if (a.st !== 'climb' && a.st !== 'up' && a.st !== 'down') { a.tree = treeOf(a); a.st = 'toTree'; a.t = 0; a.why = 'horn'; } return; }
       const d = Math.hypot(a.x - x, a.z - z) || 1, ux = (a.x - x) / d, uz = (a.z - z) / d; vans();
       for (const r of [0, 0.6, -0.6, 1.2, -1.2, 2]) { const c = Math.cos(r), s = Math.sin(r), vx = ux * c - uz * s, vz = ux * s + uz * c, tx = a.x + vx * 5, tz = a.z + vz * 5;
-        if (clear(tx, tz, a.r, 0.8) && !lane(tx, tz)) { if (a.st === 'pet' && G.Me.emo && G.Me.emo.k === 'pet') G.Me.emo = null; a.st = 'flee'; a.fx = tx; a.fz = tz; a.fsp = 6; a.t = 0; a.mood = null; a.horned = (a.horned || 0) + 1; return; } }
+        if (clear(tx, tz, a.r, 0.8) && !lane(tx, tz)) { if (a.st === 'pet' && G.Me.emo && G.Me.emo.k === 'pet') G.Me.emo = null; dropStick(a); a.st = 'flee'; a.fx = tx; a.fz = tz; a.fsp = 6; a.t = 0; a.mood = null; a.horned = (a.horned || 0) + 1; return; } }
     },
     // 步行时的 E：摸猫、扔树枝、捡 / 放松果
     prompts(cand) {
@@ -432,8 +435,22 @@
         if (ds < K.sqCone && !SQ.drop && day()) cand.push([ds * 0.05 - 0.6, { k: 'E', t: tt('放一颗松果', 'Put down a pine cone'), s: tt('放松果', 'Cone'), pet: 'squirrel', fn: () => dropCone() }]); }
       else { const n = nearCone(); if (n) cand.push([n.d - 1.2, { k: 'E', t: tt('捡起一颗松果', 'Pick up a pine cone'), s: tt('松果', 'Cone'), pet: 'cone', fn: () => pickCone(n.c) }]); }
     },
-    // 拍照：营地狗 / 猫在车旁 16 m 内、看得见，明信片说明多一句
-    inShot() { if (this.off || !ready) return null; const C = G.Car; for (const a of [A.dog, A.cat]) if (a && !a.hide && Math.hypot(a.x - C.x, a.z - C.z) < 16) return a.id; return null; },
+    // 拍照：营地狗 / 猫真的在这张照片里（G.photoCam 这一次的机位和裁切框里、没被挡住），且离照片主体（车，人像时是你）16 m 内，明信片说明多一句
+    inShot(cam) {
+      if (this.off || !ready) return null; cam = cam || G.lastPhotoCam; if (!cam || !cam.focus) return null;
+      const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+      const P = cam.pos, f = norm([cam.target[0] - P[0], cam.target[1] - P[1], cam.target[2] - P[2]]), r = norm([f[2], 0, -f[0]]), u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+      const cv = G.R.canvas, ar = cv.width / Math.max(1, cv.height), hT = Math.tan(cam.fov / 2) * Math.min(ar, 1.4), vT = hT / 1.4;   // takePhoto 从画面中间裁 336×240（宽高比 1.4）
+      for (const a of [A.dog, A.cat]) {
+        if (!a || a.hide || Math.hypot(a.x - cam.focus[0], a.z - cam.focus[2]) > 16) continue;
+        const q = [a.x, G.W.h(a.x, a.z) + 0.3, a.z], d = [q[0] - P[0], q[1] - P[1], q[2] - P[2]], zc = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+        if (zc < 1) continue; const xc = (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / zc, yc = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / zc;
+        if (Math.abs(xc) > hT * 0.92 || Math.abs(yc) > vT * 0.92) continue;
+        if (G.photoClear && !G.photoClear(P, q, true)) continue;
+        return a.id;
+      }
+      return null;
+    },
     caption(id) { return id === 'dog' ? tt('，旁边趴着营地狗', ', the camp dog lying nearby') : id === 'cat' ? tt('，旁边蹲着营地猫', ', the camp cat sitting nearby') : ''; },
     // 量：动物此刻站在哪辆车的车身里（冒烟用：应当一直是 0）
     overlaps() { let n = 0; vans(); for (const a of LIST) { if (a.hide || a.h > 0.5) continue; for (const v of VS) if (inBody(v, a.x, a.z, 0)) n++; } return n; },
