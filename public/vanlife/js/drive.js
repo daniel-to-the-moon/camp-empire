@@ -322,7 +322,7 @@
     doWave() {
       if (this.wave > 0.4 || this.mode === 'ride') return; this.wave = 1.6; const names = []; G.S.stats.waves = (G.S.stats.waves || 0) + 1;
       G.UI.say('driver', [tt('嗨～', 'Hi~'), tt('你好呀', 'Hello!'), tt('这边这边', 'Over here!')][rnd() * 3 | 0], 1.2);
-      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) { e.wave = 2.2; e.greeted = true; names.push(e.g.name); G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], [tt('你好呀', 'Hello!'), tt('嗨', 'Hi'), tt('来啦', 'You made it'), tt('晚上好', 'Good evening')][rnd() * 4 | 0], 1.6); }
+      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) { e.wave = 2.2; e.greeted = true; names.push(e.g.name); G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], [tt('你好呀', 'Hello!'), tt('嗨', 'Hi'), tt('来啦', 'You made it'), G.dayHello()][rnd() * 4 | 0], 1.6); }
       const hail = G.Ride.hail(names);   // #178：朝开着的观光车招手 = 想搭车；一次招手还是只记一次
       if (names.length) { G.S.stats.greets++; G.ev('greet'); G.A.play('chime'); G.UI.toast(tt('向 ', 'You waved at ') + names.join(tt('、', ', ')) + tt(' 招了招手（路书里记了第 ', ' (wave no. ') + G.S.stats.greets + tt(' 次）', ' in the logbook)')); G.UI.dirty = true; }
       else if (!hail) G.UI.toast(tt('附近没有停好的露营者。走到 13 米内再招手。', 'No parked campers nearby. Get within 13 m and wave again.'));

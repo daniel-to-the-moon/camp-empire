@@ -68,7 +68,7 @@
   const DEST = [['湖的北岸', 'the north shore of the lake'], ['更高的山里', 'the hills further up'], ['没去过的海边', 'a coast I’ve never seen']];
   const pick = (a) => a[rnd() * a.length | 0];
   G.teaSpot = (e) => vanPt(e, TABLE[0], TABLE[1]);
-  G.teaOk = (e) => !!(e && e.st === 'parked' && e.g && e.g.up && e.g.up.awning && !e.act && !e.rb && e.cx != null);
+  G.teaOk = (e) => !!(e && e.st === 'parked' && e.g && e.g.up && e.g.up.awning && !e.act && !e.rb && e.cx != null && G.Routines.near(e));   // #200：人在自家车附近才请你喝茶
   // 对话：开场（倒茶）→ 此刻的天色 → 车 / 技能卡 / 路上 挑两个 → 道别。who：'them' 车友，'you' 你
   function teaLines(e, tea, from) {
     const g = e.g, clock = G.S.clock, L = [];
