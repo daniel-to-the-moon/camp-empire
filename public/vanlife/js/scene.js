@@ -83,6 +83,9 @@
       b.style.cssText = 'flex:none;border:0;border-radius:999px;padding:5px 12px;background:#f2a65a;color:#2b2330;font:inherit;font-weight:600;cursor:pointer';
       b.onclick = () => { location.href = location.pathname; };   // 去掉所有参数重载：回到正式存档
       el.append(t, b); document.body.appendChild(el);
+      // v0.11 打磨（#228）：窄屏上这一条自己占一行，顶栏、便签和通知整体往下让 44px，不再盖住金币和铁皮罐
+      const st = document.createElement('style'); st.textContent = '@media (max-width:760px){body.scenebar #top{top:54px}body.scenebar #note,body.scenebar #note.min{top:136px}body.scenebar #toasts{top:270px}body.scenebar.notemin #toasts{top:184px}}';
+      document.head.appendChild(st); document.body.classList.add('scenebar');
     }
     const chip = document.getElementById('cSand'); if (chip) chip.style.display = 'none';   // 和顶部条说的是一回事，免得叠在一起
     document.getElementById('sceneMsg').textContent = tt('场景试玩 · 不会存档', 'Scene preview · not saved') + (msg ? ' · ' + msg : '');

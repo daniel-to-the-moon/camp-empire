@@ -163,7 +163,7 @@
     st.addEventListener('pointermove', (e) => { if (stick.on) mv(e); });
     const su = () => { stick.on = false; stick.x = stick.y = 0; knob.style.transform = ''; };
     st.addEventListener('pointerup', su); st.addEventListener('pointercancel', su);
-    $('tE').onclick = () => { G.A.init(); const p = G.UI.prompts[0]; if (p) p.fn(); };
+    $('tE').onclick = () => { G.A.init(); const p = G.UI.prompts[0]; if (p && !p.tf) p.fn(); };
     { const tf = $('tF'); let lp = 0, long = false; tf.addEventListener('pointerdown', () => { long = false; lp = setTimeout(() => { if (G.Me.mode !== 'drive') { long = true; G.UI.openWheel(); } }, 420); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tf.addEventListener(ev, () => clearTimeout(lp));
       tf.onclick = () => { G.A.init(); if (long) { long = false; return; } if (G.Me.mode === 'drive') G.Car.horn(); else G.Me.doWave(); }; }
     $('tT').onclick = () => G.Car.toggleAwning(); const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
@@ -239,8 +239,8 @@
       cand.sort((a, b) => a[0] - b[0]); if (cand.length) list.unshift(cand[0][1]);
       let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
       const hl = G.Ride.hailTarget();
-      if (hl && (hl.st === 'touring' || hl.st === 'returning')) list.push({ k: 'F', t: tt('招手搭车', 'Wave for a ride'), fn: () => Me.doWave() });
-      else if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), fn: () => Me.doWave() });
+      if (hl && (hl.st === 'touring' || hl.st === 'returning')) list.push({ k: 'F', t: tt('招手搭车', 'Wave for a ride'), s: tt('搭车', 'Ride'), fn: () => Me.doWave() });
+      else if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), tf: 1, fn: () => Me.doWave() });   // tf：和触屏常驻的「招手」键是同一件事，手机上不再多摆一个（#228）
     }
     G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() || G.Cam.inside ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
   }

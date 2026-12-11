@@ -89,6 +89,13 @@ await step('存档写入', async () => { expect(await ev(() => { G.save(); retur
     await open('?scene=first-campfire&auto=1');
     const au = await p.evaluate(() => ({ st: G.Scene.status, last: G.S.gift.last, gold: G.S.gold, want: (G.Scene.snap || {}).gold }));
     expect(au.st === 'ok' && au.last === '' && au.gold === au.want, '?scene=…&auto=1 发了见面礼 ' + JSON.stringify(au));
+    // v0.11 打磨（#228）：手机竖屏，「场景试玩」那一条自己占一行，不盖住金币、铁皮罐、时钟和右上角按钮
+    await p.setViewportSize({ width: 390, height: 844 }); await open('?scene=dusk-camp'); await p.waitForTimeout(500);
+    const pv = await p.evaluate(() => { const b = document.getElementById('sceneBar').getBoundingClientRect(), hit = [];
+      for (const el of document.querySelectorAll('#stats .chip, #btns .tb')) { if (el.offsetParent === null) continue; const r = el.getBoundingClientRect(); if (r.width > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) hit.push(el.id || el.textContent.trim().slice(0, 8)); }
+      return { bar: [b.left, b.top, b.right, b.bottom].map(Math.round), hit }; });
+    await p.screenshot({ path: join(out, '61-scene-portrait.png') }); await p.setViewportSize({ width: 1280, height: 800 });
+    expect(!pv.hit.length && pv.bar[0] >= 0 && pv.bar[2] <= 390, '手机竖屏场景条盖住了顶栏 ' + JSON.stringify(pv));
   });
   await step('场景（#159）：同一条链接打开两次，地点、时间、金币、任务、来访车都一样', async () => {
     const a = []; for (let i = 0; i < 2; i++) { await open('?scene=dusk-camp'); a.push(await p.evaluate(() => JSON.stringify(G.Scene.snap))); }
@@ -1800,9 +1807,11 @@ await step('NPC 不站桩（#200）：老秦在柜台 → 工具墙取扳手 →
   expect(r.fuelBtn && r.fuel === 100 && r.paid > 0, '找老秦加油不对 ' + JSON.stringify(r));
   await ev(() => { const Gar = G.Gar, S = G.S, Me = G.Me; S.clock = 9.2; for (const b of G.UI.bubbles) b.el.remove(); G.UI.bubbles = [];
     for (let t = 0; t < 120 && G.Routines.qinStep() !== 'lift'; t += 0.05) { S.clock += 0.05 / G.GAME_HOUR; Gar.tick(0.05, true); } for (let t = 0; t < 2.5; t += 0.05) Gar.tick(0.05, true);
-    // 第一人称（不画你自己），站在举升机斜前方 4 m，看着老秦
-    const m = Gar.mechPos(), l = Gar.toLocal(m[0], m[1]), p = Gar.toWorld(l[0] < 0 ? l[0] + 2.6 : l[0] - 2.6, l[1] + 3.2); Me.mode = 'walk'; Me.x = p[0]; Me.z = p[1]; Me.y = Me.groundY(Me.x, Me.z); Me.yaw = Math.atan2(m[0] - Me.x, m[1] - Me.z);
+    // 第一人称（不画你自己），站在车头前、老秦的斜前方约 3.4 m，看得到脸（v0.11 打磨 #228：原来站在他身后，截图里只有后脑勺）
+    const m = Gar.mechPos(), l = Gar.toLocal(m[0], m[1]), p = Gar.toWorld(l[0] < 0 ? l[0] - 1.2 : l[0] + 1.2, l[1] + 3.2); Me.mode = 'walk'; Me.x = p[0]; Me.z = p[1]; Me.y = Me.groundY(Me.x, Me.z); Me.yaw = Math.atan2(m[0] - Me.x, m[1] - Me.z);
     G.Cam.mode = 1; G.Cam.look = 0; G.Cam.lookP = -0.12; G.Cam.snap = true; G.UI.hudT = 0; });
+  const qp = await ev(() => G.Routines.qinStep() === 'lift' ? G.Routines.qinPose(0) : null);
+  expect(!qp || (qp.headPitch > -0.4 && Math.abs(qp.handL[0]) >= 0.3 && Math.abs(qp.handR[0]) >= 0.3), '老秦检查车底时两手还并在脸前，或头仰得太狠（#228） ' + JSON.stringify(qp));
   await page.waitForTimeout(700); await shot('83-qin-lift'); await ev(() => { G.Cam.mode = 0; G.Cam.snap = true; });
 });
 await step('NPC 不站桩（#200）：截图——上午的营地（电脑 / 手机竖屏）、镜湖边钓鱼；帧时对照', async () => {
@@ -1824,7 +1833,11 @@ await step('NPC 不站桩（#200）：截图——上午的营地（电脑 / 手
   const cpu = await ev(() => { const L = G.Guests.list, t0 = performance.now(); for (let i = 0; i < 600; i++) G.Guests.update(1 / 60); const a = performance.now() - t0; G.Routines.off = true; const t1 = performance.now(); for (let i = 0; i < 600; i++) G.Guests.update(1 / 60); const b = performance.now() - t1; G.Routines.off = false; return { on: a / 600, off: b / 600 }; });
   steps.push('  #200 帧时（软件渲染，60 帧）：日程开 平均 ' + onF.mean.toFixed(1) + ' ms / 中位 ' + onF.p50.toFixed(1) + ' ms；日程关 平均 ' + offF.mean.toFixed(1) + ' ms / 中位 ' + offF.p50.toFixed(1) + ' ms；Guests.update 每帧 开 ' + cpu.on.toFixed(3) + ' ms / 关 ' + cpu.off.toFixed(3) + ' ms');
   expect(cpu.on < 1.5, '露营者日程每帧更新太慢 ' + JSON.stringify(cpu));
-  await page.setViewportSize({ width: 390, height: 844 }); await setup(true); await page.waitForTimeout(900); await shot('81-npc-busy-camp-mobile'); await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 390, height: 844 }); await setup(true); await page.waitForTimeout(900); await shot('81-npc-busy-camp-mobile');
+  // v0.11 打磨（#228）：手机上「招手」只留一个键（常驻的那个），情境提示和大按钮不再重复
+  const wv = await ev(() => { const P = G.UI.prompts || [], vis = (el) => el.offsetParent !== null && getComputedStyle(el).display !== 'none'; return { n: [...document.querySelectorAll('#tbtns button, #prompt .pr')].filter(el => vis(el) && /^F?招手$/.test(el.textContent.trim())).length, wave: P.some(p => p.tf), tE: document.getElementById('tE').textContent, touch: getComputedStyle(document.getElementById('touch')).display }; });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect(wv.touch !== 'none' && wv.n === 1, '手机竖屏「招手」键不是正好一个 ' + JSON.stringify(wv));
   // 镜湖边钓鱼
   const f = await ev(() => { const N = window.__npc, S = G.S, Me = G.Me; N.clear(); S.clock = 11; const e = G.Guests.list.find(e => e.p.id === 'g1'); G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.t = 3000; G.Guests.update(0.05);
     const ok = G.Routines.force(e, 'fish'); let t = 0; for (; t < 400 && !(e.rt.q[e.rt.i] && e.rt.q[e.rt.i].pose === 'fish'); t += 0.1) N.step(0.1); N.step(3);

@@ -466,7 +466,8 @@
       if (Q.moving) { const w = Math.sin(Q.walkT); return { legL: w * 0.55, legR: -w * 0.55, bob: Math.abs(Math.cos(Q.walkT)) * 0.025, handL: [0.31, 0.36, w * 0.16], handR: Q.wrench ? [-0.3, 0.42, 0.15] : [-0.31, 0.36, -w * 0.16] }; }
       if (s && s.k === 'do') {
         if (s.what === 'take' || s.what === 'back') { const k = Math.sin(clamp(Q.t / s.dur, 0, 1) * Math.PI); return { headPitch: -0.2, handR: [-0.2, 0.7 + k * 0.75, 0.3 + k * 0.15], handL: [0.31, 0.36, 0.02] }; }
-        if (s.what === 'lift') { const k = Math.sin(t * 9); return { headPitch: -0.55, handL: [0.15, 1.38, 0.42], handR: [-0.15, 1.36 + Math.max(0, k) * 0.08, 0.45] }; }
+        // v0.11 打磨（#228）：原来头后仰 0.55、两手并在脸前，从门口看只剩后脑勺的灰头发和橙帽子，像举着个箱子。头少仰一点、朝门口偏一点，两手分开举到头两侧
+        if (s.what === 'lift') { const k = Math.sin(t * 9); return { headPitch: -0.3, headYaw: s.yaw > 0 ? -0.45 : 0.45, handL: [0.4, 1.4, 0.3], handR: [-0.4, 1.38 + Math.max(0, k) * 0.08, 0.32] }; }
       }
       return { handR: [-0.32, 0.55, 0.12], headYaw: Math.sin(t * 3) * 0.2, bob: Math.sin(t * 9) * 0.008 };
     }

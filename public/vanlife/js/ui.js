@@ -67,7 +67,7 @@
       mk(tt('铁皮罐', 'Tin jar'), () => [W.JAR.x, W.h(W.JAR.x, W.JAR.z) + 2.2, W.JAR.z], 22);
       mk(tt('火塘', 'Fire pit'), () => [W.FIRE.x, W.FIRE.y + 1.9, W.FIRE.z], 30);
       mk(tt('你的家位', 'Your home pitch'), () => G.Away && G.Away.out() ? G.Away.pitchPos() : [W.pitches[0].x + 4.3, W.h(9, 6) + 2.2, W.pitches[0].z + 1.6], 34); this.homeTag = this.tags[this.tags.length - 1];   // v0.10 打磨（#218）：房车出门时，标签挪到空车位正上方（away.js 改字）
-      for (let i = 0; i < 4; i++) { mk(tt('想一起做点什么', 'Fancy doing something together?'), () => { const e = G.Guests.list[i]; return e && e.st === 'parked' && e.invite && !e.act && !(e.inviteCool > 0) && e.cx != null ? [e.cx, (e.cyy || 0) + 2.2, e.cz] : null; }, 30);
+      for (let i = 0; i < 4; i++) { mk(tt('想一起做点什么', 'Fancy doing something together?'), () => { const e = G.Guests.list[i]; return e && e.st === 'parked' && e.invite && !e.act && !(e.inviteCool > 0) && e.cx != null ? [e.cx, (e.cyy || 0) + 2.2, e.cz] : null; }, 12);   // v0.11 打磨（#228）：走到 12 m 内才挂标签，远看先看到 TA 手上在做的事
         const t = this.tags[this.tags.length - 1]; t.edge = 1; t.base = t.el.textContent; }   // #187：邀请的人不在画面里（背后、被镜头切掉）时，标签钉在屏幕边上指过去
       // v0.9（#203）：接了邀请后要站过去的发光处也挂一枚标签；光点在镜头外时同样钉在屏幕边上、带箭头
       { mk(tt('走到这儿', 'Walk here'), () => { const A = G.Act; return A && A.ph === 'gather' && !A.placed && A.pm && G.Me.mode === 'walk' ? [A.pm.x, G.W.h(A.pm.x, A.pm.z) + 1.2, A.pm.z] : null; }, 60);
@@ -145,8 +145,8 @@
     setPrompts(list) {
       const key = list.map(p => p.k + p.t).join('|'); this.prompts = list; if (key === this.promptKey) return; this.promptKey = key;
       const box = $('prompt'); box.innerHTML = '';
-      for (const p of list) { const b = document.createElement('button'); b.className = 'pr' + (p.hint ? ' hint' : ''); b.innerHTML = '<span class="kc" data-k="' + esc(p.k.toLowerCase()) + '">' + esc(p.k) + '</span>' + esc(p.t); b.onclick = () => { G.A.init(); p.fn(); }; box.appendChild(b); }
-      const main = list[0]; $('tE').textContent = main ? (main.s || (G.EN ? main.t.split(' ')[0] : main.t.slice(0, 2))) : 'E';
+      for (const p of list) { const b = document.createElement('button'); b.className = 'pr' + (p.hint ? ' hint' : '') + (p.tf ? ' tf' : ''); b.innerHTML = '<span class="kc" data-k="' + esc(p.k.toLowerCase()) + '">' + esc(p.k) + '</span>' + esc(p.t); b.onclick = () => { G.A.init(); p.fn(); }; box.appendChild(b); }
+      const main = list[0] && !list[0].tf ? list[0] : null; $('tE').textContent = main ? (main.s || (G.EN ? main.t.split(' ')[0] : main.t.slice(0, 2))) : 'E';
     },
     /* —— 键帽引导：跟着当前状态换说明，按下时键帽会陷下去 —— */
     renderKeys() {
