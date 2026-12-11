@@ -200,8 +200,9 @@
       // 水电（#177）：电 < 30% 顶灯变暗但不全灭；接着岸电满亮、帐下桌灯 17 点就亮；开了暖灯（蜡烛灯 0.35）今晚不低于它
       const rv = S.rv, bk = rv.plug ? 1 : lerp(0.45, 1, clamp(rv.batt / 30, 0, 1)), lk = G.rvLampOn() ? rv.lampK : 0, eve = S.clock >= 17 || S.clock < 5;
       const v = this.rs = { x: this.x, y: this.rootY + (this.lift || 0), z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, campLit: rv.plug && eve ? Math.max(night, 0.9) : night, night,
-        door: this.door, slide: this.slide, gauge: this.slide > 0.01 || G.Cam.inside ? [rv.fresh / G.RV.FRESH, rv.grey / G.RV.GREY, rv.batt / G.RV.BATT] : null, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0) } };
+        door: this.door, slide: this.slide, gauge: this.slide > 0.01 || G.Cam.inside ? [rv.fresh / G.RV.FRESH, rv.grey / G.RV.GREY, rv.batt / G.RV.BATT] : null, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: Math.max(night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0), G.Sit ? G.Sit.warm() : 0) }, sit: G.Sit ? G.Sit.vis() : null };   // #219：坐着关上中门时车里亮一盏暖灯；转椅和小桌的位置
       const body = G.drawVan(v), R = G.R, MD = G.MD, T = MD.vans[S.variant].H - 0.08;
+      if (G.Sit) G.Sit.draw(body, env);   // #219：坐在副驾转椅上的自己、桌上的茶杯
       // 方向盘：打多少，转多少
       const sv = clamp(this.steer / 0.62, -1, 1) * 1.45; this.steerVis = sv;
       R.draw(MD.steer, M.chain(body, M.trans(0.45, 1.32, 1.38), M.rotX(0.5), M.rotZ(-sv)), { emitAdd: night * 0.15 });
@@ -434,7 +435,7 @@
       let near = 0.3, fov, pos, tgt;
       if (this.inside && C.rs && C.rs.bodyM) {
         // 车厢里（#186）：站在厨台前、朝中门看，门洞、门顶的水电仪表盘和淋浴间都在画面里；拖动可以左右看一点
-        const b = C.rs.bodyM, IN = G.R.canvas.clientWidth < G.R.canvas.clientHeight * 0.9 ? G.VAN.INSIDE.tall : G.VAN.INSIDE, lk = this.look = clamp(this.look || 0, -0.5, 0.5), lp = this.lookP = clamp(this.lookP || 0, -0.3, 0.3);
+        const b = C.rs.bodyM, tall = G.R.canvas.clientWidth < G.R.canvas.clientHeight * 0.9, IN = (G.Sit && G.Sit.cam(tall)) || (tall ? G.VAN.INSIDE.tall : G.VAN.INSIDE), lk = this.look = clamp(this.look || 0, -0.5, 0.5), lp = this.lookP = clamp(this.lookP || 0, -0.3, 0.3);
         pos = M.tp(b, IN.pos[0], IN.pos[1], IN.pos[2]); const t0 = IN.tgt, dx = t0[0] - IN.pos[0], dz = t0[2] - IN.pos[2], cl = Math.cos(lk), sl = Math.sin(lk);
         tgt = M.tp(b, IN.pos[0] + dx * cl + dz * sl, t0[1] + lp * 2, IN.pos[2] - dx * sl + dz * cl); fov = IN.fov; near = 0.05;
         this.pos = pos.slice(); this.target = tgt.slice(); this.focus = [C.x, C.rootY, C.z];
