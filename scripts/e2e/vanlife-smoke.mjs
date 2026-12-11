@@ -982,7 +982,8 @@ await step('搭车 a-2：E 坐上副驾，mode = ride，人跟着车走，V 是�
     const cand = []; R.walkPrompts(cand, []); cand[0][1].fn();
     Object.assign(out, { mode: Me.mode, on: R.on === e });
     T.tick(2.5); const p = T.loc(e, -0.45, 0.85);
-    Object.assign(out, { v: e.v, hold: !!e.hold, seat: Math.hypot(Me.x - p[0], Me.z - p[1]), st: e.st });
+    Object.assign(out, { v: e.v, hold: !!e.hold, seat: Math.hypot(Me.x - p[0], Me.z - p[1]), st: e.st, pedBlk: !!e.pedBlk, meBlk: !!e.meBlk, goT: +(e.goT || 0).toFixed(1),
+      walkers: G.Guests.list.filter(o => o.st === 'parked' && o.rt && o.hx != null && Math.hypot(o.hx - e.x, o.hz - e.z) < 8).map(o => o.p.id + ':' + (o.rt.what || '') + '@' + o.hx.toFixed(1) + ',' + o.hz.toFixed(1)) });   // #216：再失败时看得出是谁拦的车
     // 坐在副驾上的我不会拦住这辆车；按 F 不招手、表情轮打不开
     const w0 = G.S.stats.waves || 0; Me.doWave(); G.UI.openWheel(); out.noWave = (G.S.stats.waves || 0) === w0 && !G.UI.wheel;
     const list = []; R.ridePrompts(list); out.keys = list.map(x => x.k).join('');
@@ -1339,7 +1340,9 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
   const before = await p.evaluate(() => ({ start: document.getElementById('goStart').textContent, nw: !!document.getElementById('goNew') }));
   expect(before.nw, '有存档时没有「重新开始」 ' + JSON.stringify(before));
   // v0.9（#203）：点一次后不再点，超时收回并写明「已取消」，存档还在；之后要重新确认两次
-  const sure = await p.evaluate(() => { G.UI.wipeMs = 300; const b = document.getElementById('goNew'); b.click(); return b.textContent; }); await p.waitForTimeout(700);
+  const sure = await p.evaluate(() => { G.UI.wipeMs = 300; const b = document.getElementById('goNew'); b.click(); return b.textContent; });
+  // #216：CI 上软件渲染一帧 130 ms 以上，300 ms 的定时器会被推迟；等按钮真的变了再读（「已取消」会留 4 秒），不再固定等 700 ms
+  await p.waitForFunction(() => document.getElementById('goNew').textContent !== '再点一次，清空存档', null, { timeout: 15000, polling: 50 }).catch(() => {});
   const lapsed = await p.evaluate(() => { G.UI.wipeMs = 0; return { text: document.getElementById('goNew').textContent, save: !!localStorage.getItem('manmankai.save.v1'), day: G.S.day }; });
   expect(sure === '再点一次，清空存档' && lapsed.text === '已取消，再点需重新确认' && lapsed.save && lapsed.day === 3, '二次确认超时后没有提示「已取消」，或存档被动了 ' + JSON.stringify({ sure, lapsed }));
   // #216：原来是两次 p.click 中间隔 150 ms，再等 load 事件。CI 机器慢的那两次（整段冒烟 22 分钟，平时 15 分钟），第二次点击落在 6 秒确认窗口之后，
