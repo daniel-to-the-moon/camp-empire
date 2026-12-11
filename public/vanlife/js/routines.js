@@ -281,8 +281,9 @@
     // 路上有开着的车（来访车进出、观光，或者你正在开）靠近：在路肩等它过去
     // 开着的来访车下一步会不会碰到走路的露营者（game.js 的 blocked 用）：车停下等人走过去
     blocks(v, nx, nz) {
-      if (this.off) return false; const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+      if (this.off) return false; const s = Math.sin(v.yaw), c = Math.cos(v.yaw), dir = v.rev ? -1 : 1;
       for (const o of G.Guests.list) { if (o === v || o.st !== 'parked' || !o.rt || o.rt.g !== o.g || o.act || o.rb || this.hidden(o)) continue;
+        if (((o.hx - nx) * s + (o.hz - nz) * c) * dir < -0.5) continue;   // 人在车身后半段旁边或车后：车往前开碰不到，不用停（#216 搭车 a-2：路肩上去钓鱼的人把靠边后要开走的车拦住）
         for (const k of [-1.7, 0, 1.7]) if (Math.hypot(o.hx - nx - s * k, o.hz - nz - c * k) < 1.75) return true; }
       return false;
     },

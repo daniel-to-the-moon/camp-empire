@@ -66,6 +66,7 @@
   const seat = () => SEAT || (SEAT = Object.assign({}, G.W.SEAT, { guitar: 1 }));
   const yawTo = (ax, az, bx, bz) => Math.atan2(bx - ax, bz - az);
   // 三个听众位；北边两个绕火塘东侧走过去（不从火里穿、不从你面前过）
+  const sitPose = (L, beat) => ({ legL: -1.35, legR: -1.35, h: L.gm.h, handL: [0.2, 0.42, 0.28], handR: [-0.2, 0.42, 0.28], headPitch: 0.06 + beat * 0.13, headYaw: Math.sin(L.t * 0.4 + L.si) * 0.18, bob: beat * 0.012 });
   function spots() {
     const f = F(), mk = (x, z, h, via) => ({ x, z, h, yaw: yawTo(x, z, f.x, f.z), via });
     return [mk(f.x + 2.75, f.z + 0.6, 0.27, []), mk(f.x + 0.55, f.z + 2.95, 0.27, [[f.x + 4.1, f.z + 0.6], [f.x + 2.7, f.z + 3.1]]), mk(f.x - 0.5, f.z + 2.95, 0.27, [[f.x + 4.1, f.z + 0.6], [f.x + 2.7, f.z + 3.1]])];
@@ -74,7 +75,8 @@
   /* 「空闲的露营者」：停在车位上、没在和你一起做事、没在搭车/观光、没挂着邀请。
      #200（NPC 日常）以后改露营者走动方式时，只要换这一个判断。 */
   G.isIdleCamper = G.isIdleCamper || function (e) {
-    return !!(e && e.st === 'parked' && e.g && !e.act && !e.rb && !e.hold && !e.invite && e.cx != null && e.t > 20 && !(G.Ride && G.Ride.busy && G.Ride.busy(e)));
+    return !!(e && e.st === 'parked' && e.g && !e.act && !e.rb && !e.hold && !e.invite && e.cx != null && e.t > 20 && !(G.Ride && G.Ride.busy && G.Ride.busy(e))
+      && (!G.Routines || G.Routines.isIdle(e)));   // #200 以后：只叫坐椅子、散步、坐火塘边、回车边发呆的人；打水、擦车、钓鱼、在车里的不拉走
   };
 
   const SAY_WALK = [['弹得真好，我过去听听', 'Sounds lovely, I’ll come and listen'], ['火塘那边有人弹琴', 'Someone’s playing by the fire'], ['等等我，我也去', 'Wait for me, I’m coming too']];
@@ -161,13 +163,13 @@
           const w = L.path[L.pi], there = walk(e, w[0], w[1], dt);
           if (there && L.pi < L.path.length - 1) { L.pi++; continue; }
           L.gArr = there;
-          if (there) { e.hyaw += G.angDiff(e.hyaw, L.gm.yaw) * Math.min(1, dt * 8); if (Math.abs(G.angDiff(e.hyaw, L.gm.yaw)) < 0.15) { L.ph = 'do'; L.t = 0; } }
+          if (there) { e.hyaw += G.angDiff(e.hyaw, L.gm.yaw) * Math.min(1, dt * 8); if (Math.abs(G.angDiff(e.hyaw, L.gm.yaw)) < 0.15) { L.ph = 'do'; L.t = 0; e.hx = L.gm.x; e.hz = L.gm.z; L.gpose = sitPose(L, 0); } }   // 入座这一帧就坐到原木上（#216：原来这一帧还没有坐姿）
           else if (L.t > 40) { e.hx = L.gm.x; e.hz = L.gm.z; }   // 被什么卡住了：直接到位
           if (!this.on && L.t > 1) this.home(e, L, '');
         } else if (L.ph === 'do') {
           e.hx = L.gm.x; e.hz = L.gm.z; e.hyaw += G.angDiff(e.hyaw, L.gm.yaw) * Math.min(1, dt * 6);
           const beat = this.on ? Math.max(0, Math.sin(this.t * Math.PI / STEP / 2)) : 0;
-          L.gpose = { legL: -1.35, legR: -1.35, h: L.gm.h, handL: [0.2, 0.42, 0.28], handR: [-0.2, 0.42, 0.28], headPitch: 0.06 + beat * 0.13, headYaw: Math.sin(L.t * 0.4 + L.si) * 0.18, bob: beat * 0.012 };
+          L.gpose = sitPose(L, beat);
           if (this.on && (this.t - this.pressT) < 0.4) L.gpose.headPitch -= 0.08;   // 扫弦的一下抬抬头
           if (!this.on) { L.leaveT -= dt; if (L.leaveT <= 0) this.home(e, L, rnd() < 0.7 ? pick(SAY_BYE) : ''); }
           else if (L.t > L.stay) e.gtBye = G.now() + 2, this.home(e, L, tt('我先回去啦，明天再来听', 'I’ll head back. Same time tomorrow?'));
