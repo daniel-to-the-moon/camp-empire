@@ -181,7 +181,7 @@
       const y = this.rootY + 1.1, fx = this.x + Math.sin(this.yaw) * 3, fz = this.z + Math.cos(this.yaw) * 3;
       for (let k = 0; k < 10; k++) { const a = k / 10 * 6.28; G.P.spawn({ x: fx, y, z: fz, vx: Math.cos(a) * 3, vy: 0.6, vz: Math.sin(a) * 3, life: 0.5, s0: 0.1, s1: 0.22, col: [1, 0.92, 0.6], a: 0.9, add: true, drag: 2 }); }
       for (const e of G.Guests.list) if (e.st === 'parked' && Math.hypot(e.x - this.x, e.z - this.z) < 22) e.wave = 2;
-      G.Birds.scare(this.x, this.z);
+      G.Birds.scare(this.x, this.z); if (G.Pets) G.Pets.horn(this.x, this.z);   // #162：25 m 内的小动物立刻跑开
     },
     // #157：下车后按 K（钥匙）：车灯闪、嘀嘀两声、小地图和光柱标出车的位置
     fob() {
@@ -398,6 +398,8 @@
           else if (e.k === 'fill' || e.k === 'drain') { const c = Math.min(1, ph * 5, (1 - ph) * 5); y -= 0.26 * c; pose.legL = pose.legR = -1.15 * c; pose.pitch = 0.4 * c; pose.headPitch = 0.25 * c; pose.handL = [0.13, 0.62 - 0.2 * c, 0.2 + 0.2 * c]; pose.handR = [-0.13, 0.62 - 0.2 * c, 0.2 + 0.2 * c]; }
           else if (e.k === 'thanks') { pose.pitch = sw * 0.62; pose.headPitch = sw * 0.3; pose.handL = [0.1, 0.6, 0.16 + sw * 0.2]; pose.handR = [-0.1, 0.6, 0.16 + sw * 0.2]; }
           else if (e.k === 'jump') { y += Math.abs(Math.sin(ph * Math.PI * 2)) * 0.5; pose.handL = [0.42, 1.34, 0]; pose.handR = [-0.42, 1.34, 0]; pose.legL = 0.5; pose.legR = -0.5; }
+          else if (e.k === 'pet' || e.k === 'drop') { const c = Math.min(1, ph * (e.k === 'pet' ? 6 : 3), (1 - ph) * (e.k === 'pet' ? 6 : 3)); y -= 0.3 * c; pose.legL = pose.legR = -1.2 * c; pose.pitch = 0.42 * c; pose.headPitch = 0.3 * c; pose.handL = [0.16, 0.62 - 0.15 * c, 0.2 + 0.1 * c]; pose.handR = [-0.12, 0.55 - 0.25 * c + (e.k === 'pet' ? Math.sin(this.t * 6) * 0.04 * c : 0), 0.22 + 0.3 * c]; }   // #162 摸猫 / 放松果：蹲下伸手
+          else if (e.k === 'throw') { const k = ph < 0.45 ? ph / 0.45 : 1 - (ph - 0.45) / 0.55; pose.handR = ph < 0.45 ? [-0.3, 0.9 + k * 0.3, -0.25 * k] : [-0.26, 1.2 - (1 - k) * 0.2, 0.45 * (1 - k)]; pose.pitch = ph < 0.45 ? -0.08 * k : 0.12 * k; }   // #162 扔树枝
           else if (e.k === 'heart') { pose.handL = [0.13, 1.36 + sw * 0.05, 0.06]; pose.handR = [-0.13, 1.36 + sw * 0.05, 0.06]; pose.lean = Math.sin(this.t * 4) * 0.08; }
         }
         base = M.chain(M.trans(this.x, y + Math.sin((this.hop || 0) * 12.5) * 0.25, this.z), M.rotY(this.yaw));

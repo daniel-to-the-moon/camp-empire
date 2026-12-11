@@ -183,6 +183,7 @@
       if (M.mode !== 'drive' && M.mode !== 'ride' && !(e.goT > 0)) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) if (Math.hypot(M.x - nx - s * o, M.z - nz - c * o) < 1.75) { e.meBlk = true; return true; } }
       // #200：走路的露营者在车头前：停车等人过去；等了 12 秒还没让开（人站在路上做事），就像对你一样说一声慢慢开过去
       if (!(e.goT > 0) && G.Routines.blocks(e, nx, nz)) { e.pedBlk = true; return true; }
+      if (!(e.goT > 0) && G.Pets && G.Pets.blocks(e, nx, nz)) { e.pedBlk = true; return true; }   // #162：车头前有小动物也停下等；等久了慢慢开过去，动物自己跑开
       for (const o of this.list) if (o.act && Math.hypot(o.hx - nx, o.hz - nz) < 2.6) return true;
       for (const o of this.list) {
         if (o === e || o.st === 'empty' || o.st === 'parked' || o.st === 'sight') continue;
@@ -366,10 +367,11 @@
   G.storyText = (s) => !s ? '' : typeof s === 'string' ? s : G.say('why', s) + tt('：', ': ') + G.say('meet', s);
   G.note = function (k, m, p) { const S = G.S; S.diary.push({ d: S.day, h: Math.round(S.clock * 10) / 10, k, m, p: p || {} }); if (S.diary.length > 160) S.diary.splice(0, S.diary.length - 160); G.UI.dirty = true; };
   // 拍一张贴进画册：到一处盖章、第一天出发时自动拍，最多留 8 张
+  // #162：拍照时营地狗 / 猫在车旁 16 m 内，照片带上 pet，明信片说明多一句（G.Pets.caption）
   G.takePhoto = function (m, p) {
     if (G.snapReq || !G.playing) return;
     G.snapHint = p && p.id;   // 盖章照：拿那一处当背景
-    G.snapReq = (cv) => { try { const c = document.createElement('canvas'); c.width = 336; c.height = 240; const x = c.getContext('2d'), ar = 336 / 240; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 336, 240); const S = G.S; S.photos.push({ d: S.day, m, p: p || {}, u: c.toDataURL('image/jpeg', 0.72) }); if (S.photos.length > 8) S.photos.shift(); G.UI.flash(); G.A.play('step'); G.UI.dirty = true; } catch (e) { /* 拍不了就算了 */ } };
+    G.snapReq = (cv) => { try { const c = document.createElement('canvas'); c.width = 336; c.height = 240; const x = c.getContext('2d'), ar = 336 / 240; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 336, 240); const S = G.S; const pet = G.Pets && G.Pets.inShot ? G.Pets.inShot() : null; S.photos.push(Object.assign({ d: S.day, m, p: p || {}, u: c.toDataURL('image/jpeg', 0.72) }, pet ? { pet } : {})); if (S.photos.length > 8) S.photos.shift(); G.UI.flash(); G.A.play('step'); G.UI.dirty = true; } catch (e) { /* 拍不了就算了 */ } };
   };
   G.sticker = function (id) { const S = G.S; if (S.stickers[id]) return false; S.stickers[id] = S.day; return true; };
   const MOMENTS = {
