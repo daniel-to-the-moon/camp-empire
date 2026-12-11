@@ -1,0 +1,63 @@
+# GPT / Grok 每天巡查一次（用户 2026-12-04 只同意巡查兜底，体验帖不加事件触发）。见 docs/AUTOMATION.md 第四节。
+# 讨论帖平时仍由标签事件触发（gpt-discuss.yml / grok-discuss.yml）；体验帖只走这里。近 7 天的开放 issue 里，
+# 该讨论方能首评（讨论标签、`grok` 标签或体验帖）但还没有它的云端评审的，补跑一次。挑选逻辑在 scripts/devloop/discuss-patrol.mjs（有测试）。
+# 没配 key 的讨论方直接跳过，不刷失败。每个讨论方每次最多 3 个。
+# 安全结构：本任务不运行模型、不读 PR 代码，只读 issue 并用 workflow_dispatch 启动对应讨论工作流（GITHUB_TOKEN 发起的 dispatch 会启动运行）。
+name: discuss-patrol
+
+on:
+  schedule:
+    - cron: '30 1 * * *' # 北京时间每天 09:30（#185 复盘 09:00 之后）
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: discuss-patrol
+  cancel-in-progress: false
+
+jobs:
+  patrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts/devloop
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 哪些讨论方配好了
+        id: agents
+        env:
+          GPT_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GPT_MODEL: ${{ vars.GPT_DESIGN_MODEL || vars.GPT_MODEL }}
+          XAI_KEY: ${{ secrets.XAI_API_KEY }}
+          GROK_MODEL: ${{ vars.GROK_MODEL }}
+        run: |
+          a=()
+          if [ -n "$GPT_KEY" ] && [ -n "$GPT_MODEL" ]; then a+=(gpt); else echo "GPT 未配 key 或模型，跳过"; fi
+          if [ -n "$XAI_KEY" ] && [ -n "$GROK_MODEL" ]; then a+=(grok); else echo "Grok 未配 XAI_API_KEY 或 GROK_MODEL，跳过"; fi
+          echo "list=$(IFS=,; echo "${a[*]}")" >> "$GITHUB_OUTPUT"
+      - name: 挑出要补评的 issue 并启动
+        if: steps.agents.outputs.list != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          AGENTS: ${{ steps.agents.outputs.list }}
+        run: |
+          set -euo pipefail
+          node scripts/devloop/discuss-patrol.mjs "$REPO" --agents "$AGENTS" > targets.txt
+          [ -s targets.txt ] || { echo "没有要补评的 issue"; exit 0; }
+          while read -r agent n; do
+            case "$agent" in gpt|grok) ;; *) echo "::error::未知讨论方 $agent"; exit 1 ;; esac
+            case "$n" in '' | *[!0-9]*) echo "::error::编号无效 $n"; exit 1 ;; esac
+            echo "启动 $agent-discuss #$n"
+            gh workflow run "$agent-discuss.yml" -R "$REPO" --ref main -f issue="$n"
+          done < targets.txt
