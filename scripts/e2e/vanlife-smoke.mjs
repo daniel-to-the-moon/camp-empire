@@ -1438,12 +1438,27 @@ await step('v0.9-5 没油卡片：没有「下一版再做」，多一个「R �
 await step('v0.9-8 搭车时仪表显示所乘车辆的车速和挡位，不再是「0 · 步」（#203）', async () => {
   const r = await ev(() => {
     const T = window.__ride, W = G.W, R = G.Ride, Me = G.Me, out = {}; T.reset(); Vanilo.goto('fire');
-    Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.offered = true; e.t = 9000;
-    T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2);
-    let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1]; Me.wave = 0; Me.doWave(); T.tick(8, () => e.hold && e.hold.ph === 'wait');
-    p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; out.board = R.board(e); T.tick(3);
-    G.UI.hudT = 0; G.UI.update(0.016, G.env); Object.assign(out, { v: e.v, speed: document.getElementById('vSpeed').textContent, gear: document.getElementById('gear').textContent, want: String(Math.round(Math.abs(e.v) * 3.6)) });
-    R.exit(true); G.UI.hudT = 0; G.UI.update(0.016, G.env); out.footGear = document.getElementById('gear').textContent; T.reset(); return out;
+    // #216（main eb2f130 第 1 次运行失败：{"board":true,"v":0,"gear":"P"}）：这一步验的是「仪表跟着所乘的车」，不是路况。
+    // 和搭车 a-1 同一个原因：去镜湖钓鱼的露营者（#200）走在这条公路的路肩上，靠边后要开走的车被 Routines.blocks 拦住，等 12 秒才慢慢开过去
+    // （游戏里这样是对的），3 秒时采样就是 v = 0、挡位 P。露营者在哪儿取决于前面几步真实时间里跑了多少帧，所以时有时无。
+    // 这一步里让露营者回到各自车边（Routines.off）、小动物停住不拦车（Pets.off；T.tick 不推进动物，停在车头前的会一直拦着），结束后还原；
+    // 失败时带上 3 秒那一刻谁可能拦车（dg），再失败一眼看得出
+    const rt0 = G.Routines.off, pet0 = G.Pets ? G.Pets.off : false; G.Routines.off = true; if (G.Pets) G.Pets.off = true;
+    try {
+      Vanilo.tour('g2', 'lake'); const e = G.Guests.list.find(e => e.p.id === 'g2'); e.offered = true; e.t = 9000;
+      T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2);
+      let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1]; Me.wave = 0; Me.doWave(); T.tick(8, () => e.hold && e.hold.ph === 'wait');
+      p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; out.board = R.board(e); T.tick(3);
+      const near = (x, z, r) => Math.hypot(x - e.x, z - e.z) < r, C = G.Car;
+      out.dg = { st: e.st, pi: e.pi + '/' + (e.path ? e.path.length : 0), hold: e.hold ? e.hold.ph : null, goT: +(e.goT || 0).toFixed(1), pedBlk: !!e.pedBlk, meBlk: !!e.meBlk, pedT: +(e.pedT || 0).toFixed(1),
+        on: R.on === e, mode: Me.mode, inCamp: W.inCamp(e.x, e.z), car: +Math.hypot(C.x - e.x, C.z - e.z).toFixed(1),
+        vans: G.Guests.list.filter(o => o !== e && o.st !== 'empty' && o.st !== 'parked' && near(o.x, o.z, 15)).map(o => o.p.id + ':' + o.st),
+        walkers: G.Guests.list.filter(o => o.st === 'parked' && o.rt && o.hx != null && near(o.hx, o.hz, 8)).map(o => o.p.id + ':' + (o.rt.what || '')),
+        pets: G.Pets && G.Pets.LIST ? G.Pets.LIST.filter(a => a && !a.hide && near(a.x, a.z, 8)).map(a => a.id + ':' + a.st) : [] };
+      G.UI.hudT = 0; G.UI.update(0.016, G.env); Object.assign(out, { v: e.v, speed: document.getElementById('vSpeed').textContent, gear: document.getElementById('gear').textContent, want: String(Math.round(Math.abs(e.v) * 3.6)) });
+      R.exit(true); G.UI.hudT = 0; G.UI.update(0.016, G.env); out.footGear = document.getElementById('gear').textContent;
+    } finally { G.Routines.off = rt0; if (G.Pets) G.Pets.off = pet0; }
+    T.reset(); return out;
   });
   expect(r.board && r.v > 3 && r.speed === r.want && +r.speed > 10 && r.gear === 'D' && r.footGear === '步', '搭车时仪表不对 ' + JSON.stringify(r));
 });

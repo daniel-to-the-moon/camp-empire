@@ -218,6 +218,7 @@
       const secret = hex(32); const r = await call('POST', 'recover', { code: String(code || '').toUpperCase().replace(/[\s-]/g, ''), secret }, true); this.reqs++;
       if (r.status !== 200) { G.UI.toast(errText(r)); return r; }
       pid = r.body.pid; st = Object.assign(blank(), { secret, recovery: String(code).toUpperCase().replace(/[\s-]/g, ''), name: r.body.card.name, receipts: st.receipts, allow: st.allow });
+      const ri = $('mpRecIn'); if (ri) ri.value = '';   // 找回了：输入框清空，下面重画面板时不再放回去
       saveLocal(); G.UI.toast(tt('找回来了。好友和收据都还在。', 'Recovered. Your friends and receipts are back.'), 'good'); await this.pull(); this.open('main'); return r;
     },
     async deleteMe() {
@@ -235,6 +236,9 @@
     open(view) {
       if (!this.on) return;
       if (view) this.view = view;
+      // #216：拉取（打开游戏那一次、每 60 秒、做完动作后）回来时面板开着就重画一遍；以前输入框里正在填的恢复码会被清空，
+      // 接着点「用恢复码找回」发出去的是空码（bad_code）。重画前记下输入框的内容、焦点和光标，画完放回去
+      const ri = G.UI.modal === 'friends' ? $('mpRecIn') : null, keepIn = ri && ri.value ? { v: ri.value, f: document.activeElement === ri, a: ri.selectionStart, b: ri.selectionEnd } : null;
       const d = this.data || { friends: [], visits: [], invites: [] }, me = myCard();
       let h = tt('<div class="head"><h2>好友</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>', '<div class="head"><h2>Friends</h2><button class="x" id="xClose" aria-label="Close">×</button></div>');
       // 打开邀请链接：先看对方名片，再点接受
@@ -270,6 +274,7 @@
       h += tt('<h3>存了什么</h3><p class="note mppriv">服务器只存：一个随机玩家 ID、密钥和恢复码的哈希、你的营地名片（程序起的营地名编号、车型、车漆）、好友和拉黑关系、来访记录和收据、举报记录。不存邮箱、手机号、真名，也不存 IP 或设备信息；和匿名统计的 ID 分开，从不一起发。恢复码在上面「查看」，抄下来就是导出。「删除我的在线数据」会删掉服务器上你的全部记录（别人手里的收据只剩名片快照），本机的收据留着。</p>',
         '<h3>What is stored</h3><p class="note mppriv">The server only keeps: a random player ID, hashes of your key and recovery code, your camp card (generated name number, model, paint), friend and block links, visits and receipts, and reports. No email, phone number or real name, no IP or device info; it is kept apart from the anonymous analytics ID and never sent together. Show the recovery code above and write it down to export. “Delete my online data” removes all your records on the server (receipts others hold keep only a card snapshot); receipts on this device stay.</p>');
       G.UI.open('friends', h); $('xClose').onclick = () => G.UI.close();
+      if (keepIn) { const ni = $('mpRecIn'); if (ni) { ni.value = keepIn.v; if (keepIn.f) { ni.focus(); try { ni.setSelectionRange(keepIn.a, keepIn.b); } catch (e) { /* 不支持就算了 */ } } } }
       const on = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
       on('#mpAccept', () => this.accept()); on('#mpDecline', () => { this.invite = null; this.open('main'); });
       on('#mpInvite', () => this.makeInvite());
