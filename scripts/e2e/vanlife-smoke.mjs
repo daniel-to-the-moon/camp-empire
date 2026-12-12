@@ -771,6 +771,11 @@ await step('篝火弹吉他：沙盒 ?guitar=1 直接坐到火塘边开弹，手
   await m.waitForTimeout(800); await m.screenshot({ path: join(out, '37-guitar-sandbox-mobile.png') }); await ctx.close();
 });
 await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、停车到点了，你在旁边就不收回也不开走；人在背后时标签钉在屏幕边（#187）', async () => {
+  // #216：这一步偶发「等『来呀』气泡超时」。露营者只在底部第一个 E 就是这份邀请时才开口（acts.js，#187），
+  // 而 9 m 外的邀请排在 3.3 + 0.01 × 距离（约 3.4），比「就近互动」靠后。下面找到的站位（1 号位露营者东边约 (-2.3, -10.3)）离营地狗的路肩网点 w1 (-3.8, -12) 只有 2.3 m，
+  // 狗溜达、趴在那一段时，4 m 内的「扔根树枝」（距离 − 1.2）就抢了第一个 E，露营者一直不开口（#234 加小动物以后才有）。这一步只测邀请：先让小动物歇着，结束后照原样打开
+  await ev(() => { window.__petsOff = G.Pets.off; G.Pets.off = true; });
+  try {
   const setup = await ev(() => {
     const S = G.S, W = G.W, C = G.Car, Me = G.Me, g = window.__g; G.UI.close && G.UI.close(); G.Act = null; if (Me.sitAt) Me.stand();
     for (const e of G.Guests.list) { if (e.st === 'parked') e.met = true; e.invite = null; e.act = null; e.inviteCool = 0; e.invHold = 0; e.heldT = 0; }
@@ -789,7 +794,11 @@ await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、�
     G.encounters(10); return { at, id: g.invite && G.RULES[g.invite.r].id, d: Math.hypot(Me.x - g.cx, Me.z - g.cz), hold: g.invHold };
   });
   expect(setup.at && setup.id === 'A1' && setup.d > 7, '没摆出 9 m 外的清晨邀请 ' + JSON.stringify(setup));
-  await page.waitForFunction(() => [...document.querySelectorAll('#bubbles .bubble')].some(b => b.textContent.includes('来呀')), null, { timeout: 25000 });
+  await page.waitForFunction(() => [...document.querySelectorAll('#bubbles .bubble')].some(b => b.textContent.includes('来呀')), null, { timeout: 25000 }).catch(async (e) => {
+    // 超时时把「为什么没开口」带出来：第一个 E 是谁、邀请还在不在、人离多远
+    const why = await ev(() => { const g = window.__g, Me = G.Me, P = G.UI.prompts || []; return { top: P.map(p => p.k + ' ' + p.t).slice(0, 3), inv: P.some(p => p.inv === g), id: g.invite && G.RULES[g.invite.r].id, st: g.st, d: +Math.hypot(Me.x - g.cx, Me.z - g.cz).toFixed(1), mode: Me.mode, act: !!G.Act, modal: G.UI.modal || null, clock: +G.S.clock.toFixed(2) }; }).catch(() => null);
+    throw new Error(e.message + ' ' + JSON.stringify(why));
+  });
   const said = await ev(() => { const g = window.__g, P = G.UI.prompts || []; return { top: P[0] && P[0].k + ' ' + P[0].t, inv: !!P[0] && P[0].inv === g, tag: [...document.querySelectorAll('#bubbles .tag')].some(el => el.style.display !== 'none' && el.textContent === '想一起做点什么') }; });
   expect(said.inv && /日出/.test(said.top), '露营者说「来呀，一起」时底部没有对应的 E 提示 ' + JSON.stringify(said)); expect(said.tag, '邀请标签没在画面里');
   await shot('30b-invite-far-prompt');
@@ -814,6 +823,7 @@ await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、�
   });
   expect(r.near.st === 'parked' && r.near.id === 'A1' && r.near.E, '你在旁边时邀请被收回或露营者开走了 ' + JSON.stringify(r)); expect(r.fee, '多等一会儿改了停车费');
   expect(r.away15.st === 'parked' && r.away15.id === 'A1', '走开 15 秒邀请就没了 ' + JSON.stringify(r)); expect(r.leave !== 'parked', '走开并到点后露营者没有开走 ' + JSON.stringify(r));
+  } finally { await ev(() => { G.Pets.off = !!window.__petsOff; }); }
 });
 // —— #178：NPC 营地观光 ——
 await step('NPC 观光：沿路网去镜湖 / 旧镇再回车位，不涉水、不改停车费、存档按停着存（#178）', async () => {
