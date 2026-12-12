@@ -5,6 +5,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { mpSmoke } from './mp-smoke.mjs';
 
 const url = process.argv[2] || 'http://127.0.0.1:4173/vanlife/';
 const out = join(process.env.E2E_ARTIFACTS || 'e2e-artifacts', 'vanlife');
@@ -15,6 +16,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, loc
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console.error: ${m.text()}`); });
 await page.route('**/fonts.googleapis.com/**', (r) => r.abort());
+const mpCalls = []; page.on('request', (r) => { if (/\/api\/mp\//.test(r.url())) mpCalls.push(r.url()); });   // #236：不带 ?mp=1 / 邀请链接打开时，一个好友请求都不该发
 const shot = (n) => page.screenshot({ path: join(out, n + '.png') });
 const ev = (fn, a) => page.evaluate(fn, a);
 async function step(name, fn) { try { await fn(); steps.push('✓ ' + name); } catch (e) { steps.push('✗ ' + name + '：' + e.message); } }
@@ -2026,6 +2028,12 @@ await step('小动物（#162）：截图——营地猫在水电桩边晒太阳�
   expect(cpu.tick < 0.5, '小动物每帧更新太慢 ' + JSON.stringify(cpu));
   await ev(() => window.__npc.clear());
 });
+await step('好友（#236）：普通打开（不带 ?mp=1、没有邀请链接）不连好友接口，页面上没有「好友」入口，路书还是 7 页', async () => {
+  const r = await ev(() => { G.UI.openBook(0); const tabs = document.querySelectorAll('#sheet .tabs button').length; G.UI.close(); return { btn: !!document.getElementById('bFriends'), on: G.MP.on, tabs }; });
+  expect(!mpCalls.length && !r.btn && !r.on && r.tabs === 7, '没开好友也连了接口或出了入口 ' + JSON.stringify({ calls: mpCalls.slice(0, 3), ...r }));
+});
+// #236 好友：两个浏览器上下文当甲、乙，拦截 /api/mp/* 交给 functions/_mp/core.js（scripts/e2e/mp-smoke.mjs）
+await mpSmoke({ browser, url, step, expect, errors, steps, out });
 console.log(steps.join('\n'));
 if (errors.length) console.log('页面错误：\n' + errors.join('\n'));
 await browser.close();

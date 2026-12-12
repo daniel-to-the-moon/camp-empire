@@ -180,7 +180,7 @@
       if (this.hornT > 0) return; this.hornT = 0.5; G.A.play('horn'); G.ev('horn'); G.UI.say('driver', tt('嘀嘀', 'Beep-beep'), 0.9);
       const y = this.rootY + 1.1, fx = this.x + Math.sin(this.yaw) * 3, fz = this.z + Math.cos(this.yaw) * 3;
       for (let k = 0; k < 10; k++) { const a = k / 10 * 6.28; G.P.spawn({ x: fx, y, z: fz, vx: Math.cos(a) * 3, vy: 0.6, vz: Math.sin(a) * 3, life: 0.5, s0: 0.1, s1: 0.22, col: [1, 0.92, 0.6], a: 0.9, add: true, drag: 2 }); }
-      for (const e of G.Guests.list) if (e.st === 'parked' && Math.hypot(e.x - this.x, e.z - this.z) < 22) e.wave = 2;
+      for (const e of G.Guests.list) if (e.st === 'parked' && !e.friend && Math.hypot(e.x - this.x, e.z - this.z) < 22) e.wave = 2;
       G.Birds.scare(this.x, this.z); if (G.Pets) G.Pets.horn(this.x, this.z);   // #162：25 m 内的小动物立刻跑开
     },
     // #157：下车后按 K（钥匙）：车灯闪、嘀嘀两声、小地图和光柱标出车的位置
@@ -308,7 +308,7 @@
       this.mode = 'walk'; this.sitAt = null; this.vel = 0; this.yaw = Math.atan2(at.x - this.x, at.z - this.z);
       this.emo = { k, t: dur, dur, rit: true }; G.A.play('pop');
       if (k === 'fill') {   // 添水时 16 m 内最近的露营者搭一句，只是气泡
-        let best = null, bd = 16; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null) { const d = Math.hypot(e.cx - this.x, e.cz - this.z); if (d < bd) { bd = d; best = e; } }
+        let best = null, bd = 16; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && !e.friend) { const d = Math.hypot(e.cx - this.x, e.cz - this.z); if (d < bd) { bd = d; best = e; } }
         if (best) { best.wave = 1.6; G.UI.sayAt(() => [best.cx, (best.cyy || 0) + 1.75, best.cz], [tt('你也来打水呀', 'Getting water too?'), tt('今晚火塘见', 'See you at the fire tonight')][rnd() * 2 | 0], 2.4); }
       }
     },
@@ -322,7 +322,8 @@
     doWave() {
       if (this.wave > 0.4 || this.mode === 'ride') return; this.wave = 1.6; const names = []; G.S.stats.waves = (G.S.stats.waves || 0) + 1;
       G.UI.say('driver', [tt('嗨～', 'Hi~'), tt('你好呀', 'Hello!'), tt('这边这边', 'Over here!')][rnd() * 3 | 0], 1.2);
-      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) { e.wave = 2.2; e.greeted = true; names.push(e.g.name); G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], [tt('你好呀', 'Hello!'), tt('嗨', 'Hi'), tt('来啦', 'You made it'), G.dayHello()][rnd() * 4 | 0], 1.6); }
+      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && !e.friend && Math.hypot(e.cx - this.x, e.cz - this.z) < 13) {   // #236：好友车主托管中，不能招手对话
+        e.wave = 2.2; e.greeted = true; names.push(e.g.name); G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], [tt('你好呀', 'Hello!'), tt('嗨', 'Hi'), tt('来啦', 'You made it'), G.dayHello()][rnd() * 4 | 0], 1.6); }
       const hail = G.Ride.hail(names);   // #178：朝开着的观光车招手 = 想搭车；一次招手还是只记一次
       if (names.length) { G.S.stats.greets++; G.ev('greet'); G.A.play('chime'); G.UI.toast(tt('向 ', 'You waved at ') + names.join(tt('、', ', ')) + tt(' 招了招手（路书里记了第 ', ' (wave no. ') + G.S.stats.greets + tt(' 次）', ' in the logbook)')); G.UI.dirty = true; }
       else if (!hail) G.UI.toast(tt('附近没有停好的露营者。走到 13 米内再招手。', 'No parked campers nearby. Get within 13 m and wave again.'));
@@ -333,7 +334,7 @@
       if (k === 'wave') { this.doWave(); return; }
       if (this.mode === 'sit') this.stand();
       this.emo = { k, t: E.dur, dur: E.dur }; G.UI.say('driver', E.say, 1.6); G.A.play(k === 'laugh' || k === 'jump' ? 'chime' : 'pop');
-      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - this.x, e.cz - this.z) < 16) { e.wave = 1.8; G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], E.back, 1.8); }
+      for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && !e.friend && Math.hypot(e.cx - this.x, e.cz - this.z) < 16) { e.wave = 1.8; G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], E.back, 1.8); }
       if (k === 'heart') for (let i = 0; i < 6; i++) G.P.spawn({ x: this.x + (rnd() - 0.5) * 0.6, y: this.y + 1.6, z: this.z + (rnd() - 0.5) * 0.6, vy: 0.8 + rnd() * 0.5, life: 1.4, s0: 0.13, s1: 0.04, col: [1, 0.5, 0.58], a: 0.95, add: true, wob: 0.6 });
     },
     update(dt, inp) {

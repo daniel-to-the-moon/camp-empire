@@ -1,0 +1,321 @@
+/* Vanilo · 好友（多人在线 M1 客户端，#236；设计规格 #231，接口见 docs/MULTIPLAYER_M1.md）
+   - 身份：本机生成玩家 ID（vanilo.pid，32 位十六进制）和密钥；首次 hello 拿 12 位恢复码，存本机（vanilo.mp），好友面板里可查看、可凭它找回。
+     玩家 ID 与匿名统计 ID（ce.analytics.aid）不同格式、不同键，任何请求都不带统计 ID。
+   - 入口：内测期只有带 ?mp=1 或邀请链接 ?invite=<码> 打开过的人才会去连接口；接口返回非 200（404 没开、503 没建表、网络错误、
+     静态托管回了网页）时不显示任何在线入口，现有玩法不受影响。沙盒（?goto 等）一律不连。
+   - 拉取：打开游戏一次；在营地里每 60 秒一次；页面切回前台一次；做完一个动作一次。不做 10 秒轮询。429 时安静地等下一轮。
+   - 好友来访：营主这边，来访停着时 3 号位（g3）停好友的车（game.js 的 G.Guests 按 slotHold / friendFor 处理），车尾挂三角旗，走近才出名字牌「托管中」。
+     来客这边，拉取时服务端把途中的车当场叫回，收据按实际时长写；这里播一句很短的归来提示。
+   - 收据：双方各一张、来访号相同，存本机 vanilo.mp.receipts（最多 50 张），路书「好友来访」页显示。 */
+'use strict';
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const API = '../api/mp/';   // 与 away.js 的 ../api/ev 同一写法：/vanlife/ → /api/mp/
+  const PID_KEY = 'vanilo.pid', KEY = 'vanilo.mp';
+  const POLL_S = 60;   // 规格：在营地里每 60 秒拉一次
+  const MAX_RECEIPTS = 50;
+
+  /* ---------- 程序生成的营地名（名片里只有编号 0–9999，不收任何文字） ---------- */
+  const NA = [['松风', 'Pinewind'], ['青石', 'Bluestone'], ['晚霞', 'Afterglow'], ['白桦', 'Birch'], ['野菊', 'Wild Daisy'], ['山茶', 'Camellia'], ['云杉', 'Spruce'], ['麦浪', 'Wheatwave'], ['星河', 'Starstream'], ['芦花', 'Reedbloom'],
+    ['竹影', 'Bamboo Shade'], ['枫林', 'Maple'], ['雾岭', 'Mistridge'], ['小溪', 'Brookside'], ['落日', 'Sundown'], ['春泥', 'Spring Mud'], ['鹿鸣', 'Deer Call'], ['苔石', 'Mossrock'], ['橡果', 'Acorn'], ['槐花', 'Locust Bloom'],
+    ['银杏', 'Ginkgo'], ['柳岸', 'Willowbank'], ['晴川', 'Clear River'], ['晓月', 'Dawn Moon'], ['萤火', 'Firefly']];
+  const NB = [['坡', 'Slope'], ['湾', 'Cove'], ['谷', 'Vale'], ['岗', 'Knoll'], ['坪', 'Flat'], ['洲', 'Isle'], ['滩', 'Shoal'], ['岭', 'Ridge'], ['涧', 'Gully'], ['沟', 'Hollow'],
+    ['坳', 'Saddle'], ['塘', 'Pond'], ['峪', 'Glen'], ['原', 'Plain'], ['屿', 'Islet'], ['汀', 'Sandbar'], ['崖', 'Bluff'], ['林', 'Wood'], ['甸', 'Meadow'], ['口', 'Mouth']];
+  const NC = [['营地', 'Camp'], ['小站', 'Stop'], ['草场', 'Pasture'], ['驿站', 'Post'], ['歇脚处', 'Rest'], ['营盘', 'Lodge'], ['小院', 'Yard'], ['露营地', 'Campground'], ['车坪', 'Pitch'], ['野营点', 'Outpost'],
+    ['山居', 'Hut'], ['小栈', 'Inn'], ['火塘', 'Hearth'], ['帐篷地', 'Tentfield'], ['停车场', 'Park'], ['小屋', 'Cabin'], ['渡口', 'Ferry'], ['牧场', 'Ranch'], ['角落', 'Corner'], ['后院', 'Backyard']];
+  const pick = (L, i) => G.EN ? L[i][1] : L[i][0];
+  /** 0–9999 → 营地名：25 × 20 × 20 = 10000 种，一一对应 */
+  function campName(n) {
+    n = Math.max(0, Math.min(9999, n | 0));
+    const a = n % 25, b = Math.floor(n / 25) % 20, c = Math.floor(n / 500) % 20;
+    return G.EN ? pick(NA, a) + ' ' + pick(NB, b) + ' ' + pick(NC, c) : pick(NA, a) + pick(NB, b) + pick(NC, c);
+  }
+  /** 三角旗上的字：营地名首字（英文取首字母） */
+  const flagChar = (n) => campName(n).charAt(0);
+
+  /* ---------- 名片 ↔ 本地车型 / 车漆 ---------- */
+  const variantOf = (model) => { const i = G.VAN.VARIANTS.findIndex(v => v.id === model); return i < 0 ? 1 : i; };
+  const paintOf = (k) => (G.PAINTS[k] || G.PAINTS[0]).id;
+  const myCard = () => { const S = G.S; return { name: st.name, model: G.VAN.VARIANTS[S.variant] ? G.VAN.VARIANTS[S.variant].id : 'high', paint: Math.max(0, G.PAINTS.findIndex(p => p.id === S.paint)) }; };
+  const cardSvg = (c, w) => G.UI.vanSvg((G.PAINTS[c.paint] || G.PAINTS[0]).c, variantOf(c.model), w);
+
+  const TREATS = ['tea', 'chairs', 'fire', 'none'];
+  const TREAT_HOST = { tea: () => tt('留一壶茶', 'Leave a pot of tea'), chairs: () => tt('椅子摆到侧帐下', 'Set chairs under the awning'), fire: () => tt('火塘先生好', 'Light the fire pit first'), none: () => tt('什么都不准备', 'Nothing special') };
+  // 来客那边看到的：「<营主> 给你留了一壶茶」
+  const TREAT_GUEST = { tea: () => tt('给你留了一壶茶', 'left you a pot of tea'), chairs: () => tt('把椅子摆到了侧帐下', 'set chairs out under the awning'), fire: () => tt('先把火塘生好了', 'had the fire pit going'), none: () => tt('什么都没特意准备', 'kept it simple') };
+  // 明信片：和服务端 functions/_mp/core.js 的 POSTCARDS 同一组 id、同一句中文
+  const POSTCARDS = {
+    tea1: ['茶还温着，我多坐了一会儿。', 'The tea was still warm, so I stayed a bit longer.'], tea2: ['你留的那壶茶，我喝到见底了。', 'I drank the pot of tea you left right to the bottom.'],
+    chairs1: ['侧帐下的椅子刚好对着山。', 'The chairs under the awning faced the hills just right.'], chairs2: ['椅子摆好了，我在下面打了个盹。', 'The chairs were out, so I napped under the awning.'],
+    fire1: ['火塘一直没灭，晚上很暖。', 'The fire pit kept going; the evening was warm.'], fire2: ['借你的火塘烤了个馒头。', 'I toasted a bun on your fire pit.'],
+    none1: ['你的营地很安静，我很喜欢。', 'Your camp is quiet. I liked it.'], none2: ['在你这儿停了一阵，看了会儿云。', 'Parked at yours for a while and watched the clouds.'],
+    short1: ['路上有点事，先回了，下次多待会儿。', 'Something came up, so I headed back. Longer next time.'], short2: ['只停了一小会儿，营地我记住了。', 'Only a short stop, but I will remember your camp.'],
+    long1: ['一不留神待了大半天。', 'Before I knew it, I had stayed most of the day.'], long2: ['在你这儿看完了一整轮日头。', 'Watched the sun go all the way round at yours.']
+  };
+  const postcardText = (id) => { const p = POSTCARDS[id]; return p ? tt(p[0], p[1]) : ''; };
+  const REASON = {
+    done: () => tt('到点离开', 'left on schedule'), guest_back: () => tt('车主回来了，车提前回家', 'the owner came back, so the van went home early'),
+    unfriend: () => tt('删了好友，车提前离开', 'unfriended, so the van left early'), block: () => tt('拉黑了，车提前离开', 'blocked, so the van left early'),
+    not_allowed: () => tt('来客关了「允许我的车去好友营地」，车提前回家', 'the guest switched off visits, so the van went home early'), gone: () => tt('一方删除了在线数据，车提前离开', 'one side deleted their online data, so the van left early')
+  };
+  const ERR = {
+    slot_busy: () => tt('这阵子好友位有人了，改个时间再请。', 'Your friend pitch is taken for now. Try another time.'),
+    guest_busy: () => tt('他的车正在别处，改个时间再请。', 'Their van is somewhere else right now. Try another time.'),
+    not_allowed: () => tt('他还没打开「允许我的车去好友营地」。', 'They have not switched on “Let my van visit friends’ camps”.'),
+    not_friends: () => tt('你们已经不是好友了。', 'You are no longer friends.'),
+    pair_limit: () => tt('今天已经请过他两次了，明天再请。', 'You have invited them twice today. Try tomorrow.'),
+    invite_limit: () => tt('最多同时有 3 条没用的邀请链接。先撤回一条。', 'At most 3 unused invite links at once. Withdraw one first.'),
+    friend_limit: () => tt('好友满 30 个了。', 'The 30-friend limit is reached.'),
+    invite_gone: () => tt('这个邀请已经用过、撤回或过期了。', 'This invite was already used, withdrawn or has expired.'),
+    self: () => tt('这是你自己的邀请链接。', 'This is your own invite link.'),
+    bad_code: () => tt('恢复码不对。12 位，字母和数字。', 'That recovery code is not right. It has 12 letters and digits.'),
+    rate: () => tt('点得太快了，稍等一下再试。', 'Too fast. Wait a moment and try again.')
+  };
+  const errText = (r) => (r.body && ERR[r.body.error] ? ERR[r.body.error]() : tt('连不上好友服务，稍后再试。', 'Cannot reach the friends service. Try again later.'));
+
+  /* ---------- 本机存储 ---------- */
+  const hex = (n) => { const b = crypto.getRandomValues(new Uint8Array(n)); let s = ''; for (const x of b) s += x.toString(16).padStart(2, '0'); return s; };
+  const blank = () => ({ secret: '', recovery: '', name: Math.floor(Math.random() * 10000), allow: false, since: 0, receipts: [] });
+  let pid = '', st = blank();
+  function loadLocal() {
+    try { pid = localStorage.getItem(PID_KEY) || ''; const raw = localStorage.getItem(KEY); if (raw) st = Object.assign(blank(), JSON.parse(raw)); } catch (e) { /* 存不了就当没有 */ }
+    if (!/^[0-9a-f]{32}$/.test(pid) || !/^[0-9a-f]{64}$/.test(st.secret)) { pid = ''; }
+  }
+  function saveLocal() { try { if (pid) localStorage.setItem(PID_KEY, pid); localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 存不了就算了 */ } }
+
+  /* ---------- 接口 ---------- */
+  // 非 JSON 的 200（静态托管回了网页）也当作「没有接口」
+  async function call(method, path, body, noAuth) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (!noAuth) headers.Authorization = 'Mp ' + pid + ':' + st.secret;
+    let r; try { r = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', credentials: 'same-origin' }); } catch (e) { return { status: 0, body: null }; }
+    let j = null; if (/application\/json/.test(r.headers.get('content-type') || '')) { try { j = await r.json(); } catch (e) { j = null; } }
+    if (!j || typeof j !== 'object') return { status: 0, body: null };
+    return { status: r.status, body: j };
+  }
+
+  const MP = G.MP = {
+    on: false,          // 接口可用：只有这时才显示「好友」入口
+    optIn: false,       // 带 ?mp=1 / ?invite= 打开过，或本机已经有玩家 ID
+    data: null,         // 最近一次 GET state
+    invite: null,       // 地址栏带来的邀请 { code, card }
+    busy: false, pollT: 0, lastPull: 0, reqs: 0,
+    campName, flagChar, variantOf, paintOf, postcardText, POSTCARDS,
+    pid: () => pid,
+    local: () => st,
+    async boot() {
+      if (G.SANDBOX) return;
+      let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+      loadLocal();
+      const code = (q.get('invite') || '').toUpperCase().replace(/[\s-]/g, '');
+      if (/^[0-9A-HJKMNP-TV-Z]{10}$/.test(code)) {
+        const c = (q.get('c') || '').split('.'), card = c.length === 3 && /^\d{1,4}$/.test(c[0]) && /^[a-z0-9_-]{1,24}$/.test(c[1]) && /^\d{1,3}$/.test(c[2]) ? { name: +c[0], model: c[1], paint: Math.min(255, +c[2]) } : null;
+        this.invite = { code, card };
+        try { const u = new URL(location.href); u.searchParams.delete('invite'); u.searchParams.delete('c'); history.replaceState(null, '', u.href); } catch (e) { /* 留着也行 */ }
+      }
+      this.optIn = !!pid || q.get('mp') === '1' || !!this.invite;
+      try { if (q.get('mp') === '1') localStorage.setItem('vanilo.mpOpt', '1'); else if (localStorage.getItem('vanilo.mpOpt') === '1') this.optIn = true; } catch (e) { /* 记不住就下次再带 ?mp=1 */ }
+      if (!this.optIn) return;
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && this.on) this.pull(); });
+      setInterval(() => this.tick(1), 1000);
+      await this.hello();
+    },
+    async hello(extra) {
+      if (!pid) { pid = hex(16); st.secret = hex(32); st.recovery = ''; }
+      const body = Object.assign({ card: myCard() }, extra || {});
+      if (!st.recovery) body.allowVisit = !!st.allow;   // 注册时一并带上开关（默认关）
+      const r = await call('POST', 'hello', body); this.reqs++;
+      if (r.status !== 200) { if (r.status !== 429) this.setOn(false); return r; }
+      if (r.body.created && r.body.recovery) st.recovery = r.body.recovery;
+      saveLocal(); this.setOn(true); await this.pull(); return r;
+    },
+    setOn(v) {
+      if (this.on === v) return; this.on = v;
+      let b = $('bFriends');
+      if (v) this.buildTags();
+      if (v && !b) { b = document.createElement('button'); b.className = 'tb x2'; b.id = 'bFriends'; b.textContent = tt('好友', 'Friends'); b.onclick = () => this.open(); $('btns').insertBefore(b, $('bView')); }
+      if (!v && b) b.remove();
+      if (!v && G.UI.modal === 'friends') G.UI.close();
+      G.UI.dirty = true;
+    },
+    // 每秒一次：在营地里满 60 秒拉一次；有待处理的邀请链接且已出发、没开别的面板时打开好友面板
+    tick(dt) {
+      if (!this.on) return;
+      if (this.invite && G.playing && !G.UI.modal) this.open();
+      const P = G.Me && G.Me.mode !== 'drive' ? G.Me : G.Car, inCamp = P && G.W.inCamp(P.x, P.z);
+      this.pollT += dt;
+      if (this.pollT >= POLL_S && inCamp && !document.hidden) this.pull();
+    },
+    async pull() {
+      if (this.busy || !pid) return; this.busy = true; this.pollT = 0;
+      try {
+        const r = await call('GET', 'state?since=' + (st.since || 0)); this.reqs++;
+        if (r.status === 429) return;
+        if (r.status !== 200) { this.setOn(false); return; }
+        this.setOn(true); this.data = r.body; this.lastPull = Date.now(); st.allow = !!(r.body.me && r.body.me.allowVisit);
+        const got = [];
+        for (const rc of r.body.receipts || []) {
+          st.since = Math.max(st.since || 0, rc.ts || 0);
+          if (st.receipts.some(x => x.vid === rc.vid && x.role === rc.role)) continue;
+          st.receipts.unshift(rc); got.push(rc);
+        }
+        if (st.receipts.length > MAX_RECEIPTS) st.receipts.length = MAX_RECEIPTS;
+        saveLocal();
+        for (const rc of got) this.announce(rc);
+        if (G.UI.modal === 'friends') this.open(this.view);
+        if (G.UI.modal === 'book') G.UI.dirty = true;
+      } finally { this.busy = false; }
+    },
+    said: [],   // 播过的提示（冒烟核对用；通知栏只留两条，会被别的通知挤掉）
+    announce(rc) {
+      const mins = rc.stayMin || 0, dur = this.dur(mins); let text, kind = 'story';
+      if (rc.role === 'guest') {
+        const n = campName(rc.hostCard.name);
+        if (rc.reason === 'guest_back') text = tt('你的车刚从「' + n + '」回来', 'Your van just got back from ' + n) + (mins ? tt('，在那儿停了 ' + dur + '。', ', after ' + dur + ' there.') : tt('，还没到就掉头了。', '. It turned round before arriving.'));
+        else text = tt('你的车去「' + n + '」坐了 ' + dur + '，回来了。', 'Your van spent ' + dur + ' at ' + n + ' and is home again.');
+      } else { const n = campName(rc.guestCard.name); text = tt('「' + n + '」来坐了 ' + dur + '，收据在路书「好友来访」。', n + ' stayed ' + dur + '. The receipt is in the logbook under “Friend visits”.'); kind = 'good'; }
+      this.said.push(text); if (this.said.length > 20) this.said.shift();
+      G.UI.toast(text, kind); if (G.A) G.A.play('chime');
+    },
+    dur(m) { const h = Math.floor(m / 60), mm = m % 60; return G.EN ? (h ? h + ' h ' : '') + (mm || !h ? mm + ' min' : '') : (h ? h + ' 小时' : '') + (mm || !h ? mm + ' 分钟' : ''); },
+
+    /* —— 营主这边的好友位（game.js 调用） —— */
+    hostVisit(slot) { const d = this.on && this.data; if (!d) return null; return (d.visits || []).find(v => v.role === 'host' && (v.slot || 'g3') === slot) || null; },
+    /** 这个车位这阵子留给好友：不生成本地 NPC 车 */
+    slotHold(slot) { return !!this.hostVisit(slot); },
+    /** 来访正停着：返回要停上去的好友车 */
+    friendFor(slot) { const v = this.hostVisit(slot); return v && v.state === 'parked' ? v : null; },
+    guestOf(v) {
+      const c = v.card, n = campName(c.name);
+      return { name: n, variant: variantOf(c.model), paint: paintOf(c.paint), ch: 1 + (c.name % 4), cards: [], up: { awning: 1 }, stay: 1e5, friend: v.vid };
+    },
+
+    /* —— 动作 —— */
+    async act(method, path, body, okMsg) {
+      if (!this.on) return null;
+      const r = await call(method, path, body); this.reqs++;
+      if (r.status === 200) { if (okMsg) G.UI.toast(okMsg, 'good'); await this.pull(); }
+      else { G.UI.toast(errText(r)); if (r.status === 404 && r.body && r.body.error === 'off') this.setOn(false); }
+      return r;
+    },
+    async makeInvite() { const r = await this.act('POST', 'invite', {}); if (r && r.status === 200) { this.lastCode = r.body.code; this.open('main'); } },
+    linkOf(code) { const c = myCard(); let base = location.origin + location.pathname; return base + '?invite=' + code + '&c=' + c.name + '.' + c.model + '.' + c.paint; },
+    async accept() {
+      const inv = this.invite; if (!inv) return; this.invite = null;
+      const r = await this.act('POST', 'accept', { code: inv.code });
+      if (r && r.status === 200) G.UI.toast(r.body.already ? tt('你们已经是好友了。', 'You are already friends.') : tt('加好友了。可以在「好友」里请对方来坐坐。', 'Friends now. Use “Friends” to invite them over.'), 'good');
+      this.open('main');
+    },
+    async visit(friend, treat) {
+      const vid = hex(16); let r = await this.act('POST', 'visit', { vid, friend, treat });
+      if (r && r.status === 0) r = await this.act('POST', 'visit', { vid, friend, treat });   // 网络断了：同一来访号再试一次，服务端只算一次
+      if (r && r.status === 200) G.UI.toast(tt('请好了。他离开游戏 10 分钟后车出发，路上 30 分钟，到了停在 3 号位。', 'Invited. Their van sets off 10 min after they leave the game, takes 30 min on the road, then parks at pitch 3.'), 'good');
+      this.view = 'main'; this.open('main');
+    },
+    async setAllow(v) { st.allow = v; saveLocal(); const r = await this.hello({ allowVisit: v }); if (r.status === 200) G.UI.toast(v ? tt('好友可以请你的车去坐坐了。', 'Friends can now invite your van over.') : tt('你的车不会再去好友营地。', 'Your van will no longer visit friends’ camps.')); this.open('main'); },
+    async recover(code) {
+      const secret = hex(32); const r = await call('POST', 'recover', { code: String(code || '').toUpperCase().replace(/[\s-]/g, ''), secret }, true); this.reqs++;
+      if (r.status !== 200) { G.UI.toast(errText(r)); return r; }
+      pid = r.body.pid; st = Object.assign(blank(), { secret, recovery: String(code).toUpperCase().replace(/[\s-]/g, ''), name: r.body.card.name, receipts: st.receipts, allow: st.allow });
+      saveLocal(); G.UI.toast(tt('找回来了。好友和收据都还在。', 'Recovered. Your friends and receipts are back.'), 'good'); await this.pull(); this.open('main'); return r;
+    },
+    async deleteMe() {
+      const r = await call('DELETE', 'me', {}); this.reqs++;
+      if (r.status !== 200) { G.UI.toast(errText(r)); return r; }
+      // 本机的玩家 ID、密钥、恢复码一并删掉；已经收到的收据是本机的记录，留着
+      const keep = st.receipts; pid = ''; st = Object.assign(blank(), { receipts: keep }); this.data = null;
+      try { localStorage.removeItem(PID_KEY); localStorage.removeItem('vanilo.mpOpt'); localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 存不了就算了 */ }
+      this.optIn = false; this.setOn(false); G.UI.toast(tt('你的在线数据删掉了。想再用好友功能，重新打开邀请链接就行。', 'Your online data is deleted. Open an invite link again to use Friends.'));
+      return r;
+    },
+
+    /* —— 好友面板 —— */
+    view: 'main', treatFor: '', menuFor: '',
+    open(view) {
+      if (!this.on) return;
+      if (view) this.view = view;
+      const d = this.data || { friends: [], visits: [], invites: [] }, me = myCard();
+      let h = tt('<div class="head"><h2>好友</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>', '<div class="head"><h2>Friends</h2><button class="x" id="xClose" aria-label="Close">×</button></div>');
+      // 打开邀请链接：先看对方名片，再点接受
+      if (this.invite) {
+        const c = this.invite.card;
+        h += '<div class="item mpinv"><h4>' + (c ? esc(campName(c.name)) : tt('一位朋友', 'A friend')) + tt('<span class="tagline">邀请你做好友</span></h4>', '<span class="tagline">invites you to be friends</span></h4>') + (c ? '<p>' + cardSvg(c, 96) + '</p>' : '') +
+          '<p>' + tt('成为好友以后，你们可以请对方的车来营地坐坐。不聊天、不收钱，只留一张收据和一张明信片。', 'Once friends, you can invite each other’s vans over. No chat, no fees: just a receipt and a postcard.') + '</p><div class="act"><button class="sub" id="mpAccept">' + tt('接受', 'Accept') + '</button> <button class="sub" id="mpDecline">' + tt('不了', 'No thanks') + '</button></div></div>';
+      }
+      h += '<div class="mpme">' + cardSvg(me, 84) + '<div><b>' + esc(campName(me.name)) + '</b><p class="note">' + tt('你的营地名片：营地名是程序起的，车型和车漆跟着你的车。', 'Your camp card: the name is generated; model and paint follow your van.') + '</p></div></div>';
+      // 进行中的来访
+      for (const v of d.visits || []) {
+        const n = esc(campName(v.card.name)), stT = { pending: tt('待出发', 'waiting to set off'), travel: tt('在路上', 'on the road'), parked: tt('停着', 'parked') }[v.state] || v.state;
+        h += '<p class="mpvis" data-vstate="' + v.state + '">' + (v.role === 'host' ? tt('「' + n + '」来坐坐：' + stT + '（3 号位）', n + ' is coming over: ' + stT + ' (pitch 3)') : tt('你的车去「' + n + '」：' + stT, 'Your van is visiting ' + n + ': ' + stT)) + (v.role === 'host' ? tt('。你准备了：', '. You prepared: ') + TREAT_HOST[v.treat]() : '') + '</p>';
+      }
+      h += tt('<h3>好友</h3>', '<h3>Friends</h3>') + '<div class="list" id="mpFriends">';
+      if (!(d.friends || []).length) h += tt('<p class="note">还没有好友。生成一条邀请链接发给朋友。</p>', '<p class="note">No friends yet. Make an invite link and send it to a friend.</p>');
+      for (const f of d.friends || []) {
+        const busy = (d.visits || []).some(v => v.friend === f.pid);
+        h += '<div class="item mpf" data-pid="' + esc(f.pid) + '"><h4>' + esc(campName(f.card.name)) + '</h4><p>' + cardSvg(f.card, 72) + '</p><div class="act">' +
+          '<button class="sub" data-visit="' + esc(f.pid) + '"' + (busy ? ' disabled' : '') + '>' + tt('请来坐坐', 'Invite over') + '</button> <button class="sub" data-more="' + esc(f.pid) + '" aria-label="' + tt('更多', 'More') + '">⋯</button></div>';
+        if (this.treatFor === f.pid) h += '<div class="mprow">' + tt('准备点什么：', 'Prepare: ') + TREATS.map(t => '<button class="sub" data-treat="' + t + '" data-for="' + esc(f.pid) + '">' + TREAT_HOST[t]() + '</button>').join('') + '</div>';
+        if (this.menuFor === f.pid) h += '<div class="mprow"><button class="sub" data-unfriend="' + esc(f.pid) + '">' + tt('删好友', 'Unfriend') + '</button><button class="sub" data-block="' + esc(f.pid) + '">' + tt('拉黑', 'Block') + '</button>' +
+          tt('<span class="note">举报：</span>', '<span class="note">Report: </span>') + [['harass', tt('骚扰', 'Harassment')], ['cheat', tt('作弊', 'Cheating')], ['other', tt('其他', 'Other')]].map(([k, t]) => '<button class="sub" data-report="' + k + '" data-for="' + esc(f.pid) + '">' + t + '</button>').join('') + '</div>';
+        h += '</div>';
+      }
+      h += '</div>' + tt('<h3>邀请链接</h3>', '<h3>Invite links</h3>') + tt('<p class="note">只能用一次，72 小时后过期，可以撤回。最多同时 3 条。</p>', '<p class="note">Single use, expires after 72 hours, can be withdrawn. At most 3 at a time.</p>');
+      for (const iv of d.invites || []) h += '<div class="mprow mplink"><input readonly value="' + esc(this.linkOf(iv.code)) + '" aria-label="' + tt('邀请链接', 'Invite link') + '"><button class="sub" data-copy="' + iv.code + '">' + tt('复制', 'Copy') + '</button><button class="sub" data-revoke="' + iv.code + '">' + tt('撤回', 'Withdraw') + '</button></div>';
+      h += '<p><button class="sub" id="mpInvite"' + ((d.invites || []).length >= 3 ? ' disabled' : '') + '>' + tt('生成邀请链接', 'Make an invite link') + '</button></p>';
+      h += tt('<h3>设置</h3>', '<h3>Settings</h3>') + '<p><label class="mpchk"><input type="checkbox" id="mpAllow"' + (st.allow ? ' checked' : '') + '> ' + tt('允许我的车去好友营地', 'Let my van visit friends’ camps') + '</label><br><span class="note">' + tt('默认关。打开后，好友请你时，你离开游戏 10 分钟后车才出发；你一打开游戏，车就自己回来。', 'Off by default. When on and a friend invites you, your van sets off 10 min after you leave the game, and comes straight home when you open the game.') + '</span></p>' +
+        '<p>' + tt('恢复码：', 'Recovery code: ') + '<b id="mpCode" class="num">' + (this.showCode ? esc(st.recovery || '—') : '••••••••••••') + '</b> <button class="sub" id="mpShow">' + (this.showCode ? tt('收起', 'Hide') : tt('查看', 'Show')) + '</button><br><span class="note">' + tt('换设备或清了缓存，用它找回好友和收据。抄下来，别发给别人。', 'Use it to get your friends and receipts back on a new device or after clearing data. Write it down; do not share it.') + '</span></p>' +
+        '<p class="mprow"><input id="mpRecIn" maxlength="16" placeholder="' + tt('输入恢复码', 'Recovery code') + '" aria-label="' + tt('恢复码', 'Recovery code') + '"><button class="sub" id="mpRecover">' + tt('用恢复码找回', 'Recover') + '</button></p>' +
+        '<p><button class="sub" id="mpDelete">' + (this.sureDel ? tt('再点一次：确定删除', 'Tap again to confirm') : tt('删除我的在线数据', 'Delete my online data')) + '</button></p>';
+      h += tt('<h3>存了什么</h3><p class="note mppriv">服务器只存：一个随机玩家 ID、密钥和恢复码的哈希、你的营地名片（程序起的营地名编号、车型、车漆）、好友和拉黑关系、来访记录和收据、举报记录。不存邮箱、手机号、真名，也不存 IP 或设备信息；和匿名统计的 ID 分开，从不一起发。恢复码在上面「查看」，抄下来就是导出。「删除我的在线数据」会删掉服务器上你的全部记录（别人手里的收据只剩名片快照），本机的收据留着。</p>',
+        '<h3>What is stored</h3><p class="note mppriv">The server only keeps: a random player ID, hashes of your key and recovery code, your camp card (generated name number, model, paint), friend and block links, visits and receipts, and reports. No email, phone number or real name, no IP or device info; it is kept apart from the anonymous analytics ID and never sent together. Show the recovery code above and write it down to export. “Delete my online data” removes all your records on the server (receipts others hold keep only a card snapshot); receipts on this device stay.</p>');
+      G.UI.open('friends', h); $('xClose').onclick = () => G.UI.close();
+      const on = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
+      on('#mpAccept', () => this.accept()); on('#mpDecline', () => { this.invite = null; this.open('main'); });
+      on('#mpInvite', () => this.makeInvite());
+      on('[data-copy]', (b) => { const t = this.linkOf(b.dataset.copy); try { navigator.clipboard.writeText(t).then(() => G.UI.toast(tt('链接复制好了，发给朋友吧。', 'Link copied. Send it to a friend.')), () => { }); } catch (e) { /* 复制不了就手动选 */ } });
+      on('[data-revoke]', (b) => this.act('DELETE', 'invite', { code: b.dataset.revoke }, tt('邀请撤回了。', 'Invite withdrawn.')));
+      on('[data-visit]', (b) => { this.treatFor = this.treatFor === b.dataset.visit ? '' : b.dataset.visit; this.menuFor = ''; this.open(); });
+      on('[data-more]', (b) => { this.menuFor = this.menuFor === b.dataset.more ? '' : b.dataset.more; this.treatFor = ''; this.open(); });
+      on('[data-treat]', (b) => { this.treatFor = ''; this.visit(b.dataset.for, b.dataset.treat); });
+      on('[data-unfriend]', (b) => { this.menuFor = ''; this.act('POST', 'unfriend', { friend: b.dataset.unfriend }, tt('删好友了。', 'Unfriended.')); });
+      on('[data-block]', (b) => { this.menuFor = ''; this.act('POST', 'block', { target: b.dataset.block }, tt('拉黑了。对方不会再出现在你的好友里。', 'Blocked. They will not appear in your friends again.')); });
+      on('[data-report]', (b) => { this.menuFor = ''; this.act('POST', 'report', { target: b.dataset.for, reason: b.dataset.report }, tt('举报收到了。', 'Report received.')).then(() => this.open()); });
+      const al = $('mpAllow'); if (al) al.onchange = () => this.setAllow(al.checked);
+      on('#mpShow', () => { this.showCode = !this.showCode; this.open(); });
+      on('#mpRecover', () => this.recover(($('mpRecIn') || {}).value));
+      on('#mpDelete', () => { if (!this.sureDel) { this.sureDel = true; this.open(); setTimeout(() => { this.sureDel = false; }, 6000); return; } this.sureDel = false; G.UI.close(); this.deleteMe(); });
+    },
+
+    /* —— 路书「好友来访」页 —— */
+    hasBook() { return this.on || st.receipts.length > 0; },
+    bookPage() {
+      let h = tt('<p>好友的车来坐过、你的车去坐过，双方各留一张收据，来访号相同。不收钱，也不排名。</p><div class="list" id="mpReceipts">', '<p>When a friend’s van stays at yours or yours at theirs, both of you get a receipt with the same visit number. No fees, no rankings.</p><div class="list" id="mpReceipts">');
+      if (!st.receipts.length) h += tt('<p class="note">还没有好友来访。在「好友」里请朋友来坐坐。</p>', '<p class="note">No friend visits yet. Invite a friend over from “Friends”.</p>');
+      for (const r of st.receipts) {
+        const host = r.role === 'host', other = esc(campName((host ? r.guestCard : r.hostCard).name)), when = new Date(r.end).toLocaleString(G.EN ? 'en' : 'zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        h += '<div class="item mprc" data-vid="' + esc(r.vid) + '"><h4>' + (host ? tt('「' + other + '」来坐了坐', other + ' came over') : tt('你的车去了「' + other + '」', 'Your van visited ' + other)) + '<span class="tagline">' + G.pitchName(r.slot || 'g3') + ' · ' + esc(when) + '</span></h4><p>' +
+          tt('停了 ', 'Stayed ') + this.dur(r.stayMin || 0) + tt('，', ', ') + (REASON[r.reason] ? REASON[r.reason]() : '') + tt('。', '. ') +
+          (host ? tt('你准备了：', 'You prepared: ') + TREAT_HOST[r.treat]() : tt('「' + other + '」', other + ' ') + TREAT_GUEST[r.treat]()) + tt('。', '.') +
+          '<br><span class="note">' + tt('来访号 ', 'Visit no. ') + esc(String(r.vid).slice(0, 8)) + '</span></p>' + (r.postcard ? '<div class="act"><div class="mppc" title="' + tt('明信片', 'Postcard') + '"><span>' + esc(postcardText(r.postcard)) + '</span><i>' + esc(flagChar((host ? r.guestCard : r.hostCard).name)) + '</i></div></div>' : '') + '</div>';
+      }
+      return h + '</div>';
+    },
+
+    /* —— 世界里的三角旗与名字牌（占位：正式造型另开 gpt-design） —— */
+    friendCar() { return G.Guests.list.find(e => e.friend && e.st !== 'empty') || null; },
+    buildTags() {
+      const box = $('bubbles'); if (!box || this.flag) return;
+      const mk = (cls, fn, r) => { const el = document.createElement('div'); el.className = cls; el.style.display = 'none'; box.appendChild(el); const t = { el, fn, r }; G.UI.tags.unshift(t); return t; };   // 排在最前：先占位，别的普通标签碰到它才让开
+      const tail = (e, up) => { const H = G.MD.vans[e.g.variant].H, s = Math.sin(e.yaw), c = Math.cos(e.yaw); return [e.x - s * 2.55 + c * 0.75, G.W.h(e.x, e.z) + H + up, e.z - c * 2.55 - s * 0.75]; };
+      this.flag = mk('tag pennant', () => { const e = this.friendCar(); if (!e) return null; this.label(e); return tail(e, 0.05); }, 70);   // 旗杆脚落在车顶后角（旗杆由 CSS 画，占位）
+      this.flag.el.innerHTML = '<b></b>';
+      this.plate = mk('tag', () => { const e = this.friendCar(); return e && e.st === 'parked' ? [e.x, G.W.h(e.x, e.z) + G.MD.vans[e.g.variant].H + 0.55, e.z] : null; }, 12);   // 名字牌在车顶正中，不压着车尾的旗
+    },
+    label(e) {
+      if (this.flagFor === e.g) return; this.flagFor = e.g;
+      this.flag.el.firstChild.textContent = e.g.name.charAt(0); this.flag.w = 0;
+      this.plate.el.textContent = e.g.name + tt(' · 托管中', ' · in our care'); this.plate.w = 0;
+    }
+  };
+})();
