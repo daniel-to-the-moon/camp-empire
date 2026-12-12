@@ -245,7 +245,9 @@
         const hint = !there ? '' : drv && !near && dCar < 14 ? 'closer' : drv && near && !still ? 'stop' : !drv && b.leg === 1 && dP < 7 ? 'drive' : '';
         b.hintT -= dt; if (hint && (hint !== b.hint || b.hintT <= 0)) { b.hintT = 7; b.sayT = Math.max(b.sayT, 5); this.sayNpc(e, hint === 'closer' ? tt('再靠近一点，停我旁边就行', 'A little closer. Just pull up beside me') : hint === 'stop' ? tt('就这儿，停稳就算答应', 'Right here. Come to a stop and it’s a yes') : tt('把车开过来，停我旁边就行', 'Bring the van over and pull up beside me'), 2.8); }
         b.hint = hint;
-        b.stop = drv && still && near ? b.stop + dt : 0;
+        // #216：人走到路边、举起手（there）之后才开始算「停稳 = 答应」。以前不看这个：露营者（#200 起会在路肩上走动）开口问的时候
+        // 正好从你停着的车旁边走过，没等走到路边举手，1 秒后就当你答应了、直接上车，玩家根本没机会「开走婉拒」
+        b.stop = there && drv && still && near ? b.stop + dt : 0;
         if (b.stop >= 1) { b.ph = 'board'; b.t = 0; b.hand = 0; b.hint = ''; e.wBest = null; this.sayNpc(e, tt('谢谢，这就来', 'Thank you, coming!'), 1.6); G.UI.toast(tt('答应了：' + n + ' 正走过来上车。', 'That’s a yes: ' + n + ' is walking over to hop in.')); }
         else if (b.leg === 1 ? (b.t > 75 || (!W.inCamp(P.x, P.z) && dP > 30)) : (b.t > 45 || dCar > 40)) {
           if (b.leg === 1) { b.ph = 'home'; b.t = 0; b.hand = 0; this.sayNpc(e, tt('没关系，下次吧', 'No worries, another time')); }
