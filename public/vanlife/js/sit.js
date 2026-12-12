@@ -64,7 +64,8 @@
       G.UI.dirty = true; G.save();
     },
     // 给 drive.js 画车用：转椅转了多少、小桌放下多少（只给玩家的车）
-    vis() { return { sw: ease(this.sw), tb: this.tb, hide: this.on || this.sw > 0 }; },   // hide：坐着时收起台面上的锅和菜
+    // hide：坐着时收起台面上的锅和菜。noDoor：椅子转过来以后不画拉到底的中门门板（#228 方案 A；models.js 只在门板停稳时才藏），一起身就画回来
+    vis() { return { sw: ease(this.sw), tb: this.tb, hide: this.on || this.sw > 0, noDoor: this.on && this.phase !== 'out' && this.sw >= 1 }; },
     warm() { return this.on && G.Car.slide < 0.3 ? 0.55 : 0; },
     muffled() { return this.on && G.Car.slide < 0.3; },
     // 机位：站着的车厢机位和坐姿机位之间按 camK 过渡；没坐就返回 null，沿用 VAN.INSIDE

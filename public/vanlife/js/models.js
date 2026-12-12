@@ -44,9 +44,13 @@
      第三人称机位：贴着厨台一侧（+x 墙）、厨台后沿上方，朝中门看、略偏车头——中门整个门洞在画面中间偏右，坐在转椅上、头朝中门的自己和桌上的杯子在左边。
      （首版放在主驾座椅上方、从背后看，离头只有 0.7 m，Q 版大头占了半屏、挡住门；第二版在右后角但离得还近。现在离头约 2.2 m，头高不到画面的 1/5，
      机位不越过淋浴间前沿 z −0.88，门洞后沿不被淋浴间挡住。）竖屏同一位置、更高、视角更广、往下看：门洞在上半屏，小桌在中间偏左。
+     2026-12-12（#228，用户选定方案 A）：坐稳以后不画停在车尾那一侧、已经拉到底的中门门板（drawVan 里的 v.sit.noDoor），关门、开门的滑动过程照常画。
+     对着 CI 截图看，画面右边那一大块其实是淋浴间和浴帘，门板在它后面，藏掉门板只让右后窗干净一些；门洞变宽靠的是机位：
+     电脑机位从 2.2 m 降到 1.95 m、视角从 1.45 收到 1.18、再往车头偏一点，门洞占画面宽约 1/3（原来 21%），门顶高过地平线，门外看得到远处的营地而不只是脚下的地；
+     机位低了以后头的包围盒反而矮一点（约 21%，上限 22% 不变）。竖屏视角从 1.95 放到 2.05、少往下看一点，头连头发整个在画面里。
      坐标都是车身本地，三种车身相同。 */
   VAN.SIT = { seat: { x: -0.45, z: 0.86 }, table: { x: -0.15, y: 1.18, z: 0.35, r: 0.225 }, stow: { x: 0.415, y: 1.0, z: -0.2 }, floor: 0.56,
-    cam: { pos: [0.9, 2.2, -0.9], tgt: [-0.9, 1.4, 0.1], fov: 1.45 }, tall: { pos: [0.92, 2.25, -0.9], tgt: [-0.9, 1.0, 0.15], fov: 1.95 } };
+    cam: { pos: [0.92, 1.95, -0.9], tgt: [-0.61, 1.52, 0.39], fov: 1.18 }, tall: { pos: [0.93, 2.25, -0.9], tgt: [-0.78, 1.23, 0.13], fov: 2.05 } };
   const GAUGE = VAN.GAUGE = { x: -0.968, y: 2.315, z: -0.3, h: 0.16, l: 0.62 };
   function slideParts(P, F, GL) {
     const S = VAN.SILL, hw = 1.05, z0 = SLIDE.z0, z1 = SLIDE.z1, zc = (z0 + z1) / 2, zl = z1 - z0;
@@ -285,7 +289,9 @@
       const m = k > 0.001 ? M.chain(body, M.trans(hx, 0, hz), M.rotY(-s * a), M.trans(-hx, 0, -hz)) : body, D = G.MD.doors[i];
       R.draw(D.paint, m, { tint: v.paint }); R.draw(D.fixed, m, { emitMul: emit }); R.draw(D.glass, m, { pass: 'a', alpha: ga, shadow: false });
     }
-    if (sk > 0.001) {   // 中门：先往外让，再顺着车身往后滑
+    // 坐在生活区里（v.sit.noDoor，#219 #228）：门板拉到底、停稳了就不画；只要在滑（关门、开门途中）就照常画
+    const parked = !!(v.sit && v.sit.noDoor) && sk >= 1; v.slideHid = parked;
+    if (sk > 0.001 && !parked) {   // 中门：先往外让，再顺着车身往后滑
       const D = MD.slide, e = 1 - (1 - sk) * (1 - sk), m = M.chain(body, M.trans(-VAN.SLIDE.out * Math.min(1, e * 4), 0, -VAN.SLIDE.back * e));
       R.draw(D.paint, m, { tint: v.paint }); R.draw(D.fixed, m, { emitMul: emit }); R.draw(D.glass, m, { pass: 'a', alpha: ga, shadow: false });
     }
