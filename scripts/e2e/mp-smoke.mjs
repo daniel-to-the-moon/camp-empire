@@ -36,11 +36,12 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     await ctx.route('**/fonts.googleapis.com/**', (r) => r.abort());
     await ctx.route('**/api/mp/**', async (route) => {
       const req = route.request(), body = req.postData() || undefined;
-      sent.push({ who: name, method: req.method(), url: req.url(), body: body || '', auth: req.headers().authorization || '' });
+      const rec = { who: name, method: req.method(), url: req.url(), body: body || '', auth: req.headers().authorization || '' }; sent.push(rec);
       if (mode === 'off') return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"off"}' });
       const headers = { Origin: new URL(req.url()).origin };
       if (req.headers().authorization) headers.Authorization = req.headers().authorization;
       const res = await handle({ request: new Request(req.url(), { method: req.method(), headers, body: req.method() === 'GET' ? undefined : body }), env: { MP_ENABLED: 'on', DB } }, { now: clock.now, rand: () => 0.5 });
+      rec.status = res.status;   // #216：失败时列出最近几次请求的结果
       await route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
     });
     const page = await ctx.newPage();
@@ -167,8 +168,21 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     const code = await A.page.evaluate(() => G.MP.local().recovery), pidA = await A.page.evaluate(() => G.MP.pid());
     const C = await mkCtx('甲换设备'); await start(C.page, '?mp=1'); await waitOn(C.page);
     expect(await C.page.evaluate(() => G.MP.pid()) !== pidA, '新设备一开始就是甲的 ID');
-    await C.page.evaluate(() => G.MP.open()); await C.page.fill('#mpRecIn', code.slice(0, 4) + '-' + code.slice(4).toLowerCase()); await C.page.click('#mpRecover');
-    await C.page.waitForFunction((p) => G.MP.pid() === p, pidA, { timeout: 10000 });
+    // #216（main eb2f130 第 1 次运行这里 10 秒超时）：waitOn 在 hello 拿到 200、setOn(true) 时就返回了，hello 后面那次拉取可能还在路上；
+    // 它回来时面板开着就重画，以前会把刚填进输入框的恢复码清掉，点「找回」发出去的是空码（400 bad_code），pid 永远不会变。
+    // 现在重画会保留输入框（mp.js open）。这里先填好、再手动拉取一次让面板重画，确认码还在，再点找回——不再靠时序碰运气
+    const typed = code.slice(0, 4) + '-' + code.slice(4).toLowerCase();
+    await C.page.evaluate(() => G.MP.open()); await C.page.fill('#mpRecIn', typed);
+    await C.page.waitForFunction(() => !G.MP.busy, null, { timeout: 10000 }); await pull(C.page);
+    const kept = await C.page.evaluate(() => ({ modal: G.UI.modal, v: (document.getElementById('mpRecIn') || {}).value }));
+    expect(kept.modal === 'friends' && kept.v === typed, '好友面板重画后输入框里的恢复码没了 ' + JSON.stringify(kept));
+    await C.page.click('#mpRecover');
+    try { await C.page.waitForFunction((p) => G.MP.pid() === p, pidA, { timeout: 15000 }); }
+    catch (err) {
+      const dg = await C.page.evaluate(() => ({ pid: G.MP.pid(), on: G.MP.on, busy: G.MP.busy, modal: G.UI.modal, recIn: (document.getElementById('mpRecIn') || {}).value, toasts: [...document.querySelectorAll('#plist .toast')].map(t => t.textContent).slice(-3) }));
+      const last = sent.filter(s => s.who === '甲换设备').slice(-4).map(s => s.method + ' ' + new URL(s.url).pathname.replace(/^.*\/api\/mp\//, '') + ' → ' + (s.status || '…') + (/recover/.test(s.url) ? ' ' + s.body.replace(/"secret":"[0-9a-f]+"/, '"secret":"…"') : ''));
+      throw new Error('恢复码找回后玩家 ID 没变成甲的：' + err.message.split('\n')[0] + ' ' + JSON.stringify({ pidA, dg, last }));
+    }
     // 原设备的密钥随之失效：接口 401 → 入口收起
     await A.page.evaluate(() => G.MP.pull()); expect(!(await A.page.evaluate(() => G.MP.on)), '恢复码找回后旧设备还能用旧密钥');
     // 删除我的在线数据：本机的玩家 ID 删掉、入口收起，本机收据留着
