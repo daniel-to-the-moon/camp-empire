@@ -22,7 +22,97 @@ const ev = (fn, a) => page.evaluate(fn, a);
 async function step(name, fn) { try { await fn(); steps.push('✓ ' + name); } catch (e) { steps.push('✗ ' + name + '：' + e.message); } }
 const expect = (c, msg) => { if (!c) throw new Error(msg); };
 const G_ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');   // 和 public/vanlife/js/dims.js 的 fmt 一样
 
+// —— #213 出发页「营地车库」：页签、车型、车漆、三根尺寸滑杆（仅预览，不写存档）、键盘、恢复默认、手机抽屉、减少动态效果。独立上下文，放在主页面打开之前跑：主页面一开就在渲染，几个上下文同时渲会把它的自适应画质压到最低档（只降不升），后面的后视镜一项就会失败 ——
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' }), p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`pageerror(#213): ${e.message}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console.error(#213): ${m.text()}`); });
+  await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  const pe = (fn, a) => p.evaluate(fn, a);
+  await p.goto(url); await p.waitForFunction(() => typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 });
+  let k0 = '';
+  await step('出发页（#213）：电脑上左侧路书纸不超过 460 px，三个页签，「出发」是唯一的橙色大按钮，「English」是文字按钮', async () => {
+    const r = await pe(() => { const sh = document.getElementById('sheet').getBoundingClientRect(), go = document.getElementById('goStart').getBoundingClientRect();
+      return { w: sh.width, right: sh.right, garage: document.getElementById('sheet').classList.contains('garage'), tabs: [...document.querySelectorAll('.gtabs [role=tab]')].map(b => b.id), gos: document.querySelectorAll('#sheet .go').length, lang: document.getElementById('goLang').className, goIn: go.bottom <= sh.bottom && go.top >= sh.top, sel: document.querySelector('.gtabs [aria-selected=true]').id }; });
+    expect(r.garage && r.w >= 320 && r.w <= 462 && r.right < 640, '面板尺寸不对 ' + JSON.stringify(r));
+    expect(r.tabs.join() === 'gt-car,gt-paint,gt-dims' && r.sel === 'gt-car', '页签不对 ' + JSON.stringify(r));
+    expect(r.gos === 1 && r.lang === 'txt' && r.goIn, '按钮层级不对 ' + JSON.stringify(r));
+    k0 = await pe(() => Object.keys(G.S).sort().join());
+    await p.screenshot({ path: join(out, '213-01-garage-car.png') });
+  });
+  await step('出发页（#213）：点「车漆」「选车」页签切换面板；选中靠勾号和 aria-pressed，不只靠颜色', async () => {
+    await p.click('#gt-paint'); await p.click('#rowPaint [data-id="sage"]');
+    const a = await pe(() => ({ paint: G.S.paint, vis: ['car', 'paint', 'dims'].map(t => !document.getElementById('gp-' + t).hidden), sel: document.getElementById('gt-paint').getAttribute('aria-selected'), pressed: document.querySelector('#rowPaint [data-id="sage"]').getAttribute('aria-pressed'), tick: getComputedStyle(document.querySelector('#rowPaint [data-id="sage"] em')).visibility, side: G.UI.startSide() }));
+    expect(a.paint === 'sage' && a.vis.join() === 'false,true,false' && a.sel === 'true' && a.pressed === 'true' && a.tick === 'visible' && !a.side, '车漆页不对 ' + JSON.stringify(a));
+    await p.screenshot({ path: join(out, '213-02-garage-paint.png') });
+    await p.click('#gt-car'); await p.click('#segVar [data-i="2"]');
+    const b = await pe(() => ({ v: G.S.variant, on: document.querySelector('#segVar [data-i="2"]').getAttribute('aria-pressed'), h: G.UI.gar.d.H }));
+    expect(b.v === 2 && b.on === 'true' && b.h === 3.05, '选眉檐不对 ' + JSON.stringify(b));
+  });
+  await step('出发页（#213）：「尺寸」页车转到侧视；拖车长到 6.4 m，读数、侧视图和标线一致；轴距只挪轮组', async () => {
+    await p.click('#gt-dims'); await p.waitForTimeout(1500);
+    expect(await pe(() => G.UI.startSide()), '尺寸页没要求侧视');
+    const box = await p.locator('#gsL').boundingBox(); await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 6 }); await p.mouse.up();
+    const r = await pe(() => { const s = document.querySelector('#gBlue svg'); return { d: G.UI.gar.d, gv: document.getElementById('gvL').textContent, svgL: +s.dataset.l, txt: s.textContent, wbPx: +s.dataset.fa - +s.dataset.ra }; });
+    expect(r.d.L === 6.4 && r.gv === '6.4 m' && r.svgL === 6.4 && r.txt.includes('车长 6.4 m'), '拖车长后读数不一致 ' + JSON.stringify(r));
+    expect(Math.abs(r.wbPx - r.d.WB * 44) < 0.5 && r.txt.includes('轴距 ' + G_fmt(r.d.WB) + ' m'), '轴距标线和读数不一致 ' + JSON.stringify(r));
+    await p.screenshot({ path: join(out, '213-03-garage-dims.png') });
+  });
+  await step('出发页（#213）：键盘细调——Shift+方向键 5 步；轴距 ≤ 车长 − 1.9 两边都停住并写原因；车高方向键直接换档', async () => {
+    await p.focus('#gsWB'); await p.keyboard.press('Shift+ArrowRight'); await p.keyboard.press('Shift+ArrowRight');
+    await p.focus('#gsL'); for (let i = 0; i < 3; i++) await p.keyboard.press('Shift+ArrowLeft');
+    const a = await pe(() => ({ d: G.UI.gar.d, why: document.getElementById('gWhy').textContent, focus: document.activeElement.id, ring: getComputedStyle(document.activeElement).outlineStyle }));
+    expect(a.d.WB === 3.8 && a.d.L === 5.7 && /车长停在 5\.7 m/.test(a.why), '约束没停住 ' + JSON.stringify(a));
+    expect(a.focus === 'gsL' && a.ring !== 'none', '焦点看不见 ' + JSON.stringify(a));
+    await p.focus('#gsH'); await p.keyboard.press('ArrowLeft');
+    const b = await pe(() => ({ v: G.S.variant, h: G.UI.gar.d.H, on: document.querySelector('#segVar [data-i="1"]').classList.contains('on'), playing: G.playing }));
+    expect(b.v === 1 && b.h === 2.8 && b.on && !b.playing, '车高方向键没换到高顶 ' + JSON.stringify(b));
+    await p.keyboard.press('Enter'); expect(!(await pe(() => G.playing)), '焦点在滑杆上按回车就出发了');
+    await p.screenshot({ path: join(out, '213-04-garage-limit.png') });
+  });
+  await step('出发页（#213）：拖车高松手吸附到最近一档并切换「选车」', async () => {
+    const box = await p.locator('#gsH').boundingBox(), y = box.y + box.height / 2; await p.mouse.move(box.x + box.width * 0.55, y); await p.mouse.down(); await p.mouse.move(box.x + box.width * 0.08, y, { steps: 5 }); await p.mouse.up();
+    const r = await pe(() => ({ v: G.S.variant, h: G.UI.gar.d.H, gv: document.getElementById('gvH').textContent }));
+    expect(r.v === 0 && r.h === 2.5 && r.gv === '2.5 m', '车高没吸附到低顶 ' + JSON.stringify(r));
+  });
+  await step('出发页（#213）：尺寸只预览——G.S 没有新字段，存档里没有车长 / 轴距；「恢复默认」回到 5.6 / 当前档 / 3.4；刷新后也回到默认', async () => {
+    const r = await pe(() => { G.save(); const raw = localStorage.getItem('manmankai.save.v1') || ''; return { keys: Object.keys(G.S).sort().join(), raw: /"(L|WB|gar|dims)"/.test(raw), vanL: G.VAN.L, vanWB: G.VAN.WB }; });
+    expect(r.keys === k0, 'G.S 字段变了 ' + r.keys);
+    expect(!r.raw && r.vanL === 5.6 && r.vanWB === 3.4, '尺寸写进了存档或改了车 ' + JSON.stringify(r));
+    await p.click('#gReset'); const d = await pe(() => G.UI.gar.d); expect(d.L === 5.6 && d.H === 2.5 && d.WB === 3.4, '恢复默认不对 ' + JSON.stringify(d));
+    await pe(() => { const g = G.UI.gar; g.d = G.Dims.set(G.Dims.set(g.d, 'L', 6.2), 'WB', 3.8); });
+    await p.reload(); await p.waitForFunction(() => typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 });
+    const e = await pe(() => ({ d: G.UI.gar.d, tab: G.UI.gar.tab, v: G.S.variant, paint: G.S.paint }));
+    expect(e.d.L === 5.6 && e.d.WB === 3.4 && e.tab === 'car', '刷新后尺寸没回到默认 ' + JSON.stringify(e));
+    expect(e.v === 0 && e.paint === 'sage', '刷新后车型 / 车漆丢了（G.save 写过）' + JSON.stringify(e));
+  });
+  await ctx.close();
+  const m = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'zh-CN', reducedMotion: 'reduce' }), q = await m.newPage();
+  q.on('pageerror', (e) => errors.push(`pageerror(#213 手机): ${e.message}`)); await q.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  await q.goto(url); await q.waitForFunction(() => typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 }); await q.waitForTimeout(600);
+  await step('出发页（#213）手机竖屏 390×844：下面是抽屉（不高于 56%），上面看车；抽屉能收起，主按钮一直在屏内；减少动态效果时没有过渡和弹跳', async () => {
+    const r = await q.evaluate(() => { const sh = document.getElementById('sheet').getBoundingClientRect(), go = document.getElementById('goStart').getBoundingClientRect(); return { top: sh.top, bottom: sh.bottom, w: sh.width, go: [go.top, go.bottom] }; });
+    expect(Math.abs(r.bottom - 844) < 2 && r.top >= 844 * 0.44 && r.w >= 388, '手机抽屉位置不对 ' + JSON.stringify(r));
+    expect(r.go[0] > r.top && r.go[1] <= 844, '主按钮不在屏内 ' + JSON.stringify(r));
+    await q.screenshot({ path: join(out, '213-05-mobile-car.png') });
+    await q.tap('#gt-dims'); await q.waitForTimeout(300);
+    const box = await q.locator('#gsWB').boundingBox(); await q.locator('#gsWB').scrollIntoViewIfNeeded();
+    const b2 = await q.locator('#gsWB').boundingBox(); await q.touchscreen.tap(b2.x + 3, b2.y + b2.height / 2);   // 手指点卷尺最左端
+    const a = await q.evaluate(() => { const bl = document.getElementById('gBlue').getBoundingClientRect(), sh = document.getElementById('sheet').getBoundingClientRect(); return { wb: G.UI.gar.d.WB, gv: document.getElementById('gvWB').textContent, blue: bl.bottom > sh.top && bl.top < 844, mark: getComputedStyle(document.querySelector('.gtabs .gmark')).transitionDuration, anim: getComputedStyle(document.querySelector('#gt-dims svg')).animationName, side: G.UI.startSide() }; });
+    expect(box && a.wb === 3.0 && a.gv === '3.0 m' && a.side, '手机上拖轴距不对 ' + JSON.stringify(a));
+    expect(a.blue, '手机上拖滑杆时看不到侧视图 ' + JSON.stringify(a));
+    expect(a.mark === '0s' && a.anim === 'none', '减少动态效果时还有动画 ' + JSON.stringify(a));
+    await q.screenshot({ path: join(out, '213-06-mobile-dims.png') });
+    await q.tap('#gFold'); await q.waitForTimeout(150);
+    const f = await q.evaluate(() => { const sh = document.getElementById('sheet').getBoundingClientRect(), go = document.getElementById('goStart').getBoundingClientRect(); return { h: sh.height, body: getComputedStyle(document.querySelector('.gbody')).display, go: go.bottom <= 844 && go.height > 30, exp: document.getElementById('gFold').getAttribute('aria-expanded') }; });
+    expect(f.body === 'none' && f.h < 844 * 0.3 && f.go && f.exp === 'false', '抽屉收不起来 ' + JSON.stringify(f));
+    await q.screenshot({ path: join(out, '213-07-mobile-fold.png') });
+    await q.tap('#gt-car'); expect(await q.evaluate(() => getComputedStyle(document.querySelector('.gbody')).display !== 'none'), '点页签没把抽屉展开');
+  });
+  await m.close();
+}
 await page.goto(url); await page.waitForTimeout(1500);
 await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.11')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
 await step('出发', async () => { await page.click('#goStart'); await page.waitForTimeout(500); expect(await ev(() => G.playing), '未进入游戏'); });
@@ -773,6 +863,11 @@ await step('篝火弹吉他：沙盒 ?guitar=1 直接坐到火塘边开弹，手
   await m.waitForTimeout(800); await m.screenshot({ path: join(out, '37-guitar-sandbox-mobile.png') }); await ctx.close();
 });
 await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、停车到点了，你在旁边就不收回也不开走；人在背后时标签钉在屏幕边（#187）', async () => {
+  // #216：这一步偶发「等『来呀』气泡超时」。露营者只在底部第一个 E 就是这份邀请时才开口（acts.js，#187），
+  // 而 9 m 外的邀请排在 3.3 + 0.01 × 距离（约 3.4），比「就近互动」靠后。下面找到的站位（1 号位露营者东边约 (-2.3, -10.3)）离营地狗的路肩网点 w1 (-3.8, -12) 只有 2.3 m，
+  // 狗溜达、趴在那一段时，4 m 内的「扔根树枝」（距离 − 1.2）就抢了第一个 E，露营者一直不开口（#234 加小动物以后才有）。这一步只测邀请：先让小动物歇着，结束后照原样打开
+  await ev(() => { window.__petsOff = G.Pets.off; G.Pets.off = true; });
+  try {
   const setup = await ev(() => {
     const S = G.S, W = G.W, C = G.Car, Me = G.Me, g = window.__g; G.UI.close && G.UI.close(); G.Act = null; if (Me.sitAt) Me.stand();
     for (const e of G.Guests.list) { if (e.st === 'parked') e.met = true; e.invite = null; e.act = null; e.inviteCool = 0; e.invHold = 0; e.heldT = 0; }
@@ -791,7 +886,11 @@ await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、�
     G.encounters(10); return { at, id: g.invite && G.RULES[g.invite.r].id, d: Math.hypot(Me.x - g.cx, Me.z - g.cz), hold: g.invHold };
   });
   expect(setup.at && setup.id === 'A1' && setup.d > 7, '没摆出 9 m 外的清晨邀请 ' + JSON.stringify(setup));
-  await page.waitForFunction(() => [...document.querySelectorAll('#bubbles .bubble')].some(b => b.textContent.includes('来呀')), null, { timeout: 25000 });
+  await page.waitForFunction(() => [...document.querySelectorAll('#bubbles .bubble')].some(b => b.textContent.includes('来呀')), null, { timeout: 25000 }).catch(async (e) => {
+    // 超时时把「为什么没开口」带出来：第一个 E 是谁、邀请还在不在、人离多远
+    const why = await ev(() => { const g = window.__g, Me = G.Me, P = G.UI.prompts || []; return { top: P.map(p => p.k + ' ' + p.t).slice(0, 3), inv: P.some(p => p.inv === g), id: g.invite && G.RULES[g.invite.r].id, st: g.st, d: +Math.hypot(Me.x - g.cx, Me.z - g.cz).toFixed(1), mode: Me.mode, act: !!G.Act, modal: G.UI.modal || null, clock: +G.S.clock.toFixed(2) }; }).catch(() => null);
+    throw new Error(e.message + ' ' + JSON.stringify(why));
+  });
   const said = await ev(() => { const g = window.__g, P = G.UI.prompts || []; return { top: P[0] && P[0].k + ' ' + P[0].t, inv: !!P[0] && P[0].inv === g, tag: [...document.querySelectorAll('#bubbles .tag')].some(el => el.style.display !== 'none' && el.textContent === '想一起做点什么') }; });
   expect(said.inv && /日出/.test(said.top), '露营者说「来呀，一起」时底部没有对应的 E 提示 ' + JSON.stringify(said)); expect(said.tag, '邀请标签没在画面里');
   await shot('30b-invite-far-prompt');
@@ -816,6 +915,7 @@ await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、�
   });
   expect(r.near.st === 'parked' && r.near.id === 'A1' && r.near.E, '你在旁边时邀请被收回或露营者开走了 ' + JSON.stringify(r)); expect(r.fee, '多等一会儿改了停车费');
   expect(r.away15.st === 'parked' && r.away15.id === 'A1', '走开 15 秒邀请就没了 ' + JSON.stringify(r)); expect(r.leave !== 'parked', '走开并到点后露营者没有开走 ' + JSON.stringify(r));
+  } finally { await ev(() => { G.Pets.off = !!window.__petsOff; }); }
 });
 // —— #178：NPC 营地观光 ——
 await step('NPC 观光：沿路网去镜湖 / 旧镇再回车位，不涉水、不改停车费、存档按停着存（#178）', async () => {
