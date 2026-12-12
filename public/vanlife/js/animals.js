@@ -11,22 +11,38 @@
      兜底：哪一帧落在任何车身外扩 1 m 的范围里，就当帧挪到最近的车外安全点并扬一团草叶，画面上不和车重叠。开着的来访车在车头前有动物时停下等（同露营者）。
    不给金币、不加经验、不做收集；每种动物每天第一次互动在路书写一行。统计 vl_pet_cat / vl_pet_dog / vl_pet_squirrel（只走 away.js 的 send）。
    数值都是提案值（#162 规格 + 本文件 K 表），手感调优按 AGENTS 第九节交给 claude-fable-5-2。
-   随机数用自己的种子，不动 G.random，来访车的到达 / 离开序列和以前一样。 */
+   随机数用自己的种子，不动 G.random，来访车的到达 / 离开序列和以前一样。
+   动作打磨（用户 2026-12-12「动物跑动符合物理运动学；不要太机械死板」）：
+     速度有加速度 / 减速度上限，不再一帧起步、一帧停住；只沿着自己的朝向走，转向有角速度上限（跑得越快拐得越缓），路线是弧线；跑着拐弯时身体往里倾。
+     腿的摆动锁在真实走过的距离上（一个步态周期 = s0 + s1 × 速度 米），速度越快步幅越大、步频越高；走 → 小跑 → 奔跑换腿的先后；松鼠一跳一跳，跳几下停下来直起身看一看。
+     起步后仰、刹住前倾，停下时晃一下再稳住；耳朵、尾巴、眼神各有各的随机节奏（用另一条随机序列 rc，不动决定去哪儿的那条 rng）。
+     躲车、喇叭照旧立刻跑，受惊时用更大的加速度（GAIT.rush），到躲避点之前不减速。 */
 'use strict';
 (function () {
   const M = G.M, clamp = G.clamp, TAU = Math.PI * 2;
-  let rng = G.rng(16201);
+  let rng = G.rng(16201), rcg = G.rng(16202);
   const rnd = () => rng();
+  const rc = () => rcg();   // 只管动作上的小随机（耳朵、尾巴、眼神、路上停一下），不影响去哪儿、待多久
   const K = {
     alert0: 6, alertK: 1.5, horn: 25, snapM: 1, fleeMin: 6.5,             // 躲车（#162 规则 1–4）
     catPet: 3, catScare: 4, catRun: 4.5,                                   // 猫：摸 3 秒；你跑着到 4 m 内被吓跑
     dogNear: 7, dogFollow: 20, dogCool: 45, stickMin: 6, stickMax: 8, tired: 3, tiredT: 22, stickR: 4, begT: 15,   // 狗
     sqFlee: 5, sqDown: 7, sqCone: 10, coneBack: 90                         // 松鼠：5 m 内上树、你退到 7 m 外再下来；放松果的范围；松果 90 秒后再长出来
   };
+  // 运动学（都是提案值）：acc 起步加速度、brake 减速度、rush 受惊时的加速度（m/s²）；lat 拐弯时侧向加速度上限（m/s²，转弯半径 = v² / lat）；
+  // pivot 慢走 / 原地转身的角速度上限（rad/s）；s0 + s1 × v = 一个步态周期走过的距离（m）；trot / run：换成小跑、奔跑的速度（m/s）；leg 腿长（m）
+  const GAIT = {
+    cat: { acc: 7, brake: 9, rush: 22, lat: 12, pivot: 7, s0: 0.3, s1: 0.16, trot: 1.6, run: 3.2, leg: 0.14 },
+    dog: { acc: 6, brake: 8, rush: 20, lat: 11, pivot: 6, s0: 0.4, s1: 0.18, trot: 2.0, run: 3.8, leg: 0.3 },
+    squirrel: { acc: 16, brake: 22, rush: 34, lat: 20, pivot: 11, s0: 0.22, s1: 0.12, trot: 99, run: 99, leg: 0.05 }
+  };
+  const RUSH_LAT = 1.4;   // 受惊时拐弯更急：侧向加速度上限 × 1.4
+  const stride = (id, v) => GAIT[id].s0 + GAIT[id].s1 * v;
   const MOVING = { arriving: 1, leaving: 1, touring: 1, returning: 1 };
   const lane = (x, z) => Math.abs(x) < 2.7 && z > -31 && z < 18.5 && G.W.inCamp(x, z);   // 营地主路的两条车道（同 routines.js）
   const send = (ev) => { try { if (G.Away && G.Away.send) G.Away.send(ev); } catch (e) { /* 统计失败不影响游戏 */ } };
-  const turn = (a, yaw, dt, k) => { a.yaw += G.angDiff(a.yaw, yaw) * Math.min(1, dt * (k || 8)); };
+  // 站着转身：越接近越慢，角速度不超过 pivot（还在往前滑的时候同样受侧向加速度限制）
+  const turn = (a, yaw, dt, k) => { const g = GAIT[a.id], d = G.angDiff(a.yaw, yaw), wMax = Math.min(g.pivot, g.lat / Math.max(a.v || 0, 0.05)), w = clamp(d * (k || 8), -wMax, wMax); a.yaw += Math.abs(w * dt) >= Math.abs(d) ? d : w * dt; };
   const day = () => !G.isNight();
   const evening = () => G.S.clock >= 17.5 || G.S.clock < 5;
 
@@ -75,15 +91,34 @@
 
   /* ---------- 走 ---------- */
   // 朝 (tx, tz) 走一步：横穿车道前有车在开就等（最多 6 秒）；绕开障碍、车身、你和走路的露营者。到了返回 true
+  // 只沿自己的朝向走：速度按加 / 减速度上限追目标速度，朝向按角速度上限转过去，所以起步、停下、拐弯都是缓的，路线是弧线。
+  // o.flee：躲车（不等车、不在终点前减速、用 rush 加速度）；o.rush：受惊跑开（用 rush 加速度）；o.thru：路过的拐点，不减速
   function move(a, tx, tz, sp, dt, o) {
     o = o || {};
-    const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
-    a.moving = false; a.spd = 0;
-    if (d < (o.tol || 0.12)) return true;
-    const ux = dx / d, uz = dz / d, ax = a.x + ux * 0.9, az = a.z + uz * 0.9;
-    if (!o.flee && !lane(a.x, a.z) && lane(ax, az) && G.Routines.yieldVan(ax, az, 8) && (a.yw = (a.yw || 0) + dt) < 6) { turn(a, Math.atan2(ux, uz), dt, 6); a.waiting = true; return false; }
-    if (!lane(ax, az)) a.yw = 0; a.waiting = false;
-    const st = Math.min(d, sp * dt); let nx = a.x + ux * st, nz = a.z + uz * st;
+    const g = GAIT[a.id], dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz), tol = o.tol || 0.12;
+    if (d < tol) return true;
+    a.mv = true;
+    const ux = dx / d, uz = dz / d, rush = !!(o.flee || o.rush), la = 0.9 + a.v * a.v / (2 * g.brake), ax = a.x + ux * la, az = a.z + uz * la;   // 往前看：0.9 m + 刹车距离
+    const wait = !o.flee && !lane(a.x, a.z) && lane(ax, az) && G.Routines.yieldVan(ax, az, 8) && (a.yw = (a.yw || 0) + dt) < 6;
+    if (!lane(ax, az)) a.yw = 0; a.waiting = wait;
+    const err = G.angDiff(a.yaw, Math.atan2(ux, uz)), ae = Math.abs(err), sn = ae > 1.57 ? 1 : Math.max(0.05, Math.sin(ae)), lat = g.lat * (rush ? RUSH_LAT : 1), slow = rush ? 0.3 : 0.12;
+    // 目标速度：没对准方向时先慢（边转边起步）；目标落在转弯圈里面就降到拐得进去的速度；快到终点按减速度收住（留 0.3 m/s 蹭到位）
+    let vT = 0;
+    if (!wait && sp > 0) {
+      vT = sp * (ae > 1.57 ? slow : Math.max(slow, Math.cos(ae)));
+      vT = Math.min(vT, g.pivot * d / (2 * sn), Math.sqrt(lat * d / (2 * sn)));
+      if (!o.flee && !o.thru) vT = Math.min(vT, Math.sqrt(0.09 + 2 * g.brake * Math.max(0, d - tol)));
+    }
+    a.v = Math.max(0, a.v + clamp(vT - a.v, -g.brake * dt, (rush ? g.rush : g.acc) * dt));
+    // 转向：角速度上限 = min(原地转身, 侧向加速度 / 速度)
+    const wMax = Math.min(g.pivot, lat / Math.max(a.v, 0.05));
+    a.w = clamp(a.w + (clamp(err * 8, -wMax, wMax) - a.w) * Math.min(1, dt * 20), -wMax, wMax);
+    const dy = a.w * dt; a.yaw += (dy > 0) === (err > 0) && Math.abs(dy) > ae ? err : dy;
+    const hs = Math.sin(a.yaw), hc = Math.cos(a.yaw), st = a.v * dt;
+    // 这一步里从目标边上路过（比 tol 近）也算到了
+    const al = clamp(dx * hs + dz * hc, 0, st), cx = a.x + hs * al, cz = a.z + hc * al;
+    if (Math.hypot(tx - cx, tz - cz) < tol) { a.x = cx; a.z = cz; return true; }
+    let nx = a.x + hs * st, nz = a.z + hc * st;
     const push = (x, z, rad) => { const ex = nx - x, ez = nz - z, dd = Math.hypot(ex, ez), m = a.r + rad; if (dd < m && dd > 1e-4) { nx += ex / dd * (m - dd); nz += ez / dd * (m - dd); } };
     if (!o.free) {
       const p = G.W.push(nx, nz, a.r); nx += p[0]; nz += p[1];
@@ -91,20 +126,49 @@
       const Me = G.Me; if ((Me.mode === 'walk' || Me.mode === 'sit') && !o.me) push(Me.x, Me.z, 0.3);
       for (const e of G.Guests.list) if (e.st === 'parked' && e.rt && e.hx != null && !G.Routines.hidden(e)) push(e.hx, e.hz, 0.3);
     }
-    const nd = Math.hypot(tx - nx, tz - nz);
-    if (nd < (a.best == null ? 1e9 : a.best) - 0.2) { a.best = nd; a.stT = 0; } else if ((a.stT = (a.stT || 0) + dt) > 3) { a.stT = 0; a.best = null; a.stuck = true; }
-    turn(a, Math.atan2(ux, uz), dt); a.x = nx; a.z = nz; a.moving = true; a.spd = sp; a.walkT += dt * sp * (a.id === 'squirrel' ? 9 : a.id === 'cat' ? 7 : 5);
+    if (wait || sp <= 0) a.stT = 0;   // 等车、路上停一下：不算卡住
+    else { const nd = Math.hypot(tx - nx, tz - nz);
+      if (nd < (a.best == null ? 1e9 : a.best) - 0.2) { a.best = nd; a.stT = 0; } else if ((a.stT = (a.stT || 0) + dt) > 3) { a.stT = 0; a.best = null; a.stuck = true; } }
+    a.x = nx; a.z = nz;
     return false;
+  }
+  // 这一帧没人叫它走：顺着朝向按减速度滑到停（跑着到了地方不会一帧钉住）
+  function coast(a, dt) {
+    a.v = Math.max(0, a.v - GAIT[a.id].brake * dt); a.w *= Math.max(0, 1 - dt * 10); if (a.v <= 0) return;
+    let nx = a.x + Math.sin(a.yaw) * a.v * dt, nz = a.z + Math.cos(a.yaw) * a.v * dt; const p = G.W.push(nx, nz, a.r); nx += p[0]; nz += p[1];
+    a.x = nx; a.z = nz;
+  }
+  // 小动作（只影响画面）：耳朵隔几秒抖一下、尾巴偶尔甩一下、不走的时候换个方向看；起步后仰 / 刹住前倾用一根弹簧，停下时晃一下再稳住；跑着拐弯往里倾
+  function life(a, dt) {
+    a.lt += dt;
+    if ((a.earN -= dt) <= 0) { a.earN = 2.5 + rc() * 7; a.ear = 1; a.earS = rc() < 0.5 ? -1 : 1; }
+    a.ear = Math.max(0, a.ear - dt * 6);
+    if ((a.tfN -= dt) <= 0) { a.tfN = 3 + rc() * 8; a.tf = 1; }
+    a.tf = Math.max(0, a.tf - dt * 3.5);
+    if ((a.gzN -= dt) <= 0) { a.gzN = 1.8 + rc() * 4.5; a.gzT = a.v > 1 || rc() < 0.3 ? 0 : (rc() - 0.5) * 1.6; }
+    a.gz += (a.gzT - a.gz) * Math.min(1, dt * 5);
+    const n = Math.max(1, Math.ceil(dt / 0.034)), h = dt / n, tg = clamp(-a.acc * 0.012, -0.13, 0.13);
+    for (let i = 0; i < n; i++) { a.pv += ((tg - a.pp) * 160 - a.pv * 11) * h; a.pp = clamp(a.pp + a.pv * h, -0.25, 0.25); }
+    const k = clamp((a.v - 1) / 2, 0, 1), bk = clamp(-a.w * a.v * 0.03, -0.28, 0.28) * k;
+    a.bank += (bk - a.bank) * Math.min(1, dt * 9);
   }
   // 沿 a.path 走；卡住 3 秒就跳到下一个点（不硬挪进障碍）
   function follow(a, dt, sp) {
     if (!a.path || a.pi >= a.path.length) return true;
     const q = a.path[a.pi], last = a.pi === a.path.length - 1;
-    if (move(a, q[0], q[1], sp, dt, { tol: last ? 0.15 : 0.45 })) { a.pi++; a.best = null; return a.pi >= a.path.length; }
+    // 闲逛的路上不是匀速直奔：步速每趟略有不同、慢慢起伏，隔几秒停下来看一看再走（不在车道上停；狗有事要去、猫傍晚去火塘时不停）
+    if (a.st === 'go' && a.id !== 'squirrel' && !a.mood && !(a.id === 'cat' && evening())) {
+      if (a.pauseT > 0) { a.pauseT -= dt; sp = 0; }
+      else if ((a.pauseIn -= dt) <= 0) {
+        const hx = a.x + Math.sin(a.yaw) * 2.5, hz = a.z + Math.cos(a.yaw) * 2.5;
+        if (lane(a.x, a.z) || lane(hx, hz)) a.pauseIn = 1; else { a.pauseIn = 5 + rc() * 7; a.pauseT = 0.5 + rc() * 1.2; a.pauses++; a.gzT = (rc() < 0.5 ? -1 : 1) * (0.4 + rc() * 0.5); a.gzN = a.pauseT; sp = 0; }
+      } else sp *= a.pace * (1 + 0.06 * Math.sin(a.lt * 0.9 + a.seed));
+    }
+    if (move(a, q[0], q[1], sp, dt, { tol: last ? 0.15 : 0.45, thru: !last })) { a.pi++; a.best = null; return a.pi >= a.path.length; }
     if (a.stuck) { a.stuck = false; a.pi++; return a.pi >= a.path.length; }
     return false;
   }
-  const goTo = (a, x, z, st, sp) => { a.path = route(a.x, a.z, x, z); a.pi = 0; a.best = null; a.stuck = false; a.st = 'go'; a.next = st; a.goSp = sp; a.t = 0; };
+  const goTo = (a, x, z, st, sp) => { a.path = route(a.x, a.z, x, z); a.pi = 0; a.best = null; a.stuck = false; a.st = 'go'; a.next = st; a.goSp = sp; a.t = 0; a.pauseT = 0; a.pauseIn = 3 + rc() * 6; a.pace = 0.93 + rc() * 0.16; };
 
   /* ---------- 躲车 ---------- */
   // 离车头小于 6 + 1.5 × 车速，并且在车前（不是车后）：往车行进线的两侧跑。返回跑向的点或 null
@@ -148,7 +212,10 @@
   function dust(x, z) { const y = G.W.h(x, z) + 0.15; for (let k = 0; k < 7; k++) G.P.spawn({ x: x + (Math.random() - 0.5) * 0.4, y, z: z + (Math.random() - 0.5) * 0.4, vx: (Math.random() - 0.5) * 2, vy: 0.6 + Math.random() * 1.2, vz: (Math.random() - 0.5) * 2, grav: 3, life: 0.6, s0: 0.09, s1: 0.03, col: Math.random() < 0.5 ? [0.55, 0.72, 0.36] : [0.74, 0.66, 0.52], a: 0.9 }); }
 
   /* ---------- 三只动物 ---------- */
-  const mk = (id, x, z, r) => ({ id, x, z, yaw: 0, r, st: 'idle', t: 0, dur: 0, walkT: 0, moving: false, spd: 0, path: null, pi: 0, h: 0, hide: false, snaps: 0, look: 0, fleeT: 0 });
+  const mk = (id, x, z, r) => ({ id, x, z, yaw: 0, r, st: 'idle', t: 0, dur: 0, walkT: 0, moving: false, spd: 0, path: null, pi: 0, h: 0, hide: false, snaps: 0, look: 0, fleeT: 0,
+    v: 0, w: 0, acc: 0, odo: 0, mv: false,                                    // 速度（m/s）、角速度（rad/s）、这一帧的加速度、走过的总路程；walkT 是步态相位（2π = 一个周期）
+    pp: 0, pv: 0, bank: 0, gz: 0, gzT: 0, gzN: 1 + rc() * 3, ear: 0, earS: 1, earN: 1 + rc() * 5, tf: 0, tfN: 2 + rc() * 6, lt: 0, seed: rc() * TAU,   // 小动作
+    pauseT: 0, pauseIn: 4, pauses: 0, pace: 1, b0: 0, bLen: 1 });
   const A = { cat: null, dog: null, squirrel: null };
   const LIST = [];
   let SQ = null;   // 松鼠的两棵树、地上的落点、松果
@@ -201,7 +268,7 @@
     if (a.st === 'lie' || a.st === 'sit') { if (a.t > a.dur || (evening() && a.t > 2 && Math.hypot(a.x - G.W.FIRE.x, a.z - G.W.FIRE.z) > 7)) catPlan(a); }   // 天一擦黑就去火塘边
     else if (a.st === 'stretch') { if (a.t > a.dur) { goTo(a, a.then[0], a.then[1], a.atVan ? 'sit' : 'lie', 1.0); } }
     else if (a.st === 'go') { if (follow(a, dt, a.goSp || 1)) { a.st = a.next || 'lie'; a.t = 0; a.dur = a.st === 'sit' ? 12 + rnd() * 10 : evening() ? 40 + rnd() * 30 : 18 + rnd() * 20; } }
-    else if (a.st === 'flee') { if (move(a, a.fx, a.fz, a.fsp, dt) || a.stuck || a.t > 3) { a.stuck = false; a.st = 'sit'; a.dur = 3 + rnd() * 2; a.t = 0; } }
+    else if (a.st === 'flee') { if (move(a, a.fx, a.fz, a.fsp, dt, { rush: 1 }) || a.stuck || a.t > 3) { a.stuck = false; a.st = 'sit'; a.dur = 3 + rnd() * 2; a.t = 0; } }
     else if (a.st === 'pet') {
       turn(a, Math.atan2(Me.x - a.x, Me.z - a.z), dt, 4);
       if (!a.purred && a.t > 0.4) { a.purred = 1; G.UI.sayAt(() => [a.x, G.W.h(a.x, a.z) + 0.75, a.z], tt('呼噜…', 'Purr…'), 2.4); G.A.play('pop'); }
@@ -260,7 +327,7 @@
     else if (a.st === 'beg') { a.moving = false; a.wag = 1; turn(a, Math.atan2(Me.x - a.x, Me.z - a.z), dt, 4); if (a.t > K.begT || !walk || dP > 8) { a.throws = 0; a.cool = 10; dogPlan(a); } }   // 等 15 秒没人扔、你走远了：不玩了，「连着」重新算
     else if (a.st === 'sniff') { if (a.t > a.dur) dogPlan(a); }
     else if (a.st === 'go') { if (follow(a, dt, a.goSp || 1.5)) { a.st = a.next || 'sniff'; a.t = 0; a.dur = a.st === 'lie' ? (a.mood === 'night' ? 60 : a.mood ? 12 : 8 + rnd() * 8) : 2 + rnd() * 2; } }
-    else if (a.st === 'flee') { if (move(a, a.fx, a.fz, a.fsp, dt) || a.stuck || a.t > 3) { a.stuck = false; dogPlan(a); } }
+    else if (a.st === 'flee') { if (move(a, a.fx, a.fz, a.fsp, dt, { rush: 1 }) || a.stuck || a.t > 3) { a.stuck = false; dogPlan(a); } }
     else dogPlan(a);
   }
   // 扔树枝：落在你前方 6～8 m（营地里、能站、不在车身边）；狗跑去叼回来放到你脚边
@@ -290,7 +357,8 @@
     if (a.ph === 'pick') { a.moving = false; if (a.t > 0.45) { S.ph = 'mouth'; a.ph = 'back'; a.t = 0; a.stuck = false; a.best = null; } return; }
     if (a.ph === 'back') {
       const tx = Me.x + Math.sin(Me.yaw) * 0.9, tz = Me.z + Math.cos(Me.yaw) * 0.9;
-      if (move(a, tx, tz, 4.5, dt, { tol: 0.35, me: 1 }) || Math.hypot(Me.x - a.x, Me.z - a.z) < 1.3 || a.t > 16) { a.ph = 'drop'; a.t = 0; } return; }
+      const dM = Math.hypot(Me.x - a.x, Me.z - a.z);   // 快到你跟前先慢下来，不冲过头
+      if (move(a, tx, tz, clamp(1 + (dM - 1.3) * 2.5, 1, 4.5), dt, { tol: 0.35, me: 1 }) || dM < 1.3 || a.t > 16) { a.ph = 'drop'; a.t = 0; } return; }
     if (a.ph === 'drop') {
       a.moving = false; turn(a, Math.atan2(Me.x - a.x, Me.z - a.z), dt, 6);
       if (a.t > 0.5) { S.ph = 'ground'; S.x = a.x + Math.sin(a.yaw) * 0.45; S.z = a.z + Math.cos(a.yaw) * 0.45; S.y = G.W.h(S.x, S.z) + 0.03; S.drop = 1; S.left = 8;
@@ -314,6 +382,15 @@
   // 爬多高：松树贴着最低一层枝下面（world.js 的 pine：枝从 1.0 × s 起，s = 树高 / 5.45），从外面看得见；阔叶树爬到树冠下
   const climbH = (t) => t.pine ? clamp(t.h / 5.45 - 0.4, 0.5, 1.1) : clamp(t.h * 0.3, 1.2, 2.2);
   const trunkPt = (t, x, z) => { const ang = Math.atan2(x - t.x, z - t.z); return [t.x + Math.sin(ang) * 0.34, t.z + Math.cos(ang) * 0.34, ang]; };
+  // 松鼠在地上不是匀速跑：连跳 2～4 下，停 0.25～0.75 秒直起身看一看，再跳。返回这一帧想要的速度
+  function burst(a, dt, sp, tx, tz) {
+    if (a.pauseT > 0) { a.pauseT -= dt; return 0; }
+    if (a.odo - a.b0 > a.bLen && Math.hypot(tx - a.x, tz - a.z) > 0.6) {
+      a.b0 = a.odo; a.bLen = (2 + (rc() * 3 | 0)) * stride(a.id, sp);
+      if (a.v > 0.5) { a.pauseT = 0.25 + rc() * 0.5; a.pauses++; a.gzT = (rc() < 0.5 ? -1 : 1) * (0.3 + rc() * 0.6); a.gzN = a.pauseT + 0.2; a.tf = 1; return 0; }   // 还没跳起来就不算
+    }
+    return sp;
+  }
   function sqTick(a, dt) {
     const Me = G.Me, walk = Me.mode === 'walk' || Me.mode === 'sit', dP = walk ? Math.hypot(Me.x - a.x, Me.z - a.z) : 1e9;
     a.t += dt;
@@ -327,10 +404,10 @@
     if (!onTree && a.st !== 'toTree' && dP < K.sqFlee) { a.tree = treeOf(a); a.st = 'toTree'; a.t = 0; a.why = 'you'; a.sqFled = (a.sqFled || 0) + 1; }
     if (a.st === 'toTree') {
       const t = a.tree, p = trunkPt(t, a.x, a.z);
-      if (move(a, p[0], p[1], 5.5, dt, { tol: 0.12, flee: 1, free: 1 }) || Math.hypot(a.x - p[0], a.z - p[1]) < 0.15) { a.x = p[0]; a.z = p[1]; a.st = 'climb'; a.t = 0; }
+      if (move(a, p[0], p[1], 5.5, dt, { tol: 0.12, flee: 1, free: 1 }) || Math.hypot(a.x - p[0], a.z - p[1]) < 0.15) { a.x = p[0]; a.z = p[1]; a.v = 0; a.w = 0; a.st = 'climb'; a.t = 0; }   // 一跃扑到树干上：往前的速度变成往上爬
       return;
     }
-    if (a.st === 'climb') { const top = climbH(a.tree); a.moving = true; a.walkT += dt * 12; a.h = Math.min(top, a.h + dt * 3.2); if (a.h >= top) { a.st = 'up'; a.t = 0; a.peek = 0; a.far = 0; if (a.carry) { a.carry = false; note('squirrel', {}); send('vl_pet_squirrel'); R.count.squirrel++; } } return; }
+    if (a.st === 'climb') { const top = climbH(a.tree); a.walkT += dt * 12; a.h = Math.min(top, a.h + dt * 3.2); if (a.h >= top) { a.st = 'up'; a.t = 0; a.peek = 0; a.far = 0; if (a.carry) { a.carry = false; note('squirrel', {}); send('vl_pet_squirrel'); R.count.squirrel++; } } return; }
     if (a.st === 'up') {
       a.moving = false; a.peek = a.t > 2.5 ? Math.min(1, (a.peek || 0) + dt * 2) : 0;   // 过几秒探头
       const cone = SQ.drop && SQ.drop.ph === 'ground' ? SQ.drop : null;
@@ -339,13 +416,13 @@
       if (a.far > (cone ? 1.5 : 3)) { a.st = 'down'; a.t = 0; }
       return;
     }
-    if (a.st === 'down') { a.moving = true; a.walkT += dt * 12; a.h = Math.max(0, a.h - dt * 3); if (a.h <= 0) { a.st = 'nibble'; a.t = 0; a.dur = 0.8; const t = a.tree, ang = Math.atan2(a.x - t.x, a.z - t.z); a.x = t.x + Math.sin(ang) * 0.9; a.z = t.z + Math.cos(ang) * 0.9; } return; }
+    if (a.st === 'down') { a.walkT += dt * 12; a.h = Math.max(0, a.h - dt * 3); if (a.h <= 0) { a.st = 'nibble'; a.t = 0; a.dur = 0.8; const t = a.tree, ang = Math.atan2(a.x - t.x, a.z - t.z); a.x = t.x + Math.sin(ang) * 0.9; a.z = t.z + Math.cos(ang) * 0.9; } return; }
     // 地上：有松果就去叼；否则在两棵树之间跳、蹲着啃
     const cone = SQ.drop && SQ.drop.ph === 'ground' ? SQ.drop : null;
     if (cone && a.st !== 'cone' && a.st !== 'pick' && dP > 4) { a.st = 'cone'; a.t = 0; }
-    if (a.st === 'cone') { if (!cone) { a.st = 'nibble'; a.dur = 1; return; } if (move(a, cone.x, cone.z, 3.2, dt, { tol: 0.25, free: 1 }) || a.t > 15) { a.st = 'pick'; a.t = 0; } return; }
+    if (a.st === 'cone') { if (!cone) { a.st = 'nibble'; a.dur = 1; return; } if (move(a, cone.x, cone.z, burst(a, dt, 3.2, cone.x, cone.z), dt, { tol: 0.25, free: 1 }) || a.t > 15) { a.st = 'pick'; a.t = 0; } return; }
     if (a.st === 'pick') { a.moving = false; if (a.t > 1.2) { SQ.drop = null; a.carry = true; a.tree = treeOf(a); a.st = 'toTree'; a.t = 0; a.why = 'cone'; } return; }
-    if (a.st === 'hop') { if (move(a, a.hx, a.hz, 2.2, dt, { tol: 0.12, free: 1 }) || a.t > 6) { a.st = 'nibble'; a.t = 0; a.dur = 2.5 + rnd() * 4; } return; }
+    if (a.st === 'hop') { if (move(a, a.hx, a.hz, burst(a, dt, 2.2, a.hx, a.hz), dt, { tol: 0.12, free: 1 }) || a.t > 9) { a.st = 'nibble'; a.t = 0; a.dur = 2.5 + rnd() * 4; } return; }
     if (a.t > (a.dur || 2)) { const g = SQ.ground[rnd() * SQ.ground.length | 0]; if (g) { a.hx = g[0] + (rnd() - 0.5) * 0.4; a.hz = g[1] + (rnd() - 0.5) * 0.4; a.st = 'hop'; a.t = 0; } else { a.t = 0; } }
   }
   const nearCone = () => { const Me = G.Me; let b = null, bd = 1.5; if (!SQ) return null; for (const c of SQ.cones) { if (c.gone > 0) continue; const d = Math.hypot(c.x - Me.x, c.z - Me.z); if (d < bd) { bd = d; b = c; } } return b ? { c: b, d: bd } : null; };
@@ -374,9 +451,9 @@
 
   /* ---------- 对外 ---------- */
   const R = G.Pets = {
-    K, A, LIST, off: false, holding: false, count: { cat: 0, dog: 0, fetched: 0, squirrel: 0 }, minCar: 1e9,
+    K, GAIT, RUSH_LAT, stride, A, LIST, off: false, holding: false, count: { cat: 0, dog: 0, fetched: 0, squirrel: 0 }, minCar: 1e9,
     ready: () => ready,
-    reset(seed) { rng = G.rng(seed == null ? 16201 : seed); setup(); this.holding = false; this.minCar = 1e9; },
+    reset(seed) { rng = G.rng(seed == null ? 16201 : seed); rcg = G.rng((seed == null ? 16201 : seed) + 1); setup(); this.holding = false; this.minCar = 1e9; },
     sq: () => SQ,
     tick(dt) {
       if (this.off) return; if (!ready) { if (!G.W.TREES || !G.W.TREES.length) return; setup(); }
@@ -384,6 +461,7 @@
       stickTick(dt);
       if (SQ) for (const c of SQ.cones) if (c.gone > 0) c.gone -= dt;
       for (const a of LIST) {
+        const x0 = a.x, z0 = a.z, v0 = a.v; a.mv = false;
         if (a.hide && a.id === 'squirrel' && !G.isNight()) a.hide = false;
         // 躲车：猫、狗跑向行进线两侧；松鼠窜上树
         const onTree = a.id === 'squirrel' && (a.st === 'climb' || a.st === 'up' || a.st === 'down');
@@ -400,6 +478,12 @@
           if (a.id === 'cat') catTick(a, dt); else if (a.id === 'dog') dogTick(a, dt);
           else { if (a.st === 'flee') { a.st = 'nibble'; a.t = 0; a.dur = 0.5; } sqTick(a, dt); }
         }
+        // 这一帧没在走就滑到停；步态相位按真实走过的距离推进（被兜底挪开、上下树的那一下不算），腿不会原地空划
+        if (!a.mv && a.v > 0) { if (a.h > 0) a.v = 0; else coast(a, dt); }
+        const ds = Math.hypot(a.x - x0, a.z - z0);
+        if (ds > 0 && ds <= a.v * dt * 1.5 + 0.03) { a.odo += ds; a.walkT += TAU * ds / stride(a.id, a.v); }
+        a.acc = dt > 0 ? (a.v - v0) / dt : 0; a.spd = a.v; a.moving = a.v > 0.08 || (a.id === 'squirrel' && (a.st === 'climb' || a.st === 'down'));
+        life(a, dt);
         // 兜底：不和任何车身重叠
         if (!onTree && !a.hide) unstick(a);
         if (!onTree && !a.hide) { const C = G.Car, d = bodyDist({ x: C.x, z: C.z, yaw: C.yaw }, a.x, a.z); if (d < this.minCar) this.minCar = d; }
@@ -455,8 +539,8 @@
     // 量：动物此刻站在哪辆车的车身里（冒烟用：应当一直是 0）
     overlaps() { let n = 0; vans(); for (const a of LIST) { if (a.hide || a.h > 0.5) continue; for (const v of VS) if (inBody(v, a.x, a.z, 0)) n++; } return n; },
     // 控制台 / 冒烟：把某只动物摆到 (x, z)，从那里接着过它的日子
-    place(id, x, z, st) { const a = A[id]; if (!a) return null; a.x = x; a.z = z; a.h = 0; a.stuck = false; a.best = null; a.hide = false; a.path = null; a.st = st || (id === 'squirrel' ? 'nibble' : id === 'cat' ? 'lie' : 'sniff'); a.t = 0; a.dur = 30; a.mood = null; a.cool = 999; return a; },
-    state(id) { const a = A[id]; return a && { st: a.st, ph: a.ph, x: +a.x.toFixed(2), z: +a.z.toFixed(2), h: +a.h.toFixed(2), hide: a.hide, moving: a.moving, throws: a.throws, mood: a.mood }; },
+    place(id, x, z, st) { const a = A[id]; if (!a) return null; a.x = x; a.z = z; a.h = 0; a.v = 0; a.w = 0; a.pauseT = 0; a.stuck = false; a.best = null; a.hide = false; a.path = null; a.st = st || (id === 'squirrel' ? 'nibble' : id === 'cat' ? 'lie' : 'sniff'); a.t = 0; a.dur = 30; a.mood = null; a.cool = 999; return a; },
+    state(id) { const a = A[id]; return a && { st: a.st, ph: a.ph, x: +a.x.toFixed(2), z: +a.z.toFixed(2), h: +a.h.toFixed(2), hide: a.hide, moving: a.moving, v: +a.v.toFixed(2), throws: a.throws, mood: a.mood }; },
     // 快进 sec 秒（营地时钟照走，来访车照常来去），每帧量一次重叠；返回每只动物走了多远、到过哪些状态
     measure(sec, o) {
       o = o || {}; const dt = o.dt || 0.1, S = G.S, out = { sec, overlaps: 0, hits: 0, moved: {}, states: {}, snaps: {}, hidden: {}, ovl: [] };
@@ -479,50 +563,73 @@
       const Rd = G.R, U = G.MD.unit, W = G.W, cam = G.Cam && G.Cam.pos, glow = (env ? env.night : 0) * 0.14, t = G.Car.t || 0;
       const box = (m, x, y, z, sx, sy, sz, c, rx, ry, sh) => Rd.draw(U, M.chain(m, M.trans(x, y, z), M.rotY(ry || 0), M.rotX(rx || 0), M.scale(sx, sy, sz)), { tint: c, emitAdd: glow, shadow: !!sh });   // 只有身体投影子，耳朵、腿这些小块不进阴影通道
       const far = (a) => cam && Math.hypot(cam[0] - a.x, cam[2] - a.z) > 70;   // 70 m 外看不清，不画
+      // 步态：kt 小跑、kr 奔跑的比重（按速度平滑过渡），mv 起步 / 停下时腿的摆幅渐入渐出；四条腿的相位（一个周期 = 1，顺序：左前、右前、左后、右后）
+      // 走：四拍，一条一条落地；小跑：对角两条一起；奔跑：两条前腿、两条后腿各自几乎同时，身体一伸一缩
+      const sm = (e0, e1, x) => { const k = clamp((x - e0) / (e1 - e0), 0, 1); return k * k * (3 - 2 * k); };
+      const WALK = [0.25, 0.75, 0, 0.5], TROT = [0, 0.5, 0.5, 0], RUN = [0, 0.1, 0.55, 0.45];
+      const gait = (a) => { const g = GAIT[a.id], kt = sm(g.trot * 0.8, g.trot * 1.2, a.v), kr = sm(g.run * 0.85, g.run * 1.15, a.v), mv = sm(0.05, 0.5, a.v), duty = 0.62 - 0.14 * kt - 0.2 * kr;
+        return { kt, kr, mv, amp: Math.min(0.5 + 0.2 * kr, duty * stride(a.id, a.v) / (2 * g.leg)) * mv, lift: g.leg * 0.2 * (1 + kr) * mv,
+          off: WALK.map((w, i) => w + (TROT[i] - w) * kt + (RUN[i] - TROT[i]) * kr),
+          bob: (b1, b2) => mv * ((1 - kr) * (0.5 - 0.5 * Math.cos(a.walkT * 2)) * b1 * (1 + kt) + kr * (0.5 - 0.5 * Math.cos(a.walkT + 0.6)) * b2) }; };
+      // 一条腿：绕髋关节前后摆（往前迈的半程抬一点脚）
+      const leg = (m, gt, i, a, lx, hipY, lz, w, len, c) => { const ph = a.walkT + TAU * gt.off[i], th = gt.amp * Math.sin(ph), up = Math.max(0, Math.cos(ph)) * gt.lift;
+        box(m, lx, hipY - len / 2 * Math.cos(th) + up, lz + len / 2 * Math.sin(th), w, len, w, c, -th); };
       // 猫：橘白
       const c = A.cat; if (c && !far(c)) {
-        const O = [0.93, 0.58, 0.27], Wt = [0.97, 0.94, 0.88], Dk = [0.8, 0.45, 0.2], lie = c.st === 'lie', sit = c.st === 'sit' || c.st === 'pet', walk = c.moving, w = Math.sin(c.walkT);
-        const base = M.chain(M.trans(c.x, W.h(c.x, c.z), c.z), M.rotY(c.yaw)), Me = G.Me;
-        const hy = Math.atan2(Me.x - c.x, Me.z - c.z), headYaw = clamp(G.angDiff(c.yaw, hy), -1, 1) * c.look + (c.st === 'pet' ? Math.sin(t * 5) * 0.25 : 0);
+        const O = [0.93, 0.58, 0.27], Wt = [0.97, 0.94, 0.88], Dk = [0.8, 0.45, 0.2], lie = c.st === 'lie', sit = c.st === 'sit' || c.st === 'pet', gt = gait(c), run = gt.kr * gt.mv, up = !lie && !sit;
+        const base = M.chain(M.trans(c.x, W.h(c.x, c.z), c.z), M.rotY(c.yaw), M.rotZ(up ? c.bank : 0)), Me = G.Me;
+        const hy = Math.atan2(Me.x - c.x, Me.z - c.z), headYaw = clamp(G.angDiff(c.yaw, hy), -1, 1) * c.look + c.gz * (1 - c.look) * (1 - gt.mv) + (c.st === 'pet' ? Math.sin(t * 5) * 0.25 : 0);
         const st = c.st === 'stretch' ? Math.sin(Math.min(1, c.t / c.dur) * Math.PI) : 0;
-        const by = lie ? 0.1 : sit ? 0.17 : 0.2 + (walk ? Math.abs(w) * 0.015 : 0);
-        box(base, 0, by, sit ? -0.04 : 0, 0.2, lie ? 0.13 : 0.17, 0.42, O, sit ? -0.45 : st * -0.18, 0, 1);
-        box(base, 0, by - 0.03, 0.15, 0.16, 0.12, 0.12, Wt);
-        const hm = M.chain(base, M.trans(0, lie ? 0.2 : sit ? 0.36 : 0.33, lie ? 0.25 : 0.24), M.rotY(headYaw), M.rotX(c.st === 'pet' ? -0.25 : lie ? 0.1 : 0));
-        box(hm, 0, 0, 0, 0.19, 0.16, 0.16, O); box(hm, 0, -0.03, 0.08, 0.1, 0.06, 0.04, Wt); for (const s of [-1, 1]) box(hm, s * 0.06, 0.1, -0.01, 0.05, 0.07, 0.03, Dk);
-        if (!lie) for (const [lx, lz, ph] of [[0.07, 0.15, 0], [-0.07, 0.15, Math.PI], [0.07, -0.14, Math.PI], [-0.07, -0.14, 0]]) { const k = walk ? Math.sin(c.walkT + ph) * 0.06 : 0; box(base, lx, 0.07, lz + k + (sit && lz < 0 ? 0.05 : 0), 0.055, sit && lz < 0 ? 0.08 : 0.14, 0.055, lz > 0 ? Wt : O); }
-        const tw = Math.sin(t * (c.st === 'pet' ? 2 : 1.1)) * (lie ? 0.2 : 0.12), tb = M.tp(base, 0, by + 0.04, -0.2), te = lie ? M.tp(base, 0.22 + tw, 0.05, -0.38) : M.tp(base, tw, by + 0.28, -0.32);
+        const bob = up ? gt.bob(0.012, 0.05) : 0, breathe = lie ? Math.sin(t * 1.5 + c.seed) * 0.005 : 0, by = lie ? 0.1 : sit ? 0.17 : 0.2 + bob;
+        const pit = sit ? -0.45 : st * -0.18 + (lie ? 0 : c.pp + run * Math.sin(c.walkT + 2.2) * 0.09);
+        box(base, 0, by + breathe / 2, sit ? -0.04 : 0, 0.2, (lie ? 0.13 : 0.17) + breathe, 0.42 * (1 + run * 0.1 * Math.sin(c.walkT + 1)), O, pit, 0, 1);
+        box(base, 0, by - 0.03 - Math.sin(pit) * (sit ? 0 : 0.15), 0.15, 0.16, 0.12, 0.12, Wt);
+        const hm = M.chain(base, M.trans(0, lie ? 0.2 : sit ? 0.36 : 0.33 + bob - run * 0.04 - Math.sin(pit) * 0.2, lie ? 0.25 : 0.24 + run * 0.03), M.rotY(headYaw), M.rotX(c.st === 'pet' ? -0.25 : lie ? 0.1 : run * 0.15));
+        box(hm, 0, 0, 0, 0.19, 0.16, 0.16, O); box(hm, 0, -0.03, 0.08, 0.1, 0.06, 0.04, Wt);
+        for (const s of [-1, 1]) { const fl = c.earS === s ? c.ear : 0; box(hm, s * 0.06, 0.1 + fl * 0.012, -0.01 - run * 0.02, 0.05, 0.07, 0.03, Dk, fl * -0.7 + run * 0.6); }   // 耳朵抖一下；跑起来往后贴
+        if (!lie) { let i = 0; for (const [lx, lz] of [[0.07, 0.15], [-0.07, 0.15], [0.07, -0.14], [-0.07, -0.14]]) {
+          if (sit) box(base, lx, 0.07, lz + (lz < 0 ? 0.05 : 0), 0.055, lz < 0 ? 0.08 : 0.14, 0.055, lz > 0 ? Wt : O); else leg(base, gt, i, c, lx, 0.14 + bob, lz, 0.055, 0.14, lz > 0 ? Wt : O); i++; } }
+        // 尾巴：两个不同步的慢摆叠在一起，偶尔甩一下；走路时竖着，跑起来放平拖在后面
+        const tw = (Math.sin(t * (c.st === 'pet' ? 2 : 1.1) + c.seed) * (lie ? 0.2 : 0.12) + Math.sin(t * 2.3 + c.seed * 2) * 0.04 + c.tf * Math.sin(t * 18) * 0.1) * (1 - run * 0.6);
+        const tb = M.tp(base, 0, by + 0.04, -0.2), te = lie ? M.tp(base, 0.22 + tw, 0.05, -0.38) : M.tp(base, tw, by + 0.28 - run * 0.24, -0.32 - run * 0.16);
         Rd.draw(U, M.seg(tb, te, 0.045, 0.045), { tint: O, emitAdd: glow, shadow: false });
       }
       // 狗：土黄
       const d = A.dog; if (d && !far(d)) {
-        const Y = [0.8, 0.62, 0.36], L = [0.92, 0.8, 0.6], Bn = [0.45, 0.32, 0.2], lie = d.st === 'lie' || d.st === 'tired', sitD = d.st === 'beg', walk = d.moving, w = Math.sin(d.walkT), run = d.spd > 3.5;
-        const base = M.chain(M.trans(d.x, W.h(d.x, d.z), d.z), M.rotY(d.yaw)), by = lie ? 0.2 : 0.42 + (walk ? Math.abs(w) * (run ? 0.05 : 0.02) : 0);
+        const Y = [0.8, 0.62, 0.36], L = [0.92, 0.8, 0.6], Bn = [0.45, 0.32, 0.2], lie = d.st === 'lie' || d.st === 'tired', sitD = d.st === 'beg', gt = gait(d), run = gt.kr * gt.mv, up = !lie && !sitD;
+        const bob = up ? gt.bob(0.016, 0.07) : 0, breathe = lie && d.st !== 'tired' ? Math.sin(t * 1.7 + d.seed) * 0.006 : 0;
+        const base = M.chain(M.trans(d.x, W.h(d.x, d.z), d.z), M.rotY(d.yaw), M.rotZ(up ? d.bank : 0)), by = lie ? 0.2 : 0.42 + bob;
         const pant = d.st === 'tired' ? Math.abs(Math.sin(t * 9)) * 0.015 : 0;
-        box(base, 0, by + pant, sitD ? -0.06 : 0, 0.28, 0.25, 0.6, Y, sitD ? -0.5 : run ? Math.sin(d.walkT * 2) * 0.05 : 0, 0, 1); box(base, 0, by - 0.05, 0.2, 0.22, 0.16, 0.16, L);
-        const sniff = d.st === 'sniff' ? 0.5 + Math.sin(t * 6) * 0.08 : 0, pick = d.ph === 'pick' ? 0.7 : 0;
-        const hm = M.chain(base, M.trans(0, lie ? 0.34 : by + (sitD ? 0.32 : 0.2), lie ? 0.38 : sitD ? 0.24 : 0.36), M.rotX(sniff || pick || (lie ? 0.05 : sitD ? -0.25 : -0.05)));
+        const pit = sitD ? -0.5 : lie ? 0 : d.pp + run * Math.sin(d.walkT + 2.2) * 0.07;   // 起步后仰、刹住前倾；奔跑时前后一俯一仰
+        box(base, 0, by + pant + breathe, sitD ? -0.06 : 0, 0.28, 0.25 + breathe, 0.6, Y, pit, 0, 1); box(base, 0, by - 0.05 - Math.sin(pit) * (sitD ? 0 : 0.2), 0.2, 0.22, 0.16, 0.16, L);
+        const sniff = d.st === 'sniff' ? 0.5 + Math.sin(t * 6) * 0.08 : 0, pick = d.ph === 'pick' && d.st === 'fetch' ? 0.7 : 0, hg = sniff || pick ? 0 : d.gz * (lie ? 0.7 : 1) * (1 - gt.mv);
+        const hm = M.chain(base, M.trans(0, lie ? 0.34 : by + (sitD ? 0.32 : 0.2 - Math.sin(pit) * 0.36), lie ? 0.38 : sitD ? 0.24 : 0.36), M.rotY(hg), M.rotX(sniff || pick || (lie ? 0.05 : sitD ? -0.25 : -0.05 + run * 0.14)));
         box(hm, 0, 0, 0, 0.24, 0.22, 0.24, Y); box(hm, 0, -0.04, 0.16, 0.13, 0.1, 0.12, L); box(hm, 0, -0.01, 0.225, 0.05, 0.04, 0.03, [0.15, 0.12, 0.12]);
-        for (const s of [-1, 1]) box(hm, s * 0.13, 0.02, -0.02, 0.05, 0.14, 0.09, Bn, 0, s * 0.15);
-        if (d.st === 'tired' || (run && !(A.stick && A.stick.ph === 'mouth'))) box(hm, 0.02, -0.1, 0.17, 0.05, 0.02, 0.07, [0.92, 0.45, 0.5]);
+        for (const s of [-1, 1]) { const fl = d.earS === s ? d.ear : 0; box(hm, s * (0.13 + fl * 0.015), 0.02 + fl * 0.025 + run * 0.02, -0.02 - run * 0.04, 0.05, 0.14, 0.09, Bn, run * 0.9 + Math.sin(d.walkT * 2) * 0.12 * gt.mv, s * (0.15 + fl * 0.35)); }   // 耳朵：抖一下；走路跟着颠，跑起来往后飘
+        if (d.st === 'tired' || (d.v > 3.5 && !(A.stick && A.stick.ph === 'mouth'))) box(hm, 0.02, -0.1, 0.17, 0.05, 0.02, 0.07, [0.92, 0.45, 0.5]);
         if (A.stick && A.stick.ph === 'mouth') box(hm, 0, -0.06, 0.2, 0.5, 0.035, 0.035, [0.52, 0.36, 0.22], 0, 0.1);
         if (lie) { for (const s of [-1, 1]) box(base, s * 0.1, 0.06, 0.36, 0.08, 0.08, 0.26, Y); for (const s of [-1, 1]) box(base, s * 0.16, 0.08, -0.16, 0.08, 0.1, 0.2, Y); }
-        else for (const [lx, lz, ph] of [[0.1, 0.22, 0], [-0.1, 0.22, Math.PI], [0.1, -0.22, Math.PI], [-0.1, -0.22, 0]]) { const k = walk ? Math.sin(d.walkT + ph) * (run ? 0.16 : 0.08) : 0; if (sitD && lz < 0) box(base, lx * 1.4, 0.08, lz + 0.02, 0.09, 0.12, 0.22, Y); else box(base, lx, 0.15, lz + k, 0.08, 0.3, 0.08, Y); }
-        const wag = Math.sin(t * (d.wag > 0 ? 16 : 3)) * (d.wag > 0 ? 0.22 : 0.06), tb = M.tp(base, 0, by + 0.08, -0.3), te = M.tp(base, wag, by + (lie ? 0 : 0.26), lie ? -0.6 : -0.48);
+        else { let i = 0; for (const [lx, lz] of [[0.1, 0.22], [-0.1, 0.22], [0.1, -0.22], [-0.1, -0.22]]) { if (sitD && lz < 0) box(base, lx * 1.4, 0.08, lz + 0.02, 0.09, 0.12, 0.22, Y); else leg(base, gt, i, d, lx, 0.3 + bob, lz, 0.08, 0.3, Y); i++; } }
+        const wag = Math.sin(t * (d.wag > 0 ? 16 : 3) + d.seed) * (d.wag > 0 ? 0.22 : 0.06) * (1 - run * 0.5) + d.tf * Math.sin(t * 13) * 0.06, tb = M.tp(base, 0, by + 0.08, -0.3), te = M.tp(base, wag, by + (lie ? 0 : 0.26 - run * 0.2), lie ? -0.6 : -0.48 - run * 0.12);
         Rd.draw(U, M.seg(tb, te, 0.06, 0.06), { tint: Y, emitAdd: glow, shadow: false });
       }
       // 松鼠
       const s = A.squirrel; if (s && !s.hide && !far(s)) {
         const Rb = [0.84, 0.44, 0.18], Cr = [0.97, 0.9, 0.76], onTree = s.st === 'climb' || s.st === 'up' || s.st === 'down';
+        // 一跳：周期的前 72% 在空中（抛物线），后 28% 落地蹬下一跳。腾空时间 = 0.72 × 步长 / 速度，跳高按它算（放大 3 倍才看得见），所以跑得越快跳得越平
+        const mv = sm(0.05, 0.5, s.v), f = (s.walkT / TAU) % 1, air = f < 0.72 ? f / 0.72 : -1, T = 0.72 * stride('squirrel', s.v) / Math.max(s.v, 0.5);
+        const hop = onTree || air < 0 ? 0 : mv * clamp(3 * T * T, 0.03, 0.13) * Math.sin(air * Math.PI), tilt = onTree ? 0 : air < 0 ? 0.12 * mv : -0.32 * Math.cos(air * Math.PI) * mv;   // 起跳抬头、落地低头
         let base;
         if (onTree && s.tree) { const p = trunkPt(s.tree, s.x, s.z), yawIn = p[2] + Math.PI, lean = s.st === 'up' ? (s.peek || 0) * 0.5 : 0;
           base = M.chain(M.trans(p[0], W.h(p[0], p[1]) + s.h, p[1]), M.rotY(yawIn), M.rotX(-Math.PI / 2 + lean)); }
-        else { const hop = s.moving ? Math.abs(Math.sin(s.walkT * 0.5)) * 0.12 : 0; base = M.chain(M.trans(s.x, W.h(s.x, s.z) + hop, s.z), M.rotY(s.yaw)); }
-        const sitUp = !onTree && !s.moving && (s.st === 'nibble' || s.st === 'pick');
-        box(base, 0, 0.09, 0, 0.1, sitUp ? 0.16 : 0.11, 0.16, Rb, sitUp ? -0.6 : 0, 0, 1); box(base, 0, 0.07, 0.05, 0.07, 0.07, 0.06, Cr);
-        const hm = M.chain(base, M.trans(0, sitUp ? 0.2 : 0.14, sitUp ? 0.05 : 0.1)); box(hm, 0, 0, 0, 0.08, 0.08, 0.09, Rb); for (const k of [-1, 1]) box(hm, k * 0.025, 0.05, -0.01, 0.02, 0.035, 0.015, Rb);
-        box(base, 0, 0.21 + Math.sin(t * 3) * 0.01, -0.13, 0.11, 0.28, 0.09, [0.92, 0.55, 0.26], -0.35 + (s.moving ? Math.sin(s.walkT) * 0.2 : 0));   // 大尾巴，颜色比树干亮，贴在树上也认得出
-        if (sitUp || s.carry) box(hm, 0, -0.05, 0.06, 0.05, 0.06, 0.05, [0.48, 0.32, 0.2]);
+        else base = M.chain(M.trans(s.x, W.h(s.x, s.z) + hop, s.z), M.rotY(s.yaw), M.rotZ(s.bank));
+        const still = !onTree && !s.moving, sitUp = still && (s.st === 'nibble' || s.st === 'pick' || s.st === 'hop' || s.st === 'cone'), nut = (still && (s.st === 'nibble' || s.st === 'pick')) || s.carry;
+        box(base, 0, 0.09, 0, 0.1, sitUp ? 0.16 : 0.11, 0.16 * (1 + (air >= 0 && !onTree ? 0.18 * mv * Math.sin(air * Math.PI) : 0)), Rb, sitUp ? -0.6 : tilt + (onTree ? 0 : s.pp), 0, 1); box(base, 0, 0.07, 0.05, 0.07, 0.07, 0.06, Cr);
+        const hm = M.chain(base, M.trans(0, sitUp ? 0.2 : 0.14 - Math.sin(tilt) * 0.08, sitUp ? 0.05 : 0.1), M.rotY(sitUp ? s.gz : 0)); box(hm, 0, 0, 0, 0.08, 0.08, 0.09, Rb);
+        for (const k of [-1, 1]) box(hm, k * 0.025, 0.05 + (s.earS === k ? s.ear * 0.008 : 0), -0.01, 0.02, 0.035, 0.015, Rb);
+        // 大尾巴，颜色比树干亮，贴在树上也认得出；跳的时候慢半拍跟着甩，停下来看的时候抖两下
+        box(base, 0, 0.21 + Math.sin(t * 3 + s.seed) * 0.01, -0.13, 0.11, 0.28, 0.09, [0.92, 0.55, 0.26], -0.35 + (onTree ? (s.moving ? Math.sin(s.walkT) * 0.2 : 0) : Math.sin(s.walkT - 0.9) * 0.25 * mv - mv * 0.25) + s.tf * Math.sin(t * 22) * 0.16);
+        if (nut) box(hm, 0, -0.05, 0.06, 0.05, 0.06, 0.05, [0.48, 0.32, 0.2]);
       }
       // 松果：地上的、你手里的、放下等松鼠的
       if (SQ) {

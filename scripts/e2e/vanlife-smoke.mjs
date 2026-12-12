@@ -745,6 +745,23 @@ await step('篝火弹吉他：火塘边木箱按 E 坐下开弹；1–4 换和�
   const mob = await ev(() => { const b = document.getElementById('gtBar').getBoundingClientRect(), t = document.getElementById('tbtns').getBoundingClientRect(); return { w: b.width, h: b.height, l: b.left, r: b.right, top: b.top, bottom: b.bottom, tl: t.left, vis: getComputedStyle(document.getElementById('gtBar')).display }; });
   await shot('36-guitar-campfire-mobile'); await page.setViewportSize({ width: 1280, height: 800 });
   expect(mob.vis === 'grid' && mob.r < mob.tl - 4 && mob.bottom <= 844 && mob.h > 120, '手机竖屏和弦按钮位置不对或压住右下按钮 ' + JSON.stringify(mob));
+  // 动作打磨（用户 2026-12-12）：不按、自己拨 24 秒。左手至少停过 3 个不同的把位，而且是滑过去的（每 0.05 秒最多挪 0.1 m）；
+  // 至少低头往左看过一次把位（头转过 0.45、低过 0.3 弧度），其余时间抬头朝前；上身左右在晃。然后拍两张近景：看把位、抬头
+  const an = await ev(() => { const Gt = G.Guitar; Gt.pressT = -99; const rest = new Set(), n0 = Gt.an.n; let tt = G.Me.t || 0, px = null, maxStep = 0, yawMax = -9, pitchAt = 0, fwd = 0, n = 0, leanMin = 9, leanMax = -9, xMin = 9, xMax = -9;
+    for (let i = 0; i < 480 && Gt.on; i++) { Gt.tick(0.05); tt += 0.05; const p = Gt.pose(tt), x = p.handL[0]; n++;
+      if (px != null) maxStep = Math.max(maxStep, Math.abs(x - px)); px = x; xMin = Math.min(xMin, x); xMax = Math.max(xMax, x); if (Gt.an.sk >= 1) rest.add(Gt.an.g1.toFixed(3));
+      if (p.headYaw > yawMax) { yawMax = p.headYaw; pitchAt = p.headPitch; } if (Gt.an.lk < 0.1 && Math.abs(p.headYaw) < 0.3) fwd++;
+      leanMin = Math.min(leanMin, p.lean); leanMax = Math.max(leanMax, p.lean); }
+    return { on: Gt.on, rest: [...rest], range: +(xMax - xMin).toFixed(3), maxStep: +maxStep.toFixed(3), glances: Gt.an.n - n0, yawMax: +yawMax.toFixed(2), pitchAt: +pitchAt.toFixed(2), fwd: +(fwd / n).toFixed(2), lean: +(leanMax - leanMin).toFixed(3) }; });
+  steps.push('  吉他手动作 24 秒：' + JSON.stringify(an));
+  expect(an.on && an.rest.length >= 3 && an.range > 0.12 && an.maxStep < 0.1, '左手没有换把位，或者是瞬移过去的 ' + JSON.stringify(an));
+  expect(an.glances >= 1 && an.yawMax > 0.45 && an.pitchAt > 0.3, '24 秒里没有低头往左看把位 ' + JSON.stringify(an));
+  expect(an.fwd > 0.4 && an.lean > 0.03, '没有抬头朝前的时候，或者上身不晃 ' + JSON.stringify(an));
+  const cam0 = await ev(() => { const C = G.Cam, k = { yaw: C.yaw, dist: C.dist, pitch: C.pitch }; C.yaw = -0.64; C.dist = 4.2; C.pitch = 0.2; C.snap = true; G.Guitar.strum(0); G.Guitar.glance(5); for (const b of G.UI.bubbles) b.t = 0; return k; });
+  await page.waitForTimeout(900); await shot('35b-guitar-look-hand');
+  await ev(() => { const Gt = G.Guitar; Gt.strum(2); Gt.an.goal = 0; Gt.an.lT = 9; G.Cam.snap = true; for (const b of G.UI.bubbles) b.t = 0; });
+  await page.waitForTimeout(900); await shot('35c-guitar-look-up');
+  await ev((k) => { Object.assign(G.Cam, k); G.Cam.snap = true; }, cam0);
   // 起身：E 放下吉他；听众待一会儿各自回车边，路书记一行，统计按人数分档
   await page.waitForTimeout(200); await page.keyboard.press('e'); await page.waitForTimeout(150);
   const end = await ev(() => { const Gt = G.Guitar, b = window.__gb, L = window.__gl; for (let i = 0; i < 1400 && Gt.ls.length; i++) Gt.tick(0.05);
@@ -2024,6 +2041,54 @@ await step('小动物（#162）：白天走近松鼠，2 秒内窜上树，过�
     T.me(s.x + 2.5, s.z - 2.5); for (let t = 0; t < 6; t += 0.05) T.step(0.05); const tr = s.tree || t0, a = Math.atan2(s.x - tr.x, s.z - tr.z);
     T.me(tr.x + Math.sin(a) * 2.3, tr.z + Math.cos(a) * 2.3); T.eye(tr.x, tr.z, LOOK_UP); }, LOOK_UP);
   await page.waitForTimeout(450); await shot('85-pet-squirrel-tree'); await ev(() => { G.Cam.mode = 0; });
+});
+await step('小动物动作（#162，用户 2026-12-12）：狗追树枝、猫被喇叭吓跑、松鼠在地上跳、狗闲逛——每帧速度变化不超过加 / 减速度上限，转向不超过角速度上限（跑得快时按侧向加速度收紧），步态相位按走过的距离推进；闲逛和松鼠跳的路上会停下来看一看（截图：狗奔跑、猫跑开）', async () => {
+  const r = await ev(() => {
+    const T = window.__pet, P = G.Pets, TAU = Math.PI * 2;
+    // 逐帧盯一只动物：accK / brkK / turnK / latK 是「这一帧的变化 ÷ 允许的上限」，应当都不超过 1
+    const watch = (a, sec, dt, until) => { const g = P.GAIT[a.id], m = { n: 0, vmax: 0, accK: 0, brkK: 0, turnK: 0, latK: 0, phErr: 0, odoErr: 0, skip: 0, dist: 0, cyc: 0, t4: -1, bank: 0, snaps: 0 };
+      let v = a.v, yaw = a.yaw, x = a.x, z = a.z, ph = a.walkT, odo = a.odo, sn = a.snaps;
+      for (let t = 0; t < sec; t += dt) { T.step(dt, dt); m.n++;
+        const dv = a.v - v, dy = Math.abs(G.angDiff(yaw, a.yaw)), disp = Math.hypot(a.x - x, a.z - z), dph = a.walkT - ph, dodo = a.odo - odo, snap = a.snaps !== sn;
+        m.accK = Math.max(m.accK, dv / (g.rush * dt)); m.brkK = Math.max(m.brkK, -dv / (g.brake * dt)); m.turnK = Math.max(m.turnK, dy / (g.pivot * dt));
+        if (a.v > 1.5) m.latK = Math.max(m.latK, dy * a.v / (g.lat * P.RUSH_LAT * dt));
+        m.phErr = Math.max(m.phErr, Math.abs(dph - TAU * dodo / P.stride(a.id, a.v)));
+        if (snap) m.snaps++; else if (dodo > 0) m.odoErr = Math.max(m.odoErr, Math.abs(dodo - disp)); else if (disp > 1e-6) m.skip++;
+        m.dist += dodo; m.cyc += dph / TAU; m.vmax = Math.max(m.vmax, a.v); m.bank = Math.max(m.bank, Math.abs(a.bank)); if (m.t4 < 0 && a.v >= 4) m.t4 = +t.toFixed(2);
+        v = a.v; yaw = a.yaw; x = a.x; z = a.z; ph = a.walkT; odo = a.odo; sn = a.snaps; if (until && until()) break; }
+      for (const k of ['vmax', 'accK', 'brkK', 'turnK', 'latK', 'dist', 'cyc', 'bank']) m[k] = +m[k].toFixed(3); m.phErr = +m.phErr.toFixed(6); m.odoErr = +m.odoErr.toFixed(6); m.pauses = a.pauses; m.st = a.st; return m; };
+    const out = {};
+    // 狗追树枝再叼回来
+    T.clear(10); const g = P.place('dog', -3.8, 4, 'sniff'); T.me(-5.4, 4.5, 0.15); const pr = T.prompt('dog'); if (!pr) return { err: '没有扔树枝的提示' }; pr.fn();
+    out.fetch = watch(g, 25, 1 / 60, () => g.st !== 'fetch');
+    // 猫被喇叭吓跑
+    T.clear(10); const c = P.place('cat', -3.8, 12, 'lie'); P.horn(0, 0); out.catSt = c.st;   // 你在 __npc.clear 摆的 (-14, 22)，离得远
+    out.cat = watch(c, 5, 1 / 60, () => c.st !== 'flee' && c.v < 0.02);
+    // 松鼠在地上跳 40 秒（你离得远，它不上树）
+    T.clear(10); const sq = P.sq(), s = P.place('squirrel', sq.ground[0][0], sq.ground[0][1], 'nibble'); s.dur = 0.2; s.pauses = 0; T.me(-5.4, 4.5, 0.15);
+    out.sq = watch(s, 40, 1 / 60, () => s.st === 'toTree' || s.h > 0);
+    // 狗白天自己闲逛 120 秒（山谷里 10 点到 16 点）
+    T.clear(10); const d2 = P.A.dog; d2.pauses = 0;
+    out.roam = watch(d2, 120, 0.05);
+    window.__npc.clear(); return out;
+  });
+  steps.push('  #162 动作：追树枝 ' + JSON.stringify(r.fetch) + '；猫被喇叭吓跑 ' + JSON.stringify(r.cat) + '；松鼠 ' + JSON.stringify(r.sq) + '；狗闲逛 ' + JSON.stringify(r.roam));
+  expect(!r.err && r.catSt === 'flee', '没扔出树枝，或者喇叭没吓到猫 ' + JSON.stringify(r));
+  for (const k of ['fetch', 'cat', 'sq', 'roam']) { const m = r[k];
+    expect(m.accK <= 1.001 && m.brkK <= 1.001, k + '：速度一帧变得太多（超过加 / 减速度上限）' + JSON.stringify(m));
+    expect(m.turnK <= 1.001 && m.latK <= 1.001, k + '：一帧转得太多（超过角速度上限）' + JSON.stringify(m));
+    expect(m.phErr < 1e-6 && m.odoErr < 1e-6, k + '：步态相位没有按走过的距离推进 ' + JSON.stringify(m));
+    expect(m.dist > 1 && m.cyc > m.dist / 2.2 && m.cyc < m.dist / 0.2, k + '：没走动，或者步数和路程对不上 ' + JSON.stringify(m)); }
+  expect(r.fetch.vmax > 4.5 && r.fetch.t4 > 0.3 && r.fetch.st !== 'fetch', '狗追树枝没跑起来、一帧就到了全速，或者没叼回来 ' + JSON.stringify(r.fetch));
+  expect(r.cat.vmax > 3 && r.cat.dist > 2, '猫被喇叭吓到后没跑开 ' + JSON.stringify(r.cat));
+  expect(r.sq.pauses >= 1 && r.roam.pauses >= 1, '松鼠跳的路上或狗闲逛的路上一次都没停下来看 ' + JSON.stringify({ sq: r.sq.pauses, roam: r.roam.pauses }));
+  // 截图：狗全速跑过（从主路上往西看，侧面）；猫跑开
+  const run = (id, sp, dist) => ev(([id, sp, dist]) => { const T = window.__pet, P = G.Pets; T.clear(10); const a = P.place(id, -5.2, 3, 'flee'); a.yaw = 0; a.fx = -5.2; a.fz = 20; a.fsp = sp; a.t = 0;
+    T.me(-5.2 + dist, 9.4, -Math.PI / 2); for (let t = 0; t < 3 && a.z < 8.2; t += 1 / 60) T.step(1 / 60, 1 / 60); T.eye(a.x, a.z + 1.3, -0.3); return { v: +a.v.toFixed(1), st: a.st, z: +a.z.toFixed(1) }; }, [id, sp, dist]);
+  const dg = await run('dog', 6.5, 3.6); await page.waitForTimeout(180); await shot('88-pet-dog-gallop');
+  const ct = await run('cat', 6, 2.6); await page.waitForTimeout(180); await shot('89-pet-cat-run'); await ev(() => { G.Cam.mode = 0; window.__npc.clear(); });
+  steps.push('  #162 截图时：狗 ' + JSON.stringify(dg) + '；猫 ' + JSON.stringify(ct));
+  expect(dg.v > 5 && ct.v > 4.5, '截图时狗 / 猫没跑起来 ' + JSON.stringify({ dg, ct }));
 });
 await step('小动物（#162）：截图——营地猫在水电桩边晒太阳（电脑 / 手机竖屏）；每帧开销对照', async () => {
   const setup = (mobile) => ev(([mobile, lp]) => { const T = window.__pet, P = G.Pets; T.clear(10); const c = P.place('cat', 14.5, 3.6, 'lie'); c.dur = 999; c.yaw = -2.2; T.me(15.0, 1.2); T.eye(c.x, c.z, lp); }, [mobile, LOOK_DOWN]);
