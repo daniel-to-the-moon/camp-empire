@@ -306,10 +306,14 @@ describe('来访：完整链路', () => {
     await befriend(a, b);
     await befriend(a, c);
     await befriend(d, b);
+    await befriend(d, c);
     const [r1, r2] = await Promise.all([visit(a, b), visit(a, c)]);
     expect([r1.status, r2.status].sort()).toEqual([200, 409]);
     expect([r1.body.error, r2.body.error]).toContain('slot_busy');
-    expect((await visit(d, b)).body.error).toBe('guest_busy');
+    // #216：两个请求谁先写进库不固定（main eb2f130 之后的 PR CI 上 c 抢到了，b 没出门，d 请 b 就成功了）。
+    // 「来客的车同时只去一处」要对抢到的那位来客验：d 请他时应当看到「他的车正在别处」
+    const won = r1.status === 200 ? b : c;
+    expect((await visit(d, won)).body.error).toBe('guest_busy');
     expect(db.all(`SELECT * FROM mp_visits WHERE state = 'pending'`)).toHaveLength(1);
   });
 
