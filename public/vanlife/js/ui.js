@@ -276,7 +276,7 @@
       }
     },
     /* —— 面板 —— */
-    open(name, html, clear, bare) { this.closeWheel(); this.modal = name; const sh = $('sheet'); sh.innerHTML = html; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('rvin', name === 'rv'); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = 0; G.inp.th = G.inp.st = 0; },
+    open(name, html, clear, bare) { this.closeWheel(); this.modal = name; const sh = $('sheet'); sh.innerHTML = html; sh.classList.remove('garage', 'fold'); sh.onkeydown = null; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('rvin', name === 'rv'); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = 0; G.inp.th = G.inp.st = 0; },
     close(keep) { const was = this.modal; this.modal = null; $('modal').hidden = true; document.body.classList.remove('memory'); $('stage').focus(); if (was === 'rv' && !keep) G.rvLeave(); },   // 关车厢面板 = 下车关中门（#186）
     pickers() {
       const S = G.S, v = G.VAN.VARIANTS[S.variant];
@@ -287,14 +287,7 @@
       document.querySelectorAll('#segVar button').forEach(b => b.onclick = () => { G.S.variant = +b.dataset.i; G.A.play('pop'); redo(); });
       document.querySelectorAll('#rowPaint button').forEach(b => b.onclick = () => { G.S.paint = b.dataset.id; G.A.play('pop'); redo(); });
     },
-    openStart(hasSave) {
-      const html = tt('<h1>Vanilo</h1><p class="lead">开一辆自己的小房车，在暮色山谷里安一个家位。有人来停车，你就招招手。出门多远，都有地方回来。</p>', '<h1>Vanilo</h1><p class="lead">Drive a little camper of your own and make a home pitch in Dusk Valley. When someone comes to park, give them a wave. However far you go, there is a place to come back to.</p>') + this.pickers() +
-        tt('<p class="note" style="margin-top:12px">没有主线，也没有倒计时。第一天有几步引导，之后想做什么都行。</p>', '<p class="note" style="margin-top:12px">No main quest and no countdowns. A few guided steps on day one; after that, do whatever you like.</p>') +
-        '<div class="row" style="margin-top:16px"><button class="go" id="goStart">' + (hasSave ? tt('翻开画册', 'Open the album') : tt('出发', 'Set off')) + '</button>' + (hasSave ? tt('<button class="sub" id="goNew">重新开始</button>', '<button class="sub" id="goNew">Start over</button>') : '') + '<button class="sub" id="goLang">' + tt('English', '中文') + '</button></div>' + this.verLine();
-      this.open('start', html, true); this.bindPickers(() => this.openStart(hasSave));
-      $('goLang').onclick = () => G.setLang(G.EN ? 'zh' : 'en');
-      $('goStart').onclick = () => G.begin(); this.bindWipe();
-    },
+    // 出发页（营地车库，#213）在 start.js
     // 「重新开始」二次确认。v0.9（#203）：6 秒内没点第二次就收回，并写明「已取消」，免得看起来像点了没反应；开始页重画（换车型、车漆）时状态留着
     bindWipe() {
       const n = $('goNew'); if (!n) return; const w = this.wipe || (this.wipe = { on: false, msg: false, tm: 0 });
