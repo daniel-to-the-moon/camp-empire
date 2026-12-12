@@ -434,6 +434,19 @@ html[lang=en] .sheet h1{letter-spacing:.5px}
 html[lang=en] .cover .label b{letter-spacing:3px}
 html[lang=en] #keys .kl{letter-spacing:0}
 html[lang=en] #tbtns button{font-size:12.5px}
+
+/* 好友（#236，多人在线 M1）：面板、收据、明信片、好友车的三角旗（占位，正式造型另开 gpt-design） */
+.tag.pennant{background:none;padding:0;border-radius:0;height:30px;border-left:2px solid #3a3440;transform:translate(-1px,-100%)}
+.tag.pennant b{display:block;background:var(--persimmon);color:#fff;font:700 11px/1 var(--display);padding:3px 13px 3px 3px;clip-path:polygon(0 0,100% 50%,0 100%)}
+.mpme{display:flex;gap:12px;align-items:center;margin:4px 0 8px}.mpme p{margin:2px 0 0}
+.mpf .act{display:flex;gap:6px}.mpf p svg,.mpinv p svg{display:block}
+.mprow{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+.mprow input,.mplink input{flex:1 1 180px;min-width:0;height:36px;border:2px solid var(--ink);border-radius:10px;padding:0 10px;font:13px var(--body);background:#fffdf6;color:var(--ink)}
+.mpchk{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)}.mpchk input{width:18px;height:18px}
+.mpvis{color:var(--ink);font-size:13px;margin:0 0 6px}
+.mppc{position:relative;width:150px;min-height:92px;padding:10px 26px 10px 10px;background:#fffdf3;border:1.5px solid var(--line);box-shadow:0 3px 0 rgba(42,37,48,.18);transform:rotate(1.5deg);font:500 13px/1.45 var(--hand);color:var(--ink)}
+.mppc i{position:absolute;right:5px;top:6px;width:18px;height:22px;border:1.5px dashed var(--persimmon);font:700 11px/20px var(--display);font-style:normal;text-align:center;color:var(--persimmon)}
+@media (max-width:640px){.mppc{width:120px}.mprc{grid-template-columns:1fr}.mprc .act{grid-row:auto;grid-column:1}}
 </style>
 </head>
 <body>
@@ -503,5 +516,6 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <script src="js/guitar.js"></script>
 <script src="js/sit.js"></script>
 <script src="js/animals.js"></script>
+<script src="js/mp.js"></script>
 </body>
 </html>

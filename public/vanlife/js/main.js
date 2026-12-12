@@ -22,6 +22,7 @@
     G.env = G.Env.compute(S.clock);
     G.UI.init(); G.Dash.init(); bindInput(cv);
     document.body.classList.add('pre'); G.UI.openStart(had); urlHooks();
+    if (G.MP) G.MP.boot();   // #236 好友（多人在线 M1）：只有带 ?mp=1 / 邀请链接打开过的人才连接口；接口不可用时什么都不显示
     requestAnimationFrame(loop);
   }
   G.begin = function () {
@@ -239,7 +240,7 @@
       G.Gar.prompts(list, cand); G.Ride.walkPrompts(cand, list);
       if (dv > 14) list.push({ k: 'K', t: tt('钥匙找车', 'Find van'), fn: () => C.fob() });
       cand.sort((a, b) => a[0] - b[0]); if (cand.length) list.unshift(cand[0][1]);
-      let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
+      let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && !e.friend && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;   // #236：好友车主托管中，不提示招手
       const hl = G.Ride.hailTarget();
       if (hl && (hl.st === 'touring' || hl.st === 'returning')) list.push({ k: 'F', t: tt('招手搭车', 'Wave for a ride'), s: tt('搭车', 'Ride'), fn: () => Me.doWave() });
       else if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), tf: 1, fn: () => Me.doWave() });   // tf：和触屏常驻的「招手」键是同一件事，手机上不再多摆一个（#228）

@@ -312,6 +312,7 @@
       // v0.9（#203）：还没走到落点时，提示栏写明往哪走（屏幕边另有「走到这儿」箭头标签，ui.js）
       else { const tip = tt('走到发光处 · ', 'Walk to the glowing spot · ') + A.take; cand.push([0.6 + d * 0.01, { k: 'E', t: tip + tt('（还有 ', ' (') + Math.round(d) + tt(' 米）', ' m)'), s: tt('去那', 'Go'), hint: 1, go: 1, fn: () => G.UI.toast(tt('发光的地方就是位置，屏幕边的箭头指着它。走到了', 'The glowing spot is the place; the arrow at the screen edge points to it. Once there, ') + kb(tt('再按 E。', 'press E again.'), tt('再点一次这个按钮。', 'tap this button again.'))) }]); } } return; }
     for (const e of G.Guests.list) {
+      if (e.friend) continue;   // #236：好友车主托管中，不能一起喝茶、不能对话
       // 车友正邀请你一起做技能卡上的事时，先让那件事（E 只有一个），喝茶等做完再说
       if (G.teaOk(e) && !(e.invite && !(e.inviteCool > 0))) { const tp = G.teaSpot(e), d = Math.hypot(tp[0] - Me.x, tp[1] - Me.z); if (d < 2.3) cand.push([d - 1.5, { k: 'E', t: tt('和 ' + G.nm(e.g.name) + ' 坐下喝杯茶', 'Sit down for tea with ' + G.nm(e.g.name)), s: tt('喝茶', 'Tea'), fn: () => G.teaStart(e) }]); }
       if (!e.invite || e.st !== 'parked' || e.cx == null || e.inviteCool > 0) continue;

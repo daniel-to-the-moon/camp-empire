@@ -68,7 +68,7 @@
     /* ---------- 方向 a：我搭露营者的车 ---------- */
     hailTarget() {
       const Me = G.Me; if (Me.mode !== 'walk') return null; let best = null, bd = 18;
-      for (const e of G.Guests.list) { if (!e.g || e.hold || !(e.st === 'touring' || e.st === 'returning' || e.st === 'leaving' || e.st === 'arriving')) continue; const d = Math.hypot(e.x - Me.x, e.z - Me.z); if (d < bd) { bd = d; best = e; } }
+      for (const e of G.Guests.list) { if (!e.g || e.hold || e.friend || !(e.st === 'touring' || e.st === 'returning' || e.st === 'leaving' || e.st === 'arriving')) continue; const d = Math.hypot(e.x - Me.x, e.z - Me.z); if (d < bd) { bd = d; best = e; } }
       return best;
     },
     // 招手时调用（drive.js doWave）：返回 1 = 有车为你靠边，2 = 有车回了话但不载，0 = 附近没有开着的车

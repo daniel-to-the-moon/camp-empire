@@ -134,7 +134,7 @@
     recruit(dt) {
       this.rollT -= dt; if (this.rollT > 0) return; this.rollT = 3 + rnd() * 2.5;
       if (this.ls.length >= 3) return;
-      const f = F(), cand = G.Guests.list.filter(e => G.isIdleCamper(e) && G.W.inCamp(e.cx, e.cz) && Math.hypot(e.cx - f.x, e.cz - f.z) < 48 && !this.ls.includes(e) && !(e.gtBye > G.now()));   // 刚听完回去的，过两个山谷小时再来
+      const f = F(), cand = G.Guests.list.filter(e => !e.friend && G.isIdleCamper(e) && G.W.inCamp(e.cx, e.cz) && Math.hypot(e.cx - f.x, e.cz - f.z) < 48 && !this.ls.includes(e) && !(e.gtBye > G.now()));   // 刚听完回去的，过两个山谷小时再来
       if (!cand.length || rnd() >= this.chance()) return;
       this.join(cand[rnd() * cand.length | 0]);
     },
