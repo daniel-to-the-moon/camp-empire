@@ -137,6 +137,8 @@ jobs:
             - 提交前必须通过：有 package.json 时 `npm ci --no-audit --no-fund && npm test && npm run build`；
               改了 scripts/devloop 时 `node --test scripts/devloop/*.test.mjs`；纯文档改动不需要 npm。不通过就继续修，不要提交失败的代码。
             - 不要合并、不要审核自己的改动。
+            - 测试和冒烟一律在前台跑（耗时长的用 `timeout` 包住）；不要用后台任务（run_in_background），也不要结束这一轮去等后台结果：
+              本任务结束后不会再被唤醒，没 commit 的改动和没写的 $OUT 全部丢失（#213、#236 各丢过一轮）。时间紧时先 commit 并写好 $OUT，再跑完整冒烟。
 
             implement 模式：用 `gh issue view ${{ github.event.issue.number || inputs.pr || inputs.issue }} --json title,body,comments` 读 issue（只用 --json，不带 --json 的 gh view 会查本任务无权读的字段而报错）。
               命中 docs/DEVLOOP.md 第五节任一停止条件或信息不足 → outcome 写 needs-user，body.md 写原因，不改代码。
