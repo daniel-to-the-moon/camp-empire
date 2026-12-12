@@ -968,9 +968,14 @@ await step('搭车 a-1：F 朝观光车招手 → 靠边停下等人 → 副驾�
     T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2.5);
     // leaving 的车：只回一句话，不靠边
     e.st = 'leaving'; let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1]; Me.wave = 0; out.leaving = R.hail([]); out.leavingHold = !!e.hold; e.st = 'touring';
+    // #216：去镜湖钓鱼的露营者（#200）走的就是这条公路的路肩，正好在靠边的落点前面时车只挪 0.8 m 就停（Routines.blocks，游戏里这样是对的：不往人身上靠）。
+    // 这一步验的是「路肩空着时靠边 2～7 m」，招手到停稳这几秒先让露营者回到各自车边（Routines.off），之后照常；walkers 留着，再失败时看得出路肩上有谁
+    out.walkers = G.Guests.list.filter(o => o.st === 'parked' && o.rt && o.hx != null && Math.hypot(o.hx - e.x, o.hz - e.z) < 15).map(o => o.p.id + ':' + (o.rt.what || '') + '@' + o.hx.toFixed(1) + ',' + o.hz.toFixed(1));
+    G.Routines.off = true;
     const before = [e.x, e.z]; Me.wave = 0; Me.doWave();
     out.hailed = !!e.hold; out.greets = G.S.stats.greets - out.greets0;
-    out.pullT = T.tick(8, () => e.hold && e.hold.ph === 'wait'); T.tick(0.3);
+    out.pullT = T.tick(8, () => { if (e.pedBlk) out.pedBlk = 1; if (e.meBlk) out.meBlk = 1; return e.hold && e.hold.ph === 'wait'; }); T.tick(0.3);
+    G.Routines.off = false;
     Object.assign(out, { ph: e.hold && e.hold.ph, v: e.v, moved: Math.hypot(e.x - before[0], e.z - before[1]), wet: W.surface(e.x, e.z).type === 'water' });
     const far = []; R.walkPrompts(far, []); out.farPrompt = far.length;
     p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; Me.y = Me.groundY(Me.x, Me.z); Me.yaw = Math.atan2(e.x - Me.x, e.z - Me.z);
@@ -1106,7 +1111,10 @@ await step('拼车 b-3：逛 30 秒后问回程，车还停在旁边就上车；
     out.homeT = T.tick(60, () => !R.b); Object.assign(out, { rb: !!e.rb, cool: R.cool, st: e.st });
     // 婉拒：举手时把车开出营地，露营者自己回去，不付钱
     R.cool = 0; const g2 = G.S.gold; const e3 = G.Guests.list.find(x => x.p.id === 'g3' && x.st === 'parked') || e; e3.asked = false;
-    out.ask3 = !!R.ask(e3, 'town'); T.tick(4); T.drive(0, -60); T.tick(60, () => !R.b); out.declEnd = !R.b && !e3.rb; out.declGold = G.S.gold - g2;
+    // #216：开口问的那一刻人正从停着的车旁边走过（#200 起露营者会在路肩上走动，以前是随机碰上）——现在固定摆在车旁 3.5 m、朝路边举手处走；
+    // 没走到路边举手之前，车停在旁边不算答应（以前 1 秒就上车了，这一段就成了「载着人开走」，R.b 一直不结束）
+    { const cp = G.Guests.charPos(e3), sx = e3.p.side * 3.8, dx = sx - C.x, dz = cp[1] - C.z, dd = Math.hypot(dx, dz) || 1; e3.cx = C.x + dx / dd * 3.5; e3.cz = C.z + dz / dd * 3.5; }
+    out.ask3 = !!R.ask(e3, 'town'); T.tick(4); out.ph3 = R.b && R.b.ph; T.drive(0, -60); T.tick(60, () => !R.b); out.declEnd = !R.b && !e3.rb; out.declGold = G.S.gold - g2;
     // 载着人被传送（回家位）：不算到达，不付费
     R.cool = 0; Vanilo.goto('home'); out.ask4 = !!R.ask(e, 'lake'); C.place(-1.4, e.p.z - 4, 0); T.tick(30, () => R.b && R.b.ph === 'in'); out.in4 = R.b && R.b.ph; const g3 = G.S.gold;
     T.drive(0, -70); G.goHome(); T.tick(2); out.tele = { b: !!R.b, gold: G.S.gold - g3 };
@@ -1117,6 +1125,7 @@ await step('拼车 b-3：逛 30 秒后问回程，车还停在旁边就上车；
   expect(r.fare2 === r.want && r.fare2 >= 8 && r.fare2 <= 30 && r.total === r.fare1 + r.fare2 && r.ph === 'home', '回程车费不对 ' + JSON.stringify(r));
   expect(r.notes.length === 2 && r.notes[1] === `把 ${r.name} 从镜湖捎回了营地，收了 ${r.fare2} 金车费。`, '回程路书不对 ' + JSON.stringify(r.notes));
   expect(r.homeT < 60 && !r.rb && r.cool > 100 && r.st === 'parked', '结束后没收尾 ' + JSON.stringify(r));
+  expect(r.ask3 && r.ph3 === 'ask', '人还没走到路边举手，车停在旁边就算答应了（#216）' + JSON.stringify(r));
   expect(r.ask3 && r.declEnd && r.declGold === 0, '婉拒不该付钱 ' + JSON.stringify(r));
   expect(r.ask4 && r.in4 === 'in' && !r.tele.b && r.tele.gold === 0, '传送不该算到达 ' + JSON.stringify(r));
 });
