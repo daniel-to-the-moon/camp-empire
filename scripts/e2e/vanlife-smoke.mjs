@@ -2182,6 +2182,67 @@ await step('小动物动作（#162，用户 2026-12-12）：狗追树枝、猫�
   steps.push('  #162 截图时：狗 ' + JSON.stringify(dg) + '；猫 ' + JSON.stringify(ct));
   expect(dg.v > 5 && ct.v > 4.5, '截图时狗 / 猫没跑起来 ' + JSON.stringify({ dg, ct }));
 });
+await step('宠物音效（#242）：拦截 G.A.pet——喇叭在猫附近响，「嘶」一次，6 秒内再按不重复、过了 6 秒才有第二次；车身 20 m 外、静音、页面在后台都不出声；车开向狗，起跑的那一帧先「汪汪」；放下树枝呼一口气，跑动时有爪子声；松鼠受惊「吱吱」；猫隔一阵「喵」，夜里间隔加倍、音量更低；八种声音的合成代码各跑一遍不抛错', async () => {
+  const r = await ev(() => {
+    const T = window.__pet, P = G.Pets, C = G.Car, Me = G.Me, A = G.A, keep = { x: C.x, z: C.z, yaw: C.yaw, v: C.v, mute: G.S.mute, pet: A.pet }, log = [], o = { fn: typeof A.pet };
+    A.pet = (name, gain, id) => { const a = P.A[id]; log.push({ name, gain, id, st: a && a.st }); return true; };
+    const n = (name) => log.filter(l => l.name === name).length, last = (name) => log.filter(l => l.name === name).pop() || {};
+    const run = (sec) => { for (let t = 0; t < sec; t += 1 / 60) P.tick(1 / 60); };
+    // 你的车停在 (0, cz)，猫趴在 (4.2, 0)，按一声喇叭
+    const hornCat = (cz) => { Me.mode = 'drive'; const c = P.place('cat', 4.2, 0, 'lie'); c.meowN = 999; C.x = 0; C.z = cz; C.yaw = 0; C.v = 0; P.horn(C.x, C.z); return c; };
+    try {
+      A.setMute(false);
+      // 喇叭 → 嘶；冷却
+      T.clear(10); let c = hornCat(-12); o.hiss = { n1: n('hiss'), st: c.st, gain: last('hiss').gain };
+      run(2); c = hornCat(-12); o.hiss.n2 = n('hiss'); o.hiss.st2 = c.st;        // 2 秒后再按：猫照跑，不再嘶
+      run(4.5); hornCat(-12); o.hiss.n3 = n('hiss');                             // 离第一次 6.5 秒：可以再嘶
+      // 车身离猫 21 m 多（车中心 24.4 m，还在喇叭 25 m 的惊吓范围里）：跑，但听不见
+      T.clear(10); let h0 = n('hiss'); c = hornCat(-24); o.far = { n: n('hiss') - h0, st: c.st };
+      // 静音
+      T.clear(10); A.setMute(true); h0 = n('hiss'); c = hornCat(-12); o.mute = { n: n('hiss') - h0, st: c.st }; A.setMute(false);
+      // 页面在后台
+      T.clear(10); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); h0 = n('hiss'); c = hornCat(-12); o.hidden = { n: n('hiss') - h0, st: c.st, was: document.hidden }; delete document.hidden; o.hidden.back = document.hidden;
+      // 车以 20 m/s 开向狗，你站在狗旁边 5.6 m：起跑的那一帧先叫（叫的时候状态还不是 flee），一趟只叫一次
+      T.clear(10); T.me(-5, -8, 0); const d = P.place('dog', 0.6, -8); C.x = 0; C.z = -45; C.yaw = 0; C.v = 20; let barkAt = -1, fleeAt = -1; const b0 = n('bark');
+      for (let i = 0; i < 210; i++) { C.z += C.v / 60; P.tick(1 / 60); if (barkAt < 0 && n('bark') > b0) barkAt = i; if (fleeAt < 0 && d.st === 'flee') fleeAt = i; }
+      o.bark = { n: n('bark') - b0, st: last('bark').st, gain: last('bark').gain, barkAt, fleeAt }; C.v = 0; C.x = keep.x; C.z = keep.z; C.yaw = keep.yaw;
+      // 扔树枝：放下时呼一口气；跑的时候有爪子声，不密
+      T.clear(10); const g = P.place('dog', -3.8, 4, 'sniff'); T.me(-5.4, 4.5, 0.15); const p = T.prompt('dog'), u0 = n('huff'), p0 = n('paw'); let ft = 0;
+      if (p) { p.fn(); for (; ft < 25 && g.st === 'fetch'; ft += 0.05) T.step(0.05); }
+      o.fetch = { p: !!p, huff: n('huff') - u0, gain: last('huff').gain, paw: n('paw') - p0, t: +ft.toFixed(1), st: g.st };
+      // 松鼠：你走到 3 m 多
+      T.clear(10); const sq = P.sq(), g0 = sq.ground[0], s = P.place('squirrel', g0[0], g0[1], 'nibble'), k0 = n('chitter'); T.me(s.x + 3, s.z - 2.5); T.step(0.2);
+      o.sq = { n: n('chitter') - k0, st: s.st }; T.step(1.5); o.sq.n2 = n('chitter') - k0;
+      // 猫：趴着，你站在 8 m 外；到点「喵」一声，6 秒内到点也不再叫；夜里（火塘边）下一次的间隔加倍、音量更低
+      T.clear(10); c = P.place('cat', 14.5, 3.6, 'lie'); c.dur = 999; T.me(14.5, 11.6, 0); let m0 = n('meow'); c.meowN = 0.1; run(0.3);
+      o.meow = { n1: n('meow') - m0, next: +c.meowN.toFixed(1), gain: last('meow').gain, st: c.st }; c.meowN = 0.1; run(0.3); o.meow.n2 = n('meow') - m0;
+      T.clear(22); c = P.place('cat', 2.6, 28.4, 'lie'); c.dur = 999; Me.mode = 'walk'; Me.x = 2.6; Me.z = 36.4; m0 = n('meow'); c.meowN = 0.1; run(0.3);
+      o.night = { is: G.isNight(), n: n('meow') - m0, next: +c.meowN.toFixed(1), gain: last('meow').gain, st: c.st };
+      // 合成代码各跑一遍（不经过静音 / 解锁判断，写错了会在这里抛出来）；真的 G.A.pet 在静音时不播
+      A.pet = keep.pet; A.init(); o.ctx = A.ctx ? A.ctx.state : 'none'; o.synth = [];
+      if (A.ctx) for (const k of ['bark', 'woof', 'huff', 'paw', 'hiss', 'meow', 'mew', 'chitter']) { try { o.synth.push(A.petSynth(k, 0.5) === true ? 'ok' : k + ' 没有这个声音'); } catch (e) { o.synth.push(k + '：' + e.message); } }
+      A.setMute(true); A.petT = {}; o.realMuted = A.pet('meow', 0.5); A.setMute(false);
+    } finally { A.pet = keep.pet; A.setMute(keep.mute); delete document.hidden; C.x = keep.x; C.z = keep.z; C.yaw = keep.yaw; C.v = 0; Me.mode = 'walk'; window.__npc.clear(); }
+    return o;
+  });
+  steps.push('  #242 宠物音效：' + JSON.stringify(r));
+  expect(r.fn === 'function', '没有 G.A.pet');
+  expect(r.hiss.n1 === 1 && r.hiss.st === 'flee' && r.hiss.gain > 0.2 && r.hiss.gain <= 1, '喇叭在猫附近响，没有「嘶」一次 ' + JSON.stringify(r.hiss));
+  expect(r.hiss.n2 === 1 && r.hiss.st2 === 'flee', '6 秒内第二次按喇叭又嘶了一次（冷却没生效），或猫没跑 ' + JSON.stringify(r.hiss));
+  expect(r.hiss.n3 === 2, '过了 6 秒再按喇叭没有嘶 ' + JSON.stringify(r.hiss));
+  expect(r.far.n === 0 && r.far.st === 'flee', '20 m 外还有声音，或猫没跑 ' + JSON.stringify(r.far));
+  expect(r.mute.n === 0 && r.mute.st === 'flee', '静音时还有宠物声音，或猫没跑 ' + JSON.stringify(r.mute));
+  expect(r.hidden.was === true && r.hidden.n === 0 && r.hidden.back === false, '页面在后台时还有宠物声音 ' + JSON.stringify(r.hidden));
+  expect(r.bark.n === 1 && r.bark.st !== 'flee' && r.bark.fleeAt >= 0 && r.bark.barkAt >= 0 && r.bark.barkAt <= r.bark.fleeAt && r.bark.gain > 0.2, '车开向狗：没有在起跑前叫一次 ' + JSON.stringify(r.bark));
+  expect(r.fetch.p && r.fetch.huff === 1 && r.fetch.gain > 0.5 && r.fetch.st !== 'fetch', '狗放下树枝时没有呼一口气 ' + JSON.stringify(r.fetch));
+  expect(r.fetch.paw > 0 && r.fetch.paw <= r.fetch.t * 10, '狗跑动时没有爪子声，或太密（每秒超过 10 下）' + JSON.stringify(r.fetch));
+  expect(r.sq.n === 1 && r.sq.n2 === 1, '松鼠受惊上树没有「吱吱」一次 ' + JSON.stringify(r.sq));
+  expect(r.meow.n1 === 1 && r.meow.n2 === 1 && r.meow.next >= 24 && r.meow.next <= 61, '猫到点没有「喵」，或 6 秒内又叫了，或下一次的间隔不在 25～60 秒 ' + JSON.stringify(r.meow));
+  expect(r.night.is && r.night.n === 1 && r.night.next >= 49 && r.night.gain < r.meow.gain * 0.7, '夜里「喵」的间隔没有加倍，或音量没有降 ' + JSON.stringify({ day: r.meow, night: r.night }));
+  if (r.ctx === 'none') steps.push('  （CI 浏览器没有 AudioContext，#242 合成代码没有跑到）');
+  else expect(r.synth.length === 8 && r.synth.every(x => x === 'ok'), '合成代码抛错 ' + JSON.stringify({ ctx: r.ctx, synth: r.synth }));
+  expect(r.realMuted === false, '静音时 G.A.pet 还返回 true');
+});
 await step('小动物（#162）：截图——营地猫在水电桩边晒太阳（电脑 / 手机竖屏）；每帧开销对照', async () => {
   const setup = (mobile) => ev(([mobile, lp]) => { const T = window.__pet, P = G.Pets; T.clear(10); const c = P.place('cat', 14.5, 3.6, 'lie'); c.dur = 999; c.yaw = -2.2; T.me(15.0, 1.2); T.eye(c.x, c.z, lp); }, [mobile, LOOK_DOWN]);
   await setup(false); await page.waitForTimeout(500); await shot('86-pet-cat-hook');

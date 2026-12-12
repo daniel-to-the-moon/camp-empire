@@ -20,16 +20,100 @@
       } catch (e) { this.ctx = null; }
     },
     setMute(m) { G.S.mute = m; if (this.master) this.master.gain.value = m ? 0 : 0.8; },
-    tone(freq, dur, type, vol, when, slide) {
+    tone(freq, dur, type, vol, when, slide, out) {
       const c = this.ctx; if (!c) return; const t = c.currentTime + (when || 0), o = c.createOscillator(), g = c.createGain();
       o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+      o.connect(g); g.connect(out || this.master); o.start(t); o.stop(t + dur + 0.05);
     },
     noise(dur, freq, vol) {
       const c = this.ctx; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
       s.buffer = this.noiseBuf; f.type = 'lowpass'; f.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+    },
+    /* —— 宠物声音（#242）：还是现场合成，没有音频文件。数值都是提案值，CI 里听不到，要在真机上试听 ——
+       hush：一段滤波噪声（白噪声；brown 用行驶噪声那段偏低频的）。voice：嗓音，两只略失谐的振荡器（可加一只低八度的）过几个并联的共振峰带通，
+       音高走折线、共振峰可以滑（像嘴在张合），比单只振荡器加滑音少一点玩具味。pet(name, gain)：gain 是 animals.js 按距离 / 夜里算好的 0～1。 */
+    white() { const c = this.ctx; if (!this.whiteBuf) { const len = c.sampleRate, b = this.whiteBuf = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; } return this.whiteBuf; },
+    // 包络：att 秒起音，保持（剩余时长 × hold），再收到底
+    env(g, t, vol, att, dur, hold) { g.setValueAtTime(0.0001, t); g.exponentialRampToValueAtTime(vol, t + att); g.setValueAtTime(vol, t + att + Math.max(0, dur - att) * (hold || 0)); g.exponentialRampToValueAtTime(0.0001, t + dur); },
+    hush(o) {
+      const c = this.ctx, t = c.currentTime + (o.when || 0), s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = o.brown ? this.noiseBuf : this.white(); s.loop = true; f.type = o.type || 'bandpass'; f.Q.value = o.q || 0.8;
+      f.frequency.setValueAtTime(o.f, t); if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t + o.dur);
+      this.env(g.gain, t, o.vol, o.att || 0.004, o.dur, o.hold);
+      s.connect(f); f.connect(g); g.connect(o.out); s.start(t, Math.random() * 0.9); s.stop(t + o.dur + 0.05);
+    },
+    // p：音高折线 [[位置 0～1, Hz], …]；F：共振峰 [[Hz 或 [起, 中, 止], Q, 增益], …]，mid 是「中」落在时长的哪里；vib：[颤音 Hz, 深度 Hz]（后半段才出来）；sub：低八度方波的量（狗叫的粗嗓）
+    voice(o) {
+      const c = this.ctx, t = c.currentTime + (o.when || 0), d = o.dur, out = c.createGain(), src = [];
+      this.env(out.gain, t, o.vol, o.att || 0.012, d, o.hold == null ? 0.35 : o.hold); out.connect(o.out);
+      const osc = (type, mul, cents, vol) => {
+        const x = c.createOscillator(), g = c.createGain(); x.type = type; x.detune.value = cents; g.gain.value = vol;
+        x.frequency.setValueAtTime(o.p[0][1] * mul, t); for (let i = 1; i < o.p.length; i++) x.frequency.exponentialRampToValueAtTime(o.p[i][1] * mul, t + o.p[i][0] * d);
+        x.connect(g); x.start(t); x.stop(t + d + 0.05); src.push(g); return x;
+      };
+      const a = osc(o.type || 'sawtooth', 1, 0, 0.6), b = osc(o.type || 'sawtooth', 1, o.cents == null ? 9 : o.cents, 0.4); if (o.sub) osc('square', 0.5, -5, o.sub);
+      if (o.vib) { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = o.vib[0]; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(o.vib[1], t + d * 0.6); l.connect(lg); lg.connect(a.frequency); lg.connect(b.frequency); l.start(t); l.stop(t + d + 0.05); }
+      for (const F of o.F) {
+        const f = c.createBiquadFilter(), g = c.createGain(), fr = F[0]; f.type = 'bandpass'; f.Q.value = F[1]; g.gain.value = F[2];
+        if (fr.length) { f.frequency.setValueAtTime(fr[0], t); f.frequency.exponentialRampToValueAtTime(fr[1], t + d * (o.mid || 0.35)); f.frequency.exponentialRampToValueAtTime(fr[2], t + d); } else f.frequency.value = fr;
+        for (const s of src) s.connect(f); f.connect(g); g.connect(out);
+      }
+    },
+    // 返回 true = 真的排了声音。没解锁、静音、页面在后台、太轻都不播；同一种声音按真实时间再限一次流（冒烟快进几百秒时不会一下子排几千个节点）
+    pet(name, gain) {
+      const c = this.ctx; if (!c || c.state !== 'running' || G.S.mute || document.hidden || !(gain > 0.004)) return false;
+      const now = c.currentTime, T = this.petT || (this.petT = {}); if (now - (T[name] == null ? -9 : T[name]) < (name === 'paw' ? 0.06 : 0.25)) return false; T[name] = now;
+      try { return this.petSynth(name, Math.min(1, gain)); } catch (e) { return false; }
+    },
+    // 只管合成，不看静音 / 解锁（冒烟直接调它，写错了会抛出来）。v：0～1
+    petSynth(name, v) {
+      const c = this.ctx;
+      if (!this.pbus) { this.pbus = c.createGain(); this.pbus.connect(this.master); }   // 宠物声音单独一条总线：以后要做「宠物声音」开关只用调它（#242 第 3 问，这次不做）
+      const out = this.pbus, r = () => 1 + (Math.random() * 2 - 1) * 0.08, k = r(), dk = r();   // 每次音高、时长各 ±8%
+      switch (name) {
+        case 'bark': case 'woof': {   // 汪汪：音高先顶一下再掉（330→400→250 Hz），嘴张开再合上（第一共振峰 480→820→520），加低八度粗嗓和一口气声；woof 是打招呼的一声，轻一点、高一点
+          const two = name === 'bark', n = two ? 2 : 1, kk = two ? k : k * 1.1, vv = v * (two ? 0.2 : 0.11);
+          for (let i = 0; i < n; i++) {
+            const w = i * (0.12 * dk + 0.18), m = kk * (i ? 0.93 : 1), d = 0.12 * dk * (i ? 1.1 : 1), a = vv * (i ? 0.85 : 1);
+            this.voice({ out, when: w, dur: d, vol: a, att: 0.008, hold: 0.25, sub: 0.35, mid: 0.3, p: [[0, 330 * m], [0.18, 400 * m], [1, 250 * m]], F: [[[480, 820, 520], 3.5, 1], [[1100, 1500, 1000], 5, 0.55], [2500, 6, 0.22]] });
+            this.hush({ out, when: w, dur: d * 0.9, f: 1700, f1: 900, q: 0.7, vol: a * 0.3, att: 0.005 });
+          }
+          break;
+        }
+        case 'huff': {   // 放下树枝：鼻子里呼一口气，带一点上扬的哼声（500→700 Hz）；然后尾巴拍地三下
+          this.hush({ out, dur: 0.17 * dk, f: 1100 * k, f1: 600 * k, q: 0.9, vol: v * 0.1, att: 0.03 });
+          this.voice({ out, dur: 0.2 * dk, vol: v * 0.045, att: 0.04, hold: 0.3, type: 'triangle', p: [[0, 500 * k], [1, 700 * k]], F: [[900, 2, 1], [1900, 3, 0.4]] });
+          for (let i = 0; i < 3; i++) { const w = 0.3 + i * 0.15 * dk; this.hush({ out, brown: 1, type: 'lowpass', when: w, dur: 0.07, f: 260, q: 0.7, vol: v * 0.2 * (1 - i * 0.15) }); this.tone(88 * k, 0.07, 'sine', v * 0.09, w, 55, out); }
+          break;
+        }
+        case 'paw': this.hush({ out, dur: 0.028, f: 2300 + Math.random() * 900, q: 1.1, vol: v * 0.03 }); break;   // 爪子点地：很轻
+        case 'hiss': {   // 嘶：先一下短促的「嗤」，再一段高频气声，快起慢收；排在喇叭两声之后
+          const w = 0.34, d = 0.38 * dk;
+          this.hush({ out, when: w, dur: 0.03, f: 2600 * k, q: 1.2, vol: v * 0.1 });
+          this.hush({ out, when: w + 0.015, dur: d, f: 5200 * k, f1: 3600 * k, q: 0.8, vol: v * 0.11, att: 0.025, hold: 0.3 });
+          this.hush({ out, when: w + 0.015, dur: d * 0.8, type: 'highpass', f: 7000, q: 0.5, vol: v * 0.035, att: 0.03, hold: 0.3 });
+          break;
+        }
+        case 'meow': {   // 喵：音高 520→760→430 Hz，共振峰走「咪—啊—呜」，后半段带一点颤
+          const d = 0.5 * dk;
+          this.voice({ out, dur: d, vol: v * 0.13, att: 0.06, hold: 0.45, vib: [5.5, 7], cents: 7, mid: 0.35, p: [[0, 520 * k], [0.32, 760 * k], [1, 430 * k]], F: [[[420, 1050, 520], 4, 1], [[2300, 1750, 950], 6, 0.5], [3300, 7, 0.15]] });
+          this.hush({ out, dur: d * 0.8, f: 2800, q: 0.6, vol: v * 0.006, att: 0.08 });
+          break;
+        }
+        case 'mew': this.voice({ out, dur: 0.2 * dk, vol: v * 0.12, att: 0.015, hold: 0.3, mid: 0.3, p: [[0, 680 * k], [0.3, 960 * k], [1, 600 * k]], F: [[[600, 1150, 700], 4, 1], [[2400, 1900, 1300], 6, 0.5]] }); break;   // 被吓一跳的短促一声
+        case 'chitter': {   // 松鼠报警：3～5 声很短的下滑「吱」（约 2.5→2.05 kHz，各 0.03 s，间隔不匀），再两下爪子刮树皮
+          const n = 3 + (Math.random() * 3 | 0); let w = 0;
+          for (let i = 0; i < n; i++) { const m = k * (0.95 + Math.random() * 0.1);
+            this.voice({ out, when: w, dur: 0.03 * dk, vol: v * 0.09 * (1 - i * 0.1), att: 0.003, hold: 0.3, type: 'square', cents: 14, p: [[0, 2500 * m], [1, 2050 * m]], F: [[2700, 2.5, 1], [5200, 4, 0.3]] });
+            w += 0.065 + Math.random() * 0.04; }
+          for (let i = 0; i < 2; i++) this.hush({ out, when: w + 0.05 + i * 0.11, dur: 0.06, f: 1700 + Math.random() * 600, q: 0.8, vol: v * 0.03, att: 0.01 });
+          break;
+        }
+        default: return false;
+      }
+      return true;
     },
     play(name) {
       if (!this.ctx) return;
