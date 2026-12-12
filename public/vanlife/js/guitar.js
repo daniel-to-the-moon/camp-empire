@@ -4,6 +4,8 @@
    声音全部用 WebAudio 现场合成（Karplus-Strong 拨弦），不用录音、不用曲谱；走 G.A.master，所以 M 静音同样生效。
    弹着的时候，附近空闲的露营者有机会走过来坐下听（最多 3 人，黄昏和夜里来得多）；停下后待一小会儿再各自回去。
    不给金币、不加经验、不改停车费；路书留一行。统计：vl_guitar_start、vl_guitar_listeners_<0|1|2|3plus>（只走 away.js 的 send）。
+   动作打磨（用户 2026-12-12「弹吉他左手把位要移动；眼睛偶尔要看左手把位」）：左手按和弦在琴颈上换把位（滑过去，不是瞬移）；
+   平时抬头看前面 / 听众，隔几秒低头往左看一眼把位再抬起来；上身跟着拍子轻轻晃。间隔用自己的随机序列（G.rng），不动 G.random。
    听众复用 acts.js 的画法（e.act 上挂一个 listen 对象：走路 / 坐下 / 回去），露营者被占用时不开走、不去观光（game.js 原有规则）。 */
 'use strict';
 (function () {
@@ -19,6 +21,19 @@
   ];
   const AUTO = [0, 3, 1, 2];   // 不按的时候自己走的和弦顺序：G → Em → C → D
   const STEP = 0.34;           // 分解和弦一拍的秒数（慢慢拨）
+
+  /* ---------- 动作（都是提案值） ---------- */
+  const GP = [0.02, 0.5, 0.33], GR = 0.22;      // 抱着时吉他在人物本地的位置、琴颈上翘的角度（画琴和算左手位置共用）
+  const FRET = [0.33, 0.27, 0.215, 0.3];        // G、C、D、Em 各自的把位：左手在琴颈上的位置（吉他本地 x，没放大前；琴颈从 0.19 到 0.55，琴枕在 0.55 那头）
+  const AN = {
+    slide0: 0.16, slideK: 0.9,                  // 换把位用时 = 0.16 s + 0.9 s × 距离（最远一次约 0.26 s，赶在下一个音之前到）
+    lift: 0.028, emb: 0.03, embP: 0.35,         // 滑的时候手离开指板一点；同一个和弦弹到一半有 35% 的机会挪一小格再回来
+    lookMin: 4, lookMax: 10, holdMin: 0.6, holdMax: 1.5, lookW: 11,   // 隔 4～10 秒看一眼把位，停 0.6～1.5 秒；转头用临界阻尼弹簧（约 0.35 秒转到位）
+    lookYaw: 0.6, lookYawK: 1.2, lookPitch: 0.48, lookSoon: 3,        // 看把位时头往左转、往下低的角度（手越靠琴头转得越多）；3 秒内本来就要看的话，换把位那一下提前看
+    sway: 0.028, twist: 0.03, nod: 0.03         // 上身左右晃、转、点头的幅度（弧度）
+  };
+  let ar = G.rng(15401);
+  const fretHand = (g, lift) => [GP[0] + GK * g * Math.cos(GR), GP[1] + GK * g * Math.sin(GR) + 0.042 + lift * 0.012, 0.36 + lift * AN.lift];
 
   /* ---------- 拨弦合成：Karplus-Strong，一个音生成一次缓存起来 ---------- */
   const Snd = {
@@ -94,7 +109,7 @@
     canStart() { const Me = G.Me; return G.playing && Me.mode === 'walk' && !Me.tr && !G.Act && !this.on; },
     start() {
       if (!this.canStart()) return false;
-      const Me = G.Me; Me.sit(seat()); this.on = true; this.t = 0; this.chord = 0; this.cur = 0; this.pressT = -99; this.arpT = 0.5; this.arpI = 0; this.autoN = 0; this.seen = []; this.rollT = 2.5; this.chatT = 9;
+      const Me = G.Me; Me.sit(seat()); this.on = true; this.t = 0; this.animStart(); this.chord = 0; this.cur = 0; this.pressT = -99; this.arpT = 0.5; this.arpI = 0; this.autoN = 0; this.seen = []; this.rollT = 2.5; this.chatT = 9;
       document.body.classList.add('guitar'); bar(); G.A.play('step'); send('vl_guitar_start');
       if (!this.sessions++) G.UI.toast(kb(tt('按 1–4 换和弦，不按就自己慢慢拨。弹着的时候，附近的露营者可能会过来听。E 起身。', 'Press 1–4 to strum a chord; leave it and it picks slowly by itself. Campers nearby may come over to listen. E to stand up.'), tt('点下面四个和弦，不点就自己慢慢拨。弹着的时候，附近的露营者可能会过来听。', 'Tap the four chords below; leave them and it picks slowly by itself. Campers nearby may come over to listen.')), 'story');
       G.UI.dirty = true; return true;
@@ -115,7 +130,7 @@
     // 1–4：只在抱着吉他时接管（平时 1–3 还是换视角）
     key(k) { if (!this.on || !/^[1-4]$/.test(k)) return false; this.strum(+k - 1); return true; },
     strum(i) {
-      const ch = CHORDS[i]; if (!ch) return; this.chord = this.cur = i; this.pressT = this.t; this.arpT = 1.6; this.arpI = 0; this.autoN = 0; this.strumK = 1;
+      const ch = CHORDS[i]; if (!ch) return; this.chord = this.cur = i; this.pressT = this.t; this.arpT = 1.6; this.arpI = 0; this.autoN = 0; this.strumK = 1; this.an.emb = 0;
       const f = this.down ? ch.f : ch.f.slice().reverse(), gap = this.down ? 0.016 : 0.012;
       f.forEach((x, j) => Snd.pluck(x, j * gap + rnd() * 0.004, (this.down ? 0.2 : 0.14) * (0.85 + rnd() * 0.3)));
       this.down = !this.down; flash(i);
@@ -127,7 +142,8 @@
       Snd.pluck(ch.f[idx], 0, idx === 0 ? 0.24 : 0.17 * (0.85 + rnd() * 0.3)); this.pickK = 1;
       this.arpI++;
       // 好一会儿没按：每两小节自己换下一个和弦
-      if (this.arpI % 12 === 0 && this.t - this.pressT > 6) { this.autoN++; this.cur = AUTO[(AUTO.indexOf(this.cur) + 1) % 4]; }
+      if (this.arpI % 12 === 0 && this.t - this.pressT > 6) { this.autoN++; this.cur = AUTO[(AUTO.indexOf(this.cur) + 1) % 4]; this.an.emb = 0; }
+      else if (this.arpI % 12 === 6) this.an.emb = ar() < AN.embP ? (ar() < 0.5 ? -1 : 1) * AN.emb : 0;   // 小节中间：有时挪一小格
       if (G.A.noteT < 1) G.A.noteT = 1;   // 弹琴时山谷里那几粒随机音符先停一停，不和吉他打架
     },
     chance() { const p = G.Env.part(G.S.clock); return p === 'dusk' || p === 'eve' || p === 'late' ? 0.5 : 0.16; },
@@ -188,15 +204,40 @@
     tick(dt) {
       const Me = G.Me;
       if (this.on && (Me.mode !== 'sit' || Me.sitAt !== seat() || !G.playing)) this.stop();
-      if (this.on) { this.t += dt; this.music(dt); this.recruit(dt); this.chat(dt);
+      if (this.on) { this.t += dt; this.music(dt); this.anim(dt); this.recruit(dt); this.chat(dt);
         // v0.11 打磨（#228）：火塘是凉的就提醒一句（每次打开页面只说一次）。不替你点：生火要用 3 捆柴，花不花由你定
         if (!this.coldSaid && this.t > 9 && !G.fireLit()) { this.coldSaid = true; G.UI.toast(tt('火塘还是凉的。想围着火弹，起身到火塘边生一堆火（3 捆柴）再回来。', 'The fire pit is cold. To play by a fire, stand up, light one at the pit (3 bundles) and come back.')); } }
       if (this.ls.length) this.listeners(dt);
     },
-    // 抱琴的手：左手按在琴颈上，右手在音孔上方，扫弦时上下一下，分解和弦时轻轻一勾
+    /* 动作状态：g 左手现在的把位（g0 → g1 滑动，sk 进度 0..1，sd 用时）；lk 看把位的程度 0..1（lv 速度，goal 目标，lT 离下一次看 / 抬头还有几秒）；n 看过几次 */
+    an: { g: FRET[0], g0: FRET[0], g1: FRET[0], sk: 1, sd: 0.2, emb: 0, lk: 0, lv: 0, goal: 0, lT: 6, n: 0, ph: 0 },
+    animStart() { ar = G.rng(15401 + this.sessions * 977); const g = FRET[0]; this.an = { g, g0: g, g1: g, sk: 1, sd: 0.2, emb: 0, lk: 0, lv: 0, goal: 0, lT: AN.lookMin + ar() * (AN.lookMax - AN.lookMin), n: 0, ph: ar() * tau }; },
+    // 现在就看一眼把位，停 sec 秒（冒烟截图用；也可以在控制台试）
+    glance(sec) { const A = this.an; A.goal = 1; A.lT = (sec || 1) + 0.3; A.n++; },
+    anim(dt) {
+      const A = this.an;
+      // 左手：当前和弦的把位（加上小节中间那一小格）。目标变了就从现在的位置滑过去，慢起慢停
+      const want = Math.max(0.2, Math.min(0.36, FRET[this.cur] + A.emb));
+      if (Math.abs(want - A.g1) > 1e-4) {
+        A.g0 = A.g; A.g1 = want; A.sk = 0; A.sd = AN.slide0 + AN.slideK * Math.abs(want - A.g);
+        if (!A.goal && A.lT < AN.lookSoon && Math.abs(want - A.g) > 0.04) A.lT = 0;   // 换把位时顺势看一眼（真人也是换的时候看）
+      }
+      if (A.sk < 1) { A.sk = Math.min(1, A.sk + dt / A.sd); const k = A.sk; A.g = A.g0 + (A.g1 - A.g0) * k * k * k * (k * (6 * k - 15) + 10); }
+      // 看把位：到点了转过去，停一会儿，再抬头；下一次隔 4～10 秒
+      A.lT -= dt;
+      if (A.lT <= 0) { if (A.goal) { A.goal = 0; A.lT = AN.lookMin + ar() * (AN.lookMax - AN.lookMin); } else { A.goal = 1; A.lT = 0.3 + AN.holdMin + ar() * (AN.holdMax - AN.holdMin); A.n++; } }
+      const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n, w = AN.lookW;
+      for (let i = 0; i < n; i++) { A.lv += (w * w * (A.goal - A.lk) - 2 * w * A.lv) * h; A.lk += A.lv * h; }
+    },
+    // 抱琴的手：左手按在琴颈上（跟着把位走），右手在音孔上方，扫弦时上下一下，分解和弦时轻轻一勾；头平时朝前，偶尔低头往左看把位；上身跟着拍子晃
     pose(t) {
-      if (!this.on) return null; const k = this.strumK, sw = Math.sin((1 - k) * Math.PI * 2) * 0.07 * k;
-      return { handL: [0.46, 0.64, 0.36], handR: [-0.06, 0.5 + sw - this.pickK * 0.015, 0.42 + this.pickK * 0.012], headPitch: 0.26 + Math.sin(t * 1.1) * 0.04, headYaw: 0.22, bob: Math.max(0, Math.sin(this.t * Math.PI / STEP / 2)) * 0.008 };
+      if (!this.on) return null; const A = this.an, k = this.strumK, sw = Math.sin((1 - k) * Math.PI * 2) * 0.07 * k;
+      const bp = this.t * Math.PI / STEP / 2, beat = Math.max(0, Math.sin(bp)), lk = Math.max(0, Math.min(1, A.lk)), lift = A.sk < 1 ? Math.sin(A.sk * Math.PI) : 0;
+      const hl = fretHand(A.g, lift); hl[1] += Math.sin(t * 5.3) * 0.003 * (1 - lift); hl[2] -= this.pickK * 0.004;   // 按着的时候手腕有一点点揉弦
+      const lean = Math.sin(bp / 2) * AN.sway, fy = Math.sin(t * 0.37 + A.ph) * 0.2 - 0.04, fp = 0.05 + beat * 0.05 + Math.sin(t * 1.1) * 0.03 - (this.t - this.pressT < 0.4 ? 0.05 : 0);
+      return { handL: hl, handR: [-0.06, 0.5 + sw - this.pickK * 0.015, 0.42 + this.pickK * 0.012],
+        headYaw: fy * (1 - lk) + (AN.lookYaw + (A.g - FRET[2]) * AN.lookYawK) * lk, headPitch: fp * (1 - lk) + (AN.lookPitch + beat * 0.02) * lk, headRoll: -lean * 0.6 - lk * 0.07,
+        lean, twist: Math.sin(bp / 2 + 0.9) * AN.twist, pitch: 0.04 + beat * AN.nod + k * 0.02, bob: beat * 0.008 };
     },
     draw(env) {
       const P = G.Me.mode === 'drive' ? G.Car : G.Me, f = F(); if (Math.hypot(P.x - f.x, P.z - f.z) > 80) return;
@@ -205,7 +246,7 @@
       // 木箱：一只旧苹果箱，侧面两道板缝
       G.R.draw(G.MD.unit, M.chain(M.trans(c.x, gy + 0.21, c.z), M.rotY(0.35), M.scale(0.62, 0.42, 0.44)), { tint: [0.66, 0.47, 0.3] });
       for (const y of [0.14, 0.28]) G.R.draw(G.MD.unit, M.chain(M.trans(c.x, gy + y, c.z), M.rotY(0.35), M.scale(0.64, 0.025, 0.46)), { tint: [0.42, 0.29, 0.18] });
-      if (this.on && G.Me.baseM && G.Me.mode === 'sit') drawGuitar(M.chain(G.Me.baseM, M.trans(0.02, 0.5, 0.33), M.rotZ(0.22)));
+      if (this.on && G.Me.baseM && G.Me.mode === 'sit') drawGuitar(M.chain(G.Me.baseM, M.trans(GP[0], GP[1], GP[2]), M.rotZ(GR)));
       else { const s = Math.sin(0.35), co = Math.cos(0.35); drawGuitar(M.chain(M.trans(c.x - s * 0.36, gy + 0.39, c.z - co * 0.36), M.rotY(Math.PI + 0.35), M.rotX(-0.22), M.rotZ(Math.PI / 2))); }
     }
   };
