@@ -1,6 +1,6 @@
 # 多人在线 M1：异步互访（服务端）
 
-出处：设计规格 #231（讨论 #229，`docs/GAME_PILLARS.md` 代客停靠首做）。本文件记服务端接口，供客户端 PR 对接。客户端（好友面板、好友车进场、收据页）在下一个 PR。
+出处：设计规格 #231（讨论 #229，`docs/GAME_PILLARS.md` 代客停靠首做）。本文件记服务端接口，供客户端 PR 对接。客户端（好友面板、好友车进场、收据页）在 `public/vanlife/js/mp.js`（#236），玩法说明见 `docs/PLAYTEST_VANLIFE.md`「好友」一节。
 
 ## 开关
 
@@ -59,3 +59,10 @@
 ## 测试
 
 `tests/mp-api.test.ts` 用 Node 自带的 `node:sqlite` 内存库跑真 SQL（`tests/helpers/d1.ts` 模拟 D1 的 `prepare / bind / first / all / run / batch`），覆盖 #231 第七节的自动验收：完整链路与双方收据同号、同号重复提交、抢同一好友位、删好友 / 拉黑 / 关允许、来客途中回来、不收统计 ID。两个浏览器上下文的端到端冒烟在客户端 PR 做。
+
+## 客户端（#236）
+
+- 只有带 `?mp=1` 或邀请链接打开过的人才去连接口；任何非 200（含静态托管回的非 JSON 网页）都当作「没有接口」，不显示入口。
+- 邀请链接：`/vanlife/?invite=<码>&c=<营地名编号>.<车型>.<车漆>`。`c` 只用于接受前显示对方名片（服务端没有按邀请码查名片的接口，名片全是程序编号）。
+- 本机键：`vanilo.pid`（玩家 ID）、`vanilo.mp`（密钥、恢复码、营地名编号、开关、收据游标与本机收据）、`vanilo.mpOpt`（带过 `?mp=1`）。不读、不写 `ce.analytics.*`。
+- 冒烟：`scripts/e2e/mp-smoke.mjs` 把 `/api/mp/*` 交给本文件所述的 `functions/_mp/core.js`，两个浏览器上下文走完整条链路。

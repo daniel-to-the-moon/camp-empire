@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id), M = G.M, clamp = G.clamp, rnd = Math.random;
   const inp = G.inp = { th: 0, st: 0, brake: false, run: false };
   const keys = {}, stick = { on: false, x: 0, y: 0, id: -1 };
-  let fHeld = false, fTimer = 0, hiddenSim = 0, last = 0, time = 0, saveT = 6, comeBackSum = null, fpsEma = 16, frames = 0, woodCool = 0, showT = 0;
+  let fHeld = false, fTimer = 0, hiddenSim = 0, last = 0, time = 0, saveT = 6, comeBackSum = null, fpsEma = 16, frames = 0, woodCool = 0, showT = 0, showSide = 0;
   let PIER_SEAT = null, fireAcc = 0;
   G.playing = false; G.snapReq = null;
 
@@ -22,6 +22,7 @@
     G.env = G.Env.compute(S.clock);
     G.UI.init(); G.Dash.init(); bindInput(cv);
     document.body.classList.add('pre'); G.UI.openStart(had); urlHooks();
+    if (G.MP) G.MP.boot();   // #236 好友（多人在线 M1）：只有带 ?mp=1 / 邀请链接打开过的人才连接口；接口不可用时什么都不显示
     requestAnimationFrame(loop);
   }
   G.begin = function () {
@@ -120,7 +121,8 @@
       if (UI.wheel && !UI.modal && (k === 'Tab' || k === 'Enter' || k === ' ')) { e.preventDefault(); UI.wheelKey(k, e.shiftKey); return; }
       if (UI.wheel) { const n = +k; if (n >= 1 && n <= G.EMOTES.length) G.Me.emote(G.EMOTES[n - 1].k); UI.closeWheel(); if (n >= 1 || k === 'Escape' || k === 'f') return; }
       if (keys.f && /^[1-9]$/.test(k) && +k <= G.EMOTES.length && !UI.modal && G.playing && G.Me.mode !== 'drive') { fHeld = false; clearTimeout(fTimer); G.Me.emote(G.EMOTES[+k - 1].k); UI.closeWheel(); return; }   // F+数字：直接做表情，松开 F 不再招手
-      if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start') G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
+      // #213：出发页焦点在页签、色块、滑杆上时，回车是按那个按钮，不是出发
+      if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start' && !(document.activeElement && document.activeElement.closest('#sheet') && document.activeElement.closest('button:not(#goStart),input'))) G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
       if (G.Guitar && G.Guitar.key(k)) return;   // #154：抱着吉他时 1–4 是和弦，不换视角
@@ -238,7 +240,7 @@
       G.Gar.prompts(list, cand); G.Ride.walkPrompts(cand, list);
       if (dv > 14) list.push({ k: 'K', t: tt('钥匙找车', 'Find van'), fn: () => C.fob() });
       cand.sort((a, b) => a[0] - b[0]); if (cand.length) list.unshift(cand[0][1]);
-      let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;
+      let near = false; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && !e.friend && Math.hypot(e.cx - Me.x, e.cz - Me.z) < 16) near = true;   // #236：好友车主托管中，不提示招手
       const hl = G.Ride.hailTarget();
       if (hl && (hl.st === 'touring' || hl.st === 'returning')) list.push({ k: 'F', t: tt('招手搭车', 'Wave for a ride'), s: tt('搭车', 'Ride'), fn: () => Me.doWave() });
       else if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), tf: 1, fn: () => Me.doWave() });   // tf：和触屏常驻的「招手」键是同一件事，手机上不再多摆一个（#228）
@@ -336,9 +338,14 @@
     if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）
     else if (!G.playing) {
       // 开场展示：绕着车的前侧方
-      showT += dt; const a = C.yaw + 0.9 + Math.sin(showT * 0.25) * 0.5, r = 12, px = C.x + Math.sin(a) * r, pz = C.z + Math.cos(a) * r;
-      const wide = innerWidth > 760, rx = Math.cos(a), rz = -Math.sin(a), sh = wide ? -3.2 : 0;
-      cam = { pos: [px, Math.max(C.rootY, G.W.h(px, pz)) + 4.2, pz], target: [C.x + rx * sh, C.rootY + 1.3, C.z + rz * sh], fov: 0.8, near: 0.3, focus: [C.x, C.rootY, C.z], shadowExt: 46 };
+      // #213：出发页切到「尺寸」时，机位顺着同一条圆弧转到正侧面（车头朝右，和纸上的侧视图一致），不切镜头；减少动态效果时直接到位
+      const want = G.UI.startSide && G.UI.startSide() ? 1 : 0, still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      showSide = still ? want : showSide + (want - showSide) * (1 - Math.exp(-dt * 6));
+      // 手机竖屏（#213）：面板是下面的抽屉，车放在上半屏——机位退远一点、朝车下方看，整辆车落在画面上部
+      const wide = innerWidth > 760, tall = !wide && innerHeight > innerWidth * 1.2;
+      showT += dt * (1 - showSide); const a0 = C.yaw + 0.9 + Math.sin(showT * 0.25) * 0.5, a = a0 + G.angDiff(a0, C.yaw - Math.PI / 2) * showSide, r = tall ? 19 : 12, px = C.x + Math.sin(a) * r, pz = C.z + Math.cos(a) * r;
+      const rx = Math.cos(a), rz = -Math.sin(a), sh = wide ? -3.2 : 0;
+      cam = { pos: [px, Math.max(C.rootY, G.W.h(px, pz)) + 4.2 - 2 * showSide, pz], target: [C.x + rx * sh, C.rootY + 1.3 - 0.2 * showSide - (tall ? 3.6 : 0), C.z + rz * sh], fov: 0.8, near: 0.3, focus: [C.x, C.rootY, C.z], shadowExt: 46 };
     }
     G.R.flush(cam, env, G.P, time);
     if (G.snapReq) { const cb = G.snapReq; G.snapReq = null; try { cb(G.R.canvas); } catch (e) { console.error(e); } }
