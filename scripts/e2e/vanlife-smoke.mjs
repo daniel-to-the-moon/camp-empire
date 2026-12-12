@@ -1583,7 +1583,7 @@ const sitFrame = () => { const C = G.Car, b = C.rs.bodyM, cam = G.Cam, cv = G.R.
   const door = [[-0.86, 0.56], [-0.86, 2.22], [0.27, 0.56], [0.27, 2.22]].map(q => P(-1.05, q[1], q[0])), T = G.VAN.SIT.table, table = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; table.push(P(T.x + Math.cos(a) * T.r, T.y, T.z + Math.sin(a) * T.r)); }
   const S0 = G.VAN.SIT.seat, head = []; for (const a of [-1, 1]) for (const c of [-1, 1]) for (const e of [-1, 1]) head.push(P(S0.x + a * 0.28, 1.62 + c * 0.25, S0.z + e * 0.26));
   const on = (L) => L.every(q => q[2] > 0 && q[0] >= 0 && q[0] <= 1 && q[1] >= 0 && q[1] <= 1), hb = box(head);
-  return { door: box(door), doorOn: on(door), table: box(table), tableOn: on(table), head: hb, headH: +(hb[3] - hb[2]).toFixed(3), headA: +((hb[1] - hb[0]) * (hb[3] - hb[2])).toFixed(3), asp: +asp.toFixed(2), fov: +cam.fov.toFixed(2) }; };
+  return { door: box(door), doorOn: on(door), table: box(table), tableOn: on(table), head: hb, headOn: on(head), headH: +(hb[3] - hb[2]).toFixed(3), headA: +((hb[1] - hb[0]) * (hb[3] - hb[2])).toFixed(3), asp: +asp.toFixed(2), fov: +cam.fov.toFixed(2) }; };
 const sitToasts = () => ev(() => (window.__sitT || []).join('|'));
 await ev(() => { window.__sitT = []; const t0 = G.UI.toast; G.UI.__t0 = t0; G.UI.toast = function (t) { window.__sitT.push(t); return t0.apply(this, arguments); }; });
 const toDoor = () => ev(() => { const C = G.Car, Me = G.Me, c = Math.cos(C.yaw), s = Math.sin(C.yaw); G.UI.close(); Me.mode = 'walk'; Me.sitAt = null; Me.tr = null; Me.x = C.x - 1.45 * c - 0.2 * s; Me.z = C.z + 1.45 * s - 0.2 * c; });
@@ -1602,10 +1602,16 @@ await step('生活区 2（#219）：坐下：只转副驾、桌子放在过道�
   const r = await ev(() => { const C = G.Car, p = G.Cam.pos, c = Math.cos(C.yaw), s = Math.sin(C.yaw), dx = p[0] - C.x, dz = p[2] - C.z, lx = c * dx - s * dz, lz = s * dx + c * dz, bar = document.getElementById('sitbar');
     const vis = [...bar.querySelectorAll('button')].filter(b => b.offsetParent !== null).map(b => b.textContent);
     return { modal: G.UI.modal, on: G.Sit.on, inside: G.Cam.inside, vis, sent: G.Away.sent.slice(), prompts: G.UI.prompts.length, rsSit: C.rs && C.rs.sit, cam: [+lx.toFixed(2), +(p[1] - C.rootY).toFixed(2), +lz.toFixed(2)], clock: G.S.clock, me: G.Me.mode }; });
+  // #228 方案 A：坐稳以后，拉到底的中门门板不画（门洞照常是空的）
+  await page.waitForFunction(() => G.Car.slide === 1 && G.Car.rs && G.Car.rs.slideHid === true, null, { timeout: 5000 }).catch(() => {});
+  const dh = await ev(() => ({ slide: G.Car.slide, hid: G.Car.rs.slideHid, noDoor: G.Car.rs.sit && G.Car.rs.sit.noDoor }));
+  expect(dh.slide === 1 && dh.hid === true && dh.noDoor === true, '坐着时拉开的中门门板还在画 ' + JSON.stringify(dh));
   await page.waitForFunction(() => Math.abs(G.Cam.fov - G.VAN.SIT.cam.fov) < 0.005, null, { timeout: 20000 }).catch(() => {});   // 视角宽度是阻尼过去的，等它到位
   await shot('80-sit-pc');
   const fr = await ev((f) => eval(f)(), '(' + sitFrame + ')');
   expect(fr.doorOn && fr.tableOn && fr.headH <= 0.22 && fr.headA <= 0.045, '电脑坐姿取景：门洞或小桌出画、头太大 ' + JSON.stringify(fr));
+  // #228：门洞占画面宽约 1/3（按 models.js 验算是 0.33，原来 0.21），头整个在画面里、在门洞左边不挡门
+  expect(fr.door[1] - fr.door[0] >= 0.3 && fr.headOn && fr.head[1] < fr.door[0], '电脑坐姿取景：门洞不到画面宽的 30%，或头出画 / 挡门 ' + JSON.stringify(fr));
   // 坐着时不弹开车提示（设计评审）：直接调一次开场那句，屏上不该出现
   const hint = await ev(() => { G.UI.toast('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。'); G.UI.toast('往上推左下角的摇杆出发。'); return [...document.querySelectorAll('#plist .toast')].filter(x => /出发/.test(x.textContent)).length; });
   expect(hint === 0, '坐着时还弹了开车提示 ' + hint);
@@ -1639,9 +1645,13 @@ await step('生活区 3（#219）：泡杯茶：清水 −1 L、灰水 +1 L、�
 });
 await step('生活区 4（#219）：关上中门车里亮暖灯，再拉开；下雨（假装）开着门坐只说一句「雨飘进来了」、不扣东西；画册在车厢画面上打开，合上还坐着', async () => {
   await page.click('#sitbar [data-s="door"]'); await page.waitForFunction(() => G.Car.slide < 0.05, null, { timeout: 10000 }).catch(() => {}); await page.waitForTimeout(300);
-  const shut = await ev(() => ({ tgt: G.Car.slideTgt, slide: G.Car.slide, warm: G.Sit.warm(), dome: G.Car.rs.lights.dome, inside: G.Cam.inside, on: G.Sit.on, cap: document.querySelector('#sitbar .sitcap').textContent }));
+  const shut = await ev(() => ({ tgt: G.Car.slideTgt, slide: G.Car.slide, warm: G.Sit.warm(), dome: G.Car.rs.lights.dome, inside: G.Cam.inside, on: G.Sit.on, hid: G.Car.rs.slideHid, cap: document.querySelector('#sitbar .sitcap').textContent }));
   await shot('80-sit-door-shut');
+  expect(shut.hid === false, '坐着关上中门后门板没画回来 ' + JSON.stringify(shut));
   await page.keyboard.press('o'); await page.waitForFunction(() => G.Car.slide > 0.95, null, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => G.Car.slide === 1 && G.Car.rs.slideHid === true, null, { timeout: 5000 }).catch(() => {});
+  const reopen = await ev(() => ({ slide: G.Car.slide, hid: G.Car.rs.slideHid }));
+  expect(reopen.slide === 1 && reopen.hid === true, '坐着再拉开中门，门板停稳后没藏 ' + JSON.stringify(reopen));
   const rv0 = await ev(() => { G.raining = () => true; G.Sit.rainSaid = false; G.UI.toastCool = 0; window.__sitT = []; return JSON.stringify([G.S.rv.fresh, G.S.rv.grey, G.S.gold]); });
   await page.waitForTimeout(600);
   const rain = await ev(() => { const c = () => window.__sitT.filter(x => /雨飘进来了/.test(x)).length, n = c(); G.Sit.tick(0.05); G.Sit.tick(0.05); const n2 = c(); delete G.raining; return { n, n2, rv: JSON.stringify([G.S.rv.fresh, G.S.rv.grey, G.S.gold]) }; });
@@ -1669,13 +1679,14 @@ await step('生活区 5（#219）：夜里躺下 → 渐暗 → 早上 6 点醒�
   expect(/天亮了/.test(a.toast), '早上没说天亮 ' + a.toast);
 });
 await step('生活区 6（#219）：起身：先收桌、再转椅，镜头回车外、中门关上；记坐了多久的分档；车能正常开走', async () => {
-  await page.keyboard.press('e'); const mid = await ev(() => ({ ph: G.Sit.phase, tb: G.Sit.tb, sw: G.Sit.sw }));
+  await page.keyboard.press('e'); const mid = await ev(() => ({ ph: G.Sit.phase, tb: G.Sit.tb, sw: G.Sit.sw, noDoor: G.Sit.vis().noDoor, slide: G.Car.slide }));
   for (let k = 0; k < 30; k++) { const s = await ev(() => { G.Sit.tick(0.05); return { tb: G.Sit.tb, sw: G.Sit.sw }; }); if (s.tb > 0 && s.sw < 1) { mid.overlap = true; break; } if (s.sw === 0) break; }
   await sitRun(); await page.waitForTimeout(500);
-  const r = await ev(() => ({ on: G.Sit.on, sw: G.Sit.sw, tb: G.Sit.tb, inside: G.Cam.inside, tgt: G.Car.slideTgt, rs: G.Car.rs.sit, bar: document.getElementById('sitbar').hidden, sent: G.Away.sent.slice(), hud: getComputedStyle(document.getElementById('note')).display !== 'none', cls: document.body.classList.contains('sitting') }));
+  const r = await ev(() => ({ on: G.Sit.on, sw: G.Sit.sw, tb: G.Sit.tb, inside: G.Cam.inside, tgt: G.Car.slideTgt, rs: G.Car.rs.sit, hid: G.Car.rs.slideHid, bar: document.getElementById('sitbar').hidden, sent: G.Away.sent.slice(), hud: getComputedStyle(document.getElementById('note')).display !== 'none', cls: document.body.classList.contains('sitting') }));
   const d = await ev(() => { const C = G.Car, Me = G.Me; Me.enterVan(); for (let k = 0; k < 200 && Me.tr; k++) { C.doorTick(0.05); Me.trTick(0.05, { th: 0, st: 0 }); } const m = Me.mode, start = G.Sit.start(); for (let i = 0; i < 60; i++) C.update(0.033, { th: 1, st: 0, brake: false }, true); const v = C.v; for (let i = 0; i < 60; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); return { m, v, start, on: G.Sit.on }; });
   await page.waitForTimeout(300); await shot('80-sit-drive-away');
   expect(mid.ph === 'out' && !mid.overlap, '起身时桌子没先收 ' + JSON.stringify(mid));
+  expect(mid.noDoor === false && r.hid === false && !r.rs.noDoor, '起身后中门门板没画回来 ' + JSON.stringify([mid, r.hid, r.rs]));
   expect(!r.on && r.sw === 0 && r.tb === 0 && !r.inside && r.tgt === 0 && r.rs && r.rs.sw === 0 && r.rs.tb === 0 && !r.rs.hide && r.bar && r.hud && !r.cls, '起身后没收好 ' + JSON.stringify(r));
   expect(r.sent.filter(e => /^vl_sit_(lt1m|1to5m|gt5m)$/.test(e)).length === 1, '坐了多久没记或记了不止一次 ' + JSON.stringify(r.sent));
   expect(d.m === 'drive' && d.v > 2 && !d.start && !d.on, '起身后车开不走，或开车时又坐下了 ' + JSON.stringify(d));
@@ -1692,11 +1703,12 @@ await step('生活区 7（#219）：手机竖屏坐姿：最多 3 个按钮、�
   await m.waitForFunction(() => Math.abs(G.Cam.fov - G.VAN.SIT.tall.fov) < 0.005, null, { timeout: 20000 }).catch(() => {});
   const mfr = await m.evaluate((f) => eval(f)(), '(' + sitFrame + ')');
   const mhint = await m.evaluate(() => [...document.querySelectorAll('#plist .toast')].map(x => x.textContent).filter(t => /摇杆|出发|视角/.test(t)));
+  await m.waitForFunction(() => G.Car.slide === 1 && G.Car.rs.slideHid === true, null, { timeout: 5000 }).catch(() => {});
   const r = await m.evaluate(() => { const bar = document.getElementById('sitbar'), vis = [...bar.querySelectorAll('button')].filter(b => b.offsetParent !== null), rb = bar.getBoundingClientRect();
     const C = G.Car, b = C.rs.bodyM, cam = G.Cam, proj = (p) => { const f = [cam.target[0] - cam.pos[0], cam.target[1] - cam.pos[1], cam.target[2] - cam.pos[2]], fl = Math.hypot(...f); f[0] /= fl; f[1] /= fl; f[2] /= fl; const u = [-f[0] * f[1], f[0] * f[0] + f[2] * f[2], -f[2] * f[1]], ul = Math.hypot(...u); u[0] /= ul; u[1] /= ul; u[2] /= ul;
       const d = [p[0] - cam.pos[0], p[1] - cam.pos[1], p[2] - cam.pos[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2], y = d[0] * u[0] + d[1] * u[1] + d[2] * u[2], t = Math.tan(cam.fov / 2); return 0.5 - y / z / t / 2; };
     const door = G.M.tp(b, -1.05, 1.5, -0.3), top = G.M.tp(b, -1.05, 2.22, -0.3);
-    return { n: vis.length, t: vis.map(x => x.textContent), over: rb.right > innerWidth + 1 || rb.left < -1, doorY: +proj(door).toFixed(2), topY: +proj(top).toFixed(2), fov: cam.fov, on: G.Sit.on }; });
+    return { n: vis.length, t: vis.map(x => x.textContent), hid: G.Car.rs.slideHid, slide: G.Car.slide, over: rb.right > innerWidth + 1 || rb.left < -1, doorY: +proj(door).toFixed(2), topY: +proj(top).toFixed(2), fov: cam.fov, on: G.Sit.on }; });
   await m.screenshot({ path: join(out, '81-sit-portrait.png') });
   await m.evaluate(() => { G.S.clock = 22; G.Car.closeSlide(); G.Sit.bar(); }); await m.waitForTimeout(1500); await m.screenshot({ path: join(out, '81-sit-portrait-night.png') });
   const n2 = await m.evaluate(() => [...document.querySelectorAll('#sitbar button')].filter(b => b.offsetParent !== null).length);
@@ -1704,6 +1716,9 @@ await step('生活区 7（#219）：手机竖屏坐姿：最多 3 个按钮、�
   expect(r.on && r.n === 3 && n2 === 3 && !r.over, '手机按钮不是 3 个或溢出 ' + JSON.stringify(r) + ' 夜里 ' + n2);
   expect(r.doorY < 0.5 && r.topY < r.doorY, '门框没在上半屏 ' + JSON.stringify(r));
   expect(mfr.doorOn && mfr.tableOn && mfr.headH <= 0.22 && mfr.headA <= 0.045, '竖屏坐姿取景：门洞或小桌出画、头太大 ' + JSON.stringify(mfr));
+  // #228：头的包围盒离画面左边至少 8%（原来 3%，头发和帽檐被裁掉）；拉到底的门板不画
+  expect(mfr.headOn && mfr.head[0] >= 0.08 && mfr.head[1] < mfr.door[0], '竖屏坐姿取景：头贴着画面左边或挡门 ' + JSON.stringify(mfr));
+  expect(r.slide === 1 && r.hid === true, '竖屏坐着时拉开的中门门板还在画 ' + JSON.stringify(r));
   expect(mhint.length === 0, '竖屏坐着时弹了开车 / 开场提示 ' + JSON.stringify(mhint));
 });
 // —— v0.10 打磨（#218）——
