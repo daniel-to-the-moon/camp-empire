@@ -22,9 +22,7 @@ const expect = (c, msg) => { if (!c) throw new Error(msg); };
 const G_ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');   // 和 public/vanlife/js/dims.js 的 fmt 一样
 
-await page.goto(url); await page.waitForTimeout(1500);
-await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.11')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
-// —— #213 出发页「营地车库」：页签、车型、车漆、三根尺寸滑杆（仅预览，不写存档）、键盘、恢复默认、手机抽屉、减少动态效果。独立上下文，不影响下面这一局 ——
+// —— #213 出发页「营地车库」：页签、车型、车漆、三根尺寸滑杆（仅预览，不写存档）、键盘、恢复默认、手机抽屉、减少动态效果。独立上下文，放在主页面打开之前跑：主页面一开就在渲染，几个上下文同时渲会把它的自适应画质压到最低档（只降不升），后面的后视镜一项就会失败 ——
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' }), p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`pageerror(#213): ${e.message}`));
@@ -113,6 +111,8 @@ await step('开场面板与 WebGL2', async () => { expect(await page.locator('#g
   });
   await m.close();
 }
+await page.goto(url); await page.waitForTimeout(1500);
+await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.11')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
 await step('出发', async () => { await page.click('#goStart'); await page.waitForTimeout(500); expect(await ev(() => G.playing), '未进入游戏'); });
 await step('驾驶 40 m 完成第一步主线', async () => {
   const r = await ev(() => { const C = G.Car; for (let i = 0; i < 260; i++) { C.update(0.033, { th: 1, st: 0, brake: false }, true); G.questTick(0.033); } return { q: G.S.quest, v: C.v }; });
