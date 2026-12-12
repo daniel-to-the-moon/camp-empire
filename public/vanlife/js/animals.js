@@ -16,12 +16,20 @@
      速度有加速度 / 减速度上限，不再一帧起步、一帧停住；只沿着自己的朝向走，转向有角速度上限（跑得越快拐得越缓），路线是弧线；跑着拐弯时身体往里倾。
      腿的摆动锁在真实走过的距离上（一个步态周期 = s0 + s1 × 速度 米），速度越快步幅越大、步频越高；走 → 小跑 → 奔跑换腿的先后；松鼠一跳一跳，跳几下停下来直起身看一看。
      起步后仰、刹住前倾，停下时晃一下再稳住；耳朵、尾巴、眼神各有各的随机节奏（用另一条随机序列 rc，不动决定去哪儿的那条 rng）。
-     躲车、喇叭照旧立刻跑，受惊时用更大的加速度（GAIT.rush），到躲避点之前不减速。 */
+     躲车、喇叭照旧立刻跑，受惊时用更大的加速度（GAIT.rush），到躲避点之前不减速。
+   声音（#242，用户 2026-12-12「补充宠物的音效」；合成在 audio.js 的 G.A.pet，这里只管什么时候叫、多大声）：
+     狗：车开过来，起跑的那一下先「汪汪」两声；开始跟你走时一声轻的「汪」；放下树枝时呼一口气、尾巴拍地；跑起来（≥ 3 m/s）爪子点地，跟步态同步，很轻。
+     猫：被喇叭吓跑时「嘶」；被你跑着冲过来吓到时短促的一声；趴着 / 蹲着时隔一阵「喵」一声，你走到跟前也可能「喵」一声。
+     松鼠：受惊上树（你走近、车来、喇叭）时一串「吱吱」。夜里回树、叼松果上树不叫。
+     规则：按到你（开车时是到你的车身）的距离衰减，增益 = (1 − 距离 ÷ 20)^1.3，20 m 外不播（爪子声 12 m）；同一只动物同一种叫声至少隔 6 秒（爪子声除外）；静音、页面在后台时不播；
+     夜里音量 × 0.6，主动的叫声（喵）间隔加倍、走近时叫的概率减半。随机用第三条序列 rs，不动 rng / rc，动物去哪儿、怎么动和以前一样。 */
 'use strict';
 (function () {
   const M = G.M, clamp = G.clamp, TAU = Math.PI * 2;
   let rng = G.rng(16201), rcg = G.rng(16202);
   const rnd = () => rng();
+  let rsg = G.rng(16203), sfxT = 0;   // 声音自己的随机序列；sfxT 是小动物过了多少秒（冷却按它算，快进时也对）
+  const rs = () => rsg();
   const rc = () => rcg();   // 只管动作上的小随机（耳朵、尾巴、眼神、路上停一下），不影响去哪儿、待多久
   const K = {
     alert0: 6, alertK: 1.5, horn: 25, snapM: 1, fleeMin: 6.5,             // 躲车（#162 规则 1–4）
@@ -36,6 +44,20 @@
     dog: { acc: 6, brake: 8, rush: 20, lat: 11, pivot: 6, s0: 0.4, s1: 0.18, trot: 2.0, run: 3.8, leg: 0.3 },
     squirrel: { acc: 16, brake: 22, rush: 34, lat: 20, pivot: 11, s0: 0.22, s1: 0.12, trot: 99, run: 99, leg: 0.05 }
   };
+  // 声音（#242，都是提案值）：far 听得见的最远距离（m）、pawFar 爪子声的、cool 同一只同一种叫声的最短间隔（s）、night 夜里的音量倍数、
+  // meow0 + meow1 × 随机 = 猫两次主动「喵」之间的秒数（夜里 × 2）、nearR / nearP 你走到几米内、有多大机会「喵」一声（夜里概率减半）、pawV 跑多快才有爪子声（m/s）
+  const SFX = { far: 20, pawFar: 12, cool: 6, night: 0.6, meow0: 25, meow1: 35, nearR: 3.5, nearP: 0.7, pawV: 3 };
+  const ears = () => G.Me.mode === 'drive' ? G.Car : G.Me;   // 谁在听：走路 / 坐着是你自己，开车时是你的车（距离量到车身，不是车中心）
+  // 让动物 a 出一声。返回 true = 这一声该响（过了静音、距离、冷却这几关，已交给 G.A.pet）；没响的不占冷却
+  function sfx(a, name) {
+    if (G.S.mute || document.hidden || a.hide) return false;
+    const L = ears(), d = L === G.Car ? bodyDist(L, a.x, a.z) : Math.hypot(a.x - L.x, a.z - L.z), paw = name === 'paw', far = paw ? SFX.pawFar : SFX.far;
+    if (!(d < far)) return false;
+    if (!paw) { if (a.sfx[name] != null && sfxT - a.sfx[name] < SFX.cool) return false; a.sfx[name] = sfxT; }
+    const gain = Math.pow(1 - d / far, 1.3) * (G.isNight() ? SFX.night : 1);
+    if (G.A && G.A.pet) G.A.pet(name, +gain.toFixed(3), a.id);
+    return true;
+  }
   const RUSH_LAT = 1.4;   // 受惊时拐弯更急：侧向加速度上限 × 1.4
   const stride = (id, v) => GAIT[id].s0 + GAIT[id].s1 * v;
   const MOVING = { arriving: 1, leaving: 1, touring: 1, returning: 1 };
@@ -215,7 +237,8 @@
   const mk = (id, x, z, r) => ({ id, x, z, yaw: 0, r, st: 'idle', t: 0, dur: 0, walkT: 0, moving: false, spd: 0, path: null, pi: 0, h: 0, hide: false, snaps: 0, look: 0, fleeT: 0,
     v: 0, w: 0, acc: 0, odo: 0, mv: false,                                    // 速度（m/s）、角速度（rad/s）、这一帧的加速度、走过的总路程；walkT 是步态相位（2π = 一个周期）
     pp: 0, pv: 0, bank: 0, gz: 0, gzT: 0, gzN: 1 + rc() * 3, ear: 0, earS: 1, earN: 1 + rc() * 5, tf: 0, tfN: 2 + rc() * 6, lt: 0, seed: rc() * TAU,   // 小动作
-    pauseT: 0, pauseIn: 4, pauses: 0, pace: 1, b0: 0, bLen: 1 });
+    pauseT: 0, pauseIn: 4, pauses: 0, pace: 1, b0: 0, bLen: 1,
+    sfx: {}, barked: false, pawN: 0, nearMe: false, meowN: 12 + rs() * 30 });   // 声音：每种叫声上一次的时刻、这一趟躲车叫过没有、爪子声数到第几下、你是不是在跟前、下一次主动「喵」还有几秒
   const A = { cat: null, dog: null, squirrel: null };
   const LIST = [];
   let SQ = null;   // 松鼠的两棵树、地上的落点、松果
@@ -262,8 +285,13 @@
     if (Me.mode === 'walk' && a.st !== 'pet' && a.st !== 'flee' && dP < K.catScare && Me.sp > 4 && (Me.running || 0) > 0.5 && ((a.x - Me.x) * Math.sin(Me.yaw) + (a.z - Me.z) * Math.cos(Me.yaw)) > 0) {
       const ux = (a.x - Me.x) / (dP || 1), uz = (a.z - Me.z) / (dP || 1); let p = null;
       for (const r of [0, 0.7, -0.7, 1.4, -1.4]) { const c = Math.cos(r), s = Math.sin(r), vx = ux * c - uz * s, vz = ux * s + uz * c, x = a.x + vx * K.catRun, z = a.z + vz * K.catRun; if (clear(x, z, a.r, 0.8) && !lane(x, z) && G.W.inCamp(x, z)) { p = [x, z]; break; } }
-      if (p) { a.st = 'flee'; a.fx = p[0]; a.fz = p[1]; a.fsp = 5; a.t = 0; a.scared = (a.scared || 0) + 1; G.UI.sayAt(() => [a.x, G.W.h(a.x, a.z) + 0.7, a.z], tt('喵！', 'Mrrow!'), 1.2); }
+      if (p) { a.st = 'flee'; a.fx = p[0]; a.fz = p[1]; a.fsp = 5; a.t = 0; a.scared = (a.scared || 0) + 1; G.UI.sayAt(() => [a.x, G.W.h(a.x, a.z) + 0.7, a.z], tt('喵！', 'Mrrow!'), 1.2); sfx(a, 'mew'); }
     }
+    // 喵：趴着 / 蹲着时隔一阵叫一声；你走（不是跑）到跟前的那一下也可能叫一声。夜里间隔加倍、概率减半
+    const calm = a.st === 'lie' || a.st === 'sit', near = Me.mode === 'walk' && dP < SFX.nearR;
+    if (near && !a.nearMe && calm && Me.sp <= 4 && rs() < SFX.nearP * (G.isNight() ? 0.5 : 1)) sfx(a, 'meow');
+    a.nearMe = near ? true : dP > SFX.nearR + 2.5 ? false : a.nearMe;
+    if (calm && (a.meowN -= dt) <= 0) { a.meowN = (SFX.meow0 + rs() * SFX.meow1) * (G.isNight() ? 2 : 1); sfx(a, 'meow'); }
     a.t += dt;
     if (a.st === 'lie' || a.st === 'sit') { if (a.t > a.dur || (evening() && a.t > 2 && Math.hypot(a.x - G.W.FIRE.x, a.z - G.W.FIRE.z) > 7)) catPlan(a); }   // 天一擦黑就去火塘边
     else if (a.st === 'stretch') { if (a.t > a.dur) { goTo(a, a.then[0], a.then[1], a.atVan ? 'sit' : 'lie', 1.0); } }
@@ -312,7 +340,7 @@
     if (walk && dP < 9) a.wag = Math.max(a.wag, 0.5);
     // 跟你走一小段：你走着、在营地里、7 m 内，它没在忙；最多 20 m，不出营地
     const free = a.st === 'sniff' || a.st === 'go' || (a.st === 'lie' && !a.mood && !G.isNight());
-    if (free && !a.mood && walk && dP < K.dogNear && Me.sp > 0.6 && !a.cool && G.W.inCamp(Me.x, Me.z) && !G.isNight()) { a.st = 'follow'; a.t = 0; a.fd = 0; a.lx = Me.x; a.lz = Me.z; G.UI.sayAt(() => [a.x, G.W.h(a.x, a.z) + 1.0, a.z], tt('汪！', 'Woof!'), 1.1); }
+    if (free && !a.mood && walk && dP < K.dogNear && Me.sp > 0.6 && !a.cool && G.W.inCamp(Me.x, Me.z) && !G.isNight()) { a.st = 'follow'; a.t = 0; a.fd = 0; a.lx = Me.x; a.lz = Me.z; G.UI.sayAt(() => [a.x, G.W.h(a.x, a.z) + 1.0, a.z], tt('汪！', 'Woof!'), 1.1); sfx(a, 'woof'); }
     if (a.st === 'follow') {
       a.wag = 1; a.fd += Math.hypot(Me.x - a.lx, Me.z - a.lz); a.lx = Me.x; a.lz = Me.z;
       const tx = Me.x - Math.sin(Me.yaw) * 1.5 + Math.cos(Me.yaw) * 0.7, tz = Me.z - Math.cos(Me.yaw) * 1.5 - Math.sin(Me.yaw) * 0.7, d = Math.hypot(tx - a.x, tz - a.z);
@@ -363,7 +391,7 @@
       a.moving = false; turn(a, Math.atan2(Me.x - a.x, Me.z - a.z), dt, 6);
       if (a.t > 0.5) { S.ph = 'ground'; S.x = a.x + Math.sin(a.yaw) * 0.45; S.z = a.z + Math.cos(a.yaw) * 0.45; S.y = G.W.h(S.x, S.z) + 0.03; S.drop = 1; S.left = 8;
         a.throws = (a.throws || 0) + 1; a.fetched = (a.fetched || 0) + 1; R.count.fetched++; note('dog', {});
-        G.UI.sayAt(() => [a.x, G.W.h(a.x, a.z) + 1.0, a.z], a.throws >= K.tired ? tt('呼哧呼哧…', 'Pant, pant…') : tt('汪！', 'Woof!'), 1.4);
+        G.UI.sayAt(() => [a.x, G.W.h(a.x, a.z) + 1.0, a.z], a.throws >= K.tired ? tt('呼哧呼哧…', 'Pant, pant…') : tt('汪！', 'Woof!'), 1.4); sfx(a, 'huff');
         if (a.throws >= K.tired) { a.st = 'tired'; a.t = 0; } else { a.st = 'beg'; a.t = 0; } }   // 没扔够 3 次：蹲在你脚边摇尾巴，等下一根
     }
   }
@@ -401,7 +429,7 @@
     if (a.st === 'up' && night) { a.hide = true; return; }
     a.hide = false;
     // 你走到 5 m 以内：窜上最近的树
-    if (!onTree && a.st !== 'toTree' && dP < K.sqFlee) { a.tree = treeOf(a); a.st = 'toTree'; a.t = 0; a.why = 'you'; a.sqFled = (a.sqFled || 0) + 1; }
+    if (!onTree && a.st !== 'toTree' && dP < K.sqFlee) { a.tree = treeOf(a); a.st = 'toTree'; a.t = 0; a.why = 'you'; a.sqFled = (a.sqFled || 0) + 1; sfx(a, 'chitter'); }
     if (a.st === 'toTree') {
       const t = a.tree, p = trunkPt(t, a.x, a.z);
       if (move(a, p[0], p[1], 5.5, dt, { tol: 0.12, flee: 1, free: 1 }) || Math.hypot(a.x - p[0], a.z - p[1]) < 0.15) { a.x = p[0]; a.z = p[1]; a.v = 0; a.w = 0; a.st = 'climb'; a.t = 0; }   // 一跃扑到树干上：往前的速度变成往上爬
@@ -451,13 +479,13 @@
 
   /* ---------- 对外 ---------- */
   const R = G.Pets = {
-    K, GAIT, RUSH_LAT, stride, A, LIST, off: false, holding: false, count: { cat: 0, dog: 0, fetched: 0, squirrel: 0 }, minCar: 1e9,
+    K, GAIT, RUSH_LAT, SFX, stride, A, LIST, off: false, holding: false, count: { cat: 0, dog: 0, fetched: 0, squirrel: 0 }, minCar: 1e9,
     ready: () => ready,
-    reset(seed) { rng = G.rng(seed == null ? 16201 : seed); rcg = G.rng((seed == null ? 16201 : seed) + 1); setup(); this.holding = false; this.minCar = 1e9; },
+    reset(seed) { rng = G.rng(seed == null ? 16201 : seed); rcg = G.rng((seed == null ? 16201 : seed) + 1); rsg = G.rng((seed == null ? 16201 : seed) + 2); setup(); this.holding = false; this.minCar = 1e9; },
     sq: () => SQ,
     tick(dt) {
       if (this.off) return; if (!ready) { if (!G.W.TREES || !G.W.TREES.length) return; setup(); }
-      vans();
+      vans(); sfxT += dt;
       stickTick(dt);
       if (SQ) for (const c of SQ.cones) if (c.gone > 0) c.gone -= dt;
       for (const a of LIST) {
@@ -467,13 +495,15 @@
         const onTree = a.id === 'squirrel' && (a.st === 'climb' || a.st === 'up' || a.st === 'down');
         const th = onTree || a.hide ? null : threat(a);
         if (th) {
-          if (a.id === 'squirrel') { const t = treeOf(a); if (t && Math.hypot(t.x - a.x, t.z - a.z) < 6) { if (a.st !== 'toTree') { a.tree = t; a.st = 'toTree'; a.t = 0; a.why = 'car'; } } else { a.st = 'flee'; } }
-          else { if (a.st === 'pet' && G.Me.emo && G.Me.emo.k === 'pet') G.Me.emo = null; dropStick(a); a.st = 'flee'; a.mood = null; }
+          if (a.id === 'squirrel') { const t = treeOf(a); if (t && Math.hypot(t.x - a.x, t.z - a.z) < 6) { if (a.st !== 'toTree') { a.tree = t; a.st = 'toTree'; a.t = 0; a.why = 'car'; sfx(a, 'chitter'); } } else { if (!a.wasThreat) sfx(a, 'chitter'); a.st = 'flee'; } }
+          else {
+            if (a.id === 'dog' && !a.barked) a.barked = sfx(a, 'bark');   // 起跑的那一下先叫（这一帧还没改成 flee）；车还在 20 m 外就先不叫，进了 20 m 补上，一趟只叫一次
+            if (a.st === 'pet' && G.Me.emo && G.Me.emo.k === 'pet') G.Me.emo = null; dropStick(a); a.st = 'flee'; a.mood = null; }
           a.fx = th.x; a.fz = th.z; a.fsp = th.sp; a.fleeT = 1; a.carFlee = (a.carFlee || 0) + (a.wasThreat ? 0 : 1); a.wasThreat = true;
           if (a.id === 'squirrel' && a.st === 'toTree') sqTick(a, dt);
           else { move(a, a.fx, a.fz, a.fsp, dt, { flee: 1 }); a.t = 0; }
         } else {
-          a.wasThreat = false;
+          a.wasThreat = false; a.barked = false;
           if (a.fleeT > 0) { a.fleeT -= dt; if (a.fleeT <= 0 && a.st === 'flee') { a.t = 99; a.dur = 0; } }
           if (a.id === 'cat') catTick(a, dt); else if (a.id === 'dog') dogTick(a, dt);
           else { if (a.st === 'flee') { a.st = 'nibble'; a.t = 0; a.dur = 0.5; } sqTick(a, dt); }
@@ -482,6 +512,8 @@
         if (!a.mv && a.v > 0) { if (a.h > 0) a.v = 0; else coast(a, dt); }
         const ds = Math.hypot(a.x - x0, a.z - z0);
         if (ds > 0 && ds <= a.v * dt * 1.5 + 0.03) { a.odo += ds; a.walkT += TAU * ds / stride(a.id, a.v); }
+        // 爪子点地：狗跑起来时，每半个步态周期（一对爪子落地）轻轻一下
+        if (a.id === 'dog') { const n = Math.floor(a.walkT / Math.PI); if (n !== a.pawN) { a.pawN = n; if (a.v >= SFX.pawV && a.h <= 0) sfx(a, 'paw'); } }
         a.acc = dt > 0 ? (a.v - v0) / dt : 0; a.spd = a.v; a.moving = a.v > 0.08 || (a.id === 'squirrel' && (a.st === 'climb' || a.st === 'down'));
         life(a, dt);
         // 兜底：不和任何车身重叠
@@ -499,10 +531,10 @@
     horn(x, z) { if (this.off || !ready) return; for (const a of LIST) { if (a.hide || Math.hypot(a.x - x, a.z - z) > K.horn) continue; this.spook(a, x, z); } },
     // 喇叭：立刻跑开（往离车远的方向，跑进路边）；松鼠上树
     spook(a, x, z) {
-      if (a.id === 'squirrel') { if (a.st !== 'climb' && a.st !== 'up' && a.st !== 'down') { a.tree = treeOf(a); a.st = 'toTree'; a.t = 0; a.why = 'horn'; } return; }
+      if (a.id === 'squirrel') { if (a.st !== 'climb' && a.st !== 'up' && a.st !== 'down') { a.tree = treeOf(a); a.st = 'toTree'; a.t = 0; a.why = 'horn'; sfx(a, 'chitter'); } return; }
       const d = Math.hypot(a.x - x, a.z - z) || 1, ux = (a.x - x) / d, uz = (a.z - z) / d; vans();
       for (const r of [0, 0.6, -0.6, 1.2, -1.2, 2]) { const c = Math.cos(r), s = Math.sin(r), vx = ux * c - uz * s, vz = ux * s + uz * c, tx = a.x + vx * 5, tz = a.z + vz * 5;
-        if (clear(tx, tz, a.r, 0.8) && !lane(tx, tz)) { if (a.st === 'pet' && G.Me.emo && G.Me.emo.k === 'pet') G.Me.emo = null; dropStick(a); a.st = 'flee'; a.fx = tx; a.fz = tz; a.fsp = 6; a.t = 0; a.mood = null; a.horned = (a.horned || 0) + 1; return; } }
+        if (clear(tx, tz, a.r, 0.8) && !lane(tx, tz)) { if (a.st === 'pet' && G.Me.emo && G.Me.emo.k === 'pet') G.Me.emo = null; dropStick(a); a.st = 'flee'; a.fx = tx; a.fz = tz; a.fsp = 6; a.t = 0; a.mood = null; a.horned = (a.horned || 0) + 1; if (a.id === 'cat') sfx(a, 'hiss'); return; } }
     },
     // 步行时的 E：摸猫、扔树枝、捡 / 放松果
     prompts(cand) {
