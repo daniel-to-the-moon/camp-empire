@@ -98,6 +98,7 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     await B.page.close();   // 乙离开游戏
     clock.now += 41 * MIN; await pull(A.page);
     const r = await A.page.evaluate(() => { const S = G.S; S.clock = 10.5; const e = G.Guests.list.find(e => e.p.id === 'g3'); for (let i = 0; i < 1200 && e.st !== 'parked'; i++) G.Guests.update(0.05); for (let i = 0; i < 60; i++) G.Guests.update(0.05);
+      if (G.MP.flag) G.MP.flag.fn();   // 三角旗 / 名字牌的字由标签的 fn 在渲染帧里写；上面是同步推进、中间不出帧，车停好后有没有赶上一帧是竞态（#249 CI 偶发空字）。这里替渲染循环走一次，与正常一帧等价
       return { st: e.st, friend: e.friend, name: e.g && e.g.name, variant: e.g && e.g.variant, flag: G.MP.flag && G.MP.flag.el.textContent, plate: G.MP.plate && G.MP.plate.el.textContent, vis: G.MP.data.visits[0].state }; });
     steps.push('  #236 甲的 3 号位：' + JSON.stringify(r));
     expect(r.vis === 'parked' && r.st === 'parked' && r.friend === vid1 && r.name === nameB, '3 号位没停上乙的车 ' + JSON.stringify(r));
