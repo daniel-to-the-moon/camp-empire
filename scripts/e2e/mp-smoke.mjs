@@ -30,6 +30,7 @@ function fakeD1(schema) {
 export async function mpSmoke({ browser, url, step, expect, errors, steps, out }) {
   const schema = readFileSync(new URL('../../functions/schema.sql', import.meta.url), 'utf8');
   const DB = fakeD1(schema), clock = { now: Date.UTC(2026, 11, 12, 2, 0, 0) }, sent = [];
+  let loseAcceptReply = true;
   const mkCtx = async (name, mode, viewport) => {
     const ctx = await browser.newContext({ viewport: viewport || { width: 1280, height: 800 }, locale: 'zh-CN' });
     await ctx.addInitScript((aid) => { try { if (!localStorage.getItem('ce.analytics.aid')) localStorage.setItem('ce.analytics.aid', aid); } catch (e) { /* 无痕 */ } }, AID);
@@ -42,6 +43,10 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
       if (req.headers().authorization) headers.Authorization = req.headers().authorization;
       const res = await handle({ request: new Request(req.url(), { method: req.method(), headers, body: req.method() === 'GET' ? undefined : body }), env: { MP_ENABLED: 'on', DB } }, { now: clock.now, rand: () => 0.5 });
       rec.status = res.status;   // #216：失败时列出最近几次请求的结果
+      // 乙第一次确认时模拟服务端已提交但回包丢失，第二次必须只确认同一好友关系。
+      if (loseAcceptReply && name === '乙' && req.url().endsWith('/accept') && res.status === 200) {
+        loseAcceptReply = false; return route.abort('failed');
+      }
       await route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
     });
     const page = await ctx.newPage();
@@ -54,7 +59,15 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
   const pull = (p) => p.evaluate(() => G.MP.pull());
   const shot = (p, n) => p.screenshot({ path: join(out, n + '.png') });
 
-  const A = await mkCtx('甲'), B = await mkCtx('乙');
+  const A = await mkCtx('甲'), B = await mkCtx('乙', null, { width: 390, height: 844 });
+  const fits = p => p.evaluate(() => {
+    const sheet = document.getElementById('sheet');
+    return sheet.scrollWidth <= sheet.clientWidth + 1;
+  });
+  const friends = async p => {
+    if (!(await p.locator('#bFriends').isVisible())) await p.click('#bMore');
+    await p.click('#bFriends');
+  };
   let link = '', nameA = '', nameB = '', vid1 = '';
 
   await step('好友（#236）：甲带 ?mp=1 打开，注册拿到恢复码，右上角出现「好友」；本机玩家 ID 与统计 ID 分开', async () => {
@@ -71,32 +84,62 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(/\?invite=[0-9A-HJKMNP-TV-Z]{10}&c=\d+\.[a-z]+\.\d+$/.test(link), '邀请链接格式不对 ' + link);
     await A.page.waitForTimeout(200); await shot(A.page, '90-mp-panel');
     await A.page.setViewportSize({ width: 390, height: 844 }); await A.page.evaluate(() => G.MP.open()); await A.page.waitForTimeout(300); await shot(A.page, '91-mp-panel-mobile');
+    await A.page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }));
+    await A.page.click('[data-copy]');
+    expect(await A.page.evaluate(() => {
+      const input = document.querySelector('.mplink input');
+      return input.selectionStart === 0 && input.selectionEnd === input.value.length && document.querySelector('.mplink [role=status]').textContent.includes('手动复制');
+    }), '无法写剪贴板时，应选中整条链接并显示手动复制的提示');
     await A.page.setViewportSize({ width: 1280, height: 800 }); await A.page.evaluate(() => G.UI.close());
   });
   await step('好友（#236）：乙打开邀请链接，出发后先看到甲的营地名片，点「接受」，互为好友；乙打开「允许我的车去好友营地」（默认关）', async () => {
-    const u = new URL(link); await start(B.page, u.search); await waitOn(B.page);
+    const u = new URL(link); u.searchParams.set('c', '99999.fake.99');
+    await B.page.goto(url + u.search); await waitOn(B.page);
+    expect((await B.page.locator('#sheet.garage .lead').textContent()).includes(nameA), '车库里没提示好友邀请');
+    await B.page.click('#goStart');
     await B.page.waitForFunction(() => G.UI.modal === 'friends' && !!document.getElementById('mpAccept'), null, { timeout: 10000 });
     const card = await B.page.evaluate(() => document.querySelector('.mpinv h4').textContent);
     expect(card.includes(nameA), '邀请卡片上不是甲的营地名 ' + card + ' / ' + nameA);
     expect(!(await B.page.evaluate(() => location.search.includes('invite'))), '地址栏的邀请码没清掉，刷新会再问一次');
+    expect(await fits(B.page), '390px 邀请面板横向溢出');
+    await shot(B.page, '94-mp-invite-mobile');
+    await B.page.click('#xClose'); await B.page.waitForTimeout(1300);
+    expect(!(await B.page.locator('#mpAccept').isVisible()), '关闭后邀请又自动弹出');
+    await friends(B.page);
+    await B.page.setViewportSize({ width: 320, height: 568 });
+    expect(await fits(B.page), '320px 邀请面板横向溢出');
     await B.page.click('#mpAccept');
-    await B.page.waitForFunction(() => (G.MP.data.friends || []).length === 1, null, { timeout: 10000 });
+    await B.page.waitForSelector('#mpBody [role=alert]', { timeout: 15000 });
+    expect(!loseAcceptReply && await B.page.locator('#mpAccept').isVisible(), '回包丢失后无法重试');
+    await B.page.click('#mpAccept');
+    await B.page.waitForFunction(() => !G.MP.writing && !G.MP.invite && G.MP.data.friends.length === 1, null, { timeout: 15000 });
+    expect(await fits(B.page) && !await B.page.evaluate(() => sessionStorage.getItem('vanilo.pendingInvite')), '接受后布局溢出或邀请码仍在');
+    await shot(B.page, '95-mp-friends-small');
+    await pull(A.page); await friends(A.page);
+    expect(await A.page.locator('[data-visit]').isDisabled() && (await A.page.locator('#mpFriends').textContent()).includes('还没允许'), '甲没有看到不能请车的原因');
     expect(!(await B.page.evaluate(() => document.getElementById('mpAllow').checked)), '「允许我的车去好友营地」默认不是关的');
     await B.page.check('#mpAllow'); await B.page.waitForFunction(() => G.MP.data.me.allowVisit === true, null, { timeout: 10000 });
     nameB = await B.page.evaluate(() => G.MP.campName(G.MP.local().name));
   });
   await step('好友（#236）：甲在好友列表里点「请来坐坐」，选「留一壶茶」；乙离开游戏，推进到开始：甲的 3 号位停着乙的车、挂三角旗，走近才出现「托管中」名字牌（截图）', async () => {
-    await pull(A.page); await A.page.evaluate(() => G.MP.open());
+    await A.page.click('#mpRefresh');
+    await A.page.waitForFunction(() => !G.MP.writing && document.querySelector('[data-visit]:enabled'), null, { timeout: 15000 });
     expect(await A.page.locator('#mpFriends .mpf h4').first().textContent() === nameB, '甲的好友列表里没有乙');
     await A.page.click('[data-visit]'); await A.page.click('[data-treat="tea"]');
     await A.page.waitForFunction(() => (G.MP.data.visits || []).length === 1, null, { timeout: 10000 });
+    await A.page.waitForSelector('[data-vstate="pending"]');
+    expect(await A.page.locator('[data-visit]').isDisabled(), '已预留车位还能重复请车');
     const v = await A.page.evaluate(() => G.MP.data.visits[0]); vid1 = v.vid;
     expect(v.state === 'pending' && v.treat === 'tea' && v.slot === 'g3', '来访不对 ' + JSON.stringify(v));
     // 待出发时 g3 不生成本地 NPC 车
     const hold = await A.page.evaluate(() => { G.UI.close(); const e = G.Guests.list.find(e => e.p.id === 'g3'); e.st = 'empty'; e.g = null; e.t = 0; G.Guests.update(0.05); G.Guests.forceArrive(); G.Guests.update(0.05); return { st: e.st, friend: e.friend || null }; });
     expect(hold.st === 'empty', '待出发时 3 号位来了本地 NPC 车 ' + JSON.stringify(hold));
     await B.page.close();   // 乙离开游戏
-    clock.now += 41 * MIN; await pull(A.page);
+    clock.now += 11 * MIN; await pull(A.page);
+    await friends(A.page);
+    expect((await A.page.locator('[data-vstate="travel"]').textContent()).includes('29 分钟'), '在途时间没有按服务端时间显示');
+    await A.page.click('#xClose');
+    clock.now += 30 * MIN; await pull(A.page);
     const r = await A.page.evaluate(() => { const S = G.S; S.clock = 10.5; const e = G.Guests.list.find(e => e.p.id === 'g3'); for (let i = 0; i < 1200 && e.st !== 'parked'; i++) G.Guests.update(0.05); for (let i = 0; i < 60; i++) G.Guests.update(0.05);
       if (G.MP.flag) G.MP.flag.fn();   // 三角旗 / 名字牌的字由标签的 fn 在渲染帧里写；上面是同步推进、中间不出帧，车停好后有没有赶上一帧是竞态（#249 CI 偶发空字）。这里替渲染循环走一次，与正常一帧等价
       return { st: e.st, friend: e.friend, name: e.g && e.g.name, variant: e.g && e.g.variant, flag: G.MP.flag && G.MP.flag.el.textContent, plate: G.MP.plate && G.MP.plate.el.textContent, vis: G.MP.data.visits[0].state }; });
@@ -125,15 +168,30 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(r.left && r.st === 'empty' && !r.friend, '来访结束后好友车没开走 ' + JSON.stringify({ st: r.st, left: r.left }));
     expect(r.rc.length === 1 && r.rc[0].vid === vid1 && r.rc[0].role === 'host' && r.rc[0].reason === 'done' && r.rc[0].stayMin === 240 && r.rc[0].treat === 'tea', '甲的收据不对 ' + JSON.stringify(r.rc));
     B.page = await B.ctx.newPage(); B.page.on('pageerror', (e) => errors.push(`pageerror(好友·乙): ${e.message}`));
+    await B.page.addInitScript(() => {
+      const key = 'manmankai.save.v1', save = JSON.parse(localStorage.getItem(key));
+      if (save) { save.lastSeen = Date.now() - 4 * 60 * 60 * 1000; localStorage.setItem(key, JSON.stringify(save)); }
+    });
     await start(B.page, ''); await waitOn(B.page);
     await B.page.waitForFunction(() => G.MP.local().receipts.length === 1, null, { timeout: 10000 });
     const b = await B.page.evaluate(() => ({ rc: G.MP.local().receipts, toast: G.MP.said.join(' | ') }));
     expect(b.rc[0].vid === vid1 && b.rc[0].role === 'guest' && b.rc[0].postcard && b.rc[0].postcard === r.rc[0].postcard, '乙的收据不对 ' + JSON.stringify(b.rc));
     expect(b.toast.includes('你的车去「' + nameA + '」坐了 4 小时'), '乙那边没有归来提示 ' + b.toast);
-    await A.page.evaluate(() => G.UI.openBook(7)); const t = await A.page.evaluate(() => document.getElementById('mpReceipts').textContent);
+    await friends(A.page);
+    expect((await A.page.locator('#mpBook').textContent()).includes('新收据'), '没有新收据提示');
+    await A.page.click('#mpBook');
+    expect(!(await A.page.evaluate(() => G.MP.local().unread)), '读后未清除提示');
+    const t = await A.page.evaluate(() => document.getElementById('mpReceipts').textContent);
     expect(t.includes('「' + nameB + '」来坐了坐') && t.includes('停了 4 小时') && t.includes('你准备了：留一壶茶') && t.includes(vid1.slice(0, 8)), '甲的「好友来访」页不对 ' + t);
     await shot(A.page, '93-mp-book');
-    await B.page.evaluate(() => G.UI.openBook(7)); const tb = await B.page.evaluate(() => document.getElementById('mpReceipts').textContent);
+    // 有离线画册时先读画册里的入口，不能穿过画册点击右上角。
+    await B.page.click('#mpRead');
+    expect(await fits(B.page) && await B.page.evaluate(() => {
+      const book = document.getElementById('bookBody');
+      return book.scrollWidth <= book.clientWidth + 1 && !G.MP.local().unread;
+    }), '来客收据横向溢出或读后未清除提示');
+    await shot(B.page, '96-mp-receipt-mobile');
+    const tb = await B.page.evaluate(() => document.getElementById('mpReceipts').textContent);
     expect(tb.includes('你的车去了「' + nameA + '」') && tb.includes('「' + nameA + '」给你留了一壶茶') && tb.includes(vid1.slice(0, 8)), '乙的「好友来访」页不对 ' + tb);
     await B.page.evaluate(() => G.UI.close()); await A.page.evaluate(() => G.UI.close());
   });
