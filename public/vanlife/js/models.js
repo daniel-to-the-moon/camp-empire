@@ -260,6 +260,14 @@
       R.draw(ch.leg, M.chain(base, M.trans(s * 0.115, hipY, 0), M.rotX(ang)), o);
       const hand = s > 0 ? pose.handL : pose.handR;
       const sh = M.tp(body, s * 0.27, 0.36, 0), hd = hand ? M.tp(base, hand[0], hand[1], hand[2]) : M.tp(body, s * 0.31, 0.02, 0.03);
+      const el = s < 0 && pose.elbowR ? M.tp(base, pose.elbowR[0], pose.elbowR[1], pose.elbowR[2]) : null;
+      if (el) {   // 带肘的手臂（#256 抱吉他的右手）：上臂、小臂两段，肘上补一块盖住接缝；手跟着人物转，不按世界轴摆
+        R.draw(MD.unit, M.seg(sh, el, 0.13, 0.13), { tint: ch.top, emitAdd: glow || 0 });
+        R.draw(MD.unit, M.seg(el, hd, 0.12, 0.12), { tint: ch.top, emitAdd: glow || 0 });
+        R.draw(MD.unit, M.chain(base, M.trans(pose.elbowR[0], pose.elbowR[1], pose.elbowR[2]), M.scale(0.13, 0.13, 0.13)), { tint: ch.top, emitAdd: glow || 0 });
+        R.draw(MD.unit, M.chain(base, M.trans(hand[0], hand[1], hand[2]), M.scale(0.12, 0.12, 0.12)), { tint: ch.skin, emitAdd: glow || 0 });
+        continue;
+      }
       R.draw(MD.unit, M.seg(sh, hd, 0.13, 0.13), { tint: ch.top, emitAdd: glow || 0 });
       R.draw(MD.unit, M.chain(M.trans(hd[0], hd[1], hd[2]), M.scale(0.12, 0.12, 0.12)), { tint: ch.skin, emitAdd: glow || 0 });
       if (pose.thumbs) {   // 握方向盘：拇指从内侧搭在轮圈上，四指一道指缝
