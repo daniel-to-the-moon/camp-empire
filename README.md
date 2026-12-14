@@ -1,8 +1,14 @@
 # Vanilo · 房车露营游戏
 
-**试玩：<https://camp-empire.pages.dev/vanlife/>**（当前 vanlife v0.5，中文 / English，电脑与手机浏览器均可）
+**试玩：<https://camp-empire.pages.dev/vanlife/>**（中文 / English，电脑与手机浏览器均可）
 
 一款网页房车露营游戏：开着房车在营地里闲逛、搭帐篷、和来访的露营者打招呼，把旅途记进画册。没有主线和倒计时，每天有三件「今天想做的事」可做可不做。远期方向是营地车位社交与 vankit 品牌投放（见 `docs/BUSINESS_PLAN.md`，提案未拍板）。
+
+## 实机集锦 · 24 秒
+
+https://github.com/user-attachments/assets/ed533e9f-705b-4e31-9c48-82db3d23756b
+
+[打开高清 MP4](https://daniel-sheng-profile.vercel.app/assets/practice/vanilo.mp4) · [按章节观看](https://daniel-sheng-profile.vercel.app/vanilo.html#highlights) · [查看多 Agent 开发流程图](https://daniel-sheng-profile.vercel.app/vanilo.html#loop)
 
 > 游戏名 **Vanilo**（2026-12-01 定名）。仓库名、npm 包名、存档键、Cloudflare Pages 项目与网址仍沿用 `camp-empire`：改名会影响已有存档、部署与链接。
 
