@@ -216,7 +216,7 @@ describe('邀请与好友', () => {
     const i5 = await call(a, 'POST', 'invite', {});
     expect((await call(a, 'POST', 'accept', { code: i5.body.code })).body.error).toBe('self');
     // 双向好友
-    expect((await state(b)).body.friends).toEqual([{ pid: a.pid, card: card(1), since: T0 }]);
+    expect((await state(b)).body.friends).toEqual([{ pid: a.pid, card: card(1), allowVisit: true, since: T0 }]);
     expect((await state(a)).body.friends.map((f: Any) => f.pid)).toEqual([b.pid]);
   });
 
@@ -555,5 +555,87 @@ describe('明信片', () => {
     expect(pickPostcard(vid, 'none', 5 * HOUR)).toMatch(/^long[12]$/);
     expect(pickPostcard(vid, 'tea', 30 * MIN)).toMatch(/^short[12]$/);
     expect(pickPostcard(vid, 'tea', 3 * HOUR)).toBe(pickPostcard(vid, 'tea', 3 * HOUR));
+  });
+});
+
+describe('好友内测：邀请、许可、收据的边界', () => {
+  it('预览核对服务器名片，不用掉邀请，不返回玩家 ID；仅原接受者能在好友关系存在时重试', async () => {
+    const a = await player(17, false), b = await player(8), c = await player(3);
+    const { code } = (await call(a, 'POST', 'invite', {})).body;
+    const preview = (p: P) => call(p, 'POST', 'preview', { code });
+    expect((await preview(a)).body.error).toBe('self');
+    expect((await preview(b)).body).toEqual({ card: card(17) });
+    expect((await state(a)).body.invites).toHaveLength(1);
+    expect((await state(b)).body.friends).toEqual([]);
+    expect((await call(b, 'POST', 'accept', { code })).body.already).toBe(false);
+    await call(a, 'POST', 'invite', {}); // 邀请别人不影响上一个接受者补收回包
+    expect((await call(b, 'POST', 'accept', { code })).body).toEqual({ friend: a.pid, already: true });
+    expect((await preview(c)).body.error).toBe('invite_gone');
+    expect((await state(b)).body.friends[0].allowVisit).toBe(false);
+    await call(a, 'POST', 'hello', { allowVisit: true });
+    expect((await state(b)).body.friends[0].allowVisit).toBe(true);
+    await call(a, 'POST', 'unfriend', { friend: b.pid });
+    expect((await call(b, 'POST', 'accept', { code })).status).toBe(404);
+    expect((await preview(b)).status).toBe(404);
+  });
+  it('撤回、过期或被拉黑后不能再预览，额外字段和无身份请求也不接收', async () => {
+    const a = await player(), b = await player();
+    const issue = async () => (await call(a, 'POST', 'invite', {})).body.code;
+    const preview = (code: string) => call(b, 'POST', 'preview', { code });
+    const code = await issue();
+    expect((await call(null, 'POST', 'preview', { code })).status).toBe(401);
+    expect((await call(b, 'POST', 'preview', { code, aid: 'x' })).status).toBe(400);
+    await call(a, 'DELETE', 'invite', { code });
+    expect((await preview(code)).body.error).toBe('invite_gone');
+    const old = await issue();
+    now += 72 * HOUR;
+    expect((await preview(old)).body.error).toBe('invite_gone');
+    await befriend(a, b);
+    const fresh = await issue();
+    await call(a, 'POST', 'block', { target: b.pid });
+    expect((await preview(fresh)).body.error).toBe('invite_gone');
+  });
+  it('互相请车各停一次，双方看到相同来访号、相反角色，离线前关闭许可不再出发', async () => {
+    const a = await player(1), b = await player(2);
+    await befriend(a, b);
+    const first = await visit(a, b, 'tea');
+    now += 5 * HOUR;
+    await state(a);
+    const second = await visit(b, a, 'fire');
+    now += 5 * HOUR;
+    for (const [player, firstRole, secondRole] of [[a, 'host', 'guest'], [b, 'guest', 'host']] as const) {
+      const receipts = (await state(player)).body.receipts;
+      expect(receipts).toMatchObject([
+        { vid: first.body.vid, role: firstRole, stayMin: 240, treat: 'tea' },
+        { vid: second.body.vid, role: secondRole, stayMin: 240, treat: 'fire' },
+      ]);
+    }
+    now += 24 * HOUR;
+    await state(a);
+    expect((await visit(b, a)).status).toBe(200);
+    await call(a, 'POST', 'hello', { allowVisit: false });
+    now += HOUR;
+    expect((await state(b)).body.visits).toHaveLength(0);
+    expect((await state(a)).body.receipts).toHaveLength(2);
+  });
+  it('并发生成也只保留 3 条有效邀请', async () => {
+    const a = await player();
+    await call(a, 'POST', 'invite', {}); await call(a, 'POST', 'invite', {});
+    const gate = pauseAfter(sql => sql.includes('DELETE FROM mp_invites'));
+    const delayed = call(a, 'POST', 'invite', {});
+    await gate.reached;
+    expect((await call(a, 'POST', 'invite', {})).status).toBe(200);
+    gate.release();
+    expect((await delayed).body.error).toBe('invite_limit');
+    expect((await state(a)).body.invites).toHaveLength(3);
+  });
+  it('换设备首次同步有 51 张历史收据时，拿到最新 50 张，按时间升序交给客户端', async () => {
+    const a = await player();
+    for (let i = 1; i <= 51; i++) {
+      await db.prepare('INSERT INTO mp_receipts VALUES (?,?,?,?,?)').bind(hex(16), a.pid, 'guest', '{}', T0 + i).run();
+    }
+    const r = (await state(a)).body.receipts;
+    expect(r).toHaveLength(50);
+    expect([r[0].ts, r[49].ts]).toEqual([T0 + 2, T0 + 51]);
   });
 });
