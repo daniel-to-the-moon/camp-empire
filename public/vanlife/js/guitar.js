@@ -32,6 +32,9 @@
     lookYaw: 0.6, lookYawK: 1.2, lookPitch: 0.48, lookSoon: 3,        // 看把位时头往左转、往下低的角度（手越靠琴头转得越多）；3 秒内本来就要看的话，换把位那一下提前看
     sway: 0.028, twist: 0.03, nod: 0.03         // 上身左右晃、转、点头的幅度（弧度）
   };
+  // 右手（#256）：琴面在人物本地 z ≈ 0.413，琴弦 0.43，琴桥 0.432。手（边长 0.12）的中心放到 0.505，整只手都在弦外面；
+  // 手臂从琴的上沿搭过来：肘在琴的左上角外侧，小臂从琴面前面垂到音孔，不再从肩膀直着穿过琴身
+  const PICK = [-0.07, 0.53, 0.505], ELBOW = [-0.39, 0.765, 0.48];
   let ar = G.rng(15401);
   const fretHand = (g, lift) => [GP[0] + GK * g * Math.cos(GR), GP[1] + GK * g * Math.sin(GR) + 0.042 + lift * 0.012, 0.36 + lift * AN.lift];
 
@@ -235,7 +238,7 @@
       const bp = this.t * Math.PI / STEP / 2, beat = Math.max(0, Math.sin(bp)), lk = Math.max(0, Math.min(1, A.lk)), lift = A.sk < 1 ? Math.sin(A.sk * Math.PI) : 0;
       const hl = fretHand(A.g, lift); hl[1] += Math.sin(t * 5.3) * 0.003 * (1 - lift); hl[2] -= this.pickK * 0.004;   // 按着的时候手腕有一点点揉弦
       const lean = Math.sin(bp / 2) * AN.sway, fy = Math.sin(t * 0.37 + A.ph) * 0.2 - 0.04, fp = 0.05 + beat * 0.05 + Math.sin(t * 1.1) * 0.03 - (this.t - this.pressT < 0.4 ? 0.05 : 0);
-      return { handL: hl, handR: [-0.06, 0.5 + sw - this.pickK * 0.015, 0.42 + this.pickK * 0.012],
+      return { handL: hl, handR: [PICK[0], PICK[1] + sw - this.pickK * 0.015, PICK[2] + this.pickK * 0.012], elbowR: [ELBOW[0], ELBOW[1] + sw * 0.25, ELBOW[2]],
         headYaw: fy * (1 - lk) + (AN.lookYaw + (A.g - FRET[2]) * AN.lookYawK) * lk, headPitch: fp * (1 - lk) + (AN.lookPitch + beat * 0.02) * lk, headRoll: -lean * 0.6 - lk * 0.07,
         lean, twist: Math.sin(bp / 2 + 0.9) * AN.twist, pitch: 0.04 + beat * AN.nod + k * 0.02, bob: beat * 0.008 };
     },

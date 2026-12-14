@@ -187,7 +187,12 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     // 原设备的密钥随之失效：接口 401 → 入口收起
     await A.page.evaluate(() => G.MP.pull()); expect(!(await A.page.evaluate(() => G.MP.on)), '恢复码找回后旧设备还能用旧密钥');
     // 删除我的在线数据：本机的玩家 ID 删掉、入口收起，本机收据留着
-    await C.page.evaluate(() => G.MP.open()); await C.page.click('#mpDelete'); await C.page.click('#mpDelete');
+    // #216：确认只有 6 秒，软件渲染下两次 page.click 能隔 10 秒以上，第二次就成了重新确认。先验证过期后按钮的字变回去，再在页面里连点两下
+    const lab = () => C.page.evaluate(() => document.getElementById('mpDelete').textContent);
+    await C.page.evaluate(() => { G.MP.open(); document.getElementById('mpDelete').click(); }); await C.page.waitForFunction(() => !G.MP.sureDel, null, { timeout: 15000 });
+    expect(await lab() === '删除我的在线数据' && await C.page.evaluate(() => G.MP.on), '确认过期后按钮还写着「再点一次」，或数据已经删了 ' + await lab());
+    const sure = await C.page.evaluate(() => { document.getElementById('mpDelete').click(); const t = document.getElementById('mpDelete').textContent; document.getElementById('mpDelete').click(); return t; });
+    expect(/再点一次/.test(sure), '第一次点删除没有要求确认 ' + sure);
     await C.page.waitForFunction(() => !G.MP.on, null, { timeout: 10000 });
     const d = await C.page.evaluate(() => ({ pid: localStorage.getItem('vanilo.pid'), btn: !!document.getElementById('bFriends') }));
     expect(!d.pid && !d.btn, '删除在线数据后本机还留着玩家 ID 或入口 ' + JSON.stringify(d));

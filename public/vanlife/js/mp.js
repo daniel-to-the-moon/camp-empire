@@ -289,7 +289,9 @@
       const al = $('mpAllow'); if (al) al.onchange = () => this.setAllow(al.checked);
       on('#mpShow', () => { this.showCode = !this.showCode; this.open(); });
       on('#mpRecover', () => this.recover(($('mpRecIn') || {}).value));
-      on('#mpDelete', () => { if (!this.sureDel) { this.sureDel = true; this.open(); setTimeout(() => { this.sureDel = false; }, 6000); return; } this.sureDel = false; G.UI.close(); this.deleteMe(); });
+      on('#mpDelete', () => { if (!this.sureDel) { this.sureDel = true; this.open();
+        // #216：确认时间过了，按钮的字也要变回去；以前字还是「再点一次」，点了却只是重新计时，数据没删
+        clearTimeout(this.sureT); this.sureT = setTimeout(() => { this.sureDel = false; if (G.UI.modal === 'friends') this.open(); }, 6000); return; } clearTimeout(this.sureT); this.sureDel = false; G.UI.close(); this.deleteMe(); });
     },
 
     /* —— 路书「好友来访」页 —— */
