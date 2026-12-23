@@ -210,7 +210,7 @@
       G.UI.toast(tt(n + ' 想搭你的车去' + sight(id) + '：把车停到 TA 身边就算答应，开走就是婉拒，不捎也没关系。', n + ' would like a lift to ' + sight(id) + ': park beside them to say yes, or just drive on. No hard feelings either way.'));
       G.A.play('chime'); return b;
     },
-    endB() { const b = this.b; if (!b) return; if (b.e.rb === b) b.e.rb = null; b.e.wBest = null; this.b = null; this.cool = 6 * G.GAME_HOUR; if (G.navTo && G.navTo.k === 'ride') G.setNav(null); },
+    endB() { const b = this.b; if (!b) return; if (b.ph === 'board' || b.ph === 'hop') G.Car.closeDoor(1); if (b.e.rb === b) b.e.rb = null; b.e.wBest = null; this.b = null; this.cool = 6 * G.GAME_HOUR; if (G.navTo && G.navTo.k === 'ride') G.setNav(null); },
     // 从车上下到副驾门外（挤不下就换驾驶侧）
     stepOut(b) { const e = b.e, C = G.Car, W = G.W; let at = loc(C, DOOR[0], DOOR[1]); for (const sd of [-1, 1]) { const o = loc(C, sd * 1.9, DOOR[1]), p = W.push(o[0], o[1], 0.4); if (Math.hypot(p[0], p[1]) < 0.3 && W.WATER - W.h(o[0], o[1]) < 0.2) { at = [o[0] + p[0], o[1] + p[1]]; break; } } e.hx = at[0]; e.hz = at[1]; e.hyaw = Math.atan2(at[0] - C.x, at[1] - C.z); e.wBest = null; G.A.play('doorShut'); },
     walkBack(b, text) { const e = b.e, W = G.W, cp = G.Guests.charPos(e); b.ph = 'walkback'; b.t = 0; b.hand = 0; b.path = (W.inCamp(e.hx, e.hz) ? [] : (W.route(e.hx, e.hz, 0, e.p.z) || [])).concat([[cp[0], cp[1]]]); b.pi = 0; if (text) this.sayNpc(e, text); if (G.navTo && G.navTo.k === 'ride') G.setNav(null); },
@@ -254,7 +254,7 @@
           else this.walkBack(b, tt('那我自己走回去，营地见', 'I’ll walk back then. See you at camp'));
         }
       } else if (b.ph === 'board') {
-        if (!drv || Math.abs(C.v) > 0.8 || dCar > 14) { b.ph = 'ask'; b.stop = 0; b.spot = [e.hx, e.hz]; b.sayT = 6; return; }
+        if (!drv || Math.abs(C.v) > 0.8 || dCar > 14) { C.closeDoor(1); b.ph = 'ask'; b.stop = 0; b.spot = [e.hx, e.hz]; b.sayT = 6; return; }
         const tg = doorTarget(e), door = loc(C, DOOR[0], DOOR[1]), atDoor = Math.hypot(tg[0] - door[0], tg[1] - door[1]) < 0.01;
         if (Math.hypot(door[0] - e.hx, door[1] - e.hz) < 1.6) C.openDoor(1);
         if (walk(e, tg[0], tg[1], dt, 3.4) && atDoor) { C.openDoor(1); b.ph = 'hop'; b.t = 0; b.from = [e.hx, W.h(e.hx, e.hz), e.hz, e.hyaw]; }

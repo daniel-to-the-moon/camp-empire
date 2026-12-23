@@ -7,7 +7,7 @@
 (function () {
   const W = () => G.W;
   G.GAME_HOUR = 20;
-  G.VERSION = 'v0.12.1';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
+  G.VERSION = 'v0.12.2';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
   /* 带 goto / time / skip / auto / view / sandbox 参数打开的是沙盒（#159 三方意见一致的部分）：
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
@@ -125,11 +125,11 @@
       for (const p of G.W.pitches) {
         if (p.id === 'home') continue;
         const sv = S.pitches[p.id], e = { p, st: 'empty', t: expRand(waitMean()), g: null, x: p.x, z: p.z, yaw: p.yaw, v: 0, spin: 0, wave: 0, greeted: false, met: false, pop: 1, tw: rnd() * 9 };
-        if (sv && sv.st === 'parked' && sv.g) { e.st = 'parked'; e.t = sv.t; e.g = sv.g; e.greeted = !!sv.greeted; e.met = !!sv.met; e.teaed = !!sv.teaed; } else if (sv) e.t = sv.t || e.t;
+        if (sv && sv.st === 'parked' && sv.g) { e.st = 'parked'; e.t = sv.t; e.g = sv.g; e.greeted = !!sv.greeted; e.met = !!sv.met; e.teaed = !!sv.teaed; e.story = sv.story || ''; } else if (sv) e.t = sv.t || e.t;
         this.list.push(e);
       }
     },
-    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = e.friend ? { st: 'empty', t: expRand(waitMean()) } : (e.st === 'parked' || e.st === 'arriving' || TOURING[e.st]) ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met, teaed: !!e.teaed } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
+    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = e.friend ? { st: 'empty', t: expRand(waitMean()) } : (e.st === 'parked' || e.st === 'arriving' || TOURING[e.st]) ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met, teaed: !!e.teaed, story: e.story || '' } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
     hours(e) { return Math.round(Math.min(e.g.stay, G.STAY_CAP_H * 60) / 6) / 10; },
     fee(e) { return Math.round(this.hours(e) * (G.FEE + (G.S.up.solar ? 2 : 0))); },
     settle(e, sum) {
@@ -532,6 +532,7 @@
   // 日出卡：在清晨到日出坡就给，不论以前有没有盖过章（Codex：先在白天盖章会让这张卡永远拿不到）
   G.dawnCheck = function (st) { if (st.id === 'hill' && G.isDawn() && !G.S.cards.sunrise) G.grantCard('sunrise'); };
   // 加油（#137）：钱够就加满；钱不够先把钱全换成油，再由老板补到至少 30%，一次完成，不会降低原有油量
+  G.fuelNeed = () => { const n = 100 - G.S.fuel; return n < 0.5 ? 0 : Math.ceil(n); };   // 面板上的「加满」和 refuel 同一条线
   G.refuel = function () {
     const S = G.S; if (S.fuel == null) S.fuel = 100;
     const need = 100 - S.fuel; if (need < 0.5) return { paid: 0, fuel: S.fuel, gift: 0 };

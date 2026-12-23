@@ -159,7 +159,7 @@
     },
     join(e) {
       const used = this.ls.map(o => o.act && o.act.si), all = spots(), fireAct = G.Act && G.Act.kind === 'fire';
-      const si = all.findIndex((s, i) => !used.includes(i) && !(i === 0 && fireAct)); if (si < 0) return false;
+      const si = all.findIndex((s, i) => !used.includes(i) && !(i === 0 && fireAct) && !(G.fireSeatTaken && G.fireSeatTaken(s.x, s.z, e))); if (si < 0) return false;
       const s = all[si];
       e.act = { listen: 1, si, ph: 'gather', t: 0, path: s.via.concat([[s.x, s.z]]), pi: 0, gm: { x: s.x, z: s.z, yaw: s.yaw, h: s.h }, gArr: false, gpose: null, props: [], stay: 70 + rnd() * 60, leaveT: 0, said: 0 };
       e.hx = e.cx; e.hz = e.cz; e.hyaw = e.cy || 0; e.walkT = 0; e.wBest = null;

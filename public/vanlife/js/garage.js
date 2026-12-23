@@ -290,7 +290,7 @@
     // 车间里能看到的：架子上的车是谁的、在修什么
     liftedText() { return LIFTED.map(L => pk(L.who) + tt(' 的', '’s ') + G.VAN.VARIANTS[L.variant].name + tt('车在', ' van is in for ') + pk(L.job)).join(tt('；', '; ')) + tt('。', '.'); },
     openPanel() {
-      const S = G.S, UI = G.UI; if (S.fuel == null) S.fuel = 100; const need = Math.ceil(100 - S.fuel), cost = Math.ceil(need * 0.5);
+      const S = G.S, UI = G.UI; if (S.fuel == null) S.fuel = 100; const need = G.fuelNeed(), cost = Math.ceil(need * 0.5);
       const h = tt('<div class="head"><h2>山口修车厂</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>', '<div class="head"><h2>Hillfoot Garage</h2><button class="x" id="xClose" aria-label="Close">×</button></div>') +
         '<p class="lead">' + (this.stranded() ? tt('老秦擦了擦手：「油见底了吧？先给你加上，别的不急。」', 'Old Qin wipes his hands: “Ran dry, did you? Let’s get you some fuel first. Nothing else is urgent.”') : tt('老秦擦了擦手：「来啦。看看车，还是加点油？」', 'Old Qin wipes his hands: “Hello there. A look at the van, or some fuel?”')) + '</p>' +
         '<div class="list">' +

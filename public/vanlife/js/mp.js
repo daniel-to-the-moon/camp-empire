@@ -3,7 +3,7 @@
      玩家 ID 与匿名统计 ID（ce.analytics.aid）不同格式、不同键，任何请求都不带统计 ID。
    - 入口：内测期只有带 ?mp=1 或邀请链接 ?invite=<码> 打开过的人才会去连接口；接口返回非 200（404 没开、503 没建表、网络错误、
      静态托管回了网页）时不显示任何在线入口，现有玩法不受影响。沙盒（?goto 等）一律不连。
-   - 拉取：打开游戏一次；在营地里每 60 秒一次；页面切回前台一次；做完一个动作一次。不做 10 秒轮询。429 时安静地等下一轮。
+   - 拉取：打开游戏一次；在营地里每 60 秒一次，开出营地后每 5 分钟一次；页面切回前台一次；做完一个动作一次。不做 10 秒轮询。429 时安静地等下一轮。
    - 好友来访：营主这边，来访停着时 3 号位（g3）停好友的车（game.js 的 G.Guests 按 slotHold / friendFor 处理），车尾挂三角旗，走近才出名字牌「托管中」。
      来客这边，拉取时服务端把途中的车当场叫回，收据按实际时长写；这里播一句很短的归来提示。
    - 收据：双方各一张、来访号相同，存本机 vanilo.mp.receipts（最多 50 张），路书「好友来访」页显示。 */
@@ -13,6 +13,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const API = '../api/mp/';   // 与 away.js 的 ../api/ev 同一写法：/vanlife/ → /api/mp/
   const PID_KEY = 'vanilo.pid', KEY = 'vanilo.mp';
+  const FAR_POLL_S = 300;   // v0.12.2：开车离开营地时也要报到（间隔要短于服务端的 10 分钟），否则人还在玩，车就被当成「离开了」派去好友营地
   const POLL_S = 60;   // 规格：在营地里每 60 秒拉一次
   const MAX_RECEIPTS = 50;
 
@@ -145,7 +146,7 @@
       if (this.invite && G.playing && !G.UI.modal) this.open();
       const P = G.Me && G.Me.mode !== 'drive' ? G.Me : G.Car, inCamp = P && G.W.inCamp(P.x, P.z);
       this.pollT += dt;
-      if (this.pollT >= POLL_S && inCamp && !document.hidden) this.pull();
+      if (this.pollT >= (inCamp ? POLL_S : FAR_POLL_S) && !document.hidden) this.pull();
     },
     async pull() {
       if (this.busy || !pid) return; this.busy = true; this.pollT = 0;
