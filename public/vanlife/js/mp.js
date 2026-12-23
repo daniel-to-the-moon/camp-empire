@@ -144,7 +144,7 @@
     tick(dt) {
       if (!this.on) return;
       if (this.invite && G.playing && !G.UI.modal) this.open();
-      const P = G.Me && G.Me.mode !== 'drive' ? G.Me : G.Car, inCamp = P && G.W.inCamp(P.x, P.z);
+      const inCamp = G.W.inCamp(G.Car.x, G.Car.z) || (G.Me && G.Me.mode !== 'drive' && G.W.inCamp(G.Me.x, G.Me.z));   // 人或车有一个在营地就算在
       this.pollT += dt;
       if (this.pollT >= (inCamp ? POLL_S : FAR_POLL_S) && !document.hidden) this.pull();
     },

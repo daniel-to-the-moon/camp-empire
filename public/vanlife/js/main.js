@@ -184,7 +184,7 @@
       // v0.12.2：有存档、还停在开始页时切走再回来，这段时间也补上，并进「你不在的时候」那一页（以前被 G.save 更新的 lastSeen 吞掉）
       if (!G.playing) {
         const sec = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; const a = comeBackSum; if (!a) return;
-        const b = G.catchUp(sec); for (const k of ['arrivals', 'gold', 'love', 'lost', 'minutes', 'realMin']) b[k] = (b[k] || 0) + (a[k] || 0);
+        if (G.Away) G.Away.resume(Date.now()); const b = G.catchUp(sec); for (const k of ['arrivals', 'gold', 'love', 'lost', 'minutes', 'realMin']) b[k] = (b[k] || 0) + (a[k] || 0);
         b.events = (a.events || []).concat(b.events || []); b.recent = (b.recent || []).concat((a.recent || []).filter(v => !(b.recent || []).some(w => w.pitch === v.pitch)));
         b.prevDay = a.prevDay; b.fireOut = a.fireOut || b.fireOut; comeBackSum = b; G.UI.dirty = true; G.save(); return;
       }

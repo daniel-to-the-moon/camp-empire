@@ -183,6 +183,12 @@
       }
       return this.ret;
     },
+    // v0.12.2：停在开始页时切走又回来：只把已经在外面的那一趟推进到现在，不算一次新的「离开」
+    resume(now) {
+      const t = st().trip; if (!t || t.st !== 'out') return;
+      if (now >= t.end) { finish(t, t.end, 'home'); homeVan(); this.ret = { k: 'back', t }; }
+      else { const i = stopAt(t, now); if (i !== t.cur) { placeVan(t.stops[i]); t.cur = i; } }
+    },
     // 去找它：车出现在它这会儿在的地方，人坐进驾驶位，行程提前结束，已经发生的照样带回来
     goFind() {
       const a = st(), t = a.trip; if (!t || t.st !== 'out') return false; const now = Date.now(), id = t.stops[stopAt(t, now)];

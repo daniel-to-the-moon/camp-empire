@@ -57,6 +57,16 @@ describe('v0.12.2 露营者', () => {
     expect(tea()).toBe(true);
     expect(tea()).toBe(false);
   });
+  it('放下吉他、听众还没走时接了火边的邀请：占着那个座位的听众先回去', () => {
+    const G = loadVanlife(), a = G.park('g1'), b = G.park('g2'), F = G.W.FIRE, Gt = G.Guitar;
+    G.Me.mode = 'walk'; G.Me.x = F.x; G.Me.z = F.z + 4;
+    expect(Gt.join(a)).toBe(true);
+    Object.assign(a.act, { ph: 'do', leaveT: 30 }); a.hx = a.act.gm.x; a.hz = a.act.gm.z;
+    b.invite = { r: G.RULES.findIndex((r: Any) => r.id === 'A6'), c: 3 };
+    expect(G.actStart(b)).toBe(true);
+    expect(G.Act.kind).toBe('fire');
+    expect(a.act.ph).toBe('home');
+  });
   it('弹吉他时，听众不会坐到已经有人的火塘座位上', () => {
     let overlap = 0;
     for (let s = 0; s < 4; s++) {
@@ -77,6 +87,15 @@ describe('v0.12.2 露营者', () => {
 });
 
 describe('v0.12.2 房车和存档', () => {
+  it('停在开始页时那一趟出门到点了：算回家，不再写还在外面；没到点就不动', () => {
+    const G = loadVanlife(), now = Date.now(), H = 3_600_000;
+    G.S.fuel = 80; expect(G.Away.onReturn(now - H, now).k).toBe('out');
+    const t = G.S.away.trip;
+    G.Away.resume(now); expect(G.Away.ret.k).toBe('out');
+    G.Away.resume(t.end + 1); expect(G.Away.ret.k).toBe('back');
+    expect(G.S.away.trip).toBe(null); expect(G.S.away.last).toBe(t);
+    expect(G.W.inCamp(G.Car.x, G.Car.z)).toBe(true);
+  });
   it('停在河对岸读档，不算今天开过浅滩；真的开过去才算', () => {
     const G = loadVanlife(), m = G.W.STAMPS.find((s: Any) => s.id === 'mill');
     G.S.today = {}; G.Car.place(m.x, m.z, 0); G.Car.update(0.03, { th: 0, st: 0 }, false);

@@ -95,6 +95,10 @@ describe('v0.12.2 离开营地也要报到', () => {
     expect(run(599)).toBe(1);
     G.W.inCamp = () => true;
     expect(run(599)).toBe(9);
+    // 人走出营地、车还停在营地里：照样每 60 秒
+    G.Me = { mode: 'walk', x: 500, z: 0 };
+    G.W.inCamp = (x: number) => x < 100;
+    expect(run(599)).toBe(9);
     document.hidden = true;
     expect(run(900)).toBe(0);
   });

@@ -155,7 +155,7 @@
   G.actStart = function (e) {
     if (G.Act || !e.invite || e.st !== 'parked') return false;
     const A = G.Act = plan(e, e.invite); e.act = A;
-    if (A.kind === 'fire') for (const o of G.Guests.list) if (o !== e && o.st === 'parked' && !o.act && !o.rb && o.rt && o.rt.g === o.g && o.rt.q.slice(o.rt.i).some(s => s.what === 'fire' && Math.hypot(s.x - A.gm.x, s.z - A.gm.z) < 0.8)) G.Routines.force(o, 'home');   // v0.12.2：那个座位上原来的人先让一让
+    if (A.kind === 'fire') for (const o of G.Guests.list) if (o !== e && o.act && o.act.listen && o.act.ph !== 'home' && Math.hypot(o.act.gm.x - A.gm.x, o.act.gm.z - A.gm.z) < 0.8) G.Guitar.home(o, o.act, ''); else if (o !== e && o.st === 'parked' && !o.act && !o.rb && o.rt && o.rt.g === o.g && o.rt.q.slice(o.rt.i).some(s => s.what === 'fire' && Math.hypot(s.x - A.gm.x, s.z - A.gm.z) < 0.8)) G.Routines.force(o, 'home');   // v0.12.2：那个座位上原来的人先让一让
     e.hx = e.cx; e.hz = e.cz; e.hyaw = e.cy || 0; e.walkT = 0;
     // v0.9（#203）：台词带上去处（哪辆车的哪一侧、火塘边），不再只说「过来看看」
     const mine = A.id === 'A4' && A.c === 4;
