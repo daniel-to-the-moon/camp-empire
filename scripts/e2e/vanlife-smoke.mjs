@@ -2012,8 +2012,9 @@ await step('NPC 不站桩（#200）：老秦在柜台 → 工具墙取扳手 →
     // 走到举升机那一步旁边按 E：先说「稍等」，手上这下做完才打开面板
     for (let t = 0; t < 120 && G.Routines.qinStep() !== 'lift'; t += 0.05) { S.clock += 0.05 / G.GAME_HOUR; Gar.tick(0.05, true); }
     Gar.tick(0.05, true); const m = Gar.mechPos(); Me.mode = 'walk'; Me.sitAt = null; Me.x = m[0] + 1.6; Me.z = m[1]; const list = [], cand = []; Gar.prompts(list, cand); const p = cand.find(c => /老秦/.test(c[1].t));
-    out.prompt = !!p; if (p) p[1].fn(); out.modal0 = G.UI.modal; let t2 = 0; for (; t2 < 5 && !G.UI.modal; t2 += 0.05) Gar.tick(0.05, true); out.wait = +t2.toFixed(2); out.modal = G.UI.modal;
-    S.fuel = 20; const g0 = S.gold; const fb = document.getElementById('garFuel'); out.fuelBtn = !!fb; if (fb) fb.click(); out.fuel = Math.round(S.fuel); out.paid = g0 - S.gold; G.UI.close(); S.fuel = 100;
+    out.prompt = !!p; S.fuel = 20;   // 先缺油再开面板：油满时按钮是灰的（v0.12.2 起 99.5% 以上也算满）
+    if (p) p[1].fn(); out.modal0 = G.UI.modal; let t2 = 0; for (; t2 < 5 && !G.UI.modal; t2 += 0.05) Gar.tick(0.05, true); out.wait = +t2.toFixed(2); out.modal = G.UI.modal;
+    const g0 = S.gold; const fb = document.getElementById('garFuel'); out.fuelBtn = !!fb; if (fb) fb.click(); out.fuel = Math.round(S.fuel); out.paid = g0 - S.gold; G.UI.close(); S.fuel = 100;
     out.after = G.Routines.qinStep();
     return out;
   });
