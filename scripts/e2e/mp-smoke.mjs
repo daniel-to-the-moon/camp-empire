@@ -154,7 +154,8 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     await B.page.close(); clock.now += 24 * HOUR;   // 同一对好友每天最多 2 次：换到第二天
     await A.page.evaluate(() => G.MP.visit(G.MP.data.friends[0].pid, 'fire'));
     clock.now += 41 * MIN; await pull(A.page);
-    const r0 = await A.page.evaluate(() => { const e = G.Guests.list.find(e => e.p.id === 'g3'); for (let i = 0; i < 1200 && e.st !== 'parked'; i++) G.Guests.update(0.05); return { st: e.st, friend: !!e.friend }; });
+    // 两次来访之间 3 号位可能先停了一辆本地车：它会先开走，好友车再进来，所以要等到「停着的是好友」
+    const r0 = await A.page.evaluate(() => { const e = G.Guests.list.find(e => e.p.id === 'g3'); for (let i = 0; i < 4800 && !(e.st === 'parked' && e.friend); i++) G.Guests.update(0.05); return { st: e.st, friend: !!e.friend }; });
     expect(r0.st === 'parked' && r0.friend, '第三次来访没停上 ' + JSON.stringify(r0));
     await A.page.evaluate(() => G.MP.act('POST', 'block', { target: G.MP.data.friends[0].pid }));
     const r = await A.page.evaluate(() => { const e = G.Guests.list.find(e => e.p.id === 'g3'); for (let i = 0; i < 2400 && e.st !== 'empty'; i++) G.Guests.update(0.05);
