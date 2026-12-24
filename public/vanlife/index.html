@@ -663,13 +663,13 @@ html[lang=en] #tbtns button{font-size:12.5px}
   <div class="bcap"><p><span id="bootT"></span><b id="bootN">0%</b></p><div class="bbar" id="bootB"><i></i></div></div>
 </div>
 <script>
-/* 加载进度：25 个脚本真的到一个走一格（占 80%），营地建好 90%，第一帧画出来 100% 就收起。不设最短时长。main.js 的 boot 和 loop 会来报到 */
+/* 加载进度：26 个脚本真的到一个走一格（占 80%），营地建好 90%，第一帧画出来 100% 就收起。不设最短时长。main.js 的 boot 和 loop 会来报到 */
 (function () {
   var el = document.getElementById('boot'), l = ''; try { l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('vanilo.lang') || ''; } catch (e) { /* 看浏览器 */ }
   var zh = l === 'zh' || (l !== 'en' && /^zh\b/i.test(navigator.language || '')), $ = function (i) { return document.getElementById(i); }, n = 0, all = 0, now = 0, over = false;
   var T = [[0, '正在上路', 'On the road'], [35, '翻过山头', 'Over the hill'], [80, '搭营地、点营火', 'Setting up camp'], [90, '到了，停车', 'Here we are, parking']];
   function set(p) { if (over || p < now) return; now = p; var t = T[0]; for (var i = 0; i < T.length; i++) if (p >= T[i][0]) t = T[i]; $('bootT').textContent = zh ? t[1] : t[2]; $('bootN').textContent = Math.round(p) + '%'; $('bootB').firstChild.style.transform = 'translateX(' + (p - 100) + '%)'; el.setAttribute('aria-valuenow', Math.round(p)); }
-  function onload(e) { var s = e.target; if (s && s.tagName === 'SCRIPT' && s.src) { all = Math.max(all, 25); set(Math.min(80, ++n / all * 80)); } }
+  function onload(e) { var s = e.target; if (s && s.tagName === 'SCRIPT' && s.src) { all = Math.max(all, 26); set(Math.min(80, ++n / all * 80)); } }
   function stuck(slow) { if (over || $('bootR')) return; var b = document.createElement('button'); b.id = 'bootR'; b.textContent = slow ? (zh ? '网有点慢，再等等，或点这里重来' : 'Slow connection. Wait, or tap to retry') : (zh ? '没加载成，点这里再试一次' : 'Could not load. Tap to try again'); b.onclick = function () { location.reload(); }; el.querySelector('.bcap').appendChild(b); }
   function onerr(e) { if (!e.target || e.target === window || e.target.tagName === 'SCRIPT') stuck(false); }
   document.addEventListener('load', onload, true); window.addEventListener('error', onerr, true); var tm = setTimeout(function () { stuck(true); }, 20000);
