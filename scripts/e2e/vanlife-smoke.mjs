@@ -153,6 +153,10 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
     await p.keyboard.down('Shift'); await p.keyboard.down('w'); let top = 0; for (let i = 0; i < 12; i++) { await p.waitForTimeout(120); top = Math.max(top, await pe(() => G.Xmas.deer.v)); if (i === 6) await ps('92-xmas-gallop'); }
     await pe(() => { G.Xmas.jump(); }); let air = 0; for (let i = 0; i < 4; i++) { await p.waitForTimeout(60); air = Math.max(air, await pe(() => G.Xmas.deer.j)); } await p.keyboard.up('w'); await p.keyboard.up('Shift');
     expect(top > 6.5, '奔驰不够快 ' + top); expect(air > 0.05, '没跳起来 ' + air);
+    // 倒车打方向：走弧线，不横着甩，不折叠（2026-12-24 试玩反馈）
+    await pe(() => { const D = G.Xmas.deer; D.v = 0; D.j = D.vj = 0; D.x = 0.8; D.z = 2; D.yaw = 0; Object.assign(G.Xmas.sl, { x: 0.8, z: -0.75, yaw: 0, j: 0 }); G.Cam.pitch = 0.45; G.Cam.dist = 9; G.Cam.off = 0.7; G.Cam.snap = true; });
+    await p.keyboard.down('s'); await p.keyboard.down('a'); await p.waitForTimeout(1500); await ps('92b-xmas-reverse'); const rv = await pe(() => { const D = G.Xmas.deer, S = G.Xmas.sl; return { v: D.v, fold: Math.abs(G.angDiff(S.yaw, D.yaw)), z: S.z }; }); await p.keyboard.up('a'); await p.keyboard.up('s'); await pe(() => G.Cam.reset());
+    expect(rv.v < -0.3 && rv.z < -0.85 && rv.fold < 0.7, '雪橇倒车不对 ' + JSON.stringify(rv));
     await pe(() => { const D = G.Xmas.deer; D.v = 0; D.j = D.vj = 0; D.x = 1; D.z = 14; D.y = G.W.h(1, 14); D.yaw = 2.6; Object.assign(G.Xmas.sl, { x: -0.4, z: 16.4, yaw: 2.6 }); G.S.clock = 20.8; G.Cam.snap = true; }); await p.waitForTimeout(700); await ps('93-xmas-night');
     await pe(() => { const D = G.Xmas.deer; G.S.clock = 11; D.v = 9; D.run = 1; D.ph = 1; D.x = 1; D.z = -10; D.yaw = 0; Object.assign(G.Xmas.sl, { x: 1, z: -12.75, yaw: 0 }); G.Cam.off = 1.35; G.Cam.pitch = 0.2; G.Cam.dist = 7; G.Cam.snap = true; }); await p.waitForTimeout(150); await ps('94-xmas-ride-side'); await pe(() => { G.Cam.reset(); G.Xmas.deer.v = 0; });
     await p.waitForTimeout(700); await p.keyboard.press('e'); await p.waitForTimeout(200); expect(await pe(() => G.Me.mode === 'walk'), '按 E 没下来');

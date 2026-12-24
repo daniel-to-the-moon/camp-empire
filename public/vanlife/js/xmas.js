@@ -14,11 +14,13 @@
   const HERD = [{ x: -9, z: 18.5, yaw: 0.6 }, { x: -12.6, z: 20, yaw: 2.2 }], SLEIGH = { x: -11.5, z: 16.4, yaw: 0.5 };
   const MEN = [{ x: 5.2, z: 20.6, yaw: -2.2 }, { x: 5.6, z: -22, yaw: -0.6 }], CANES = [[4.3, -13], [4.3, -2.2], [4.3, 12.6], [-4.3, -5.5], [-4.3, 3.5], [-4.3, 13]];
   const RIDE = { trot: 6.2, run: 12.5, back: 1.4, jump: 4.6, g: 12, wade: 0.75, top: 1.24, seatZ: -0.06, near: 2.6, gift: 6 };
+  // 转向（2026-12-24 试玩反馈「倒退飘、转向不自然」）：turnR 驾雪橇最小转弯半径；step 停着时踏步转身的角速度；fold0/fold 停着 / 跑起来时驯鹿和雪橇的最大折角；backFold 倒车打满方向时的折角
+  const TURN = { turnR: 3.6, stepS: 0.9, stepD: 1.5, fold0: 0.6, fold: 0.95, backFold: 0.5, ease: 7, backAcc: 2.6 };
   let time = 0, ms = null, wasRide = false, jumpHeld = false, seeds = null;
 
   const X = G.Xmas = {
     on: false, RIDE, HITCH, TREE, HOME, CANES, MEN, HERD, SLEIGH,
-    deer: { x: HOME.x, y: 0, z: HOME.z, yaw: HOME.yaw, v: 0, ph: 0, j: 0, vj: 0, run: 0, lean: 0, away: 0, mt: 1 },
+    deer: { x: HOME.x, y: 0, z: HOME.z, yaw: HOME.yaw, v: 0, ph: 0, j: 0, vj: 0, run: 0, lean: 0, away: 0, mt: 1, w: 0, gs: 0, cam: 1 },   // w 转向角速度；gs 腿的步速（原地转身也要迈步）；cam 镜头跟驯鹿还是跟雪橇
     sl: { x: HOME.x + HITCH, z: HOME.z, y: 0, yaw: HOME.yaw, j: 0, tilt: 0 },   // 雪橇：挂在两头驯鹿后面，像拖车一样跟着走
     sleigh() { return this.opt().mount === 'sleigh'; },
     setMount(k) { this.opt().mount = k === 'deer' ? 'deer' : 'sleigh'; if (this.riding()) this.dismount(true); this.home(); this.apply(); },
@@ -98,8 +100,9 @@
       const Me = G.Me, W = G.W, D = this.deer, C = G.Car; D.mt = Math.min(1, D.mt + dt / 0.35);
       const circ0 = () => G.dynCircles.concat([-1.75, 0, 1.75].map(o => ({ x: C.x + Math.sin(C.yaw) * o, z: C.z + Math.cos(C.yaw) * o, r: 1.05 })), [TREE]);
       const th = Math.abs(inp.th) > 0.1 ? inp.th : 0, want = th > 0 ? (inp.run ? RIDE.run : RIDE.trot) * th : th < 0 ? (D.v > 0.6 ? 0 : RIDE.back * th) : 0;
-      const a = want > D.v ? (inp.run ? 7.5 : 5.5) : th < 0 ? 13 : 5; D.v += clamp(want - D.v, -a * dt, a * dt);
-      const slg = this.sleigh(), PR = slg ? 0.75 : 0.55, sp = Math.abs(D.v), turn = (slg ? 0.82 : 1) * inp.st * lerp(2.5, 1.45, clamp(sp / RIDE.run, 0, 1)) * (D.j > 0 ? 0.45 : 1); D.yaw += turn * dt; D.lean = damp(D.lean, clamp(-turn * sp * 0.012, -0.2, 0.2), 6, dt);
+      const a = want > D.v ? (inp.run ? 7.5 : 5.5) : th < 0 ? (D.v > 0.05 ? 13 : TURN.backAcc) : 5; D.v += clamp(want - D.v, -a * dt, a * dt);
+      const slg = this.sleigh(), PR = slg ? 0.75 : 0.55, sp = Math.abs(D.v), back = D.v < -0.02 || (th < 0 && D.v <= 0.02), D0 = [D.x, D.z, D.yaw], S0 = [this.sl.x, this.sl.z, this.sl.yaw];
+      this.steer(dt, inp.st, sp, back, slg); D.lean = damp(D.lean, clamp(-D.w * sp * 0.012, -0.2, 0.2), 6, dt);
       D.run = damp(D.run, clamp((sp - 6.5) / 4.5, 0, 1), 5, dt);
       // 跳
       if (inp.brake && !jumpHeld) this.jump(); jumpHeld = !!inp.brake;
@@ -117,13 +120,32 @@
         }
         const moved = Math.hypot(D.x - ox, D.z - oz); if (moved < sp * dt * 0.6) D.v = Math.sign(D.v) * moved / dt;
       }
-      const f0 = D.ph; D.ph += dt * (sp < 0.05 ? 0 : 4.6 + sp * 0.82) * Math.sign(D.v || 1);
+      D.gs = damp(D.gs, Math.max(Math.abs(D.v), Math.abs(D.w) * 0.85), 12, dt);
+      const f0 = D.ph; D.ph += dt * (D.gs < 0.05 ? 0 : 4.6 + D.gs * 0.82 - 0.8 * Math.max(0, 1 - D.gs / 3)) * (D.v < -0.02 ? -1 : 1);
       if (sp > 1 && D.j <= 0 && Math.floor(D.ph / Math.PI) !== Math.floor(f0 / Math.PI)) { this.kick(D.run > 0.4 ? 7 : 2, D.run > 0.4 ? 1.7 : 0.7); G.A.play('step'); D.bell = (D.bell || 0) + 1; if (D.bell % 2) this.bells(1); }
       const g = Me.groundY(D.x, D.z); D.y = g < D.y ? damp(D.y, g, 18, dt) : damp(D.y, g, 26, dt); if (Math.abs(D.y - g) > 1.2) D.y = g;
-      if (slg) this.trail(dt, circ0());
+      if (slg) {
+        this.trail(dt, circ0());
+        // 倒车时雪橇走在前头：它顶住东西、要进深水或出界，整队就停下，不往驯鹿身上挤
+        if (D.v < 0) { const S = this.sl, S1 = Math.hypot(D.x - S.x, D.z - S.z), was = Math.hypot(D0[0] - S0[0], D0[1] - S0[1]); if ((S1 < HITCH - 0.06 && S1 < was) || W.WATER - Me.groundY(S.x, S.z) > RIDE.wade || Math.abs(S.x) > W.LIMIT || Math.abs(S.z) > W.LIMIT) { [D.x, D.z, D.yaw] = D0; [S.x, S.z, S.yaw] = S0; D.v = 0; D.w = 0; } }
+      }
       const at = slg ? M.tp(this.sleighM(), 0, 0.44, -0.4) : null; if (at) { Me.x = at[0]; Me.y = at[1]; Me.z = at[2]; } else { Me.x = D.x; Me.z = D.z; Me.y = D.y + D.j + RIDE.top - 0.34; }
-      Me.yaw = D.yaw; Me.sp = Math.abs(D.v); Me.vel = Me.sp; Me.running = D.run; Me.t += dt; Me.wave = Math.max(0, Me.wave - dt); if (Me.emo && (Me.emo.t -= dt) <= 0) Me.emo = null;
+      D.cam = damp(D.cam, slg && back ? 0.1 : 1, 3, dt);   // 倒车时镜头跟着雪橇，不跟着驯鹿左右摆
+      Me.yaw = slg ? this.sl.yaw + G.angDiff(this.sl.yaw, D.yaw) * D.cam : D.yaw; Me.sp = Math.abs(D.v); Me.vel = Me.sp; Me.running = D.run; Me.t += dt; Me.wave = Math.max(0, Me.wave - dt); if (Me.emo && (Me.emo.t -= dt) <= 0) Me.emo = null;
       Me.eyeT -= dt; if (Me.eyeT < 0) { Me.blink = 0.13; Me.eyeT = 2 + rnd() * 3; } Me.blink -= dt;
+    },
+    /* 转向：角速度慢慢加上去；跑起来按最小转弯半径走弧线，停着只能小步踏着转身。
+       倒车和开车一样：A 让车尾往左。雪橇倒车时由驯鹿摆出折角来推着它转，松开方向就自己摆正，所以不会越折越歪 */
+    steer(dt, st, sp, back, slg) {
+      const D = this.deer, T = TURN, full = lerp(2.5, 1.45, clamp(sp / RIDE.run, 0, 1)) * (D.j > 0 ? 0.45 : 1);
+      if (slg && back) {
+        const f = G.angDiff(this.sl.yaw, D.yaw), w = clamp((st * T.backFold - f) * 3.2, -1.1, 1.1); D.w = damp(D.w, w, T.ease, dt);
+      } else if (slg) {
+        const f = G.angDiff(this.sl.yaw, D.yaw), lim = lerp(T.fold0, T.fold, clamp(sp / 3, 0, 1)); let w = st * Math.max(Math.min(full * 0.82, sp / T.turnR), T.stepS * (1 - clamp(sp / 2, 0, 1)));
+        if (f * w > 0) w *= clamp((lim - Math.abs(f)) / 0.15, 0, 1);   // 快折到头了就转不动，等雪橇跟上来
+        D.w = damp(D.w, w, T.ease, dt);
+      } else D.w = damp(D.w, (back && sp > 0.3 ? -0.55 : 1) * st * Math.max(full * clamp(sp / 3, 0, 1), T.stepD), T.ease, dt);
+      D.yaw += D.w * dt;
     },
     // 雪橇跟在后面：挂点到雪橇中心的距离不变，折角最多约 60°；自己也会被树、车推开，推不开就拖慢驯鹿
     trail(dt, circ) {
@@ -131,7 +153,7 @@
       let x = D.x - Math.sin(a) * HITCH, z = D.z - Math.cos(a) * HITCH; const p = W.push(x, z, 0.7); let ox = p[0], oz = p[1];
       for (const q of circ) { const dx = x + ox - q.x, dz = z + oz - q.z, dd = Math.hypot(dx, dz), m = 0.7 + q.r; if (dd < m && dd > 1e-4) { ox += dx / dd * (m - dd); oz += dz / dd * (m - dd); } }
       if (Math.hypot(ox, oz) > 0.5) { D.v *= Math.exp(-6 * dt); }
-      S.x = x + ox; S.z = z + oz; S.yaw += G.angDiff(S.yaw, Math.atan2(D.x - S.x, D.z - S.z)) * (1 - Math.exp(-14 * dt));
+      S.x = x + ox; S.z = z + oz; S.yaw += G.angDiff(S.yaw, Math.atan2(D.x - S.x, D.z - S.z)) * (1 - Math.exp(-30 * dt));
       const g = G.Me.groundY(S.x, S.z), f = W.h(S.x + Math.sin(S.yaw) * 0.9, S.z + Math.cos(S.yaw) * 0.9), b = W.h(S.x - Math.sin(S.yaw) * 0.9, S.z - Math.cos(S.yaw) * 0.9);
       S.y = Math.abs(S.y - g) > 1.2 ? g : damp(S.y, Math.max(g, W.WATER - 0.12), 20, dt); const j0 = S.j; S.j = damp(S.j, D.j, 11, dt); S.tilt = damp(S.tilt, clamp(Math.atan2(b - f, 1.8), -0.5, 0.5) - clamp((S.j - j0) / Math.max(dt, 1e-3) * 0.05, -0.25, 0.25), 9, dt);
       const sp = Math.abs(D.v); if (sp > 3 && S.j < 0.05 && rnd() < dt * sp * 4) { const s = rnd() < 0.5 ? -1 : 1, c = Math.cos(S.yaw), n = Math.sin(S.yaw); G.P.spawn({ x: S.x + c * s * 0.45 - n * 1.1, y: S.y + 0.08, z: S.z - n * s * 0.45 - c * 1.1, vx: (rnd() - 0.5) + c * s * 0.8, vy: 0.5 + rnd() * sp * 0.1, vz: (rnd() - 0.5) - n * s * 0.8, grav: 3, life: 0.7, s0: 0.1, s1: 0.34, col: SNOWDUST, a: 0.8, drag: 0.8 }); }
@@ -158,7 +180,7 @@
       time += dt; if (!this.on) return; const D = this.deer, Me = G.Me;
       if (wasRide && !this.riding()) { wasRide = false; D.v = 0; D.j = D.vj = 0; }   // 从别处被带走（回家位等）：驯鹿留在原地
       if (this.riding()) { D.away = 0; if (live) this.gifts(); return; }
-      const g = G.W.h(D.x, D.z); D.y = Math.abs(D.y - g) > 0.6 ? Me.groundY(D.x, D.z) : damp(D.y, Me.groundY(D.x, D.z), 10, dt); D.run = damp(D.run, 0, 5, dt); D.lean = damp(D.lean, 0, 5, dt); if (this.sleigh()) { const S = this.sl; S.y = Me.groundY(S.x, S.z); S.j = damp(S.j, 0, 10, dt); S.tilt = damp(S.tilt, 0, 5, dt); }
+      const g = G.W.h(D.x, D.z); D.y = Math.abs(D.y - g) > 0.6 ? Me.groundY(D.x, D.z) : damp(D.y, Me.groundY(D.x, D.z), 10, dt); D.run = damp(D.run, 0, 5, dt); D.gs = damp(D.gs, 0, 8, dt); D.w = 0; D.cam = 1; D.lean = damp(D.lean, 0, 5, dt); if (this.sleigh()) { const S = this.sl; S.y = Me.groundY(S.x, S.z); S.j = damp(S.j, 0, 10, dt); S.tilt = damp(S.tilt, 0, 5, dt); }
       // 自己走回家：离开驯鹿很远，过一会儿它就回到营地等你
       const P = Me.mode === 'drive' ? G.Car : Me; D.away = Math.hypot(P.x - D.x, P.z - D.z) > 55 && Math.hypot(HOME.x - D.x, HOME.z - D.z) > 3 ? D.away + dt : 0;
       if (D.away > 6) this.home();
@@ -186,12 +208,12 @@
     },
     // 步态：慢跑时对角的两条腿一起，奔驰时前腿一对、后腿一对
     drawDeer(D, env) {
-      const R = G.R, sp = Math.abs(D.v), k = clamp(sp / 3, 0, 1), g = D.run, ph = D.ph, air = clamp(D.j * 3, 0, 1), o = { emitMul: 1, emitAdd: env.night * 0.05 };
+      const R = G.R, sp = Math.max(Math.abs(D.v), D.gs || 0), k = clamp(sp / 1.5, 0, 1), g = D.run, look = clamp((D.w || 0) * 0.32, -0.42, 0.42), ph = D.ph, air = clamp(D.j * 3, 0, 1), o = { emitMul: 1, emitAdd: env.night * 0.05 };
       const bob = (Math.abs(Math.sin(ph)) * 0.05 * (1 - g) + (0.5 + 0.5 * Math.sin(ph)) * 0.15 * g) * k + D.j, pit = (Math.sin(ph + 0.7) * 0.13 * g * k) * (1 - air) - clamp((D.vj || 0) * 0.055, -0.28, 0.28) * air;
       const base = M.chain(M.trans(D.x, D.y, D.z), M.rotY(D.yaw)), body = M.chain(base, M.trans(0, 0.98 + bob, 0), M.rotX(pit), M.rotZ(D.lean), M.trans(0, -0.98, 0));
       R.draw(D.i ? ms.body2 : ms.body, body, o);
       const nod = Math.sin(ph * (g > 0.5 ? 1 : 2) + 1) * 0.09 * k, idle = (1 - k) * Math.sin(time * 0.7 + (D.i || 0) * 2) * 0.22, eat = (D.eat || 0) * (1 - k);
-      R.draw(D.i ? ms.head2 : ms.head, M.chain(body, M.trans(0, 1.1, 0.5), M.rotY(idle), M.rotX(0.22 * g * k + nod + G.smooth(0.55, 0.95, eat) * 1.55)), o);
+      R.draw(D.i ? ms.head2 : ms.head, M.chain(body, M.trans(0, 1.1, 0.5), M.rotY(idle + look), M.rotX(0.22 * g * k + nod + G.smooth(0.55, 0.95, eat) * 1.55)), o);
       const PH = [[1, 1, 0, 0], [-1, 1, Math.PI, 0.55], [1, -1, Math.PI, Math.PI * 0.9], [-1, -1, 0, Math.PI * 0.9 + 0.5]];
       for (const L of PH) {
         const p = ph + lerp(L[2], L[3], g), A = (0.34 + 0.2 * Math.min(1, sp / 6) + 0.24 * g) * k; let up = -Math.sin(p) * A, lo = Math.max(0, Math.cos(p)) * (0.5 + 0.75 * g) * k * L[1];
