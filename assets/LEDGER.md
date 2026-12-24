@@ -101,3 +101,13 @@ vanlife 体验版的标题字体。字体文件不入库，由页面从 Google F
 | [Noto Serif SC（思源宋体）· Fontsource 页](https://fontsource.org/fonts/noto-serif-sc/about) | SIL OFL 1.1 | 「License OFL-1.1」；「Designer Google」；页面更新于 2026-03-12 | 页面未说明；OFL 1.1 条文本次未读，**待核实**后再决定是否把子集文件入库自托管 | 选用（vanlife 标题、按钮、数字）。通过 `fonts.googleapis.com` 加载 |
 
 未核实：Google Fonts 官方作品页与其 API 服务条款（本次没有读取）；Google Fonts 在中国大陆的可达性。便签和画册用的楷体、正文用的黑体都是用户设备自带的系统字体，不随游戏分发。v0.4 及之前用过的 ZCOOL KuaiLe、Long Cang 没有登记过，v0.5 起不再使用。
+
+## 圣诞宣传片（`public/promo/xmas-2026/`，2026-12-24）
+
+画面由本仓库的 vanlife 逐帧渲染，配乐离线合成。成片里用到的外部素材：
+
+| 素材 | 许可证 | 用途 |
+|---|---|---|
+| Great Vibes（字体） | SIL OFL 1.1 | 片中「Merry Christmas」；只以画面形式出现，字体文件不入库 |
+| 《Jingle Bells》（James Pierpont，1857） | 公有领域 | 配乐旋律，按游戏里的吉他音色重新合成 |
+| `public/vanlife/audio/hohoho.mp3`（Freesound 110642，canucklovingbrit） | CC0 1.0 | 片中 HO HO HO，核对记录见 `docs/PLAYTEST_VANLIFE.md` |
