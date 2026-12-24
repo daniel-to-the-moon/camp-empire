@@ -534,7 +534,7 @@ await step('引导：按「回营地」算回家位停好；做过的步骤不�
   expect(!r.night && r.dawn && r.wishes === 3 && r.noteIsWish, '过了第一夜引导没收起来，或没换成今天想做的事 ' + JSON.stringify(r));
   expect(r.reload === 4 && r.reloadGuide && r.day3, '重载后跳回做过的步骤，或第 3 天的档还在引导 ' + JSON.stringify(r));
   await page.waitForTimeout(400);
-  const note = await ev(() => { G.UI.renderNote(); return 0; }).then(() => ev(() => ({ h: (document.querySelector('#note h2') || {}).textContent || '', wish: document.querySelectorAll('#note .wish').length, list: G.S.wish.list.length, ids: G.S.wish.list, miss: G.S.wish.list.filter(id => !G.WISHES.find(w => w.id === id)) })));   // 先同步重画一次：慢机器上 400 ms 内主循环未必轮到 UI 刷新
+  const note = await ev(() => { (G.S.ui = G.S.ui || {}).note = 2; G.UI.renderNote(); return 0; }).then(() => ev(() => ({ h: (document.querySelector('#note h2') || {}).textContent || '', wish: document.querySelectorAll('#note .wish').length, list: G.S.wish.list.length, ids: G.S.wish.list, miss: G.S.wish.list.filter(id => !G.WISHES.find(w => w.id === id)) })));   // 先同步重画一次：慢机器上 400 ms 内主循环未必轮到 UI 刷新
   // 条数跟当前存档的清单走：今天已经做过的事不会再进清单，测试做了很多事以后可能不足 3 条（换天那一刻满 3 条已在上面的 r.wishes 断言）
   expect(note.h === '今天想做的事' && note.wish >= 1 && note.wish === note.list, '便签不是今天想做的事 ' + JSON.stringify(note)); await shot('36-guide-retired-note');
 });
@@ -676,14 +676,14 @@ await step('太阳东升西落（#161）', async () => {
   const r = await ev(() => ({ rise: G.Env.compute(6.2).sunDir[0], set: G.Env.compute(18.6).sunDir[0], noonZ: G.Env.compute(12.4).sunDir[2] }));
   expect(r.rise > 0.5 && r.set < -0.5 && r.noonZ < -0.2, JSON.stringify(r));
 });
-await step('便签和按键提示可以收起再打开；收起的便签第二天自己翻出来', async () => {
-  await ev(() => { G.endGuide(true); G.S.ui = { note: 1, keys: 1 }; G.UI.renderNote(); G.UI.keyMode = ''; G.UI.renderKeys(); });
+await step('便签和按键提示可以收起再打开；收起的便签第二天不自己翻出来', async () => {
+  await ev(() => { G.endGuide(true); G.S.ui = { note: 1, keys: 1 }; G.UI.renderNote(); if (document.getElementById('note').className !== 'min') throw new Error('便签默认没收成纸签'); document.getElementById('noteOpen').click(); G.UI.keyMode = ''; G.UI.renderKeys(); });
   const d0 = await ev(() => ({ k: document.getElementById('keys').className, on: document.getElementById('keysOn').getBoundingClientRect().width })); expect(d0.k === 'off' && d0.on > 40, '按键提示默认没收成悬浮按钮 ' + JSON.stringify(d0)); await page.keyboard.press('/'); await page.waitForTimeout(300); expect(await ev(() => !!document.getElementById('keysX')), '按 / 没展开'); await shot('120-keys-open');
   await page.click('#noteX'); await page.keyboard.press('/'); await page.waitForTimeout(200);
   const a = await ev(() => ({ n: document.getElementById('note').className, k: document.getElementById('keys').className, tab: !!document.getElementById('noteOpen'), on: !!document.getElementById('keysOn') }));
   expect(a.n === 'min' && a.k === 'off' && a.tab && a.on, '没收起 ' + JSON.stringify(a)); await shot('24-closed');
-  await page.click('#keysOn'); const b = await ev(() => { G.rollWishes(); G.UI.renderNote(); return { ui: G.S.ui, x: !!document.getElementById('noteX'), kx: !!document.getElementById('keysX') }; });
-  expect(b.ui.note === 1 && b.ui.hints === 1 && b.x && b.kx, '没再打开 ' + JSON.stringify(b)); await page.click('#keysX'); expect(await ev(() => document.getElementById('keys').className === 'off'), '点 × 没收起');
+  await page.click('#keysOn'); const b = await ev(() => { G.rollWishes(); G.UI.renderNote(); if (document.getElementById('note').className !== 'min') throw new Error('第二天便签自己翻出来了'); document.getElementById('noteOpen').click(); return { ui: G.S.ui, x: !!document.getElementById('noteX'), kx: !!document.getElementById('keysX') }; });
+  expect(b.ui.note === 2 && b.ui.hints === 1 && b.x && b.kx, '没再打开 ' + JSON.stringify(b)); await page.click('#keysX'); expect(await ev(() => document.getElementById('keys').className === 'off'), '点 × 没收起');
 });
 await step('直达入口（#159 提案）：正式存档只标导航，不传送、不改时间', async () => {
   const r = await ev(() => { const V = window.Vanilo, c0 = G.S.clock, x0 = G.Car.x, z0 = G.Car.z, g = V.goto('lake'), t = V.time(6), k = V.skipGuide(); const st = V.state(); G.setNav(null); return { sb: V.sandbox, g, t, k, nav: st.nav, moved: Math.hypot(G.Car.x - x0, G.Car.z - z0), dc: Math.abs(G.S.clock - c0), n: V.places().length, bad: V.goto('nowhere') }; });

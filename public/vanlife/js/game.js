@@ -463,7 +463,7 @@
     { id: 'dex6', once: 1, t: tt('认出 6 款来过营地的车', 'Spot 6 van models that visited the camp'), done: () => Object.keys(G.S.dex).length >= 6, target: campT }
   ];
   G.rollWishes = function (keepToday) {
-    const S = G.S; if (!keepToday) { S.today = {}; (S.ui = S.ui || {}).note = 1; }   /* 收起的便签第二天会自己再翻出来 */
+    const S = G.S; if (!keepToday) { S.today = {}; }   /* 便签收着就收着，第二天不自己翻出来（#288） */
     const pick = (arr, n) => { const a = arr.slice(), out = []; while (a.length && out.length < n) out.push(a.splice(rnd() * a.length | 0, 1)[0]); return out; };
     const once = G.WISHES.filter(w => w.once && !S.stickers[w.id] && !w.done(S.today)), daily = G.WISHES.filter(w => !w.once && !w.done(S.today));
     const one = pick(once, 1); S.wish = { day: S.day, list: one.concat(pick(daily, 3 - one.length)).map(w => w.id), done: {} }; G.UI.dirty = true;
