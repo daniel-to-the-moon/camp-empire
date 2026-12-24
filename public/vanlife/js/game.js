@@ -190,7 +190,7 @@
       const C = G.Car, M = G.Me;
       if (Math.hypot(C.x - nx, C.z - nz) < 4.6 && Math.hypot(C.x - e.x, C.z - e.z) > Math.hypot(C.x - nx, C.z - nz) - 0.01) return true;
       // 坐在副驾上的你不会拦住载你的车（#178）。v0.9（#203）：按车身三个圆判断，车头不再顶着人往前拱；「我先走啦」之后（goT）慢慢开走，不再被站在旁边的人一直拦着
-      if (M.mode !== 'drive' && M.mode !== 'ride' && !(e.goT > 0)) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) if (Math.hypot(M.x - nx - s * o, M.z - nz - c * o) < 1.75) { e.meBlk = true; return true; } }
+      if (M.mode !== 'drive' && M.mode !== 'ride' && !(e.goT > 0) && !(G.Xmas && G.Xmas.flying())) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) if (Math.hypot(M.x - nx - s * o, M.z - nz - c * o) < 1.75) { e.meBlk = true; return true; } }
       // #200：走路的露营者在车头前：停车等人过去；等了 12 秒还没让开（人站在路上做事），就像对你一样说一声慢慢开过去
       if (!(e.goT > 0) && G.Routines.blocks(e, nx, nz)) { e.pedBlk = true; return true; }
       if (!(e.goT > 0) && G.Pets && G.Pets.blocks(e, nx, nz)) { e.pedBlk = true; return true; }   // #162：车头前有小动物也停下等；等久了慢慢开过去，动物自己跑开
