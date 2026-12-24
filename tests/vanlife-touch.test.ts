@@ -15,6 +15,10 @@ describe('触屏按键', () => {
     el.on.click({ detail: 1 }); expect(log).toEqual(['dn', true]); el.on.click({ detail: 0 }); expect(log).toEqual(['dn', true, 'dn', true]);
     el.on.pointerdown({ pointerId: 9, button: 0 }); el.on.pointercancel({ pointerId: 9, type: 'pointercancel' }); expect(log.slice(4)).toEqual(['dn', false]);
   });
+  it('按了多久看手指真正按下和抬起的时刻：处理得晚也算轻点', () => {
+    const G = loadVanlife(), el = button(), ms: number[] = []; G.press(el, () => {}, (_ok: boolean, d: number) => ms.push(d));
+    el.on.pointerdown({ pointerId: 2, button: 0, timeStamp: 1000 }); el.on.pointerup({ pointerId: 2, type: 'pointerup', timeStamp: 1060 }); el.on.click({ detail: 0 }); expect(ms).toEqual([60, 0]);
+  });
 });
 describe('倒退也能加速', () => {
   it('房车：不按 4.4 m/s 封顶，按住加速能到 6 以上、不过 9.6，松开慢回来', () => {

@@ -181,8 +181,8 @@
     { let lp = 0, long = false; G.press($('tF'), () => { const md = G.Me.mode; long = false; if (md === 'drive') G.Car.horn(); else if (md === 'deer') G.Xmas.hoho(); else lp = setTimeout(() => { long = true; G.UI.openWheel(); }, 420); }, (ok) => { clearTimeout(lp); if (ok && !long && G.Me.mode !== 'drive' && G.Me.mode !== 'deer') G.Me.doWave(); }); }
     G.press($('tT'), () => { const md = G.Me.mode; if (md === 'deer') stick.up = true; else if (md === 'walk' || md === 'sit') G.Me.jump(); else awning(); }, () => { stick.up = false; });   // 骑着驯鹿：点一下跳，按住升空；下车后是「跳」
     // 加速 / 奔驰 / 奔跑：按住就快；推着摇杆轻点一下会锁住，腾出拇指按别的，再点一下或松开摇杆就解除
-    { const tb = $('tB'); let t0 = 0, was = false; const lock = (v) => { stick.lock = v; tb.classList.toggle('lk', v); }; stick.free = () => { if (stick.lock) { lock(false); stick.boost = false; } };
-      G.press(tb, () => { t0 = performance.now(); was = !!stick.lock; stick.boost = true; }, (ok) => { const keep = ok && !was && stick.on && performance.now() - t0 < 260; lock(keep); stick.boost = keep; }); }
+    { const tb = $('tB'); let was = false; const lock = (v) => { stick.lock = v; tb.classList.toggle('lk', v); }; stick.free = () => { if (stick.lock) { lock(false); stick.boost = false; } };
+      G.press(tb, () => { was = !!stick.lock; stick.boost = true; }, (ok, ms) => { const keep = ok && !was && stick.on && ms < 260; lock(keep); stick.boost = keep; }); }
     // 切到后台：浏览器会停掉动画帧，营地时间也跟着停。回来时把这段时间补回放（Codex：否则切后台的停车费会丢）
     let hiddenAt = 0;
     document.addEventListener('visibilitychange', () => {
