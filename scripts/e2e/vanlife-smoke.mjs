@@ -221,7 +221,7 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
       await touch('touchEnd', []); await v.waitForTimeout(250); const r5 = await st(); expect(!r5.lk && !r5.run && Math.abs(r5.th) < 0.01, '松开后还在跑 ' + JSON.stringify(r5));
       // 手机菜单：每一项够大、不出屏，点别处就收起；横屏也一样
       for (const [vw, vh] of [[w, h], [844, 390]]) {
-        await v.setViewportSize({ width: vw, height: vh }); await v.waitForTimeout(400); await v.tap('#bMore'); await v.waitForTimeout(200);
+        await v.setViewportSize({ width: vw, height: vh }); await v.waitForTimeout(400); await v.tap('#bMore'); await v.waitForTimeout(100); await v.waitForFunction(() => document.getElementById('btns').getAnimations({ subtree: true }).every(x => x.playState === 'finished'), null, { timeout: 8000 });   // 等展开动画真的停下再量
         const q = await v.evaluate(() => [...document.querySelectorAll('#btns .tb')].map(b => { const k = b.getBoundingClientRect(); return [b.id, k.width, k.height, k.left, k.right, k.bottom, b.scrollWidth > b.clientWidth + 1]; })); expect(q.length >= 7 && q.every(k => k[1] >= 44 && k[2] >= 40 && k[3] >= 0 && k[4] <= vw && k[5] <= vh && !k[6]), '手机菜单放不下 ' + JSON.stringify(q));
         await v.screenshot({ path: join(out, `131-phone-menu-${vw}.png`) }); await v.touchscreen.tap(vw / 2 - 60, vh - 60); await v.waitForTimeout(150); expect(await v.evaluate(() => !document.getElementById('btns').classList.contains('open')), '点别处菜单没收起'); await v.screenshot({ path: join(out, `132-phone-${vw}.png`) });
       }
@@ -2547,7 +2547,7 @@ await step('反馈：卡片不挡按钮和摇杆；表单能打字、发送、�
   await ev(() => G.UI.close()); await page.setViewportSize({ width: 1280, height: 800 }); await page.unroute('**/api/fb');
 });
 await step('右上角只有「?」：移上去展开、移开收起、点「?」是操作说明；顶栏一行放得下', async () => {
-  await ev(() => { G.UI.close(); const c = document.getElementById('cSand'); if (c) c.style.display = 'none'; }); await page.setViewportSize({ width: 1280, height: 800 }); await page.mouse.move(640, 500);   // 「沙盒」标签只有测试链接才有，量宽度时先收起 await page.waitForTimeout(800);
+  await ev(() => { G.UI.close(); const c = document.getElementById('cSand'); if (c) c.style.display = 'none'; }); await page.setViewportSize({ width: 1280, height: 800 }); await page.mouse.move(640, 500); await page.waitForTimeout(800);   // 「沙盒」标签只有测试链接才有，量宽度时先收起
   const st = () => ev(() => { const b = document.getElementById('btns').getBoundingClientRect(), s = document.getElementById('stats').getBoundingClientRect(); return { w: b.width, l: b.left, sr: s.right, sh: s.height, vis: [...document.querySelectorAll('#btns .tb')].filter(e => getComputedStyle(e).visibility === 'visible' && e.offsetWidth).map(e => e.id), cut: [...document.querySelectorAll('#btns.open .tb')].filter(e => e.offsetWidth && e.scrollWidth > e.clientWidth + 1).map(e => e.id) }; });
   const a = await st(); await shot('150-nav-closed'); await page.hover('#bMore'); await page.waitForTimeout(600); const b = await st(); await shot('151-nav-open');
   expect(a.w < 60 && a.vis.join() === 'bMore' && a.sh < 60, '平时右上角不止一个「?」 ' + JSON.stringify(a)); expect(b.vis.length >= 8 && !b.cut.length && b.l >= b.sr, '导航没展开、字被截断或压住状态栏 ' + JSON.stringify(b));
