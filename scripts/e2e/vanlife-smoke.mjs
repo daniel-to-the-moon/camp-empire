@@ -1200,6 +1200,7 @@ await step('英文版：开场、驾驶、路书七页、补给站、说明、�
   for (let i = 0; i < 7; i++) { await e.evaluate((i) => G.UI.openBook(i), i); await e.waitForTimeout(120); await scan('路书第 ' + (i + 1) + ' 页'); if (i === 0) await e.screenshot({ path: join(out, '28-en-album.png') }); }
   await e.evaluate(() => { G.UI.close(); G.UI.openShop(); }); await scan('补给站');
   await e.evaluate(() => { G.UI.close(); G.UI.openHelp(); }); await scan('说明');
+  await e.evaluate(() => { G.UI.close(); G.Fb.ask(); }); await scan('反馈卡片'); await e.evaluate(() => { G.Fb.open('menu'); }); await scan('反馈表单'); await e.screenshot({ path: join(out, '110-fb-en.png') });
   await e.evaluate(() => { G.UI.close(); G.Gar.openPanel(); }); await scan('修车厂面板');
   await e.evaluate(() => { G.UI.close(); G.Gar.openClosed(); }); await scan('修车厂打烊');
   await e.evaluate(() => { G.UI.close(); G.Gar.strandedCard(); }); await scan('车走不动卡片'); await e.evaluate(() => G.UI.close());
@@ -2495,6 +2496,27 @@ await step('小动物（#162）：截图——营地猫在水电桩边晒太阳�
   steps.push('  #162 小动物每帧更新 ' + cpu.tick + ' ms；整帧中位（软件渲染，60 帧）：开 ' + cpu.on + ' ms / 关 ' + cpu.off + ' ms');
   expect(cpu.tick < 0.5, '小动物每帧更新太慢 ' + JSON.stringify(cpu));
   await ev(() => window.__npc.clear());
+});
+await step('反馈：卡片不挡按钮和摇杆；表单能打字、发送、失败保留、撤回；手机竖屏放得下', async () => {
+  const got = []; let fail = false;
+  await page.route('**/api/fb', async (r) => { got.push([r.request().method(), r.request().postDataJSON()]); await r.fulfill(fail ? { status: 503, contentType: 'application/json', body: '{"error":"off"}' } : { contentType: 'application/json', body: '{"ok":true}' }); });
+  const clash = () => ev(() => { const box = (e) => e.getBoundingClientRect(), a = box(document.getElementById('fbAsk')), vis = (e) => { const b = box(e); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+    const hit = [...document.querySelectorAll('#btns .tb,#stick,#tE,#tF,#tT,#tB,#dash,#mini,#keysOn,#prompt .pr')].filter(vis).filter(e => { const b = box(e); return b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top; }).map(e => e.id || e.className);
+    return { hit, in: a.left >= 0 && a.right <= innerWidth && a.top >= 0 && a.bottom <= innerHeight, focus: document.activeElement && document.activeElement.id }; });
+  await ev(() => { G.UI.close(); if (G.Me.mode !== 'walk') { G.Me.mode = 'walk'; } G.S.fb = undefined; G.Fb.ask(); }); await page.waitForTimeout(500); await shot('111-fb-ask');
+  let c = await clash(); expect(!c.hit.length && c.in && c.focus !== 'fbYes', '卡片挡住了别的按钮、出屏或抢了焦点 ' + JSON.stringify(c));
+  await page.click('#fbYes'); expect(await ev(() => G.UI.modal === 'fb' && document.getElementById('fbAsk').hidden && document.getElementById('fbSend').disabled), '点「说两句」没有打开表单，或没选就能发');
+  await page.click('.fbq[data-q=best] [data-v=camp]'); await page.click('.fbq[data-q=miss] [data-v=very]'); await page.click('#fbNote'); await page.keyboard.type('nice wasd jbem 1 2'); await shot('112-fb-form');
+  expect(await ev(() => G.UI.modal === 'fb' && document.getElementById('fbNote').value === 'nice wasd jbem 1 2'), '打字时按键被游戏抢走');
+  fail = true; await page.click('#fbSend'); await page.waitForFunction(() => /没发出去/.test(document.getElementById('fbMsg').textContent)); expect(await ev(() => document.getElementById('fbNote').value !== ''), '发送失败后留言没了');
+  fail = false; await page.click('#fbSend'); await page.waitForFunction(() => G.UI.modal === null);
+  expect(got.length === 2 && got[0][1].id === got[1][1].id && got[1][1].src === 'auto' && got[1][1].best === 'camp' && got[1][1].quit === '' && !('aid' in got[1][1]), '发出的内容不对 ' + JSON.stringify(got));
+  await page.setViewportSize({ width: 390, height: 844 }); await ev(() => G.Fb.ask()); await page.waitForTimeout(500); await shot('113-fb-ask-mobile'); c = await clash(); expect(!c.hit.length && c.in, '手机上卡片挡住了按钮或出屏 ' + JSON.stringify(c));
+  await page.click('#fbNo'); await page.click('#bMore'); await page.click('#bFb'); await shot('114-fb-form-mobile');
+  const m = await ev(() => { const s = document.getElementById('sheet'), b = s.getBoundingClientRect(); return { w: s.scrollWidth - s.clientWidth, l: b.left, r: b.right, reach: document.getElementById('fbSend').getBoundingClientRect().bottom <= b.bottom || s.scrollHeight > s.clientHeight }; });
+  expect(m.w <= 1 && m.l >= 0 && m.r <= 390 && m.reach, '手机表单横向溢出或够不到发送 ' + JSON.stringify(m));
+  await page.click('#fbDel'); await page.waitForFunction(() => /都删掉了/.test(document.getElementById('fbMsg').textContent)); expect(got[2][0] === 'DELETE' && got[2][1].id === got[0][1].id, '撤回的不是刚发的那条');
+  await ev(() => G.UI.close()); await page.setViewportSize({ width: 1280, height: 800 }); await page.unroute('**/api/fb');
 });
 await step('好友（#236）：普通打开（不带 ?mp=1、没有邀请链接）不连好友接口，页面上没有「好友」入口，路书还是 7 页', async () => {
   const r = await ev(() => { G.UI.openBook(0); const tabs = document.querySelectorAll('#sheet .tabs button').length; G.UI.close(); return { btn: !!document.getElementById('bFriends'), on: G.MP.on, tabs }; });

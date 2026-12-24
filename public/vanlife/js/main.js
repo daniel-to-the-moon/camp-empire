@@ -120,8 +120,9 @@
   function bindInput(cv) {
     // v0.12.2：面板里焦点在按钮、勾选框、输入框上时，空格和方向键归它们自己用（以前被全局拦下，空格按不动按钮、恢复码框里光标移不了）
     const awning = () => { if (G.Me.mode === 'drive') G.Car.toggleAwning(); else G.UI.toast(tt('回车上再支帐子。', 'Get back in the van to open the awning.')); };   // 键盘 T 和触屏「帐子」同一条规则
-    const uiKey = (e, k) => { const t = e.target; if (!G.UI.modal || !t || !t.closest || !t.closest('#sheet')) return false; return t.tagName === 'INPUT' || (k === ' ' && t.tagName === 'BUTTON'); };
+    const uiKey = (e, k) => { const t = e.target; if (!G.UI.modal || !t || !t.closest || !t.closest('#sheet')) return false; return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || (k === ' ' && t.tagName === 'BUTTON'); };
     window.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;   // 输入法选字时的空格、回车、Esc 归输入法
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; const onUI = uiKey(e, k); if (e.repeat && k !== 'Shift') { keys[k] = true; if (!onUI && [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); return; }
       keys[k] = true; G.A.init(); G.UI.keyVis(k, true);
       if (!onUI && [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
