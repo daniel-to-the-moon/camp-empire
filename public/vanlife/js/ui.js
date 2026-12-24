@@ -220,11 +220,12 @@
     renderNote() {
       const S = G.S, q = G.quest(), el = $('note'); let h; const ui = S.ui = S.ui || {};
       const phone = !!(window.matchMedia && matchMedia('(max-width:760px)').matches);   // 手机屏幕小：便签默认收成一行纸签，点了才展开。v0.9（#203）：第一天的引导也一样，收起时写着这一步要做什么
-      const min = ui.note === 0 || (phone && ui.note !== 2); document.body.classList.toggle('notemin', min);
+      const min = ui.note === 0 || (ui.note !== 2 && (phone || !q));   // 引导过后默认只露一枚纸签（#288），点了才展开
+      document.body.classList.toggle('notemin', min);
       if (min) {   /* 收起：只留一枚小纸签，点一下再翻开 */
         const w = S.wish || { list: [], done: {} }, n = w.list.filter(id => w.done[id]).length;
         el.className = 'min'; el.innerHTML = tt('<button class="tab" id="noteOpen" title="翻开便签">', '<button class="tab" id="noteOpen" title="Open the note">') + (q ? tt('引导 ', 'Guide ') + (S.quest + 1) + ' / ' + G.GUIDE.length + (phone ? ' · ' + esc(q.t) : '') : tt('今天想做的事 ', 'Today ') + n + ' / ' + w.list.length) + '</button>';
-        $('noteOpen').onclick = () => { ui.note = phone ? 2 : 1; G.A.play('tick'); this.renderNote(); G.save && G.save(); }; return;
+        $('noteOpen').onclick = () => { ui.note = 2; G.A.play('tick'); this.renderNote(); G.save && G.save(); }; return;
       }
       el.className = '';
       if (q) {
@@ -460,7 +461,7 @@
       const mk = $('mkCard'); if (mk) mk.onclick = () => { mk.disabled = true; G.snapReq = (cv) => { this.makeCard(cv); mk.disabled = false; }; };
     },
     // 把 logo 画到画布上（露营卡片用）：加载画面用的就是这张图，这时早已读好；h 是高度
-    logoOn(x, left, top, h) { const im = document.querySelector('.brand .lgw'), b = this.lgIm || im; if (b && b.complete && b.naturalWidth) x.drawImage(b, left, top, h * b.naturalWidth / b.naturalHeight, h); },
+    logoOn(x, left, top, h) { const b = this.lgIm; if (b && b.complete && b.naturalWidth) x.drawImage(b, left, top, h * b.naturalWidth / b.naturalHeight, h); },
     makeCard(src) {
       const S = G.S, c = document.createElement('canvas'); c.width = 720; c.height = 960; const x = c.getContext('2d');
       x.fillStyle = '#fbf2e0'; x.fillRect(0, 0, 720, 960);

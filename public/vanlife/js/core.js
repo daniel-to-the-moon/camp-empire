@@ -244,13 +244,13 @@ out vec2 vP; void main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_Vert
    水面倒影用同一段函数，倒影里的天就是头顶的天 */
 const SKY_FN = `
 precision highp sampler2D; uniform vec3 uZen,uHor,uFogCol,uSunT,uGlow,uMoonDir,uCloud,uLit; uniform float uNight,uTime; uniform sampler2D uNoise;
-float puff(vec2 p){ return textureLod(uNoise,p,0.0).r + (textureLod(uNoise,p*3.7+vec2(0.37,0.11),0.0).r-0.5)*0.26; }
+float puff(vec2 p){ return textureLod(uNoise,p,0.0).r + (textureLod(uNoise,p*3.7+vec2(0.37,0.11),0.0).r-0.5)*0.30 + (textureLod(uNoise,p*9.3+vec2(0.7,0.3),0.0).r-0.5)*0.13; }
 vec3 air(vec3 d, float sd){ vec3 c = mix(uHor, uZen, pow(max(d.y,0.0),0.55)); c = mix(uFogCol, c, smoothstep(-0.02,0.10,d.y)); return c + uGlow*(pow(sd,18.0)*0.28 + pow(sd,3.0)*0.10); }
 // 头顶的云；返回颜色和遮住天的程度
 vec4 over(vec3 c, vec3 d, float sd){
-  float k = 1.0/(d.y+0.26); vec2 p = d.xz*k*0.15 + uTime*vec2(0.0006,0.0003);
+  float k = 1.0/(d.y+0.5); vec2 p = d.xz*k*0.24 + uTime*vec2(0.0006,0.0003);
   vec2 L = uLit.xz/max(length(uLit.xz),0.001);
-  float n = puff(p), D = smoothstep(0.50,0.66,n), a = D*smoothstep(0.02,0.16,d.y)*0.96;
+  float n = puff(p), D = smoothstep(0.52,0.62,n), a = D*smoothstep(0.02,0.16,d.y)*0.96;
   float q = 1.0/(d.y+0.25), ci = smoothstep(0.46,0.78,textureLod(uNoise,vec2(d.x*q*0.16+uTime*0.0002,d.z*q*0.42),0.0).g)*0.38*smoothstep(0.05,0.35,d.y);
   c = mix(c, uCloud + uGlow*0.12*pow(sd,4.0), ci*(1.0-uNight*0.6));
   if(a > 0.003){
