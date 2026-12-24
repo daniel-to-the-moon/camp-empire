@@ -12,7 +12,7 @@
   // 一个目标：x z 位置；y 离地多高是中心；rw rh 点得中的半宽半高；r top 描边的范围；label 能做什么；hi 点中时立刻的回应；reach + run 走多近、做什么
   function targets() {
     const W = G.W, S = G.S, Me = G.Me, L = [], on = (o) => L.push(o);
-    if (G.Guitar && !G.Guitar.on) { const c = G.Guitar.crate(); on({ id: 'guitar', x: c.x, z: c.z, y: 0.55, rw: 0.6, rh: 0.6, r: 0.85, top: 1.5, label: tt('弹琴', 'Play guitar'), hi: () => G.Guitar.snd.pluck(196, 0, 0.5), reach: 2.2, run: () => G.Guitar.start() }); }
+    if (G.Guitar && !G.Guitar.on) { const c = G.Guitar.crate(); on({ id: 'guitar', x: c.x, z: c.z, y: 0.55, rw: 0.6, rh: 0.6, r: 0.66, top: 1.5, label: tt('弹琴', 'Play guitar'), hi: () => G.Guitar.snd.pluck(196, 0, 0.5), reach: 2.2, run: () => G.Guitar.start() }); }
     if (G.Pets && G.Pets.ready() && !G.Pets.off) for (const a of G.Pets.LIST) {
       if (a.hide || a.h > 0.1) continue; const o = { id: a.id, x: a.x, z: a.z, y: 0.3, rw: 0.45, rh: 0.42, r: 0.75, top: 1.1 };
       if (a.id === 'cat') on(Object.assign(o, { label: tt('摸摸它', 'Pet the cat'), hi: () => { G.A.play('pop'); say(a.x, h(a.x, a.z) + 0.8, a.z, tt('喵？', 'Meow?')); }, reach: 1.5, run: () => G.Pets.pet() }));
