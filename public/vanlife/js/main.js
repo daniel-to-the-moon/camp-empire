@@ -171,15 +171,17 @@
     // 触屏摇杆
     const st = $('stick'), knob = st.firstElementChild;
     const mv = (e) => { const r = st.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.transform = 'translate(' + x * 34 + 'px,' + y * 34 + 'px)'; };
-    st.addEventListener('pointerdown', (e) => { st.setPointerCapture(e.pointerId); stick.on = true; G.A.init(); mv(e); });
-    st.addEventListener('pointermove', (e) => { if (stick.on) mv(e); });
-    const su = () => { stick.on = false; stick.x = stick.y = 0; knob.style.transform = ''; };
+    st.addEventListener('pointerdown', (e) => { if (stick.on) return; st.setPointerCapture(e.pointerId); stick.on = true; stick.id = e.pointerId; G.A.init(); mv(e); });
+    st.addEventListener('pointermove', (e) => { if (stick.on && e.pointerId === stick.id) mv(e); });
+    const su = (e) => { if (e.pointerId !== stick.id) return; stick.on = false; stick.id = -1; stick.x = stick.y = 0; knob.style.transform = ''; stick.free(); };
     st.addEventListener('pointerup', su); st.addEventListener('pointercancel', su);
-    $('tE').onclick = () => { G.A.init(); const p = G.UI.prompts[0]; if (p && !p.tf) p.fn(); };
-    { const tf = $('tF'); let lp = 0, long = false; tf.addEventListener('pointerdown', () => { long = false; lp = setTimeout(() => { if (G.Me.mode !== 'drive') { long = true; G.UI.openWheel(); } }, 420); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tf.addEventListener(ev, () => clearTimeout(lp));
-      tf.onclick = () => { G.A.init(); if (long) { long = false; return; } if (G.Me.mode === 'drive') G.Car.horn(); else if (G.Me.mode === 'deer') G.Xmas.hoho(); else G.Me.doWave(); }; }
-    $('tT').onclick = () => { const m = G.Me.mode; if (m === 'walk' || m === 'sit') { G.A.init(); G.Me.jump(); } else if (m !== 'deer') awning(); }; $('tT').addEventListener('pointerdown', () => { if (G.Me.mode === 'deer') stick.up = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('tT').addEventListener(ev, () => { stick.up = false; });   // 骑着驯鹿时这颗键是「升空」；下车后是「跳」
-    const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
+    // 触屏按键一律按下就生效、各跟各的手指（G.press）：左手推着摇杆，右手照样能丢礼物、跳、按喇叭
+    G.press($('tE'), () => { const p = G.UI.prompts[0]; if (p && !p.tf) p.fn(); });
+    { let lp = 0, long = false; G.press($('tF'), () => { const md = G.Me.mode; long = false; if (md === 'drive') G.Car.horn(); else if (md === 'deer') G.Xmas.hoho(); else lp = setTimeout(() => { long = true; G.UI.openWheel(); }, 420); }, (ok) => { clearTimeout(lp); if (ok && !long && G.Me.mode !== 'drive' && G.Me.mode !== 'deer') G.Me.doWave(); }); }
+    G.press($('tT'), () => { const md = G.Me.mode; if (md === 'deer') stick.up = true; else if (md === 'walk' || md === 'sit') G.Me.jump(); else awning(); }, () => { stick.up = false; });   // 骑着驯鹿：点一下跳，按住升空；下车后是「跳」
+    // 加速 / 奔驰 / 奔跑：按住就快；推着摇杆轻点一下会锁住，腾出拇指按别的，再点一下或松开摇杆就解除
+    { const tb = $('tB'); let was = false; const lock = (v) => { stick.lock = v; tb.classList.toggle('lk', v); }; stick.free = () => { if (stick.lock) { lock(false); stick.boost = false; } };
+      G.press(tb, () => { was = !!stick.lock; stick.boost = true; }, (ok, ms) => { const keep = ok && !was && stick.on && ms < 260; lock(keep); stick.boost = keep; }); }
     // 切到后台：浏览器会停掉动画帧，营地时间也跟着停。回来时把这段时间补回放（Codex：否则切后台的停车费会丢）
     let hiddenAt = 0;
     document.addEventListener('visibilitychange', () => {
@@ -364,6 +366,7 @@
     G.P.update(dt);
     drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); if (G.Pets) G.Pets.draw(env); if (G.Guitar) G.Guitar.draw(env); G.Birds.draw(dt, env); if (G.Xmas) G.Xmas.draw(env);
     let cam = G.Cam.update(dt);
+    if (G.Xmas) G.Xmas.treeCut(cam, dt);   // 圣诞树挡在镜头前时淡出
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
     if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）
     else if (!G.playing) {

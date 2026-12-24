@@ -14,6 +14,16 @@ G.EN = G.LANG === 'en';
 const tt = (zh, en) => G.EN ? en : zh;
 // v0.9（#203）：触屏上不教键盘。判定和 index.html 里显示触屏按钮（#touch）的媒体查询是同一条；kb(键盘说法, 触屏说法)
 G.touchUI = () => !!(window.matchMedia && matchMedia('(pointer:coarse),(max-width:760px)').matches);
+// 按键：按下就生效，每根手指各算各的。不用 click——手机上第二根手指按下去时浏览器不发 click。键盘和读屏的「点击」（detail 为 0）照样走一遍
+G.press = (el, dn, up) => {
+  let id = null, at = 0;   // 按了多久用手指真正按下、抬起的时刻（timeStamp）算：手机一卡，处理得晚也不会把轻点当成长按
+  const end = (e) => { if (id === null || e.pointerId !== id) return; id = null; el.classList.remove('dn'); G.A.init(); if (up) up(e.type === 'pointerup', e.timeStamp - at); };
+  el.addEventListener('pointerdown', (e) => { if (id !== null || e.button > 0) return; id = e.pointerId; at = e.timeStamp; try { el.setPointerCapture(id); } catch (x) { /* 模拟的手指没有捕获 */ } el.classList.add('dn'); G.A.init(); dn(); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, end);
+  el.addEventListener('click', (e) => { if (e.detail) return; G.A.init(); dn(); if (up) up(true, 0); });
+  el.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // 不补发 click：按键刚打开的面板不会被同一下点穿
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+};
 const kb = (desk, touch) => G.touchUI() ? touch : desk;
 const ttb = (zh, en) => zh + '\u001f' + en;
 G.pk = (s) => { s = String(s); const i = s.indexOf('\u001f'); return i < 0 ? s : G.EN ? s.slice(i + 1) : s.slice(0, i); };
