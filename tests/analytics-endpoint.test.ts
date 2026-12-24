@@ -62,6 +62,11 @@ describe('T1 匿名统计：接收端 /api/ev', () => {
     for (const ev of ['vl_pet_cat', 'vl_pet_dog', 'vl_pet_squirrel'])
       expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.11' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.11' });
     expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_pet', v: 'vanlife-v0.11' }))).toBeNull();
+    // #252 首访与互访：可收；带上玩家 ID 就不收
+    for (const ev of ['vl_session_start', 'vl_first_park', 'vl_first_collect', 'vl_mp_invite', 'vl_mp_accept', 'vl_mp_receipt_view']) {
+      expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.12.2' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.12.2' });
+      expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.12.2', pid: 'x' })), ev).toBeNull();
+    }
     expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_return_30m_6h', v: 'vanlife-v0.10', away: '30m_6h' }))).toBeNull();
   });
 

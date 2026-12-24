@@ -14,6 +14,7 @@
     if (!ok) { const el = $('err'); el.style.display = 'flex'; el.textContent = tt('这台设备的浏览器不支持 WebGL2，画面开不起来。换一个新一点的浏览器再试试。', 'This device’s browser does not support WebGL2, so the game cannot draw. Please try a newer browser.'); return; }
     G.W.build(); G.W.buildDynamic(); G.buildModels(); G.Gar.build();
     const had = G.load() && G.S.started;
+    if (!G.SANDBOX && G.Away) G.Away.send('vl_session_start');   // #252：每次打开页面一次
     G.Guests.init(); G.Birds.init();
     const S = G.S, hp = G.W.pitches[0];
     if (had && S.pos) G.Car.place(S.pos.x, S.pos.z, S.pos.yaw); else G.Car.place(hp.x, hp.z, hp.yaw);

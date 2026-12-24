@@ -34,6 +34,14 @@
 | `vl_pet_cat` | vanlife：摸了一次营地猫 | #162 |
 | `vl_pet_dog` | vanlife：给营地狗扔树枝（一轮的第一扔） | #162 |
 | `vl_pet_squirrel` | vanlife：松鼠叼走一颗你放的松果 | #162 |
+| `vl_session_start` | vanlife：每次打开页面、读完存档后一次（沙盒不算） | #252：首访分母、留存 |
+| `vl_first_park` | vanlife：第一次自己开出去再开回家位、停稳 1 秒，每份存档一次；被「回营地」或拖车送回来不算 | #252：首访 |
+| `vl_first_collect` | vanlife：第一次从铁皮罐收到金币（> 0），每份存档一次 | #252：激活 |
+| `vl_mp_invite` | vanlife：成功生成一条好友邀请链接 | #252：互访 |
+| `vl_mp_accept` | vanlife：成功接受邀请（已经是好友的不算） | #252：互访 |
+| `vl_mp_receipt_view` | vanlife：在「好友来访」页看到一张没看过的收据，每张一次 | #252：互访 |
+
+**首访与老玩家**：#252 之前就开始玩的存档不补发两个「第一次」。好友事件与好友功能的玩家 ID 不一起发、不一起存，请求体里也没有好友是谁。
 
 **vanlife 托管的 A/B（#208）**：`public/vanlife/js/away.js` 读同一个 `ce.analytics.aid`（不发统计时不新建），按 `FNV-1a("vl208:" + aid)` 的奇偶分组：偶数 A 组（不出门，保持现状），奇数 B 组（出门）。分组不上报，按 `aid` 离线重算即可；没有匿名 ID 时按存档里的种子分。沙盒里 `?away=1` / `?away=0` 强制分组，沙盒不发统计。vanlife 没有自己的「隐私与统计」面板，主游戏面板里关掉统计同样对 vanlife 生效（同一个键）。
 
@@ -82,6 +90,21 @@ WITH first AS (SELECT aid, MIN(day) AS d0 FROM events GROUP BY aid)
 SELECT f.d0, COUNT(*) AS new_ids,
        SUM(EXISTS (SELECT 1 FROM events e WHERE e.aid = f.aid AND e.day = f.d0 + 1)) AS back_d1
 FROM first f GROUP BY f.d0 ORDER BY f.d0;
+```
+
+vanlife 的激活（#252，目标 ≥ 60%）。新编号 = 最早一条 `vl_` 记录就是 `vl_session_start`，并且那一分钟里没有「离开半小时以上才回来」的记录（有就说明是老存档）；清过数据的老玩家仍会算成新编号：
+
+```sql
+WITH first AS (SELECT aid, MIN(ts) AS t0 FROM events WHERE ev LIKE 'vl\_%' ESCAPE '\' GROUP BY aid),
+fresh AS (
+  SELECT f.aid, f.t0 FROM first f
+  WHERE EXISTS (SELECT 1 FROM events e WHERE e.aid = f.aid AND e.ev = 'vl_session_start' AND e.ts <= f.t0 + 60000)
+    AND NOT EXISTS (SELECT 1 FROM events e WHERE e.aid = f.aid AND e.ts <= f.t0 + 60000
+                    AND e.ev IN ('vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h')))
+SELECT COUNT(*) AS new_ids,
+       SUM(EXISTS (SELECT 1 FROM events e WHERE e.aid = n.aid AND e.ev = 'vl_first_park' AND e.ts <= n.t0 + 1800000)) AS parked_30m,
+       SUM(EXISTS (SELECT 1 FROM events e WHERE e.aid = n.aid AND e.ev = 'vl_first_collect' AND e.ts <= n.t0 + 1800000)) AS collected_30m
+FROM fresh n WHERE n.t0 <= CAST(strftime('%s', 'now') AS INTEGER) * 1000 - 1800000;   -- 打开不满 30 分钟的先不算
 ```
 
 ## 测试

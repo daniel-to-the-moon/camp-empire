@@ -68,6 +68,7 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     await A.page.click('#bFriends'); await A.page.click('#mpInvite');
     await A.page.waitForFunction(() => !!document.querySelector('.mplink input'), null, { timeout: 10000 });
     link = await A.page.evaluate(() => document.querySelector('.mplink input').value);
+    expect(await A.page.evaluate(() => G.Away.sent.filter(e => e === 'vl_mp_invite').length) === 1, '生成邀请没记一次 vl_mp_invite（#252）');
     expect(/\?invite=[0-9A-HJKMNP-TV-Z]{10}&c=\d+\.[a-z]+\.\d+$/.test(link), '邀请链接格式不对 ' + link);
     await A.page.waitForTimeout(200); await shot(A.page, '90-mp-panel');
     await A.page.setViewportSize({ width: 390, height: 844 }); await A.page.evaluate(() => G.MP.open()); await A.page.waitForTimeout(300); await shot(A.page, '91-mp-panel-mobile');
@@ -81,6 +82,7 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(!(await B.page.evaluate(() => location.search.includes('invite'))), '地址栏的邀请码没清掉，刷新会再问一次');
     await B.page.click('#mpAccept');
     await B.page.waitForFunction(() => (G.MP.data.friends || []).length === 1, null, { timeout: 10000 });
+    expect(await B.page.evaluate(() => G.Away.sent.filter(e => e === 'vl_mp_accept').length) === 1, '接受邀请没记一次 vl_mp_accept（#252）');
     expect(!(await B.page.evaluate(() => document.getElementById('mpAllow').checked)), '「允许我的车去好友营地」默认不是关的');
     await B.page.check('#mpAllow'); await B.page.waitForFunction(() => G.MP.data.me.allowVisit === true, null, { timeout: 10000 });
     nameB = await B.page.evaluate(() => G.MP.campName(G.MP.local().name));
@@ -132,6 +134,8 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(b.toast.includes('你的车去「' + nameA + '」坐了 4 小时'), '乙那边没有归来提示 ' + b.toast);
     await A.page.evaluate(() => G.UI.openBook(7)); const t = await A.page.evaluate(() => document.getElementById('mpReceipts').textContent);
     expect(t.includes('「' + nameB + '」来坐了坐') && t.includes('停了 4 小时') && t.includes('你准备了：留一壶茶') && t.includes(vid1.slice(0, 8)), '甲的「好友来访」页不对 ' + t);
+    const seen = await A.page.evaluate(() => { G.UI.openBook(7); return { n: G.Away.sent.filter(e => e === 'vl_mp_receipt_view').length, kept: JSON.parse(localStorage.getItem('vanilo.mp')).receipts.every(r => r.viewed) }; });
+    expect(seen.n === 1 && seen.kept, '一张收据翻两次应只记一次 vl_mp_receipt_view（#252） ' + JSON.stringify(seen));
     await shot(A.page, '93-mp-book');
     await B.page.evaluate(() => G.UI.openBook(7)); const tb = await B.page.evaluate(() => document.getElementById('mpReceipts').textContent);
     expect(tb.includes('你的车去了「' + nameA + '」') && tb.includes('「' + nameA + '」给你留了一壶茶') && tb.includes(vid1.slice(0, 8)), '乙的「好友来访」页不对 ' + tb);
