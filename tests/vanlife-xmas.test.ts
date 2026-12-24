@@ -78,6 +78,7 @@ describe('圣诞地图包', () => {
     const G = mounted(), X = G.Xmas, D = X.deer, e = G.park('g2'), gold = G.S.gold;
     D.x = e.cx + 3; D.z = e.cz; X.tick(DT, true); X.tick(DT, true);
     expect(G.S.xmas.gifts).toBe(1); expect(G.S.gold).toBe(gold);
-    e.g = { ...e.g }; X.tick(DT, true); expect(G.S.xmas.gifts).toBe(2);
+    G.Guests.store(); G.Guests.init(); const back = G.Guests.list.find((x: Any) => x.p.id === 'g2'); expect(back.xg === back.g).toBe(true);   // 送完刷新页面，同一位客人不再送第二份
+    e.g = { ...e.g }; G.Guests.list = G.Guests.list.map((x: Any) => x === back ? e : x); X.tick(DT, true); expect(G.S.xmas.gifts).toBe(2);
   });
 });
