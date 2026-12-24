@@ -1,6 +1,7 @@
 // 触屏按键（core.js 的 G.press）和倒车加速。真正的两指操作在冒烟里用 CDP 模拟。
 import { describe, expect, it } from 'vitest';
 import { loadVanlife } from './helpers/vanlife';
+import page from '../public/vanlife/index.html?raw';
 
 type Any = any;
 const button = () => { const on: Any = {}; return { on, classList: { add() {}, remove() {} }, setPointerCapture() {}, addEventListener(t: string, f: Any) { on[t] = f; } } as Any; };
@@ -32,5 +33,15 @@ describe('倒退也能加速', () => {
       for (let t = 0; t < 3; t += DT) { const x = S.x, z = S.z, y = S.yaw; G.Me.update(DT, { th: -1, st, run: true }); X.tick(DT, true); const dx = S.x - x, dz = S.z - z, m = (y + S.yaw) / 2; slip += Math.abs(dx * Math.cos(m) - dz * Math.sin(m)); path += Math.hypot(dx, dz); fold = Math.max(fold, Math.abs(Math.atan2(Math.sin(D.yaw - S.yaw), Math.cos(D.yaw - S.yaw)))); top = Math.max(top, -D.v); }
       expect(top).toBeGreaterThan(3); expect(fold < 0.75).toBe(true); expect(slip < path * 0.1).toBe(true);
     }
+  });
+});
+describe('加载进度', () => {
+  it('脚本总数和页面里的一致，否则进度会卡在半路或冲过头', () => {
+    const n = (page.match(/<script src="js\//g) || []).length;
+    expect(page).toContain('Math.max(all, ' + n + ')');
+  });
+  it('加载画面的样式只管加载画面：类名都挂在 #boot 下面（重名把补给站的小车撑宽过一次）', () => {
+    const css = page.slice(page.indexOf('/* 首次加载：'), page.indexOf('</style>', page.indexOf('/* 首次加载：')));
+    expect(css.length).toBeGreaterThan(1000); expect(/(^|[},])\s*\.b[a-z]/m.test(css)).toBe(false);
   });
 });

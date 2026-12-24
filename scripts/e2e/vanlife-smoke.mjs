@@ -228,6 +228,20 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
     } finally { await c.close(); }
   });
 }
+// 首次加载：慢网下先看到开车动画，进度只增不减，画面出来就收起；脚本没下到时能点重试
+await step('首次加载：慢网有动画和真实进度，画面出来才收起；缺脚本时给重试；字体连不上也不白屏', async () => {
+  for (const [w, h, loc] of [[1280, 800, 'zh-CN'], [390, 844, 'zh-CN'], [844, 390, 'en-US']]) {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, locale: loc }), v = await c.newPage(), seen = [];
+    try {
+      await v.route('**/fonts.googleapis.com/**', () => { /* 一直不回：模拟连不上 */ });
+      let k = 0; await v.route('**/vanlife/js/*.js', async (r) => { const d = 60 * k++; await new Promise(z => setTimeout(z, d)); await r.continue().catch(() => {}); });
+      v.goto(url).catch(() => {}); await v.waitForSelector('#boot .bvan', { timeout: 8000 });
+      for (let i = 0; i < 60; i++) { const p = await v.evaluate(() => { const b = document.getElementById('boot'); return b ? +b.getAttribute('aria-valuenow') : -1; }).catch(() => null); if (p === null) continue; if (p < 0) break; seen.push(p); if (i === 5) await v.screenshot({ path: join(out, `140-loading-${w}.png`) }); await v.waitForTimeout(100); }
+      expect(new Set(seen).size >= 4 && seen.every((p, i) => !i || p >= seen[i - 1]), '进度没有往前走 ' + seen); await v.waitForFunction(() => !document.getElementById('boot') && G.UI.modal === 'start', null, { timeout: 30000 });
+    } finally { await c.close(); }
+  }
+  const c = await browser.newContext({ locale: 'zh-CN' }), v = await c.newPage(); try { await v.route('**/js/world.js', (r) => r.abort()); v.goto(url).catch(() => {}); await v.waitForSelector('#bootR', { timeout: 15000 }); expect(/再试/.test(await v.textContent('#bootR')), '缺脚本没给重试'); } finally { await c.close(); }
+});
 await page.goto(url); await page.waitForTimeout(1500);
 await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.12.2')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
 await step('出发', async () => { await page.click('#goStart'); await page.waitForTimeout(500); expect(await ev(() => G.playing), '未进入游戏'); });
