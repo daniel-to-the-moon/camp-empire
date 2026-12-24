@@ -27,18 +27,6 @@
     pin: '<path d="M12 21s6-6.500 6-11a6 6 0 0 0-12 0c0 4.500 6 11 6 11z" fill="#e5713a" stroke="#2a2530" stroke-width="1"/><circle cx="12" cy="10" r="2.200" fill="#fbf2e0"/>',
     van: '<rect x="3" y="7" width="18" height="10" rx="3" fill="#6a98b8" stroke="#2a2530" stroke-width="1"/><rect x="5.500" y="9" width="5" height="3.500" rx="1" fill="#cfeef2"/><rect x="12.500" y="9" width="5" height="3.500" rx="1" fill="#cfeef2"/><circle cx="8" cy="17.500" r="2.200" fill="#2e2b32"/><circle cx="16.500" cy="17.500" r="2.200" fill="#2e2b32"/>'
   };
-  // 补给站货架上的配件图（48×48）：一眼看出买的是什么
-  const SHOPIC = {
-    fuel: '<path d="M12 14h17l6 6v20a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V17a3 3 0 0 1 3-3z" fill="#d8542c"/><path d="M12 14h17l3 3H9.200A3 3 0 0 1 12 14z" fill="#f08a56"/><path d="M15 14V8h11v6" fill="none" stroke="#8c3216" stroke-width="3"/><path d="M31 15l6-5 3 3-5 6z" fill="#c9a468"/><path d="M14 22l16 16M30 22L14 38" stroke="#a33c1a" stroke-width="3"/>',
-    water: '<path d="M24 6c7 9 13 16 13 23a13 13 0 0 1-26 0C11 22 17 15 24 6z" fill="#6fbcc9"/><path d="M24 6c7 9 13 16 13 23a13 13 0 0 1-13 13z" fill="#4f9fb0"/><path d="M16.500 29a7.500 7.500 0 0 0 5 7" fill="none" stroke="#e6f8fa" stroke-width="3" stroke-linecap="round"/>',
-    awning: '<path d="M8 12h32l4 13H4z" fill="#fbf2e0"/><path d="M8 12h5.300l-2.600 13H4zM18.700 12H24v13h-6.700zM29.300 12h5.400l2.600 13h-6.600z" fill="#e5713a"/><path d="M4 25q3.300 5 6.700 0 3.300 5 6.600 0 3.400 5 6.700 0 3.300 5 6.700 0 3.300 5 6.600 0 3.400 5 6.700 0z" fill="#cf5a26"/><path d="M8 29v14M40 29v14" stroke="#d9c7a3" stroke-width="2.500"/>',
-    susp: '<path d="M15 7h18v5H15zM15 37h18v5H15z" fill="#d9c7a3"/><path d="M16 15l16 4M16 21l16 4M16 27l16 4M16 33l16 3" stroke="#f2a93c" stroke-width="4" stroke-linecap="round"/><path d="M24 12v25" stroke="#8f9b95" stroke-width="4" opacity=".55"/>',
-    snorkel: '<path d="M14 43V18q0-6 6-6h4" fill="none" stroke="#1c2420" stroke-width="7"/><path d="M14 43V18q0-6 6-6h4" fill="none" stroke="#5a6660" stroke-width="3"/><rect x="22" y="5" width="14" height="14" rx="3" fill="#d9c7a3"/><path d="M25 9h8M25 12h8M25 15h8" stroke="#6d5b3c" stroke-width="1.600"/><path d="M22 38c3-3 5 3 8 0s5 3 8 0" fill="none" stroke="#6fbcc9" stroke-width="3" stroke-linecap="round"/>',
-    solar: '<path d="M13 14h27l-5 24H6z" fill="#d9c7a3"/><path d="M14.500 16h23l-4 20h-25z" fill="#2c5278"/><path d="M22.200 16l-5.400 20M29.900 16l-4.800 20M13 22.700h23.300M11.200 29.300h23.700" stroke="#8fb8d8" stroke-width="1.400"/><path d="M14.500 16h9L10 33z" fill="#fff" opacity=".2"/>',
-    rack: '<rect x="9" y="13" width="17" height="14" rx="2" fill="#a8693c"/><path d="M13 13v14M22 13v14" stroke="#e2b877" stroke-width="2"/><rect x="27" y="18" width="13" height="9" rx="4.500" fill="#e5713a"/><path d="M5 29h38" stroke="#d9c7a3" stroke-width="4" stroke-linecap="round"/><path d="M10 30v7M24 30v7M38 30v7" stroke="#d9c7a3" stroke-width="3"/>',
-    bullbar: '<path d="M6 36V22q0-6 6-6h24q6 0 6 6v14" fill="none" stroke="#d9dcd6" stroke-width="4"/><path d="M6 30h36" stroke="#aeb4ae" stroke-width="4"/><circle cx="16" cy="23" r="5.500" fill="#ffd98c" stroke="#6d5228" stroke-width="2"/><circle cx="32" cy="23" r="5.500" fill="#ffd98c" stroke="#6d5228" stroke-width="2"/>'
-  };
-  const shopPic = (k) => SHOPIC[k] ? '<span class="pic" aria-hidden="true"><svg viewBox="0 0 48 48" width="72%" height="72%">' + SHOPIC[k] + '</svg></span>' : '';
   const STK = { day1: 'key', fire: 'fire', greet: 'hand', sit: 'star', pier: 'water', wood: 'log', drive: 'wheel', dawn: 'sun', dusk: 'sun', s_lake: 'pin', s_hill: 'pin', s_woods: 'pin', s_mill: 'pin', awning: 'tent', ford: 'water', card: 'cam', dex6: 'van', settle: 'key' };
   const UI = G.UI = {
     dirty: true, modal: null, hudT: 0, miniT: 0, bubbles: [], tags: [], promptKey: '', prompts: [], bookTab: 0, keyMode: '',
@@ -164,19 +152,21 @@
     },
     /* —— 键帽引导：跟着当前状态换说明，按下时键帽会陷下去 —— */
     renderKeys() {
-      const driving = G.Me.mode === 'drive', sit = G.Me.mode === 'sit', ride = G.Me.mode === 'ride', deer = G.Me.mode === 'deer', off = (G.S.ui || {}).keys === 0, mode = (driving ? 'd' : sit ? 's' : ride ? 'r' : deer ? 'g' : 'w') + (G.S.up.awning ? 'a' : '') + (off ? 'x' : ''); if (mode === this.keyMode) return; this.keyMode = mode;
-      if (off) { const b = $('keys'); b.className = 'off'; b.innerHTML = tt('<button class="kitem" id="keysOn" title="显示按键提示"><span class="kc" data-k="/">/</span><span class="kl">按键</span></button>', '<button class="kitem" id="keysOn" title="Show key hints"><span class="kc" data-k="/">/</span><span class="kl">Keys</span></button>'); $('keysOn').onclick = () => this.toggleKeys(); return; }
+      const driving = G.Me.mode === 'drive', sit = G.Me.mode === 'sit', ride = G.Me.mode === 'ride', deer = G.Me.mode === 'deer', fly = deer && G.Xmas.flying(), off = (G.S.ui || {}).hints !== 1, mode = (driving ? 'd' : sit ? 's' : ride ? 'r' : fly ? 'f' : deer ? 'g' : 'w') + (G.S.up.awning ? 'a' : '') + (off ? 'x' : ''); if (mode === this.keyMode) return; this.keyMode = mode;
+      document.body.classList.toggle('hints', !off);
+      if (off) { const b = $('keys'); b.className = 'off'; b.innerHTML = '<button id="keysOn" aria-expanded="false" aria-label="' + tt('展开按键提示', 'Show key hints') + '" title="' + tt('按键提示（/）', 'Key hints (/)') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12.5" rx="2.6"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M6 14.5h.01M18 14.5h.01M9.2 14.5h5.6"/></svg><i class="kc" data-k="/">/</i></button>'; $('keysOn').onclick = () => this.toggleKeys(); return; }
       const kc = (k, label) => '<span class="kc" data-k="' + k + '">' + label + '</span>';
       const item = (k, label, text, opt) => '<button class="kitem' + (opt ? ' opt' : '') + '" data-act="' + k + '">' + kc(k, label) + '<span class="kl">' + text + '</span></button>';
-      let h = '<div class="kgrp"><div class="kwasd">' + kc('w', 'W') + kc('a', 'A') + kc('s', 'S') + kc('d', 'D') + '</div><span class="kl">' + (driving ? tt('油门 · 转向 · 倒车', 'Throttle · Steer · Reverse') : sit ? tt('动一下就起身', 'Move to stand up') : ride ? tt('坐稳，看风景', 'Sit back, enjoy the view') : deer ? tt('快慢 · 转向 · 停', 'Pace · Turn · Stop') : tt('走路', 'Walk')) + '</span></div><div class="kact">';
+      let h = '<div class="kgrp"><div class="kwasd">' + kc('w', 'W') + kc('a', 'A') + kc('s', 'S') + kc('d', 'D') + '</div><span class="kl">' + (driving ? tt('油门 · 转向 · 倒车', 'Throttle · Steer · Reverse') : sit ? tt('动一下就起身', 'Move to stand up') : ride ? tt('坐稳，看风景', 'Sit back, enjoy the view') : fly ? tt('前进 · 转向 · S 降落', 'Go · Turn · S to land') : deer ? tt('快慢 · 转向 · 停', 'Pace · Turn · Stop') : tt('走路', 'Walk')) + '</span></div><div class="kact">';
       if (driving) h += item(' ', tt('空格', 'Space'), tt('刹车', 'Brake')) + item('shift', 'Shift', tt('加速挡', 'Boost')) + item('e', 'E', tt('下车', 'Get out')) + item('h', 'H', tt('喇叭', 'Horn')) + item('v', 'V', tt('第一人称', 'First person')) + item('l', 'L', tt('大灯', 'Lights'), 1) + (G.S.up.awning ? item('t', 'T', tt('侧边帐', 'Side awning'), 1) : '') + item('r', 'R', tt('后视', 'Rear view'), 1) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
       else if (ride) h += item('e', 'E', tt('到站下车', 'Get out at the stop')) + item('v', 'V', tt('副驾视角', 'Passenger view')) + item('k', 'K', tt('我的车在哪', 'Where’s my van')) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
-      else if (deer) h += item('shift', 'Shift', tt('奔驰', 'Gallop')) + item(' ', tt('空格', 'Space'), tt('跳', 'Jump')) + item('e', 'E', tt('下来', 'Get off')) + item('f', 'F', tt('招手', 'Wave')) + item('v', 'V', tt('第一人称', 'First person')) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
-      else h += item('shift', 'Shift', tt('奔跑', 'Run')) + item('e', 'E', sit ? tt('起身', 'Stand up') : tt('互动', 'Interact')) + item('f', 'F', tt('招手 · F+数字 表情', 'Wave · F+1–6 emote')) + item('k', 'K', tt('钥匙找车', 'Find van')) + item('v', 'V', tt('第一人称', 'First person')) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
+      else if (fly) h += item('shift', 'Shift', tt('飞快些', 'Faster')) + item(' ', tt('空格', 'Space'), tt('升高', 'Climb')) + item('e', 'E', tt('丢礼物', 'Drop gift')) + item('h', 'H', 'HO HO HO') + item('v', 'V', tt('第一人称', 'First person'));
+      else if (deer) h += item('shift', 'Shift', tt('奔驰', 'Gallop')) + item(' ', tt('空格', 'Space'), tt('跳 · 按住飞', 'Jump · hold to fly')) + item('h', 'H', 'HO HO HO') + item('e', 'E', tt('下来', 'Get off')) + item('f', 'F', tt('招手', 'Wave')) + item('v', 'V', tt('第一人称', 'First person')) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
+      else h += item('shift', 'Shift', tt('奔跑', 'Run')) + item(' ', tt('空格', 'Space'), sit ? tt('起身', 'Stand up') : tt('跳', 'Jump')) + item('e', 'E', sit ? tt('起身', 'Stand up') : tt('互动', 'Interact')) + item('f', 'F', tt('招手 · F+数字 表情', 'Wave · F+1–6 emote')) + item('k', 'K', tt('钥匙找车', 'Find van')) + item('v', 'V', tt('第一人称', 'First person')) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
       h += tt('</div><button class="kx" id="keysX" aria-label="收起按键提示" title="收起（/ 键再打开）">×</button>', '</div><button class="kx" id="keysX" aria-label="Hide key hints" title="Hide (press / to show again)">×</button>'); const box = $('keys'); box.className = ''; box.innerHTML = h; $('keysX').onclick = () => this.toggleKeys();
-      box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { const k = b.dataset.act; if (k === ' ' || k === 'shift') return; window.dispatchEvent(new KeyboardEvent('keydown', { key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { key: k })); });
+      box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { const k = b.dataset.act; if (k === ' ' && !driving && !deer) { G.Me.jump(); return; } if (k === ' ' || k === 'shift') return; window.dispatchEvent(new KeyboardEvent('keydown', { key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { key: k })); });
     },
-    toggleKeys() { const ui = G.S.ui = G.S.ui || {}; ui.keys = ui.keys === 0 ? 1 : 0; G.A.play('tick'); this.renderKeys(); if (G.save) G.save(); },
+    toggleKeys() { const ui = G.S.ui = G.S.ui || {}; ui.hints = ui.hints === 1 ? 0 : 1; G.A.play('tick'); this.renderKeys(); if (G.save) G.save(); },
     keyVis(k, on) {
       const m = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd' }, id = (m[String(k).toLowerCase()] || String(k).toLowerCase());
       document.querySelectorAll('.kc[data-k="' + (id === '"' ? '' : id) + '"]').forEach(el => el.classList.toggle('down', on));
@@ -284,11 +274,12 @@
         const rv = G.Me.mode === 'ride' && G.Ride.on ? G.Ride.on.v || 0 : null, dv = driving ? C.v : rv;   // v0.9（#203）：坐在别人副驾上时，仪表显示那辆车的车速和挡位
         $('vSpeed').textContent = dv != null ? Math.round(Math.abs(dv) * 3.6) : Math.round(G.Me.sp * 3.6);
         $('speed').style.setProperty('--sp', Math.min(1, Math.abs(dv != null ? dv : G.Me.sp) * 3.6 / 100).toFixed(3));   // 圆表的指针弧：满格 100 km/h
-        document.body.classList.toggle('cock', driving && G.Cam.mode === 1); document.body.classList.toggle('onfoot', dv == null);
-        $('gear').textContent = dv == null ? tt('步', '–') : dv < -0.05 ? 'R' : Math.abs(dv) < 0.05 ? 'P' : 'D';
+        document.body.classList.toggle('cock', driving && G.Cam.mode === 1); document.body.classList.toggle('onfoot', dv == null); document.body.classList.toggle('afoot', G.Me.mode === 'walk' || G.Me.mode === 'sit');   // 走路、坐着：整块仪表收起；骑驯鹿、搭车、开车才有速度可看
+        $('gear').textContent = dv == null ? (G.Xmas && G.Xmas.flying() ? tt('飞', '↑') : tt('步', '–')) : dv < -0.05 ? 'R' : Math.abs(dv) < 0.05 ? 'P' : 'D';
         $('iLamp').textContent = tt('大灯 ', 'Lights ') + ({ auto: tt('自动', 'auto'), on: tt('常开', 'on'), off: tt('关', 'off') })[C.lightMode];
-        const tf = $('tF'), tfl = driving ? tt('喇叭', 'Horn') : tt('招手', 'Wave'); if (tf.textContent !== tfl) { tf.textContent = tfl; tf.setAttribute('aria-label', tfl); }
+        const tf = $('tF'), tfl = driving ? tt('喇叭', 'Horn') : G.Me.mode === 'deer' ? 'HO HO' : tt('招手', 'Wave'); if (tf.textContent !== tfl) { tf.textContent = tfl; tf.setAttribute('aria-label', tfl); }
         const tb = $('tB'), tbl = driving ? tt('加速', 'Boost') : G.Me.mode === 'deer' ? tt('奔驰', 'Gallop') : tt('奔跑', 'Run'); if (tb.textContent !== tbl) tb.textContent = tbl;
+        const tT = $('tT'), ttl = G.Me.mode === 'deer' ? tt('升空', 'Fly') : G.Me.mode === 'walk' || G.Me.mode === 'sit' ? tt('跳', 'Jump') : tt('帐子', 'Awning'); if (tT.textContent !== ttl) tT.textContent = ttl;
         $('vGold').textContent = S.gold; $('vJar').textContent = S.pending; $('vWood').textContent = S.wood;
         const jar = $('cJar'); jar.classList.toggle('has', S.pending > 0); jar.classList.toggle('full', S.pending >= G.PENDING_CAP);
         const h = S.clock | 0, m = Math.floor((S.clock - h) * 6) * 10; $('vPart').textContent = G.Env.label(S.clock); $('vClock').textContent = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
@@ -301,12 +292,12 @@
       }
     },
     /* —— 面板 —— */
-    open(name, html, clear, bare) { this.closeWheel(); const sh = $('sheet'), top = this.modal === name && name !== 'start' ? sh.scrollTop : 0;   /* v0.12.2：同一个面板重画时留在原来的位置，换车漆不再跳回顶上 */ this.modal = name; sh.innerHTML = html; sh.classList.remove('garage', 'fold'); sh.onkeydown = null; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('rvin', name === 'rv'); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = top; G.inp.th = G.inp.st = 0; },
+    open(name, html, clear, bare) { this.closeWheel(); const sh = $('sheet'), top = this.modal === name && name !== 'start' ? sh.scrollTop : 0;   /* v0.12.2：同一个面板重画时留在原来的位置，换车漆不再跳回顶上 */ this.modal = name; sh.innerHTML = html; sh.classList.remove('garage', 'fold'); sh.onkeydown = null; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); sh.classList.toggle('shopx', name === 'shop'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('rvin', name === 'rv'); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = top; G.inp.th = G.inp.st = 0; },
     close(keep) { const was = this.modal; this.modal = null; $('modal').hidden = true; document.body.classList.remove('memory'); $('stage').focus(); if (was === 'rv' && !keep) G.rvLeave(); },   // 关车厢面板 = 下车关中门（#186）
     pickers() {
       const S = G.S, v = G.VAN.VARIANTS[S.variant];
       return tt('<h3>车型（顶高）</h3><div class="seg" id="segVar">', '<h3>Model (roof height)</h3><div class="seg" id="segVar">') + G.VAN.VARIANTS.map((x, i) => '<button data-i="' + i + '" class="' + (S.variant === i ? 'on' : '') + '">' + x.name + ' ' + x.H + ' m</button>').join('') + '</div><p class="note" style="margin:6px 0 0">' + v.d + '</p>' +
-        tt('<h3>车漆</h3><div class="row" id="rowPaint">', '<h3>Paint</h3><div class="row" id="rowPaint">') + G.PAINTS.map(p => '<button class="swatch ' + (S.paint === p.id ? 'on' : '') + '" data-id="' + p.id + '" title="' + p.name + '" aria-label="' + p.name + '" style="background:' + p.c + '"></button>').join('') + '</div>';
+        tt('<h3>车漆</h3><div class="gpaints" id="rowPaint">', '<h3>Paint</h3><div class="gpaints" id="rowPaint">') + G.PAINTS.map(p => '<button class="gpaint' + (S.paint === p.id ? ' on' : '') + '" data-id="' + p.id + '" aria-pressed="' + (S.paint === p.id) + '">' + G.Shelf.brush(p) + '<em aria-hidden="true">✓</em><span>' + p.name + '</span></button>').join('') + '</div>';
     },
     bindPickers(redo) {
       document.querySelectorAll('#segVar button').forEach(b => b.onclick = () => { G.S.variant = +b.dataset.i; G.A.play('pop'); redo(); });
@@ -349,19 +340,24 @@
         tt('<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="memPhoto" alt=""></span><span>回来时的营地</span></div>', '<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="memPhoto" alt=""></span><span>The camp when you came back</span></div>') +
         '<div class="stkrow">' + this.myVan(104) + cars + '</div><div class="stkrow">' + stickers + '</div></div>' +
         tt('<div class="pg r"><h2>你不在的时候</h2>', '<div class="pg r"><h2>While you were away</h2>') + L.map(t => '<p class="hand">' + esc(t) + '</p>').join('') + aw + g + tt('<div class="row"><button class="go" id="goBack">合上画册，回营地</button></div></div>', '<div class="row"><button class="go" id="goBack">Close the album, back to camp</button></div></div>') +
-        tt('<div class="cover"><div class="label"><b>Vanilo</b><span>暮色山谷 · 画册</span></div>', '<div class="cover"><div class="label"><b>Vanilo</b><span>Dusk Valley · Album</span></div>') + this.myVan(150) + '</div></div>';
+        tt('<div class="cover"><div class="label"><b>' + this.logo() + '</b><span>暮色山谷 · 画册</span></div>', '<div class="cover"><div class="label"><b>' + this.logo() + '</b><span>Dusk Valley · Album</span></div>') + this.myVan(150) + '</div></div>';
       this.open('return', h, false, true); $('goBack').onclick = () => { G.A.init(); this.close(); }; if (G.Away) G.Away.bindAlbum();
     },
     setMemoryPhoto(url) { const im = $('memPhoto'); if (im) im.src = url; },
     openShop() {
       const S = G.S; G.ev('shop');
       if (S.fuel == null) S.fuel = 100; const need = G.fuelNeed();
-      let h = tt('<div class="head"><h2>旧镇补给站</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><p>老板说：慢慢挑，不着急。装上的东西都看得见，也都有用。你有 <b>', '<div class="head"><h2>Old Town Supply</h2><button class="x" id="xClose" aria-label="Close">×</button></div><p>The owner says: take your time, no rush. Everything you fit can be seen on the van, and everything does something. You have <b>') + S.gold + tt(' 金</b>。</p>', ' gold</b>. </p>') +
-        '<div class="item pic">' + shopPic('fuel') + tt('<h4>加油<span class="tagline">油量 ', '<h4>Fuel<span class="tagline">Fuel ') + Math.round(S.fuel) + tt('%</span></h4><p>每 1% 油 0.5 金。钱不够，老板也会先给你加到 30%（一次就够，不用再点）。</p><div class="act"><button class="sub" id="fuelBtn"', '%</span></h4><p>0.5 gold per 1% of fuel. If you are short, the owner will still fill you to 30% (once is enough, no need to tap again).</p><div class="act"><button class="sub" id="fuelBtn"') + (need < 1 ? ' disabled' : '') + '>' + (need < 1 ? tt('已加满', 'Tank full') : S.gold >= Math.ceil(need * 0.5) ? tt('加满 ', 'Fill up · ') + Math.ceil(need * 0.5) + tt(' 金', ' gold') : tt('钱不够：', 'Short on gold: fuel for ') + S.gold + tt(' 金加油', ' gold')) + '</button></div></div>' +
-        '<div class="item pic" style="margin-top:10px">' + shopPic('water') + tt('<h4>添清水（免费）<span class="tagline">清水 ', '<h4>Fresh water (free)<span class="tagline">Fresh ') + Math.round(S.rv.fresh) + tt(' L</span></h4><p>墙边有个水龙头，老板说随便接。</p><div class="act"><button class="sub" id="waterBtn"', ' L</span></h4><p>There is a tap by the wall; the owner says help yourself.</p><div class="act"><button class="sub" id="waterBtn"') + (S.rv.fresh >= G.RV.FRESH ? ' disabled>' + tt('水箱满着', 'Tank full') : '>' + tt('添满', 'Fill up')) + '</button></div></div><div class="list" style="margin-top:10px">';
-      for (const u of G.UPGRADES) { const own = S.up[u.id]; h += '<div class="item' + (SHOPIC[u.id] ? ' pic' : '') + (own ? ' owned' : '') + '">' + shopPic(u.id) + '<h4>' + u.name + tt('<span class="tagline">装在', '<span class="tagline">fits: ') + u.at + '</span></h4><p>' + (typeof u.desc === 'function' ? u.desc() : u.desc) + '</p><div class="act">' + (own ? tt('<span class="note">已装上</span>', '<span class="note">Fitted</span>') : '<button class="sub" data-buy="' + u.id + '"' + (S.gold < u.cost ? ' disabled' : '') + '>' + u.cost + tt(' 金</button>', ' gold</button>')) + '</div></div>'; }
-      h += tt('</div><p class="note" style="margin-top:8px">下一版货架：升顶帐篷、背包箱、摩托车架。</p><h2 style="margin-top:14px">改装铺（免费）</h2><p>换顶高、换车漆不花钱。朋友是靠这些认出你的车的。</p>', '</div><p class="note" style="margin-top:8px">Next on the shelf: pop-top tent, backpack box, motorbike rack.</p><h2 style="margin-top:14px">Custom shop (free)</h2><p>Changing roof height or paint costs nothing. It is how friends recognise your van.</p>') + this.pickers();
-      this.open('shop', h); $('xClose').onclick = () => this.close(); this.bindPickers(() => this.openShop());
+      // 补给站是一只木头陈列柜（2026-12-24 用户点名）：顶上条纹雨棚和招牌，三格一层的货架，每件是 3D 实物，下面夹着价签；柜子下半截是挂刷子的洞洞板
+      const cell = (id, own, name, sub, desc, act) => '<div class="item pic' + (own ? ' owned' : '') + '"><div class="stage">' + (own ? '<i class="stampy">' + tt('已装上', 'Fitted') + '</i>' : '') + G.Shelf.tag(id, 300, 236) + '</div><div class="card"><h4>' + name + '<span class="tagline">' + sub + '</span></h4><p>' + desc + '</p><div class="act">' + act + '</div></div></div>';
+      let h = '<div class="shtop"><div class="valance" aria-hidden="true"></div><div class="head"><h2>' + tt('旧镇补给站', 'Old Town Supply') + '</h2><span class="till"><i class="ic coin"></i><b>' + S.gold + '</b></span><button class="x" id="xClose" aria-label="' + tt('关闭', 'Close') + '">×</button></div></div>' +
+        '<p class="chalk">' + tt('老板说：慢慢挑，不着急。装上的东西都看得见，也都有用。', 'The owner says: take your time, no rush. Everything you fit can be seen on the van, and everything does something.') + '</p><div class="shelves">' +
+        cell('fuel', 0, tt('加油', 'Fuel'), tt('油量 ', 'Fuel ') + Math.round(S.fuel) + '%', tt('每 1% 油 0.5 金。钱不够，老板也会先给你加到 30%。', '0.5 gold per 1%. If you are short, the owner will still fill you to 30%.'), '<button class="sub" id="fuelBtn"' + (need < 1 ? ' disabled' : '') + '>' + (need < 1 ? tt('已加满', 'Tank full') : S.gold >= Math.ceil(need * 0.5) ? tt('加满 ', 'Fill up · ') + Math.ceil(need * 0.5) + tt(' 金', ' gold') : tt('钱不够：', 'Short on gold: fuel for ') + S.gold + tt(' 金加油', ' gold')) + '</button>') +
+        cell('water', 0, tt('添清水', 'Fresh water'), tt('清水 ', 'Fresh ') + Math.round(S.rv.fresh) + ' L', tt('免费。墙边有个水龙头，老板说随便接。', 'Free. There is a tap by the wall; the owner says help yourself.'), '<button class="sub" id="waterBtn"' + (S.rv.fresh >= G.RV.FRESH ? ' disabled>' + tt('水箱满着', 'Tank full') : '>' + tt('添满', 'Fill up')) + '</button>');
+      for (const u of G.UPGRADES) { const own = S.up[u.id]; h += cell(u.id, own, u.name, tt('装在', 'fits: ') + u.at, typeof u.desc === 'function' ? u.desc() : u.desc, own ? tt('<span class="note">在你车上了</span>', '<span class="note">On your van</span>') : '<button class="sub" data-buy="' + u.id + '"' + (S.gold < u.cost ? ' disabled' : '') + '>' + u.cost + tt(' 金</button>', ' gold</button>')); }
+      h += cell('soon', 0, tt('下一批货', 'Next delivery'), tt('还没拆箱', 'unopened'), tt('升顶帐篷、背包箱、摩托车架。', 'Pop-top tent, backpack box, motorbike rack.'), tt('<span class="note">路上了</span>', '<span class="note">On its way</span>')) + '</div>' +
+        '<div class="bench"><h2>' + tt('改装铺', 'Custom shop') + '<span class="tagline">' + tt('免费', 'free') + '</span></h2><div class="bvan">' + this.myVan(150) + '</div><p>' + tt('换顶高、换车漆不花钱。朋友是靠这些认出你的车的。', 'Changing roof height or paint costs nothing. It is how friends recognise your van.') + '</p>' + this.pickers() + '</div>';
+      if (this.modal === 'shop' && this.shopH === h && document.querySelector('#sheet .shelves')) return; this.shopH = h;   // 内容没变就不重建，免得悬停着的商品停一下
+      this.open('shop', h); G.Shelf.mount($('sheet')); $('xClose').onclick = () => this.close(); this.bindPickers(() => this.openShop());
       const fb = $('fuelBtn'); if (fb) fb.onclick = () => { const r = G.refuel(); if (r.gift > 0) this.toast(tt('老板说：先拿去开，下回再给。油加到 ', 'The owner says: take it for now, pay next time. Fuel topped up to ') + Math.round(r.fuel) + tt('%。', '%. ')); G.A.play('coin'); this.openShop(); };
       const wb = $('waterBtn'); if (wb) wb.onclick = () => { G.rvFill(true); this.toast(tt('清水添满了。', 'Fresh water tank filled.')); G.A.play('chime'); this.openShop(); };
       document.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { G.buy(b.dataset.buy); this.openShop(); });
@@ -456,6 +452,21 @@
       if (T === 0 && G.Away) G.Away.bindBook();
       const mk = $('mkCard'); if (mk) mk.onclick = () => { mk.disabled = true; G.snapReq = (cv) => { this.makeCard(cv); mk.disabled = false; }; };
     },
+    // 把 logo 画到画布上（露营卡片用）：直接读 <symbol> 里的路径，和页面上是同一份图形；h 是王冠高度
+    logoOn(x, left, top, h) {
+      const ink = { a: '#2c4537', c: '#d9622b', e: '#2c4537', g: '#f2a93c', b: '#e5713a' }, col = (v) => { const m = /--lg-(\w)/.exec(v || ''); return m ? ink[m[1]] : null; };
+      let at = left;
+      for (const [id, k, dy] of [['lgCrown', h / 54, 0], ['lgWord', h * 0.85 / 116, h * 0.14]]) {
+        const sym = $(id), vb = sym && sym.getAttribute('viewBox').split(' ').map(Number); if (!vb) return;
+        x.save(); x.translate(at, top + dy); x.scale(k, k); x.translate(-vb[0], -vb[1]); x.lineCap = x.lineJoin = 'round';
+        for (const el of sym.querySelectorAll('path,circle')) {
+          const at2 = (n) => el.getAttribute(n) || (el.parentNode.tagName === 'g' ? el.parentNode.getAttribute(n) : null), p = new Path2D(el.getAttribute('d') || undefined);
+          if (el.tagName === 'circle') p.arc(+at2('cx'), +at2('cy'), +at2('r'), 0, Math.PI * 2);
+          const f = col(at2('fill')), s = col(at2('stroke')); if (f) { x.fillStyle = f; x.fill(p); } if (s) { x.strokeStyle = s; x.lineWidth = +at2('stroke-width'); x.stroke(p); }
+        }
+        x.restore(); at += vb[2] * k + h * 0.2;
+      }
+    },
     makeCard(src) {
       const S = G.S, c = document.createElement('canvas'); c.width = 720; c.height = 960; const x = c.getContext('2d');
       x.fillStyle = '#fbf2e0'; x.fillRect(0, 0, 720, 960);
@@ -463,7 +474,7 @@
       x.drawImage(src, (sw - cw) / 2, (sh - chh) / 2, cw, chh, 20, 20, 680, 520);
       x.strokeStyle = '#2a2530'; x.lineWidth = 4; x.strokeRect(20, 20, 680, 520); x.strokeRect(8, 8, 704, 944);
       const css = getComputedStyle(document.documentElement), disp = css.getPropertyValue('--display').trim() || 'serif', body = css.getPropertyValue('--body').trim() || 'sans-serif';
-      x.fillStyle = '#2a2530'; x.font = '46px ' + disp; x.fillText(tt('Vanilo · 露营卡片', 'Vanilo · Camping Card'), 36, 612);
+      this.logoOn(x, 34, 556, 62); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.textAlign = 'right'; x.fillText(tt('露营卡片', 'Camping Card'), 684, 606); x.textAlign = 'left';
       const d = new Date(); x.font = '20px ' + body; x.fillStyle = '#5b5262';
       x.fillText(tt(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日　山谷第 ' + S.day + ' 天　', d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '  ·  Valley day ' + S.day + '  ·  ') + G.Env.label(S.clock), 36, 650);
       x.fillStyle = '#3f8f8b'; x.font = 'bold 22px ' + body; x.fillText(G.vanName({ paint: S.paint, variant: S.variant }) + tt('　已装 ', '  ·  ') + Object.keys(S.up).length + tt(' 件装备', ' upgrades fitted'), 36, 700);

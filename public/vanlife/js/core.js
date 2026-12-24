@@ -24,7 +24,7 @@ G.setLang = (l) => {
 };
 document.documentElement.lang = G.EN ? 'en' : 'zh-CN';
 if (G.EN) {   // 页面里写死的字：data-en 换正文，data-en-title / data-en-aria-label 换属性
-  document.title = 'Vanilo · Camper Valley';
+  document.title = 'campEmpire · Camper Valley';
   document.querySelectorAll('[data-en]').forEach(el => { el.textContent = el.getAttribute('data-en'); });
   for (const a of ['title', 'aria-label']) document.querySelectorAll('[data-en-' + a + ']').forEach(el => el.setAttribute(a, el.getAttribute('data-en-' + a)));
 }
@@ -327,8 +327,38 @@ G.R = {
     // 包围球（本地坐标）：后视画面只画相机后方半个世界时用来剔除
     let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
     for (let i = 0; i < data.length; i += 10) { const x = data[i], y = data[i + 1], z = data[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-    return { vao, vbo, count: data.length / 10, bc: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], br: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 };
+    // 大网格（整张地图）按原来的顺序切成小段，各记一个包围盒：只画看得见的段，先后次序不变，画面不变
+    let seg = null; const nv = data.length / 10, SV = 192;
+    if (nv > 12000) { seg = new Float32Array(Math.ceil(nv / SV) * 8);
+      for (let k = 0, o = 0; k < nv; k += SV, o += 8) { const e = Math.min(nv, k + SV); let a0 = 1e9, a1 = 1e9, a2 = 1e9, b0 = -1e9, b1 = -1e9, b2 = -1e9;
+        for (let i = k * 10; i < e * 10; i += 10) { const x = data[i], y = data[i + 1], z = data[i + 2]; if (x < a0) a0 = x; if (x > b0) b0 = x; if (y < a1) a1 = y; if (y > b1) b1 = y; if (z < a2) a2 = z; if (z > b2) b2 = z; }
+        seg[o] = k; seg[o + 1] = e - k; seg[o + 2] = (a0 + b0) / 2; seg[o + 3] = (a1 + b1) / 2; seg[o + 4] = (a2 + b2) / 2; seg[o + 5] = (b0 - a0) / 2; seg[o + 6] = (b1 - a1) / 2; seg[o + 7] = (b2 - a2) / 2; } }
+    return { vao, vbo, seg, count: data.length / 10, bc: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], br: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 };
   },
+  /* ---------- 视锥剔除：不画镜头外（或影子范围外）的东西。只丢掉完全在外面的，留 5 厘米余量 ---------- */
+  planes(m, out) {   // 视图投影矩阵 → 6 个朝内的平面
+    for (let i = 0; i < 6; i++) { const r = i >> 1, s = i & 1 ? -1 : 1, a = m[3] + s * m[r], b = m[7] + s * m[4 + r], c = m[11] + s * m[8 + r], d = m[15] + s * m[12 + r], l = Math.hypot(a, b, c) || 1; out[i * 4] = a / l; out[i * 4 + 1] = b / l; out[i * 4 + 2] = c / l; out[i * 4 + 3] = d / l; }
+    return out;
+  },
+  seen(F, it) {
+    const m = it.model, b = it.mesh.bc; if (!b) return true;
+    const s = Math.max(m[0] * m[0] + m[1] * m[1] + m[2] * m[2], m[4] * m[4] + m[5] * m[5] + m[6] * m[6], m[8] * m[8] + m[9] * m[9] + m[10] * m[10]), rr = it.mesh.br * Math.sqrt(s) + 0.05;
+    const x = m[0] * b[0] + m[4] * b[1] + m[8] * b[2] + m[12], y = m[1] * b[0] + m[5] * b[1] + m[9] * b[2] + m[13], z = m[2] * b[0] + m[6] * b[1] + m[10] * b[2] + m[14];
+    for (let i = 0; i < 24; i += 4) if (F[i] * x + F[i + 1] * y + F[i + 2] * z + F[i + 3] < -rr) return false;
+    return true;
+  },
+  // 画一个网格；分了段、又没有被移动过的（地图），只画看得见的段，挨着的、只隔三小段以内的合成一次（少几次调用比少几十个三角形划算）
+  put(it, F) {
+    const gl = this.gl, me = it.mesh, S = me.seg, m = it.model; gl.bindVertexArray(me.vao);
+    if (!S || !F || m[0] !== 1 || m[5] !== 1 || m[10] !== 1 || m[12] || m[13] || m[14]) { gl.drawArrays(gl.TRIANGLES, 0, me.count); return; }
+    let a = 0, n = 0, end = 0;
+    for (let o = 0; o < S.length; o += 8) {
+      let on = true; for (let i = 0; i < 24; i += 4) { const p = F[i], q = F[i + 1], r = F[i + 2]; if (p * S[o + 2] + q * S[o + 3] + r * S[o + 4] + F[i + 3] + Math.abs(p) * S[o + 5] + Math.abs(q) * S[o + 6] + Math.abs(r) * S[o + 7] < -0.05) { on = false; break; } }
+      if (!on) continue; if (n && S[o] - end > 576) { gl.drawArrays(gl.TRIANGLES, a, n); n = 0; } if (!n) a = S[o]; end = S[o] + S[o + 1]; n = end - a;
+    }
+    if (n) gl.drawArrays(gl.TRIANGLES, a, n);
+  },
+  FM: new Float32Array(24), FS: new Float32Array(24),
   resize() {
     const c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2) * this.scale;
     const w = Math.max(2, Math.round(c.clientWidth * dpr)), h = Math.max(2, Math.round(c.clientHeight * dpr));
@@ -391,10 +421,10 @@ G.R = {
     gl.uniform3fv(U.uSpotPos, env.spotPos); gl.uniform3fv(U.uSpotDir, env.spotDir); gl.uniform3fv(U.uSpotCol, env.spotCol); gl.uniform1f(U.uSpotOn, env.spotOn); gl.uniform1f(U.uSpotWide, env.spotWide);
     gl.uniform1f(U.uSnowY, G.W ? G.W.WATER : -1e9); gl.uniform4fv(U.uFire, env.fire); gl.uniform3fv(U.uFireCol, [1.0, 0.62, 0.3]);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.uniform1i(U.uShadow, 0);
-    const one = [1, 1, 1], cp = cam.pos, cull = o.cull, far = o.far || 1e9;
+    const one = [1, 1, 1], cp = cam.pos, cull = o.cull, far = o.far || 1e9, F = this.planes(VP, this.FM);
     // 包围球在相机后方、或比 far 还远，就不画
     const vis = (it) => {
-      if (!cull) return true; const m = it.model, b = it.mesh.bc; if (!b) return true;
+      if (!this.seen(F, it)) return false; if (!cull) return true; const m = it.model, b = it.mesh.bc; if (!b) return true;
       const sx = Math.hypot(m[0], m[1], m[2]), sy = Math.hypot(m[4], m[5], m[6]), sz = Math.hypot(m[8], m[9], m[10]), rr = it.mesh.br * Math.max(sx, sy, sz);
       const wx = m[0] * b[0] + m[4] * b[1] + m[8] * b[2] + m[12] - cp[0], wy = m[1] * b[0] + m[5] * b[1] + m[9] * b[2] + m[13] - cp[1], wz = m[2] * b[0] + m[6] * b[1] + m[10] * b[2] + m[14] - cp[2];
       return wx * f[0] + wy * f[1] + wz * f[2] > -rr && Math.hypot(wx, wy, wz) - rr < far;
@@ -407,7 +437,7 @@ G.R = {
         gl.uniformMatrix4fv(U.uModel, false, it.model); gl.uniform3fv(U.uTint, q.tint || one);
         gl.uniform1f(U.uAlpha, q.alpha == null ? 1 : q.alpha); gl.uniform1f(U.uEmitMul, q.emitMul == null ? 0 : q.emitMul); gl.uniform1f(U.uEmitAdd, q.emitAdd || 0);
         gl.uniform1f(U.uFogMul, q.fog == null ? 1 : q.fog); gl.uniform1f(U.uSnow, q.snow || 0);
-        gl.bindVertexArray(it.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count);
+        this.put(it, F);
       }
     };
     drawList(this.opaque);
@@ -462,7 +492,8 @@ G.R = {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFB); gl.viewport(0, 0, this.SHADOW, this.SHADOW);
       gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(this.pDepth.p); gl.uniformMatrix4fv(this.pDepth.u.uShadowVP, false, SVP);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2.0, 4.0); gl.disable(gl.BLEND); gl.depthMask(true);
-      for (const it of this.opaque) { if (it.o.shadow === false) continue; gl.uniformMatrix4fv(this.pDepth.u.uModel, false, it.model); gl.bindVertexArray(it.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count); }
+      const F = this.planes(SVP, this.FS);
+      for (const it of this.opaque) { if (it.o.shadow === false || !this.seen(F, it)) continue; gl.uniformMatrix4fv(this.pDepth.u.uModel, false, it.model); this.put(it, F); }
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     // 后视画面：先渲到离屏贴图，主画面里的镜子和车机再拿来贴

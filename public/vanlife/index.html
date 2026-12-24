@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Vanilo · 房车营地</title>
+<title>campEmpire · 房车营地</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2324392e'/%3E%3Crect x='2' y='2' width='60' height='60' rx='13' fill='none' stroke='%23c9a468' stroke-width='2.5'/%3E%3Cg transform='translate(7.4 8.6) scale(.77)'%3E%3Cpath fill='%23f7ecd2' d='M9.5 23.5L21.5 33L32 13L42.5 33L54.5 23.5L50 46.5H14Z' stroke='%23f7ecd2' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M32 13L29.2 8M32 13L34.8 8' stroke='%23f7ecd2' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath fill='%23f2a93c' d='M32 22.5C32.5 32 35.5 41 40 48H24C28.5 41 31.5 32 32 22.5Z'/%3E%3Cpath d='M14.5 54H49.5' stroke='%23e5713a' stroke-width='4.4' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 思源宋体（Noto Serif SC），SIL OFL 1.1，可商用；按用到的字分片加载 -->
@@ -38,7 +39,11 @@ b,.num{font-variant-numeric:tabular-nums}
 #top{z-index:3;position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 #top>*{pointer-events:auto}
 #stats{display:flex;flex-wrap:wrap;align-items:center;min-height:38px;border-radius:11px;background:var(--enamel);box-shadow:var(--enamel-in),var(--rim),var(--drop);margin:3px}
-.brand{font-family:var(--display);font-weight:900;font-size:19px;line-height:38px;color:var(--cream);letter-spacing:1px;padding:0 13px 0 14px;text-shadow:0 -1px 0 rgba(0,0,0,.6)}
+/* logo（2026-12-24）：三座帐篷围成一顶王冠，中间那座透着灯光；字标是照营地木牌刻字画的圆头单线，自己画的路径，不用字体。--lh 是字标高度；颜色在深底、纸底上各一套 */
+.lg{--lh:24px;display:inline-flex;align-items:center;gap:calc(var(--lh)*.26);vertical-align:middle}
+.lg svg{display:block;flex:none;overflow:visible}.lg .lgw{height:var(--lh);width:calc(var(--lh)*5.328);transform:translateY(8%)}.lg .lgc{height:calc(var(--lh)*1.18);width:calc(var(--lh)*1.224)}
+.lg.ink{--lg-a:#2c4537;--lg-c:#d9622b;--lg-e:#2c4537;--lg-g:#f2a93c;--lg-b:#e5713a}
+.brand{--lh:20px!important;height:38px;padding:0 13px 0 12px;filter:drop-shadow(0 -1px 0 rgba(0,0,0,.55))}
 .chip{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 13px;color:var(--cream);font-size:13px;box-shadow:-1px 0 0 rgba(0,0,0,.34),-2px 0 0 rgba(255,255,255,.08)}
 .chip b{font-size:15.5px;font-weight:700;text-shadow:0 1px 1px rgba(0,0,0,.45)}
 .chip small{opacity:.78;font-size:11px}
@@ -90,9 +95,13 @@ button.chip:hover{filter:brightness(1.12)}
 #note.min{width:auto;padding:0;transform:rotate(-2deg)}
 #note.min::before{width:38px;margin-left:-19px;height:13px;top:-6px}
 #note.min .tab{display:block;padding:11px 14px 7px;font:500 15px/1.2 var(--hand);color:#3a2c1f;max-width:calc(100vw - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#keys .kx{position:absolute;top:-9px;right:-7px;width:24px;height:24px;border-radius:50%;background:#2c4537;box-shadow:0 0 0 1.5px var(--brass);color:var(--cream);font:400 15px/1 var(--body);opacity:0;transition:opacity .15s}
-#keys:hover .kx,#keys .kx:focus-visible{opacity:1}
-#keys.off{padding:7px 10px 6px}
+#keys .kx{position:absolute;top:-9px;right:-7px;width:24px;height:24px;border-radius:50%;background:#2c4537;box-shadow:0 0 0 1.5px var(--brass);color:var(--cream);font:400 15px/1 var(--body)}
+#keys.off{padding:0;border-radius:50%;background:none;box-shadow:none;z-index:2}
+#keysOn{position:relative;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--enamel);color:var(--cream);box-shadow:var(--enamel-in),0 0 0 2px #a98549,var(--drop);transition:transform .16s cubic-bezier(.3,1.7,.5,1)}
+#keysOn:hover,#keysOn:focus-visible{transform:translateY(-3px) scale(1.05)}#keysOn:active{transform:translateY(1px) scale(.96)}
+#keysOn svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#keysOn .kc{position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:6px;font:700 12px/19px var(--body)}
+#keys:not(.off){animation:keysin .2s ease-out;transform-origin:100% 100%}@keyframes keysin{from{opacity:0;transform:scale(.8)}}
 #stats .chip.sand{background:rgba(63,143,139,.9);color:#fff;font-size:12px}
 #note{z-index:2}
 #way{position:absolute;left:16px;bottom:190px;display:none;align-items:center;gap:8px;height:32px;padding:0 14px 0 10px;border-radius:8px;background:var(--sheet);box-shadow:var(--card),var(--drop);font-size:12.5px;font-weight:600;max-width:230px;white-space:nowrap}
@@ -159,6 +168,8 @@ button.chip:hover{filter:brightness(1.12)}
 .ind span.red.on{background:linear-gradient(#ff8a70,#e2412c);color:#fff;box-shadow:0 0 9px rgba(255,93,74,.6)}
 #gear{font-family:var(--display);font-weight:900;font-size:22px;width:38px;height:42px;line-height:41px;text-align:center;border-radius:9px;color:#ffd27a;text-shadow:0 0 9px rgba(255,190,90,.5);background:rgba(8,14,11,.5);box-shadow:inset 0 1px 4px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.12)}
 body.onfoot #dash .sig,body.onfoot #dash .ind{display:none}
+body.afoot #dash{display:none}#dash{animation:dashin .28s ease-out}@keyframes dashin{from{opacity:0;translate:0 26px}}
+@media (min-width:761px) and (pointer:fine){body.afoot:not(.hints) #prompt{bottom:34px}}
 #mini{position:absolute;left:14px;bottom:16px;width:160px;height:160px;border-radius:50%;border:7px solid transparent;background:linear-gradient(#cfd9a0,#cfd9a0) padding-box,conic-gradient(from 20deg,#f3dca6,#a57c3e,#e9cc8c,#8a642c,#d9b670,#a57c3e,#f3dca6) border-box;box-shadow:0 0 0 1px #6d5228,0 0 0 3px #22352b,0 8px 20px rgba(22,18,14,.42);cursor:pointer}
 
 /* 触屏与窄窗 */
@@ -171,7 +182,7 @@ body.onfoot #dash .sig,body.onfoot #dash .ind{display:none}
 #tbtns button:active{transform:translateY(2px) scale(.97);filter:brightness(.94)}
 /* 面板 */
 @media (min-width:761px) and (pointer:fine){
-  body.cock #dash{left:auto;right:16px;transform:none;bottom:188px;height:58px}
+  body.cock #dash{left:auto;right:16px;transform:none;bottom:92px;height:58px}body.hints.cock #dash{bottom:188px}
   body.cock #speed{width:78px;height:78px;margin:-12px 0 -8px}body.cock #speed b{font-size:25px}
 }
 @media (max-width:1240px){.tb::before{display:none}}
@@ -267,11 +278,6 @@ body.onfoot #dash .sig,body.onfoot #dash .ind{display:none}
 .item .tagline{font-size:11px;color:#2f6b5c;font-weight:600;margin-left:7px}
 .item .act{grid-row:1/3;grid-column:2}
 .item.owned{background:linear-gradient(180deg,#f3f8ec,#e8f1e0);box-shadow:inset 0 1px 0 #fff,0 0 0 1.5px rgba(63,122,92,.6),0 2px 5px rgba(60,90,60,.12)}
-.item.pic{grid-template-columns:58px 1fr auto}
-.item.pic .pic svg{width:78%;height:78%}
-.item.pic .pic{grid-row:1/3;width:58px;height:58px;border-radius:10px;background:radial-gradient(circle at 50% 30%,#47695a,#28402f);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -3px 6px rgba(0,0,0,.3),0 0 0 1px #a98549;display:grid;place-items:center}
-.item.pic p{grid-column:2}
-.item.pic .act{grid-column:3}
 /* 水电表（#177 → #186）：仿中门顶那块深色表盘，三条发光条和车里的读数同色；不用红色、不闪烁 */
 .rvdash{background:linear-gradient(180deg,#2b322e,#171d1a);border-radius:12px;box-shadow:inset 0 2px 8px rgba(0,0,0,.6),0 0 0 2px #1a241e,0 0 0 4.5px #c9a468,0 0 0 5.5px #6d5228,0 5px 10px rgba(40,28,14,.3);margin:12px 5px 16px;padding:11px 14px 12px;color:var(--cream)}
 .rvcap{font-size:11.5px;letter-spacing:.3px;color:#cfbf9d}
@@ -348,6 +354,7 @@ body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #
 #sitbar .kc{display:inline-block;min-width:19px;height:auto;padding:0 5px;border-radius:5px;background:rgba(255,250,235,.85);color:#43321f;box-shadow:0 1px 0 rgba(90,50,20,.5);font:700 11.5px/18px var(--body);text-align:center}
 #sitfade{position:fixed;inset:0;background:#120f1a;opacity:0;pointer-events:none;transition:opacity .9s ease;z-index:6}
 #sitfade.on{opacity:1}
+@media (pointer:coarse),(max-width:760px){body.guitar #stick{display:none}}   /* 抱着吉他时收起摇杆 */
 @media (pointer:coarse),(max-width:760px){#sitbar .opt,#sitbar .kc{display:none}#sitbar{bottom:12px}#sitbar button{padding-left:14px;padding-right:14px}}
 #modal.mem{background:radial-gradient(ellipse at 50% 45%,rgba(255,238,205,.22),rgba(70,48,58,.62));overflow:hidden}
 #modal.mem::before,#modal.mem::after{content:"";position:absolute;width:42vmax;height:42vmax;border-radius:50%;background:radial-gradient(circle,rgba(255,226,170,.28),rgba(255,226,170,0) 65%);animation:drift 14s ease-in-out infinite alternate;pointer-events:none}
@@ -369,7 +376,7 @@ body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #
 .album .pg.r .go{margin-top:14px}
 .cover{position:absolute;inset:0;z-index:2;border-radius:12px 18px 18px 12px;background:linear-gradient(100deg,rgba(40,18,6,.5) 0 20px,rgba(255,220,170,.16) 22px 24px,transparent 32px),var(--leather);box-shadow:inset 0 1px 0 rgba(255,220,170,.4),inset 0 0 70px rgba(48,22,8,.5);outline:1.5px dashed rgba(255,226,178,.55);outline-offset:-10px;transform-origin:left center;animation:opencover 1.5s .9s cubic-bezier(.6,.05,.3,1) forwards;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;backface-visibility:hidden}
 .cover .label{background:var(--sheet);border-radius:3px;padding:16px 34px 13px;transform:rotate(-1.5deg);box-shadow:inset 0 0 0 4px #fdf6e6,inset 0 0 0 5px rgba(201,164,104,.8),0 4px 10px rgba(30,14,4,.45);text-align:center}
-.cover .label b{display:block;font:900 44px/1.1 var(--display);letter-spacing:6px}
+.cover .label b{--lh:46px;display:flex;justify-content:center;margin-bottom:8px}
 .cover .label span{font:500 17.5px/1.4 var(--hand);color:var(--ink-soft)}
 @keyframes opencover{0%{transform:rotateY(0)}70%{opacity:1}100%{transform:rotateY(-108deg);opacity:0;visibility:hidden}}
 @media (max-width:720px){
@@ -407,6 +414,7 @@ body.pre #stats{background:none;box-shadow:none}body.pre .brand{display:none}
 .sheet.garage{--pine:#2c4537;--pine-2:#3d5b4a;width:clamp(320px,36vw,460px)!important;max-height:calc(100% - 8px);display:flex;flex-direction:column;overflow:hidden;padding:20px 20px 14px}
 .sheet.garage h1{display:flex;align-items:center;gap:12px;font-size:33px;line-height:1.25;margin:0 0 4px}
 .sheet.garage h1::after{content:"";flex:1;height:5px;border-radius:1px;background:linear-gradient(180deg,#e5713a 0 1.6px,transparent 1.6px 3.4px,#2c4537 3.4px)}
+.sheet.garage h1 .lg{--lh:41px}
 .sheet.garage .lead{font-size:14px;line-height:1.6;margin:0 0 10px;flex:none}
 @media (max-height:520px){.sheet.garage .lead{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}   /* 横屏手机太矮，介绍只留两行 */
 .gfold{display:none}
@@ -429,11 +437,20 @@ body.pre #stats{background:none;box-shadow:none}body.pre .brand{display:none}
 .gtabs .gdot{width:7px;height:7px;border-radius:50%;background:#ff6a55;margin-left:1px}.gtabs .gdot[hidden]{display:none}
 .gopts{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px}.gopts[hidden]{display:none}
 .gopts label{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;cursor:pointer}.gmount{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;flex-basis:100%;font-size:14px}.gopts input{width:20px;height:20px;margin:0;accent-color:var(--pine)}
-.gpaints{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 6px}
-.gpaint{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;padding:4px 0;border-radius:10px}
-.gpaint .swatch{display:flex;align-items:center;justify-content:center;width:42px;height:42px}
-.gpaint em{color:#fff;text-shadow:0 0 3px rgba(42,37,48,.9);font-size:16px}
-.gpaint.on .swatch{box-shadow:0 0 0 3px #fcf4e2,0 0 0 5.5px var(--pine),0 5px 9px rgba(60,40,24,.3)}.gpaint.on em{visibility:visible}.gpaint.on span{font-weight:700}
+/* 车漆：钉子上挂着的油漆刷，刷毛上就是那一色；停上去会晃两下，在后面的板上刷出一道 */
+.gpaints{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px}
+.gpaint{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;padding:6px 0 5px;border-radius:12px;transition:background .15s}
+.brushy{position:relative;display:block;width:52px;height:84px}
+.brushy::before{content:"";position:absolute;left:50%;top:1px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#fff3cf,#c9a468 55%,#7d5c2a);box-shadow:0 2px 2px rgba(50,30,12,.4);z-index:1}
+.brushy .m3{position:absolute;left:0;top:0;width:52px;height:84px;transform-origin:50% 7%;filter:drop-shadow(2px 4px 2px rgba(50,30,12,.34));transition:transform .2s}
+.brushy .stroke{position:absolute;left:-13px;bottom:6px;width:78px;height:30px;overflow:visible}
+.brushy .stroke path{stroke-dasharray:0 200;opacity:0;transition:stroke-dasharray .42s cubic-bezier(.3,.7,.3,1),opacity .1s}
+.gpaint:hover .stroke path,.gpaint:focus-visible .stroke path,.gpaint.on .stroke path{stroke-dasharray:101 200;opacity:1}
+.gpaint:hover .m3,.gpaint:focus-visible .m3{animation:brushsw .62s ease-in-out infinite alternate}
+.gpaint:active .m3{transform:translateY(5px) scale(.96)}
+@keyframes brushsw{from{transform:rotate(-11deg)}to{transform:rotate(11deg)}}
+.gpaint em{position:absolute;right:calc(50% - 36px);top:4px;width:21px;height:21px;border-radius:50%;background:#2f6b4c;color:#fff;font:900 12px/21px var(--body);text-align:center;box-shadow:0 0 0 2px #fdf6e6,0 2px 4px rgba(40,24,10,.4);z-index:2}
+.gpaint.on em{visibility:visible}.gpaint.on span:last-child{font-weight:700}
 .gblue{background:linear-gradient(rgba(63,122,130,.1) 1px,transparent 1px) 0 0/100% 14px,linear-gradient(90deg,rgba(63,122,130,.1) 1px,transparent 1px) 0 0/14px 100%,#fffaf0;border-radius:10px;box-shadow:var(--card);padding:2px 4px;margin-bottom:10px}
 .gblue svg{display:block;width:100%;height:auto}
 .gblue .dims{stroke:#5b5262;stroke-width:1.3;fill:#5b5262;font:600 12px var(--body)}
@@ -462,7 +479,7 @@ button.txt.sure{color:#b6461c;font-weight:700}
   #modal.clear .sheet.garage{width:100%!important;margin:0;max-height:55%;border-radius:18px 18px 0 0;padding:6px 14px 12px;box-shadow:inset 0 1px 0 #fffdf5,0 0 0 1px rgba(92,62,32,.3),0 -10px 30px rgba(18,14,10,.35)}
   .gfold{display:flex;justify-content:center;align-items:center;width:100%;height:18px;flex:none}
   .gfold i{width:44px;height:5px;border-radius:3px;background:#c9a468;box-shadow:inset 0 1px 1px rgba(96,64,32,.35)}
-  .sheet.garage h1{font-size:23px;margin:0 0 2px}
+  .sheet.garage h1{font-size:23px;margin:0 0 2px}.sheet.garage h1 .lg{--lh:29px}
   .sheet.garage .lead{font-size:12.5px;margin-bottom:8px}
   .sheet.garage.fold .gbody,.sheet.garage.fold .lead{display:none}
   .sheet.garage.fold .gtabs{border-radius:12px}
@@ -480,7 +497,7 @@ button.txt.sure{color:#b6461c;font-weight:700}
   .sheet.garage .lead{line-height:1.5;margin-bottom:6px}
   .gcar:not(.on) small{display:none}.gcar:not(.on) svg{height:26px;width:auto;justify-self:center}
 }
-@media (prefers-reduced-motion:reduce){.toast,.pr,.album,.gtabs button.pop svg{animation:none}.gtabs .gmark,.gtabs button{transition:none}.cover{animation:none;display:none}#stage,.go,button.chip,.kc{transition:none}#modal.mem::before,#modal.mem::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.toast,.pr,.album,.gtabs button.pop svg{animation:none}.gtabs .gmark,.gtabs button{transition:none}.cover{animation:none;display:none}#dash,#keys:not(.off){animation:none}#keysOn{transition:none}#stage,.go,button.chip,.kc{transition:none}#modal.mem::before,#modal.mem::after{animation:none}}
 
 /* —— English：同一套衬线标题；手写处用斜体衬线；字母比汉字窄，按钮和键帽略收字距 —— */
 /* 中文字体里的弯引号和省略号是全角的，英文里会多出一个空位：这几个符号改用本机的西文字体 */
@@ -492,7 +509,7 @@ html[lang=en] .hand,html[lang=en] #note,html[lang=en] .toast.story,html[lang=en]
 html[lang=en] #note h2,html[lang=en] .album .pg.r h2,html[lang=en] .diary .dnum,html[lang=en] .album .daytag{font-style:normal;font-family:var(--display);font-weight:700}
 html[lang=en] .go{letter-spacing:.5px}
 html[lang=en] .sheet h1{letter-spacing:.5px}
-html[lang=en] .cover .label b{letter-spacing:3px}
+
 html[lang=en] #keys .kl{letter-spacing:0}
 html[lang=en] #tbtns button{font-size:12.5px}
 
@@ -509,12 +526,44 @@ html[lang=en] #tbtns button{font-size:12.5px}
 .mppc i{position:absolute;right:5px;top:6px;width:18px;height:22px;border:1.5px dashed var(--persimmon);font:700 11px/20px var(--display);font-style:normal;text-align:center;color:var(--persimmon)}
 @media (max-width:640px){.mppc{width:120px}.mprc{grid-template-columns:1fr}.mprc .act{grid-row:auto;grid-column:1}}
 /* 中等宽度的窗口：顶栏收紧成一行，仪表不和按键说明叠在一起 */
-@media (min-width:761px) and (max-width:1140px){.tb{padding:0 9px}.tb kbd,#cJar small{display:none}.chip{padding:0 10px}.brand{padding:0 10px 0 12px}.ind{display:none}}
+@media (min-width:761px) and (max-width:1140px){.tb{padding:0 9px}.tb kbd,#cJar small{display:none}.chip{padding:0 10px}.brand{padding:0 9px 0 10px}.brand .lgw{display:none}.ind{display:none}}
+/* 补给站：一只木头陈列柜。雨棚和招牌钉在顶上不滚动；货架有顶灯，三格一层，层板连成一条；下半截是洞洞板工作台 */
+.sheet.shopx{width:min(880px,100%);padding:0;border:12px solid #6e4426;border-radius:16px;background:linear-gradient(180deg,rgba(20,34,30,.1),rgba(20,34,30,.55)),repeating-linear-gradient(90deg,#33584c 0 46px,#2b4c41 46px 48px,#3a6255 48px 50px);box-shadow:inset 0 0 0 2px #41250f,inset 0 0 60px rgba(8,16,12,.6),0 0 0 2px #41250f,inset 0 1px 0 #b98556,0 26px 54px rgba(14,10,6,.6);scrollbar-color:#c9a468 #41250f}
+.shopx .shtop{position:sticky;top:0;z-index:4;padding-bottom:9px;background:linear-gradient(180deg,#8a5a34,#6e4426);box-shadow:0 2px 0 #41250f,0 9px 16px rgba(10,12,8,.45)}
+.shopx .valance{height:31px;background:repeating-linear-gradient(90deg,#ee7a35 0 36px,#fbf0d8 36px 72px);-webkit-mask:radial-gradient(circle 18px at 18px 13px,#000 98%,transparent) 0 0/36px 100%,linear-gradient(#000,#000) 0 0/100% 14px no-repeat;mask:radial-gradient(circle 18px at 18px 13px,#000 98%,transparent) 0 0/36px 100%,linear-gradient(#000,#000) 0 0/100% 14px no-repeat;filter:drop-shadow(0 3px 2px rgba(30,16,4,.45))}
+.shopx .head{margin:3px 14px 0;gap:12px}.shopx .head h2{flex:1;margin:0;color:#fdeecb;font-size:25px;letter-spacing:2px;text-shadow:0 1px 0 #3b210c,0 2px 4px rgba(30,14,2,.6)}
+.shopx .till{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px 0 9px;border-radius:9px;background:var(--enamel);box-shadow:var(--enamel-in),0 0 0 2px #a98549;color:var(--cream);font-size:17px}
+.shopx .chalk{max-width:none;margin:14px 18px 2px;color:#dfe9d8;font:500 15.5px/1.55 var(--hand)}
+.shelves{display:grid;grid-template-columns:repeat(3,1fr);padding:0 12px}
+.shopx .item{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0;border-radius:0;background:none!important;box-shadow:none!important}
+.shopx .stage{position:relative;height:132px;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(ellipse 62% 92% at 50% 0,rgba(255,226,158,.42),rgba(255,214,140,.1) 60%,transparent 74%);transition:background .2s}
+.shopx .stage::before{content:"";position:absolute;top:0;left:50%;width:34px;height:7px;margin-left:-17px;border-radius:0 0 9px 9px;background:linear-gradient(180deg,#8f6a35,#ffe7ae);box-shadow:0 2px 10px 2px rgba(255,224,150,.55)}
+.shopx .stage::after{content:"";position:absolute;left:0;right:0;bottom:-13px;height:14px;background:linear-gradient(180deg,#d6a065,#a8713e 45%,#7d4f28);box-shadow:0 1px 0 #41250f,0 9px 12px rgba(8,12,8,.5);z-index:0}
+.shopx .stage .m3{position:relative;z-index:1;width:150px;height:118px;max-width:96%;margin-bottom:-7px;filter:drop-shadow(0 5px 3px rgba(24,12,2,.5));transform-origin:50% 100%;transition:transform .24s cubic-bezier(.3,1.7,.5,1);cursor:pointer}
+.m3.in{animation:stockin .34s cubic-bezier(.3,1.5,.5,1)}@keyframes stockin{from{opacity:0;transform:translateY(-16px) scale(.86)}}
+.shopx .item:hover .stage,.shopx .item:focus-within .stage{background:radial-gradient(ellipse 74% 104% at 50% 0,rgba(255,234,176,.72),rgba(255,220,150,.2) 62%,transparent 78%)}
+.shopx .item:hover .m3,.shopx .item:focus-within .m3{transform:translateY(-5px) scale(1.09)}
+.shopx .card{position:relative;flex:1;display:flex;flex-direction:column;margin:22px 8px 16px;padding:13px 13px 12px;border-radius:5px;background:linear-gradient(180deg,#fffaf0,#f6e8cb);box-shadow:inset 0 0 0 3px #fffaf0,inset 0 0 0 4px rgba(201,164,104,.65),0 3px 7px rgba(6,12,8,.45);transform-origin:50% -8px;transition:transform .2s}
+.shopx .card::before{content:"";position:absolute;top:-12px;left:50%;width:20px;height:17px;margin-left:-10px;border-radius:3px;background:linear-gradient(180deg,#f0d28c,#a9803d);box-shadow:0 1px 2px rgba(20,10,0,.5)}
+.shopx .item:hover .card{animation:tagsw .5s ease-out}@keyframes tagsw{30%{transform:rotate(1.3deg)}65%{transform:rotate(-.8deg)}}
+.shopx .item h4{font:900 16.5px/1.3 var(--display)}.shopx .item .tagline{display:block;margin:1px 0 0;font:600 11.5px/1.4 var(--body)}
+.shopx .item p{flex:1;margin:5px 0 10px;font-size:12.5px;line-height:1.55;color:#5a4a3c}
+.shopx .act .sub{width:100%;height:auto;min-height:38px;padding:6px 8px;line-height:1.25}.shopx .act .sub:not([disabled]){background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,0) 46%),var(--glaze);color:#fff;font-size:14.5px;text-shadow:0 1px 2px rgba(110,36,8,.5);box-shadow:var(--glaze-in),0 0 0 1px #b04d1f,0 2px 0 #9c4119}
+.shopx .act .note{display:block;height:38px;line-height:38px;text-align:center;color:#2f6b4c;font-weight:600}
+.stampy{position:absolute;right:9px;top:14px;z-index:2;padding:3px 9px;border:2px solid #9ee0b4;border-radius:5px;color:#c4f2d2;background:rgba(24,60,42,.72);font:900 12.5px/1.3 var(--display);transform:rotate(8deg)}
+.shopx .bench{position:relative;margin-top:4px;padding:18px 20px 20px;border-top:12px solid #7d4f28;background:var(--grain),linear-gradient(180deg,#d9ab6e,#c08d52);box-shadow:inset 0 12px 14px -6px rgba(60,32,8,.5)}
+.shopx .bench h2{color:#3b210c;margin:0 0 4px}.shopx .bench h2 .tagline{margin-left:10px;padding:2px 8px;border-radius:6px;background:#2f6b4c;color:#fff;font:600 12px/1.5 var(--body);vertical-align:4px}
+.shopx .bench p{color:#40260f;max-width:none}.shopx .bench p:not(.note),.shopx .bench h2{margin-right:170px}.shopx .bench h3{color:#3b210c;margin-top:14px}
+.shopx .bvan{position:absolute;right:20px;top:10px}.shopx .bench .gpaints{grid-template-columns:repeat(8,1fr);padding:12px 8px 6px;border-radius:10px;background:radial-gradient(circle,rgba(66,42,18,.55) 0 1.9px,transparent 2.5px) 0 0/20px 20px,linear-gradient(180deg,#f0dcb2,#e2c48e);box-shadow:inset 0 0 0 2px #8a5a34,inset 0 4px 10px rgba(90,52,16,.35)}.shopx .bench .gpaint span:last-child{padding:1px 7px;border-radius:5px;background:#fdf5e2;box-shadow:0 1px 2px rgba(60,32,8,.35)}.shopx .bench .seg{background:#7d4f28}.shopx .bench .seg button:not(.on){color:#fdeecb}.shopx .bench .gpaint{color:#2f1a08;font-weight:600}
+@media (max-width:760px){.shopx .bench .gpaints{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:640px){.sheet.shopx{padding:0;border-width:8px}.shelves{grid-template-columns:1fr 1fr;padding:0 5px}.shelves .item:last-child:nth-child(odd){grid-column:1/3}.shopx .stage{height:116px}.shopx .stage .m3{width:134px;height:105px}.shopx .card{margin:21px 5px 12px;padding:12px 10px 10px}.shopx .item h4{font-size:15.5px}.shopx .head h2{font-size:20px;letter-spacing:1px}.shopx .bench{padding:14px 14px 16px}.shopx .bvan{right:8px;top:8px;transform:scale(.78);transform-origin:100% 0}.shopx .bench p:not(.note),.shopx .bench h2{margin-right:112px}}
+@media (max-width:760px) and (orientation:portrait){.garage .brushy,.garage .brushy .m3{width:42px;height:68px}.garage .brushy .stroke{left:-14px;width:70px;bottom:3px}.garage .gpaints{gap:3px 4px}.garage .gpaint{padding:4px 0 3px}}
+@media (prefers-reduced-motion:reduce){.gpaint .m3,.m3.in,.shopx .item:hover .card{animation:none!important}.shopx .m3,.brushy .stroke path{transition:none!important}}
 /* 手机上的面板：放在最后，才盖得住上面的通用尺寸 */
 @media (max-width:760px){
   .sheet{padding:17px 17px 18px}
   .sheet.pinned{border-width:7px;outline-offset:-4.5px;padding:12px 14px 16px}.sheet.pinned>.scroll{margin:0 -14px -16px;padding:2px 14px 16px}
-  .item{padding:12px 13px}.item.pic{grid-template-columns:44px 1fr auto;gap:3px 11px}.item.pic .pic{width:44px;height:44px}
+  .item{padding:12px 13px}
   html[lang=en] #vPart{display:none}html[lang=en] #vClock{display:inline;font-size:14.5px;font-weight:700;opacity:1}   /* 英文的时段词太长，手机上改写钟点 */
   .sub{padding:0 13px}.gcar svg{width:100%;height:auto}
   .diary .dpage{padding-left:40px}.diary .dpage::before{left:28px}
@@ -523,11 +572,12 @@ html[lang=en] #tbtns button{font-size:12.5px}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="lgCrown" viewBox="4 4 56 54"><path fill="var(--lg-a,#f7ecd2)" d="M9.5 23.5L21.5 33L32 13L42.5 33L54.5 23.5L50 46.5H14Z" stroke="var(--lg-a,#f7ecd2)" stroke-width="3" stroke-linejoin="round"/><path d="M32 13L29.2 8M32 13L34.8 8" stroke="var(--lg-a,#f7ecd2)" stroke-width="2.6" stroke-linecap="round"/><path fill="var(--lg-g,#f2a93c)" d="M32 22.5C32.5 32 35.5 41 40 48H24C28.5 41 31.5 32 32 22.5Z"/><path d="M14.5 54H49.5" stroke="var(--lg-b,#e5713a)" stroke-width="4.4" stroke-linecap="round"/></symbol><symbol id="lgWord" viewBox="0 6 618 116"><g fill="none" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><path stroke="var(--lg-c,#f7ecd2)" d="M53 50A25 25 0 1 0 53 80M117 65A25 25 0 1 0 67 65A25 25 0 1 0 117 65M117 40V90M134 40V90M134 58A17 18 0 0 1 168 58V90M168 58A17 18 0 0 1 202 58V90M219 40V114M219 65A25 25 0 1 0 269 65A25 25 0 1 0 219 65"/><path stroke="var(--lg-e,#f7ecd2)" d="M335 14H293V90H335M293 51H327M350 40V90M350 58A17 18 0 0 1 384 58V90M384 58A17 18 0 0 1 418 58V90M435 40V114M435 65A25 25 0 1 0 485 65A25 25 0 1 0 435 65M502 42V90M519 40V90M519 63A22 22 0 0 1 545 41M560 65H610A25 25 0 1 0 603 82"/></g><circle cx="502" cy="19" r="8.5" fill="var(--lg-g,#f2a93c)"/></symbol></svg>
 <canvas id="stage" tabindex="0" aria-label="游戏画面" data-en-aria-label="Game view"></canvas>
 <div id="hud">
   <div id="top">
     <div id="stats">
-      <span class="brand">Vanilo</span>
+      <span class="brand lg" role="img" aria-label="campEmpire"><svg class="lgc" aria-hidden="true"><use href="#lgCrown"/></svg><svg class="lgw" aria-hidden="true"><use href="#lgWord"/></svg></span>
       <span class="chip" title="金币：只用来给车添装备" data-en-title="Gold: only for upgrades and fuel"><i class="ic coin"></i><b id="vGold">1000</b></span>
       <button class="chip" id="cJar" title="铁皮罐：露营者留下、还没收的停车费，最多存 1300 金。人或车回到营地才能收。和房车水电无关" data-en-title="Tin jar: parking fees campers left that you have not collected yet, up to 1300 gold. Collect when you or the van are back at camp. Nothing to do with the van’s water or power"><i class="ic jar"></i><small class="lb" data-en="Jar">罐里</small><b id="vJar">0</b><small data-en="/ 1300 gold">/ 1300 金</small></button>
       <span class="chip" title="柴火" data-en-title="Firewood"><i class="ic log"></i><b id="vWood">0</b></span>
@@ -579,6 +629,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <script src="js/garage.js"></script>
 <script src="js/routines.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/shelf.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/dims.js"></script>
 <script src="js/start.js"></script>

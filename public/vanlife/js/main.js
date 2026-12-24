@@ -133,12 +133,12 @@
       if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start' && !(document.activeElement && document.activeElement.closest('#sheet') && document.activeElement.closest('button:not(#goStart),input'))) G.begin(); else if (k === 'Enter' && UI.modal === 'return') { const f = document.activeElement; if (!(f && f.closest('#sheet') && f.closest('button:not(#goBack)'))) UI.close(); } else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
-      if (G.Guitar && G.Guitar.key(k)) return;   // #154：抱着吉他时 1–4 是和弦，不换视角
-      if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
+      if (k === ' ' && !driving) G.Me.jump();
+      else if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
       else if (k === 'b') { const p = UI.prompts.find(x => x.k === 'B'); if (p) p.fn(); else G.navShop(); }
       else if (k === 'n') G.cycleNav();
       else if (k === '/' || k === '?') UI.toggleKeys();
-      else if (k === 'h') { if (driving) G.Car.horn(); }
+      else if (k === 'h') { if (driving) G.Car.horn(); else if (G.Me.mode === 'deer') G.Xmas.hoho(); }
       else if (k === 'f') { if (driving) G.Car.horn(); else { fHeld = true; clearTimeout(fTimer); fTimer = setTimeout(() => { if (fHeld) { fHeld = false; UI.openWheel(); } }, 380); } }   // 短按招手，长按表情轮（#158）
       else if (k === 'l') G.Car.cycleLights();
       else if (k === 't') awning();
@@ -175,8 +175,9 @@
     st.addEventListener('pointerup', su); st.addEventListener('pointercancel', su);
     $('tE').onclick = () => { G.A.init(); const p = G.UI.prompts[0]; if (p && !p.tf) p.fn(); };
     { const tf = $('tF'); let lp = 0, long = false; tf.addEventListener('pointerdown', () => { long = false; lp = setTimeout(() => { if (G.Me.mode !== 'drive') { long = true; G.UI.openWheel(); } }, 420); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tf.addEventListener(ev, () => clearTimeout(lp));
-      tf.onclick = () => { G.A.init(); if (long) { long = false; return; } if (G.Me.mode === 'drive') G.Car.horn(); else G.Me.doWave(); }; }
-    $('tT').onclick = awning; const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
+      tf.onclick = () => { G.A.init(); if (long) { long = false; return; } if (G.Me.mode === 'drive') G.Car.horn(); else if (G.Me.mode === 'deer') G.Xmas.hoho(); else G.Me.doWave(); }; }
+    $('tT').onclick = () => { const m = G.Me.mode; if (m === 'walk' || m === 'sit') { G.A.init(); G.Me.jump(); } else if (m !== 'deer') awning(); }; $('tT').addEventListener('pointerdown', () => { if (G.Me.mode === 'deer') stick.up = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('tT').addEventListener(ev, () => { stick.up = false; });   // 骑着驯鹿时这颗键是「升空」；下车后是「跳」
+    const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
     // 切到后台：浏览器会停掉动画帧，营地时间也跟着停。回来时把这段时间补回放（Codex：否则切后台的停车费会丢）
     let hiddenAt = 0;
     document.addEventListener('visibilitychange', () => {
@@ -199,7 +200,7 @@
     if (G.UI.modal || !G.playing || G.Cam.inside) { inp.th = inp.st = 0; inp.brake = false; inp.run = false; return; }
     let th = (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0), st = (keys.a || keys.ArrowLeft ? 1 : 0) - (keys.d || keys.ArrowRight ? 1 : 0);
     if (stick.on) { const dz = (v) => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82; th = -dz(stick.y); st = -dz(stick.x); }
-    inp.th = th; inp.st = st; inp.brake = !!keys[' ']; inp.run = !!keys.Shift || !!stick.boost;
+    inp.th = th; inp.st = st; inp.brake = !!keys[' '] || !!stick.up; inp.run = !!keys.Shift || !!stick.boost;
   }
 
   /* ---------- 互动 ---------- */
@@ -216,6 +217,7 @@
   function interactions(dt) {
     const S = G.S, W = G.W, C = G.Car, Me = G.Me, driving = Me.mode === 'drive', P = driving ? C : Me, list = [];
     woodCool -= dt;
+    if (G.Xmas && G.Xmas.flying()) { G.Xmas.ridePrompts(list); G.UI.setPrompts(G.UI.modal || !G.playing ? [] : list); return; }   // 在天上：不捡柴、不盖章，只丢礼物
     // 柴火：开过去或走过去就捡
     const now = G.now();
     for (const w of W.woodSpots) {
@@ -347,6 +349,15 @@
     if (G.playing && S.rv.plug && !(G.Away && G.Away.shooting) && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
     if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); if (G.Xmas) G.Xmas.collide(); G.encounters(dt); G.actTick(dt); if (G.Guitar) G.Guitar.tick(dt); if (G.Pets) G.Pets.tick(dt); G.questTick(dt); G.viewTipTick(); interactions(dt); } else G.UI.setPrompts([]);
     if (G.Xmas) G.Xmas.tick(dt, live);
+    // 开着补给站、路书、说明时，山谷停住、压暗在后面：背景四帧重画一次，把时间留给面板（拍照那一帧照常画）
+    const back = G.playing && !G.snapReq && !G.Cam.snap && (G.UI.modal === 'shop' || G.UI.modal === 'book' || G.UI.modal === 'help');
+    if (back && ++backN % 4) { backT += dt; tail(raw, dt, env, driving); return; }
+    const fdt = dt; { const d = Math.min(0.2, dt + backT); backT = 0; if (!back) backN = 0; draw3d(d, env, driving); }
+    tail(raw, fdt, env, driving);
+  }
+  let backN = 0, backT = 0;
+  function draw3d(dt, env, driving) {
+    const C = G.Car, Me = G.Me;
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
     drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); if (G.Pets) G.Pets.draw(env); if (G.Guitar) G.Guitar.draw(env); G.Birds.draw(dt, env); if (G.Xmas) G.Xmas.draw(env);
@@ -366,6 +377,9 @@
     }
     G.R.flush(cam, env, G.P, time);
     if (G.snapReq) { const cb = G.snapReq; G.snapReq = null; try { cb(G.R.canvas); } catch (e) { console.error(e); } }
+  }
+  function tail(raw, dt, env, driving) {
+    const C = G.Car, Me = G.Me;
     G.UI.update(dt, env);
     const nf = G.fireLit() ? clamp(1 - Math.hypot((driving ? C.x : Me.x) - G.W.FIRE.x, (driving ? C.z : Me.z) - G.W.FIRE.z) / 14, 0, 1) : 0;
     G.A.update(dt, C, driving && G.playing, env, nf);

@@ -153,9 +153,25 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
     await p.keyboard.down('Shift'); await p.keyboard.down('w'); let top = 0; for (let i = 0; i < 12; i++) { await p.waitForTimeout(120); top = Math.max(top, await pe(() => G.Xmas.deer.v)); if (i === 6) await ps('92-xmas-gallop'); }
     await pe(() => { G.Xmas.jump(); }); let air = 0; for (let i = 0; i < 4; i++) { await p.waitForTimeout(60); air = Math.max(air, await pe(() => G.Xmas.deer.j)); } await p.keyboard.up('w'); await p.keyboard.up('Shift');
     expect(top > 6.5, '奔驰不够快 ' + top); expect(air > 0.05, '没跳起来 ' + air);
+    // 倒车打方向：走弧线，不横着甩，不折叠（2026-12-24 试玩反馈）
+    await pe(() => { const D = G.Xmas.deer; D.v = 0; D.j = D.vj = 0; D.x = 0.8; D.z = 2; D.yaw = 0; Object.assign(G.Xmas.sl, { x: 0.8, z: -0.75, yaw: 0, j: 0 }); G.Cam.pitch = 0.45; G.Cam.dist = 9; G.Cam.off = 0.7; G.Cam.snap = true; });
+    await p.keyboard.down('s'); await p.keyboard.down('a'); await p.waitForTimeout(1500); await ps('92b-xmas-reverse'); const rv = await pe(() => { const D = G.Xmas.deer, S = G.Xmas.sl; return { v: D.v, fold: Math.abs(G.angDiff(S.yaw, D.yaw)), z: S.z }; }); await p.keyboard.up('a'); await p.keyboard.up('s'); await pe(() => G.Cam.reset());
+    expect(rv.v < -0.3 && rv.z < -0.85 && rv.fold < 0.7, '雪橇倒车不对 ' + JSON.stringify(rv));
     await pe(() => { const D = G.Xmas.deer; D.v = 0; D.j = D.vj = 0; D.x = 1; D.z = 14; D.y = G.W.h(1, 14); D.yaw = 2.6; Object.assign(G.Xmas.sl, { x: -0.4, z: 16.4, yaw: 2.6 }); G.S.clock = 20.8; G.Cam.snap = true; }); await p.waitForTimeout(700); await ps('93-xmas-night');
     await pe(() => { const D = G.Xmas.deer; G.S.clock = 11; D.v = 9; D.run = 1; D.ph = 1; D.x = 1; D.z = -10; D.yaw = 0; Object.assign(G.Xmas.sl, { x: 1, z: -12.75, yaw: 0 }); G.Cam.off = 1.35; G.Cam.pitch = 0.2; G.Cam.dist = 7; G.Cam.snap = true; }); await p.waitForTimeout(150); await ps('94-xmas-ride-side'); await pe(() => { G.Cam.reset(); G.Xmas.deer.v = 0; });
     await p.waitForTimeout(700); await p.keyboard.press('e'); await p.waitForTimeout(200); expect(await pe(() => G.Me.mode === 'walk'), '按 E 没下来');
+  });
+  await step('圣诞地图包：奔驰时按住空格飞起来，往房车丢礼物，H 是 HO HO HO，按住 S 降落', async () => {
+    await pe(() => { const Me = G.Me, X = G.Xmas, D = X.deer; G.UI.close(); G.S.clock = 15; Me.tr = null; Me.mode = 'walk'; Me.x = D.x + 1; Me.z = D.z; X.mount(); D.x = 0.8; D.z = -30; D.y = G.W.h(0.8, -30); D.yaw = 0; D.v = 10; Object.assign(X.sl, { x: 0.8, z: -32.75, yaw: 0 }); G.Cam.reset(); G.Cam.snap = true; });
+    await p.keyboard.down('Shift'); await p.keyboard.down('w'); await p.keyboard.down(' '); let fly = false; for (let i = 0; i < 25 && !fly; i++) { await p.waitForTimeout(80); fly = await pe(() => G.Xmas.flying()); } expect(fly, '按住空格没飞起来 ' + JSON.stringify(await pe(() => ({ v: G.Xmas.deer.v, j: G.Xmas.deer.j, hold: G.Xmas.deer.hold })))); await p.keyboard.up(' ');
+    await pe(() => { const E = { th: 1, st: 0, run: true, brake: false }; for (let i = 0; i < 24; i++) G.Me.update(0.033, E); G.Cam.snap = true; }); await p.waitForTimeout(300); await ps('100-xmas-fly'); await p.keyboard.up('w'); await p.keyboard.up('Shift');
+    // 飞到一辆停着的房车上空，按 E 丢礼物
+    await pe(() => { const X = G.Xmas, D = X.deer; let e = G.Guests.list.find(e => e.st === 'parked' && !e.friend); if (!e) { e = G.Guests.list.find(e => e.p.id === 'g2'); G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.pop = 1; } e.xg = null; e.t = 9000; window.__fe = e; window.__fg = G.S.xmas.gifts; D.x = e.x; D.z = e.z - 5; D.yaw = 0; D.v = 7; D.fly = 1; D.fy = G.W.h(e.x, e.z) + 10; Object.assign(X.sl, { x: D.x, z: D.z - 2.75, yaw: 0, fy: D.fy }); X.coolT = 0; G.Cam.pitch = 0.6; G.Cam.dist = 12; G.Cam.snap = true; });
+    await p.waitForTimeout(250); const pr = await pe(() => (G.UI.prompts[0] || {}).t || ''); expect(/丢.*给/.test(pr), '房车上空没有丢礼物的提示 ' + pr); await p.keyboard.press('e'); await p.waitForTimeout(250); await ps('101-xmas-drop');
+    const got = await pe(() => { for (let i = 0; i < 120 && G.Xmas.drops.length; i++) G.Xmas.falling(0.033); return { n: G.S.xmas.gifts - window.__fg, xg: window.__fe.xg === window.__fe.g }; }); expect(got.n === 1 && got.xg, '礼物没落到房车上 ' + JSON.stringify(got));
+    await p.keyboard.press('h'); await p.waitForTimeout(250); expect(await pe(() => G.UI.bubbles.some(b => /HO HO HO/.test(b.el.textContent))), '按 H 没有 HO HO HO'); await ps('102-xmas-hoho');
+    const land = await pe(() => { for (let i = 0; i < 1200 && G.Xmas.deer.fly; i++) G.Me.update(0.033, { th: -1, st: 0, run: false, brake: false }); return { fly: G.Xmas.deer.fly, j: G.Xmas.deer.j }; }); expect(!land.fly && land.j === 0, '按住 S 没落地 ' + JSON.stringify(land));
+    await pe(() => { G.Xmas.dismount(true); G.Xmas.home(); G.Cam.reset(); });
   });
   await step('圣诞地图包：车身两侧和车尾的涂鸦、车顶彩灯；坐进车里看不到雪', async () => {
     const view = async (off, n) => { await pe((o) => { const Me = G.Me, C = G.Car; Me.tr = null; Me.mode = 'drive'; C.v = 0; G.S.clock = 11; G.Cam.mode = 0; G.Cam.off = o; G.Cam.pitch = 0.2; G.Cam.dist = 8; G.Cam.snap = true; }, off); await p.waitForTimeout(350); await ps(n); };
@@ -177,7 +193,7 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
       const r = await v.evaluate(() => { const go = document.getElementById('goStart').getBoundingClientRect(); return { over: [...document.querySelectorAll('.gtabs button')].filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.id), go: [go.top, go.bottom], wide: document.documentElement.scrollWidth }; });
       expect(!r.over.length && r.go[0] > 0 && r.go[1] <= h && r.wide <= w, '页签溢出或「出发」不在屏内 ' + JSON.stringify(r)); await v.screenshot({ path: join(out, `98-xmas-start-${w}.png`) });
       await v.tap('#goStart'); await v.waitForTimeout(400); await v.evaluate(() => { const Me = G.Me, D = G.Xmas.deer; G.S.guideDone = true; Me.tr = null; Me.mode = 'walk'; Me.x = D.x - 1; Me.z = D.z; G.Xmas.mount(); D.x = 0.8; D.z = -14; D.yaw = 0; D.v = 8; Object.assign(G.Xmas.sl, { x: 0.8, z: -16.75, yaw: 0 }); G.Cam.snap = true; }); await v.waitForTimeout(500);
-      const t = await v.evaluate(() => ({ run: document.getElementById('tB').textContent, p: G.UI.prompts.map(x => x.s || x.t), touch: G.touchUI() })); expect(t.touch && /奔驰|Gallop/.test(t.run) && t.p.length >= 2 && /跳|Jump/.test(t.p.join()), '触屏骑乘按钮不对 ' + JSON.stringify(t)); await v.screenshot({ path: join(out, `99-xmas-ride-${w}.png`) });
+      const t = await v.evaluate(() => ({ run: document.getElementById('tB').textContent, up: document.getElementById('tT').textContent, ho: document.getElementById('tF').textContent, p: G.UI.prompts.map(x => x.s || x.t), touch: G.touchUI() })); expect(t.touch && /奔驰|Gallop/.test(t.run) && /升空|Fly/.test(t.up) && t.ho === 'HO HO' && t.p.length >= 2 && /跳|Jump/.test(t.p.join()), '触屏骑乘按钮不对 ' + JSON.stringify(t)); await v.screenshot({ path: join(out, `99-xmas-ride-${w}.png`) });
     } finally { await c.close(); }
   });
 }
@@ -412,15 +428,15 @@ await step('补给站说明与限速参数一致（#139）', async () => {
   const t = await ev(() => G.UPGRADES.find(u => u.id === 'susp').desc());
   expect(t.includes(Math.round(10.5 * 3.6) + ' → ' + Math.round(13 * 3.6)), t);
 });
-await step('界面润色：圆表指针跟着车速走；下车收起转向灯和报警灯；补给站每件都有图；手机上仪表不压小地图', async () => {
+await step('界面润色：圆表指针跟着车速走；下车、坐下时整块仪表收起；补给站每件都有图；手机上仪表不压小地图', async () => {
   const r = await ev(async () => {
     const C = G.Car, sp = () => +document.getElementById('speed').style.getPropertyValue('--sp'), vis = (id) => document.getElementById(id).offsetParent !== null, o = {}, keep = [G.Me.mode, G.Cam.mode, C.v];
     G.UI.close(); G.Cam.mode = 0; G.Me.mode = 'drive'; C.v = 0; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.s0 = sp(); C.v = 12.5; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.s1 = sp(); o.driveLamp = vis('iLamp') && vis('sigL');
-    C.v = 0; G.Me.mode = 'walk'; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.footLamp = vis('iLamp') || vis('sigL'); o.speed = vis('vSpeed');
-    G.UI.openShop(); o.pics = document.querySelectorAll('#sheet .item.pic .pic svg').length; o.want = G.UPGRADES.length + 2; G.UI.close(); [G.Me.mode, G.Cam.mode, C.v] = keep; G.UI.hudT = 0; return o; });
-  expect(r.s0 === 0 && Math.abs(r.s1 - 0.45) < 0.02 && r.driveLamp && !r.footLamp && r.speed && r.pics === r.want, JSON.stringify(r));
+    C.v = 0; G.Me.mode = 'walk'; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.footLamp = vis('iLamp') || vis('sigL'); o.speed = vis('vSpeed'); G.Me.mode = 'sit'; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.sitDash = vis('vSpeed');
+    G.UI.openShop(); o.pics = document.querySelectorAll('#sheet .item.pic canvas.m3').length; o.want = G.UPGRADES.length + 3; G.UI.close(); [G.Me.mode, G.Cam.mode, C.v] = keep; G.UI.hudT = 0; return o; });
+  expect(r.s0 === 0 && Math.abs(r.s1 - 0.45) < 0.02 && r.driveLamp && !r.footLamp && !r.speed && !r.sitDash && r.pics === r.want, JSON.stringify(r));
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
-  const m = await ev(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), a = b('mini'), d = b('dash'), s = b('stats'), t = b('btns'); return { gap: d.left - a.right, right: d.right, top: t.left - s.right }; });
+  const m = await ev(() => { document.body.classList.remove('afoot'); const b = (id) => document.getElementById(id).getBoundingClientRect(), a = b('mini'), d = b('dash'), s = b('stats'), t = b('btns'); return { gap: d.left - a.right, right: d.right, top: t.left - s.right }; });
   await page.setViewportSize({ width: 1280, height: 800 }); expect(m.gap >= 0 && m.right <= 390 && m.top >= 0, '手机上 HUD 叠在一起 ' + JSON.stringify(m));
 });
 await step('手机竖屏：单条半透明通知、喇叭/招手键名、座舱数字车速不被按钮盖住（#136 #138 #147）', async () => {
@@ -585,17 +601,44 @@ await step('下车后 V 进人物第一人称，再按 V 回跟随并恢复拖�
   expect(after.mode === 0 && Math.abs(after.pitch - before.pitch) < 1e-6 && Math.abs(after.dist - before.dist) < 1e-6 && Math.abs(G_ang(after.yaw - before.yaw)) < 1e-6, '回跟随后没恢复拖好的角度 ' + JSON.stringify({ before, after }));
   await ev(() => { G.Me.enterVan(); G.Cam.reset(); });
 });
+await step('下车步行：没有仪表盘；空格跳（走、跑、坐着起身），落地后停住；手机上「跳」键可用', async () => {
+  await ev(() => { G.UI.close(); G.Cam.mode = 0; const M = G.Me; window.__m0 = [M.mode, M.x, M.z, G.Car.v]; G.Car.v = 0; M.tr = null; M.hopPose = null; M.mode = 'walk'; M.x = 4; M.z = 12; M.vel = 0; M.emo = null; G.UI.hudT = 0; }); await page.waitForTimeout(400);
+  expect(await ev(() => document.getElementById('dash').offsetParent === null), '走路时还有仪表盘');
+  const peak = () => ev(() => new Promise(r => { let p = 0, n = 0; const t0 = performance.now(), f = () => { p = Math.max(p, G.Me.j || 0); if (G.Me.j > 0) n++; if ((n && !(G.Me.j > 0)) || performance.now() - t0 > 6000) r({ p, end: G.Me.j || 0 }); else requestAnimationFrame(f); }; f(); }));
+  const w = peak(); await page.keyboard.press('Space'); const a = await w; expect(a.p > 0.3 && a.p < 0.8 && a.end === 0, '站着跳 ' + JSON.stringify(a));
+  await ev(() => { G.Me.running = 1; G.Me.jump(); G.Me.vj = 3; G.Me.j = 0.6; }); await shot('121-foot-jump'); await page.waitForFunction(() => !(G.Me.j > 0), null, { timeout: 8000 });
+  await ev(() => { G.Me.mode = 'sit'; G.Me.sitAt = { h: 0.3 }; }); await page.keyboard.press('Space'); expect(await ev(() => G.Me.mode === 'walk' && !(G.Me.j > 0)), '坐着按空格没起身');
+  const t = await ev(() => { G.UI.hudT = 0; G.UI.update(0.016, G.env); const b = document.getElementById('tT'); b.click(); return { t: b.textContent, up: G.Me.j > 0 }; }); expect(t.t === '跳' && t.up, '手机「跳」 ' + JSON.stringify(t));
+  await ev(() => { const M = G.Me, k = window.__m0; M.j = M.vj = 0; M.mode = k[0]; M.x = k[1]; M.z = k[2]; G.Car.v = k[3]; G.UI.hudT = 0; });
+});
+await step('性能：不画镜头外的东西，画面和全画时逐像素相同；开着补给站时背景降频', async () => {
+  const r = await ev(async () => {
+    const R = G.R, gl = R.gl, f0 = R.flush, p0 = R.planes, M = G.Me, keep = [M.mode, M.x, M.z, G.Cam.yaw, G.Car.v], out = []; G.UI.close(); G.Car.v = 0; M.tr = null; M.mode = 'walk'; let want = false;
+    R.flush = function (...a) {
+      if (!want) return f0.apply(this, a); want = false; const L = [this.opaque.slice(), this.alpha.slice(), this.add.slice(), this.texList.slice()], d0 = gl.drawArrays; let tri = 0; gl.drawArrays = function (m, b, c) { tri += c / 3; return d0.call(gl, m, b, c); };
+      const grab = () => { const W = R.canvas.width, H = R.canvas.height, d = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
+      R.planes = (m, o) => { o.fill(0); for (let i = 3; i < 24; i += 4) o[i] = 1; return o; }; f0.apply(this, a); const A = grab(), all = tri; tri = 0; R.planes = p0;
+      this.opaque.push(...L[0]); this.alpha.push(...L[1]); this.add.push(...L[2]); this.texList.push(...L[3]); f0.apply(this, a); const B = grab(); delete gl.drawArrays; let diff = 0; for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) diff++; out.push({ diff, all: Math.round(all), cut: Math.round(tri) });
+    };
+    for (const [x, z, y] of [[4, 12, 0.6], [4, 12, 3.6], [-30, -20, 2]]) { M.x = x; M.z = z; G.Cam.yaw = y; G.Cam.snap = true; await new Promise(r => setTimeout(r, 500)); want = true; for (let i = 0; i < 100 && want; i++) await new Promise(r => setTimeout(r, 50)); }
+    let n = 0, t = 0; R.flush = function (...a) { n++; return f0.apply(this, a); }; const u0 = G.UI.update; G.UI.update = function (...a) { t++; return u0.apply(this, a); }; G.UI.openShop(); G.Cam.snap = false; await new Promise(r => setTimeout(r, 2500)); const shop = [n, t]; G.UI.close(); G.UI.update = u0; delete R.flush; if (R.flush !== f0) R.flush = f0;
+    [M.mode, M.x, M.z, G.Cam.yaw, G.Car.v] = keep; G.Cam.snap = true; return { out, shop };
+  });
+  console.log('  每帧三角形（全画 → 剔除后）' + JSON.stringify(r.out) + '；补给站开着时 重画/总帧 ' + r.shop.join('/'));
+  expect(r.out.length === 3 && r.out.every(o => o.diff === 0 && o.cut < o.all * 0.8), '剔除后画面变了，或没省下来 ' + JSON.stringify(r.out)); expect(r.shop[1] > 3 && r.shop[0] <= Math.ceil(r.shop[1] / 4) + 1, '背景没降频 ' + r.shop);
+});
 await step('太阳东升西落（#161）', async () => {
   const r = await ev(() => ({ rise: G.Env.compute(6.2).sunDir[0], set: G.Env.compute(18.6).sunDir[0], noonZ: G.Env.compute(12.4).sunDir[2] }));
   expect(r.rise > 0.5 && r.set < -0.5 && r.noonZ < -0.2, JSON.stringify(r));
 });
 await step('便签和按键提示可以收起再打开；收起的便签第二天自己翻出来', async () => {
   await ev(() => { G.endGuide(true); G.S.ui = { note: 1, keys: 1 }; G.UI.renderNote(); G.UI.keyMode = ''; G.UI.renderKeys(); });
+  const d0 = await ev(() => ({ k: document.getElementById('keys').className, on: document.getElementById('keysOn').getBoundingClientRect().width })); expect(d0.k === 'off' && d0.on > 40, '按键提示默认没收成悬浮按钮 ' + JSON.stringify(d0)); await page.keyboard.press('/'); await page.waitForTimeout(300); expect(await ev(() => !!document.getElementById('keysX')), '按 / 没展开'); await shot('120-keys-open');
   await page.click('#noteX'); await page.keyboard.press('/'); await page.waitForTimeout(200);
   const a = await ev(() => ({ n: document.getElementById('note').className, k: document.getElementById('keys').className, tab: !!document.getElementById('noteOpen'), on: !!document.getElementById('keysOn') }));
   expect(a.n === 'min' && a.k === 'off' && a.tab && a.on, '没收起 ' + JSON.stringify(a)); await shot('24-closed');
   await page.click('#keysOn'); const b = await ev(() => { G.rollWishes(); G.UI.renderNote(); return { ui: G.S.ui, x: !!document.getElementById('noteX'), kx: !!document.getElementById('keysX') }; });
-  expect(b.ui.note === 1 && b.ui.keys === 1 && b.x && b.kx, '没再打开 ' + JSON.stringify(b));
+  expect(b.ui.note === 1 && b.ui.hints === 1 && b.x && b.kx, '没再打开 ' + JSON.stringify(b)); await page.click('#keysX'); expect(await ev(() => document.getElementById('keys').className === 'off'), '点 × 没收起');
 });
 await step('直达入口（#159 提案）：正式存档只标导航，不传送、不改时间', async () => {
   const r = await ev(() => { const V = window.Vanilo, c0 = G.S.clock, x0 = G.Car.x, z0 = G.Car.z, g = V.goto('lake'), t = V.time(6), k = V.skipGuide(); const st = V.state(); G.setNav(null); return { sb: V.sandbox, g, t, k, nav: st.nav, moved: Math.hypot(G.Car.x - x0, G.Car.z - z0), dc: Math.abs(G.S.clock - c0), n: V.places().length, bad: V.goto('nowhere') }; });
@@ -691,6 +734,16 @@ await step('水电 8：中门按 E：门滑开、镜头进车厢、面板在车�
 await step('水电 9：补给动机日志按低量区记 low / want，上限 60 条（#177）', async () => {
   const r = await ev(() => { const r = G.S.rv; r.log = []; r.plug = false; r.batt = 20; G.rvPlug(); r.fresh = 90; G.rvFill(); r.grey = 70; G.rvDrain(); const s = G.rvStats(); r.plug = false; for (let i = 0; i < 70; i++) G.rvLog('fill'); const n = r.log.length; r.log = []; return { s: { visits: s.visits, want: s.want, low: s.low, ks: s.rows.map(x => x.k + ':' + x.why).join(',') }, n }; });
   expect(r.s.visits === 3 && r.s.low === 2 && r.s.want === 1 && r.s.ks === 'plug:low,fill:want,drain:low' && r.n === 60, JSON.stringify(r));
+});
+await step('补给站陈列柜：商品和油漆刷都是 3D 小模型，悬停会转、移开转回来；点刷子换车漆；手机一行两格不溢出', async () => {
+  const ink = (sel) => ev((sel) => [...document.querySelectorAll(sel)].map(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, h = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) { n++; h = (h * 31 + d[i - 3] + d[i - 2] * 3 + d[i - 1] * 7) | 0; } return [n, h]; }), sel);
+  await ev(() => { window.__g0 = G.S.gold; G.S.gold = 1500; G.UI.openShop(); }); await page.waitForTimeout(1500); await shot('110-shop-shelves');
+  const a = await ink('#sheet .item canvas.m3'), b = await ink('#rowPaint canvas.m3'); expect(a.length === 9 && a.every(x => x[0] > 3000), '有商品没画出来 ' + JSON.stringify(a.map(x => x[0]))); expect(b.length === 8 && b.every(x => x[0] > 1500) && new Set(b.map(x => x[1])).size === 8, '刷子没画出来或颜色一样 ' + JSON.stringify(b));
+  await page.hover('#sheet .item:nth-child(3) .stage'); await page.waitForTimeout(600); const c = await ink('#sheet .item:nth-child(3) canvas.m3'); expect(c[0][1] !== a[2][1], '悬停没有转'); await shot('111-shop-hover');
+  await page.mouse.move(2, 2); await page.waitForFunction(() => G.Shelf.live.size === 0, null, { timeout: 15000 }); const d = await ink('#sheet .item:nth-child(3) canvas.m3'); expect(d[0][1] === a[2][1], '移开后没转回正面');
+  await ev(() => { document.getElementById('sheet').scrollTop = 1e6; window.__p0 = G.S.paint; }); await page.click('#rowPaint [data-id="berry"]'); expect(await ev(() => G.S.paint === 'berry' && document.querySelector('#rowPaint [data-id="berry"]').getAttribute('aria-pressed') === 'true'), '点刷子没换车漆'); await page.waitForTimeout(600); await shot('112-shop-brushes');
+  await page.setViewportSize({ width: 390, height: 844 }); await ev(() => { document.getElementById('sheet').scrollTop = 0; }); await page.waitForTimeout(300); const m = await ev(() => { const s = document.getElementById('sheet'); return { over: s.scrollWidth - s.clientWidth, cols: getComputedStyle(document.querySelector('.shelves')).gridTemplateColumns.split(' ').length }; }); await shot('113-shop-mobile'); await page.setViewportSize({ width: 1280, height: 800 });
+  expect(m.over <= 0 && m.cols === 2, '手机货架溢出 ' + JSON.stringify(m)); await ev(() => { G.S.paint = window.__p0; G.S.gold = window.__g0; G.UI.close(); });
 });
 await step('水电 10：补给站添清水免费，不改金币（#177）', async () => {
   await rvSet({ fresh: 20 });
@@ -865,7 +918,7 @@ await step('帐下喝茶：带帐车友才有提示，两人隔桌坐下、倒�
     return { ok, ph, cleared: G.Act === null, back: Math.hypot(g.hx - cp[0], g.hz - cp[1]), teas: G.S.diary.filter(n => n.k === 'tea').length - window.__tb.teas }; });
   expect(again.ok && again.ph === 'home' && again.cleared && again.back < 0.6 && again.teas === 1, '起身收尾或路书去重不对 ' + JSON.stringify(again));
 });
-await step('篝火弹吉他：火塘边木箱按 E 坐下开弹；1–4 换和弦、不按自己拨；M 静音对吉他生效；空闲露营者绕开火塘和车走来坐下听，停下后各自回去；金币、铁皮罐不变（#154）', async () => {
+await step('篝火弹吉他：火塘边木箱按 E 坐下开弹；没有和弦按键、自己弹；M 静音对吉他生效；空闲露营者绕开火塘和车走来坐下听，停下后各自回去；金币、铁皮罐不变（#154）', async () => {
   const setup = await ev(() => {
     const S = G.S; G.UI.close && G.UI.close(); G.Act = null; if (G.Guitar.on) { G.Me.stand(); G.Guitar.stop(); }
     const C = G.Car; if (G.Me.mode === 'drive') { for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true); G.Me.exitVan(); for (let k = 0; k < 200 && G.Me.tr; k++) G.Me.trTick(0.05, { th: 0, st: 0 }); }
@@ -883,12 +936,9 @@ await step('篝火弹吉他：火塘边木箱按 E 坐下开弹；1–4 换和�
   const pr = await ev(() => ((G.UI.prompts || []).find(p => p.k === 'E') || {}).t || '');
   expect(/弹一会儿吉他/.test(pr), '木箱边没有「弹一会儿吉他」提示：' + pr);
   await page.keyboard.press('e'); await page.waitForTimeout(250);
-  const on = await ev(() => { const bar = document.getElementById('gtBar'); return { on: G.Guitar.on, mode: G.Me.mode, gt: !!(G.Me.sitAt && G.Me.sitAt.guitar), cls: document.body.classList.contains('guitar'), bar: !!bar && getComputedStyle(bar).display !== 'none' && bar.children.length, sent: G.Away.sent.slice(window.__gb.sent), audio: !!G.A.ctx, stand: ((G.UI.prompts || [])[0] || {}).t }; });
-  expect(on.on && on.mode === 'sit' && on.gt && on.cls && on.bar === 4, '没有坐下抱起吉他 ' + JSON.stringify(on));
+  const on = await ev(() => { const bar = document.getElementById('gtBar'); return { on: G.Guitar.on, mode: G.Me.mode, gt: !!(G.Me.sitAt && G.Me.sitAt.guitar), cls: document.body.classList.contains('guitar'), bar: !!bar, sent: G.Away.sent.slice(window.__gb.sent), audio: !!G.A.ctx, stand: ((G.UI.prompts || [])[0] || {}).t }; });
+  expect(on.on && on.mode === 'sit' && on.gt && on.cls && !on.bar, '没有坐下抱起吉他 ' + JSON.stringify(on));
   expect(on.sent.includes('vl_guitar_start'), '没发 vl_guitar_start ' + JSON.stringify(on.sent));
-  await page.keyboard.press('2'); await page.waitForTimeout(80);
-  const k2 = await ev(() => ({ cur: G.Guitar.cur, cam: G.Cam.mode }));
-  expect(k2.cur === 1 && k2.cam === setup.cam, '按 2 没换到 C 和弦或者换了视角 ' + JSON.stringify(k2));
   // 不按：分解和弦自己拨；静音时一个音都不排，取消静音后又有声音
   const snd = await ev(() => { const Gt = G.Guitar, s = Gt.snd, n0 = s.n; Gt.pressT = -99; Gt.arpT = 0; for (let i = 0; i < 40; i++) Gt.tick(0.05); const idle = s.n - n0;
     G.A.setMute(true); const n1 = s.n; Gt.strum(0); for (let i = 0; i < 40; i++) Gt.tick(0.05); const muted = s.n - n1, master = G.A.master ? G.A.master.gain.value : null;
@@ -913,9 +963,9 @@ await step('篝火弹吉他：火塘边木箱按 E 坐下开弹；1–4 换和�
   await ev(() => { const Me = G.Me; G.Cam.mode = 0; G.Cam.yaw = -2.0; G.Cam.dist = 15; G.Cam.pitch = 0.42; G.Cam.snap = true; Me.yaw = Me.sitAt.yaw; for (const b of G.UI.bubbles) b.t = 0; /* 机位在火塘东北、隔着火看你和听众 */ });
   await page.waitForTimeout(800); await shot('35-guitar-campfire');
   await page.setViewportSize({ width: 390, height: 844 }); await ev(() => { G.Cam.snap = true; }); await page.waitForTimeout(700);
-  const mob = await ev(() => { const b = document.getElementById('gtBar').getBoundingClientRect(), t = document.getElementById('tbtns').getBoundingClientRect(); return { w: b.width, h: b.height, l: b.left, r: b.right, top: b.top, bottom: b.bottom, tl: t.left, vis: getComputedStyle(document.getElementById('gtBar')).display }; });
+  const mob = await ev(() => ({ bar: !!document.getElementById('gtBar'), vis: getComputedStyle(document.getElementById('tbtns')).display }));
   await shot('36-guitar-campfire-mobile'); await page.setViewportSize({ width: 1280, height: 800 });
-  expect(mob.vis === 'grid' && mob.r < mob.tl - 4 && mob.bottom <= 844 && mob.h > 120, '手机竖屏和弦按钮位置不对或压住右下按钮 ' + JSON.stringify(mob));
+  expect(!mob.bar && mob.vis !== 'none', '手机竖屏还有和弦按钮，或右下「起身」按钮不见了 ' + JSON.stringify(mob));
   // 动作打磨（用户 2026-12-12）：不按、自己拨 24 秒。左手至少停过 3 个不同的把位，而且是滑过去的（每 0.05 秒最多挪 0.1 m）；
   // 至少低头往左看过一次把位（头转过 0.45、低过 0.3 弧度），其余时间抬头朝前；上身左右在晃。然后拍两张近景：看把位、抬头
   const an = await ev(() => { const Gt = G.Guitar; Gt.pressT = -99; const rest = new Set(), n0 = Gt.an.n; let tt = G.Me.t || 0, px = null, maxStep = 0, yawMax = -9, pitchAt = 0, fwd = 0, n = 0, leanMin = 9, leanMax = -9, xMin = 9, xMax = -9;
@@ -954,17 +1004,19 @@ await step('篝火弹吉他：火塘边木箱按 E 坐下开弹；1–4 换和�
   expect(end.sent.some(s => /^vl_guitar_listeners_(1|2|3plus)$/.test(s)), '没发听众人数分档 ' + JSON.stringify(end.sent));
   await ev(() => { G.S.clock = 16.5; G.env = G.Env.compute(16.5); G.Guests.list.forEach((e, i) => { e.met = window.__gm[i][0]; e.inviteCool = window.__gm[i][1]; }); });
 });
-// 沙盒直达：?sandbox=1&auto=1&guitar=1&time=21，手机竖屏（真触屏）抱琴、四个大按钮
-await step('篝火弹吉他：沙盒 ?guitar=1 直接坐到火塘边开弹，手机竖屏四个和弦按钮可点（#154）', async () => {
+// 沙盒直达：?sandbox=1&auto=1&guitar=1&time=21，手机竖屏（真触屏）抱琴
+await step('篝火弹吉他：沙盒 ?guitar=1 直接坐到火塘边开弹，手机竖屏没有和弦按钮；圣诞老人弹《Jingle Bells》（#154）', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'zh-CN' });
   const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push(`pageerror(guitar mobile): ${e.message}`)); await m.route('**/fonts.googleapis.com/**', (r) => r.abort());
   await m.goto(url + '?sandbox=1&auto=1&skip=1&guitar=1&time=21'); await m.waitForTimeout(1500);
   const s0 = await m.evaluate(() => ({ on: G.Guitar.on, sandbox: G.SANDBOX, saved: !!localStorage.getItem('manmankai.save.v1'), parked: G.Guests.list.filter(e => e.st === 'parked').length }));
   expect(s0.on && s0.sandbox && !s0.saved && s0.parked >= 1, '沙盒没直接开弹 ' + JSON.stringify(s0));
-  await m.tap('#gtBar button[data-c="3"]'); await m.waitForTimeout(100); const tapped = await m.evaluate(() => G.Guitar.cur);
-  const s1 = await m.evaluate((tapped) => { const Gt = G.Guitar; for (const e of G.Guests.list) { e.invite = null; e.met = true; } for (let i = 0; i < 2400 && !Gt.ls.some(e => e.act && e.act.ph === 'do'); i++) Gt.tick(0.05); G.S.fireUntil = G.now() + 5; G.Cam.yaw = -2.0; G.Cam.dist = 12; G.Cam.pitch = 0.42; G.Cam.snap = true; return { cur: tapped, sat: Gt.ls.filter(e => e.act && e.act.ph === 'do').length }; }, tapped);
-  expect(s1.cur === 3, '点 Em 按钮没换和弦 ' + JSON.stringify(s1)); expect(s1.sat >= 1, '沙盒里没人来听 ' + JSON.stringify(s1));
-  await m.waitForTimeout(800); await m.screenshot({ path: join(out, '37-guitar-sandbox-mobile.png') }); await ctx.close();
+  const s1 = await m.evaluate(() => { const Gt = G.Guitar; for (const e of G.Guests.list) { e.invite = null; e.met = true; } for (let i = 0; i < 2400 && !Gt.ls.some(e => e.act && e.act.ph === 'do'); i++) Gt.tick(0.05); G.S.fireUntil = G.now() + 5; G.Cam.yaw = -2.0; G.Cam.dist = 12; G.Cam.pitch = 0.42; G.Cam.snap = true; return { bar: !!document.getElementById('gtBar'), song: !!Gt.song, sat: Gt.ls.filter(e => e.act && e.act.ph === 'do').length }; });
+  expect(!s1.bar && !s1.song, '默认地图不该有和弦按钮，也不该弹圣诞歌 ' + JSON.stringify(s1)); expect(s1.sat >= 1, '沙盒里没人来听 ' + JSON.stringify(s1));
+  await m.waitForTimeout(800); await m.screenshot({ path: join(out, '37-guitar-sandbox-mobile.png') });
+  const s2 = await m.evaluate(() => { const Gt = G.Guitar; G.Me.stand(); Gt.stop(); G.Xmas.set(true); G.Xmas.apply(); const c = Gt.crate(); G.Me.x = c.x + 0.7; G.Me.z = c.z - 0.7; const ok = Gt.start(), n0 = Gt.snd.n; for (let i = 0; i < 120; i++) Gt.tick(0.05); G.Cam.snap = true; return { ok, song: Gt.song === Gt.SONG, i: Gt.songI, n: Gt.snd.n - n0, ctx: !!G.A.ctx }; });
+  expect(s2.ok && s2.song && s2.i > 15 && (!s2.ctx || s2.n > 15), '圣诞老人没弹《Jingle Bells》 ' + JSON.stringify(s2));
+  await m.waitForTimeout(900); await m.screenshot({ path: join(out, '37b-guitar-santa-jingle.png') }); await ctx.close();
 });
 await step('邀请留得住：16 m 外开口招呼时就有 E；天亮过了、停车到点了，你在旁边就不收回也不开走；人在背后时标签钉在屏幕边（#187）', async () => {
   // #216：这一步偶发「等『来呀』气泡超时」。露营者只在底部第一个 E 就是这份邀请时才开口（acts.js，#187），
@@ -1347,7 +1399,7 @@ await step('搭车与拼车：英文版的提示、气泡、通知、路书、�
     e.offered = true; e.hold = null; T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2);
     let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1];
     for (const st of ['leaving', 'arriving']) { e.st = st; R.hail([]); } e.st = 'touring'; Me.wave = 0; Me.doWave(); T.tick(8, () => e.hold && e.hold.ph === 'wait');
-    p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; let c = [], l = []; R.walkPrompts(c, l); P(c.map(x => x[1])); R.board(e); T.tick(1.5); G.Cam.cycle(); G.Cam.cycle(); G.UI.keyMode = ''; G.UI.renderKeys(); out.push(document.getElementById('keys').innerText);
+    p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; let c = [], l = []; R.walkPrompts(c, l); P(c.map(x => x[1])); R.board(e); T.tick(1.5); G.Cam.cycle(); G.Cam.cycle(); G.UI.keyMode = ''; const hk = (G.S.ui = G.S.ui || {}).hints; G.S.ui.hints = 1; G.UI.renderKeys(); out.push(document.getElementById('keys').innerText); G.S.ui.hints = hk; G.UI.keyMode = ''; G.UI.renderKeys();
     R.still = 9; l = []; R.ridePrompts(l); P(l); R.still = 0; R.exit();
     T.tick(300, () => e.st === 'sight'); T.tick(0.3); l = []; R.ridePrompts(l); P(l); R.exit(); T.tick(20); c = []; l = []; R.walkPrompts(c, l); P(c.map(x => x[1])); P(l);
     T.tick(200, () => e.st === 'returning', 0.1); T.tick(0.3); c = []; l = []; R.walkPrompts(c, l); P(l);

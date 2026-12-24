@@ -13,12 +13,18 @@
   const TREE = { x: 13, z: -0.3, r: 1.25 }, HOME = { x: 6.6, z: 0.2, yaw: -Math.PI / 2 }, HITCH = 2.75;
   const HERD = [{ x: -9, z: 18.5, yaw: 0.6 }, { x: -12.6, z: 20, yaw: 2.2 }], SLEIGH = { x: -11.5, z: 16.4, yaw: 0.5 };
   const MEN = [{ x: 5.2, z: 20.6, yaw: -2.2 }, { x: 5.6, z: -22, yaw: -0.6 }], CANES = [[4.3, -13], [4.3, -2.2], [4.3, 12.6], [-4.3, -5.5], [-4.3, 3.5], [-4.3, 13]];
-  const RIDE = { trot: 6.2, run: 12.5, back: 1.4, jump: 4.6, g: 12, wade: 0.75, top: 1.24, seatZ: -0.06, near: 2.6, gift: 6 };
+  const RIDE = { trot: 6.2, run: 17, back: 1.4, jump: 4.6, g: 12, wade: 0.75, top: 1.24, seatZ: -0.06, near: 2.6, gift: 6 };
+  // 转向（2026-12-24 试玩反馈「倒退飘、转向不自然」）：turnR 驾雪橇最小转弯半径；step 停着时踏步转身的角速度；fold0/fold 停着 / 跑起来时驯鹿和雪橇的最大折角；backFold 倒车打满方向时的折角
+  const TURN = { turnR: 3.6, stepS: 0.9, stepD: 1.5, fold0: 0.6, fold: 0.95, backFold: 0.5, ease: 7, backAcc: 2.6 };
+  // 飞（2026-12-24 用户点名）：奔驰时按住空格升空。cruise / fast 普通 / 按住 Shift 的速度；glide 不推摇杆时的速度；up / down 升降速度；first 起飞后先自己升到这么高；clear 有树有房子的地方至少飞这么高；ceil 最高（离地）
+  const FLY = { hold: 0.22, minV: 7.5, cruise: 14, fast: 24, glide: 9, slow: 7, up: 7, down: 6, first: 9, clear: 7.5, ceil: 32, drop: 15, cool: 0.4 };
+  const ITEMS = [['sock', '一只圣诞袜', 'a Christmas stocking'], ['gift', '一份礼物', 'a present'], ['cane', '一根拐杖糖', 'a candy cane'], ['ginger', '一块姜饼人', 'a gingerbread man']];
   let time = 0, ms = null, wasRide = false, jumpHeld = false, seeds = null;
 
   const X = G.Xmas = {
-    on: false, RIDE, HITCH, TREE, HOME, CANES, MEN, HERD, SLEIGH,
-    deer: { x: HOME.x, y: 0, z: HOME.z, yaw: HOME.yaw, v: 0, ph: 0, j: 0, vj: 0, run: 0, lean: 0, away: 0, mt: 1 },
+    on: false, RIDE, ITEMS, HITCH, TREE, HOME, CANES, MEN, HERD, SLEIGH,
+    deer: { x: HOME.x, y: 0, z: HOME.z, yaw: HOME.yaw, v: 0, ph: 0, j: 0, vj: 0, run: 0, lean: 0, away: 0, mt: 1, w: 0, gs: 0, cam: 1, fly: 0, fy: 0, vy: 0, auto: 0, hold: 0, rein: 0 },
+    drops: [], next: 0, coolT: 0, FLY, flying() { return this.riding() && !!this.deer.fly; },   // w 转向角速度；gs 腿的步速（原地转身也要迈步）；cam 镜头跟驯鹿还是跟雪橇
     sl: { x: HOME.x + HITCH, z: HOME.z, y: 0, yaw: HOME.yaw, j: 0, tilt: 0 },   // 雪橇：挂在两头驯鹿后面，像拖车一样跟着走
     sleigh() { return this.opt().mount === 'sleigh'; },
     setMount(k) { this.opt().mount = k === 'deer' ? 'deer' : 'sleigh'; if (this.riding()) this.dismount(true); this.home(); this.apply(); },
@@ -33,7 +39,7 @@
       if (on && !ms) build();
       const C = G.MD.chars; if (!this.plain) this.plain = C[0];
       C[0] = on && o.suit ? ms.santa : this.plain;
-      if (!on && this.riding()) this.dismount(true);
+      if (!on) this.drops.length = 0; if (!on && this.riding()) this.dismount(true);
       G.UI.dirty = true;
     },
     // 天色：白天冷一点、雪雾重一点；夜里雪地反光，亮一点
@@ -68,6 +74,7 @@
       if (d < RIDE.near) cand.push([d - 0.9, { k: 'E', t: sl ? tt('坐上驯鹿雪橇', 'Get in the reindeer sleigh') : tt('骑上驯鹿「铃铛」', 'Ride Jingle the reindeer'), s: sl ? tt('坐雪橇', 'Sleigh') : tt('骑驯鹿', 'Ride'), fn: () => this.mount() }]);
     },
     ridePrompts(list) {
+      if (this.deer.fly) { const e = this.target(), it = ITEMS[this.next]; list.unshift({ k: 'E', t: e ? tt('丢' + it[1] + '给「' + e.g.name + '」', 'Drop ' + it[2] + ' to ' + e.g.name) : tt('往下丢' + it[1], 'Drop ' + it[2]), s: tt('丢礼物', 'Drop'), fn: () => this.drop() }); return; }
       list.unshift({ k: 'E', t: this.sleigh() ? tt('从雪橇上下来', 'Get out of the sleigh') : tt('从驯鹿上下来', 'Get off the reindeer'), s: tt('下来', 'Off'), fn: () => this.dismount() });
       if (G.touchUI()) list.push({ k: '↑', t: tt('跳', 'Jump'), s: tt('跳', 'Jump'), fn: () => this.jump() });
     },
@@ -75,12 +82,14 @@
       const Me = G.Me, D = this.deer; if (!this.on || Me.mode !== 'walk' || Me.tr) return false;
       D.from = [Me.x, Me.y, Me.z]; D.mt = 0; D.v = 0; D.j = D.vj = 0; Me.mode = 'deer'; Me.sitAt = null; Me.emo = null; Me.vel = Me.sp = 0; Me.yaw = D.yaw; wasRide = true;
       const cam = G.Cam; cam.off = 0; cam.look = cam.lookP = 0; this.bells(); G.A.play('pop'); const o = this.opt();
-      G.UI.toast(o.rode ? tt('铃铛抖了抖耳朵，准备好了。', 'Jingle flicks an ear, ready to go.') : kb(tt('W / S 快慢，A / D 转向，按住 Shift 奔驰，空格跳。经过停好的露营者会送出一份礼物。', 'W / S for pace, A / D to turn, hold Shift to gallop, Space to jump. Pass a parked camper to drop off a gift.'), tt('推摇杆快慢和转向，按住「奔驰」快跑，点「跳」起跳。经过停好的露营者会送出一份礼物。', 'Push the stick to move and turn, hold “Gallop” to run, tap “Jump” to leap. Pass a parked camper to drop off a gift.')), 'story');
+      G.UI.toast(o.rode ? tt('铃铛抖了抖耳朵，准备好了。', 'Jingle flicks an ear, ready to go.') : kb(tt('W / S 快慢，A / D 转向，按住 Shift 奔驰，空格跳；跑起来后按住空格就能飞。H 是 HO HO HO。经过停好的露营者会送出一份礼物。', 'W / S for pace, A / D to turn, hold Shift to gallop, Space to jump; at speed, keep Space held to fly. H for a HO HO HO. Pass a parked camper to drop off a gift.'), tt('推摇杆快慢和转向，按住「奔驰」快跑，点「跳」起跳；跑起来后按住「升空」就能飞。经过停好的露营者会送出一份礼物。', 'Push the stick to move and turn, hold “Gallop” to run, tap “Jump” to leap; at speed, hold “Fly” to take off. Pass a parked camper to drop off a gift.')), 'story');
       o.rode = 1; return true;
     },
     // 下来：先试左边，再试右边、后面；水里和贴着东西的地方不下。force：收起地图包时用
     dismount(force) {
       const Me = G.Me, W = G.W, D = this.deer, B = this.sleigh() ? this.sl : D; if (!this.riding()) return false;
+      if (D.fly && !force) { G.UI.toast(kb(tt('还在天上呢。按住 S 降下去再下来。', 'Still up in the air. Hold S to come down first.'), tt('还在天上呢。摇杆往下拉，降下去再下来。', 'Still up in the air. Pull the stick down to land first.'))); return false; }
+      this.land0();
       let at = null;
       for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI, 0]) {
         const x = B.x + Math.sin(B.yaw + a) * 1.3, z = B.z + Math.cos(B.yaw + a) * 1.3, p = W.push(x, z, 0.4), C = G.Car;
@@ -91,21 +100,101 @@
       if (!at) at = [B.x, B.z];
       Me.mode = 'walk'; Me.x = at[0]; Me.z = at[1]; Me.y = Me.groundY(Me.x, Me.z); Me.vel = Me.sp = Me.acc = Me.running = 0; D.v = 0; D.j = D.vj = 0; wasRide = false; if (G.Cam.mode !== 1) G.Cam.yaw = Me.yaw; G.A.play('pop'); return true;
     },
+    /* ---------- 飞 ---------- */
+    land0() { const D = this.deer; D.fly = 0; D.vy = 0; D.auto = 0; D.hold = 0; D.j = D.vj = 0; this.sl.j = 0; },
+    takeoff() {
+      const D = this.deer, S = this.sl, o = this.opt(); if (!this.riding() || D.fly || D.v < FLY.minV) return false;
+      D.fly = 1; D.fy = D.y + D.j; D.vy = Math.max(2, D.vj); D.vj = 0; D.auto = 1; D.rein = 1; S.fy = S.y + S.j; this.bells(); G.A.noise(0.9, 700, 0.07); this.kick(16, 2.4);
+      if (!o.flew) { o.flew = 1; G.UI.toast(kb(tt('飞起来了！按住空格升高，按住 S 降落，Shift 飞快些。看到房车就按 E 往下丢礼物。', 'Airborne! Hold Space to climb, S to come down, Shift to go faster. Spot a camper van and press E to drop a present.'), tt('飞起来了！按住「升空」升高，摇杆往下拉降落。看到房车就点「丢礼物」。', 'Airborne! Hold “Fly” to climb, pull the stick down to land. Spot a camper van and tap “Drop”.')), 'story'); }
+      return true;
+    },
+    // 这个点能不能落地：没有树和房子、没有车、水不深、不在山体里
+    landable(x, z) {
+      const W = G.W, p = W.push(x, z, 1.1), C = G.Car; if (Math.abs(p[0]) + Math.abs(p[1]) > 0.01 || W.WATER - G.Me.groundY(x, z) > 0.3 || W.inMtn(x, z)) return false;
+      for (const q of G.dynCircles) if (Math.hypot(q.x - x, q.z - z) < q.r + 1) return false;
+      return Math.hypot(TREE.x - x, TREE.z - z) > TREE.r + 1.2 && Math.hypot(C.x - x, C.z - z) > 4;
+    },
+    // 高度：按住空格升，按住 S 降，都不按就保持；前面有树、房子、山就提前抬高，水面和山上不落地
+    air(dt, th, up) {
+      const D = this.deer, S = this.sl, W = G.W, slg = this.sleigh(), g = G.Me.groundY(D.x, D.z), s = Math.sin(D.yaw), c = Math.cos(D.yaw), look = Math.max(6, D.v * 1.3); let floor = -99;
+      const low = (x, z) => { const y = Math.max(G.Me.groundY(x, z), W.WATER), q = W.push(x, z, 1.6); return y + (Math.abs(q[0]) + Math.abs(q[1]) > 0.01 || Math.hypot(TREE.x - x, TREE.z - z) < 4 ? FLY.clear : this.landable(x, z) ? 0 : 2.6); };
+      for (let i = 0; i <= 6; i++) floor = Math.max(floor, low(D.x + s * look * i / 6, D.z + c * look * i / 6)); if (slg) floor = Math.max(floor, low(S.x, S.z));
+      if (th < 0 || up || D.fy > g + FLY.first) D.auto = 0;
+      let want = up || D.auto ? FLY.up : th < 0 ? -FLY.down * clamp((D.fy - floor) / 3, 0.25, 1) : 0;
+      if (D.fy < floor + (floor > g + 0.5 ? 0 : -0.05)) want = Math.max(want, clamp((floor - D.fy) * 4, 1, 12)); if (D.fy > g + FLY.ceil) want = Math.min(want, -1);
+      D.vy = damp(D.vy, want, want > D.vy ? 5 : 3.5, dt); D.fy = Math.max(D.fy + D.vy * dt, Math.max(g, W.WATER) + 0.02); D.j = Math.max(0.01, D.fy - D.y);
+      if (th < 0 && D.vy <= 0.1 && D.fy - g < 0.35 && this.landable(D.x, D.z) && (!slg || this.landable(S.x, S.z))) { D.fly = 0; D.vy = 0; D.j = 0; D.y = g; D.hold = 0; this.kick(22, 2.6); G.A.play('step'); this.bells(); }
+    },
+    // 星光拖尾：奔驰时蹄边和雪橇后面，飞的时候更密
+    stars(dt, sp) {
+      const D = this.deer, k = D.fly ? 1 : D.run > 0.45 && D.was ? 0.6 : 0; if (!k || rnd() > dt * 46 * k) return;
+      const B = this.sleigh() ? this.sl : D, s = Math.sin(B.yaw), c = Math.cos(B.yaw), o = (rnd() - 0.5) * 1.3, y = B.y + B.j; G.P.spawn({ x: B.x - s * 1.2 + c * o, y: y + 0.15 + rnd() * 0.5, z: B.z - c * 1.2 - s * o, vx: (rnd() - 0.5) * 0.8, vy: -0.2 - rnd() * 0.5, vz: (rnd() - 0.5) * 0.8, life: 0.9 + rnd() * 0.8, s0: 0.16, s1: 0.02, col: rnd() < 0.7 ? [1, 0.84, 0.42] : [0.75, 0.92, 1], a: 1, add: true });
+    },
+
+    /* ---------- 往下丢袜子和礼物 ---------- */
+    // 离正下方最近的房车：路上开着的优先，其次是停好的
+    target() {
+      const D = this.deer; let best = null, bd = 1e9; const ax = D.x + Math.sin(D.yaw) * D.v * 0.5, az = D.z + Math.cos(D.yaw) * D.v * 0.5;
+      for (const e of G.Guests.list) { if (e.st === 'empty' || e.friend || !e.g) continue; const d = Math.hypot(e.x - ax, e.z - az); if (d > FLY.drop) continue; const q = d - (e.st !== 'parked' ? 8 : 0) + (e.xg === e.g ? 6 : 0); if (q < bd) { bd = q; best = e; } }
+      return best;
+    },
+    drop() {
+      if (!this.flying() || this.coolT > 0) return false; this.coolT = FLY.cool;
+      const D = this.deer, B = this.sleigh() ? this.sl : D, e = this.target(), y = B.y + B.j + 0.5, k = ITEMS[this.next][0], T = clamp(Math.sqrt(2 * Math.max(1, D.j) / 9), 0.5, 2.2);
+      this.next = (this.next + 1) % ITEMS.length; G.Me.wave = 0.35; G.A.tone(880, 0.35, 'sine', 0.04, 0, 330);
+      this.drops.push({ k, e, g: e && e.g, x0: B.x, y0: y, z0: B.z, x: B.x, y, z: B.z, gx: B.x + Math.sin(D.yaw) * D.v * T * 0.45, gz: B.z + Math.cos(D.yaw) * D.v * T * 0.45, t: 0, T, done: 0, r: rnd() * 6 }); if (this.drops.length > 14) this.drops.shift();
+      return true;
+    },
+    // 掉下来的东西：有目标的一直朝那辆车落（车开着也接得到），没有目标的落在雪地上，过一会儿化掉
+    falling(dt) {
+      for (const q of this.drops.slice()) {
+        if (q.done) { q.done += dt; if (q.done > 22) this.drops.splice(this.drops.indexOf(q), 1); continue; }
+        q.t += dt; const u = Math.min(1, q.t / q.T), e = q.e && q.e.g === q.g && q.e.st !== 'empty' ? q.e : null; if (e) { q.gx = e.x; q.gz = e.z; }
+        const gy = Math.max(G.Me.groundY(q.gx, q.gz), G.W.WATER) + (e ? 2.7 : 0.16); q.x = lerp(q.x0, q.gx, u); q.z = lerp(q.z0, q.gz, u); q.y = q.y0 + (gy - q.y0) * u * u; q.r += dt * 7;
+        if (u < 1) continue; if (!e) { q.done = 0.01; G.A.play('step'); continue; }
+        this.drops.splice(this.drops.indexOf(q), 1); this.caught(e, q.k);
+      }
+    },
+    caught(e, k) {
+      const o = this.opt(), it = ITEMS.find(i => i[0] === k), first = e.xg !== e.g, y = G.W.h(e.x, e.z) + 2.8; if (e.wave != null || e.st === 'parked') e.wave = 2.4;
+      for (let i = 0; i < 16; i++) G.P.spawn({ x: e.x + (rnd() - 0.5) * 1.4, y, z: e.z + (rnd() - 0.5) * 1.4, vy: 1 + rnd() * 1.6, vx: (rnd() - 0.5) * 2, vz: (rnd() - 0.5) * 2, grav: 2, life: 1.3, s0: 0.13, s1: 0.03, col: [[1, 0.82, 0.3], [0.5, 0.95, 0.6], [1, 0.45, 0.4]][i % 3], a: 1, add: true });
+      const L = k === 'sock' ? [['袜子！天上掉袜子了！', 'A stocking! From the sky!'], ['刚好缺一只袜子', 'Just the sock I was missing']] : [['圣诞快乐！', 'Merry Christmas!'], ['快看，圣诞老人！', 'Look, it’s Santa!'], ['谢谢圣诞老人！', 'Thank you, Santa!']], s = L[rnd() * L.length | 0]; G.Ride.sayVan(e, tt(s[0], s[1]), 2.4);
+      if (e.st !== 'parked') { G.A.tone(466, 0.12, 'square', 0.03, 0.15); G.A.tone(466, 0.16, 'square', 0.03, 0.34); } G.A.play('pop'); this.bells(1);
+      if (!first) return; e.xg = e.g; o.gifts++; G.UI.toast(tt('「' + e.g.name + '」接到了' + it[1] + '（第 ' + o.gifts + ' 份）', e.g.name + ' caught ' + it[2] + ' (gift no. ' + o.gifts + ')'), 'good');
+    },
+    // 圣诞老人的喇叭：HO HO HO（现场合成的嗓音，不是录音）
+    hoho() {
+      if (!this.riding() || this.hoT > time) return false; this.hoT = time + 1.7; const A = G.A; G.Me.wave = 1.3; G.UI.say('me', 'HO HO HO！', 1.7);
+      if (A.ctx && A.master && !G.S.mute) try {
+        [[0, 0.3, 138, 112], [0.4, 0.32, 128, 104], [0.82, 0.55, 122, 84]].forEach(([w, d, p0, p1], i) => {
+          A.hush({ out: A.master, when: w, dur: 0.11, f: 900, f1: 520, q: 0.8, vol: 0.07, att: 0.02 });
+          A.voice({ out: A.master, when: w + 0.05, dur: d, vol: 0.34 - i * 0.02, att: 0.035, hold: 0.4, cents: 14, sub: 0.16, p: [[0, p0], [0.25, p0 * 1.06], [1, p1]], F: [[[520, 480, 400], 4, 1], [[960, 860, 760], 6, 0.6], [2450, 8, 0.1]], vib: [5.5, 3] });
+        });
+      } catch (e) { /* 声音出不来不影响玩 */ }
+      let n = 0; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && !e.friend && n < 2 && Math.hypot(e.cx - G.Me.x, e.cz - G.Me.z) < 24) { n++; e.wave = 2.2; setTimeout(() => { if (e.cx != null) G.UI.sayAt(() => e.cx == null ? null : [e.cx, (e.cyy || 0) + 1.75, e.cz], n % 2 ? tt('是圣诞老人！', 'It’s Santa!') : 'Ho ho ho！', 2); }, 900 + n * 350); }
+      return true;
+    },
     jump() { const D = this.deer; if (!this.riding() || D.j > 0 || D.vj > 0) return false; D.vj = RIDE.jump; this.bells(); return true; },
     bells(soft) { const A = G.A, v = soft ? 0.012 : 0.03; if (!A.ctx) return; [2093, 2637, 3136].forEach((f, i) => A.tone(f * (0.98 + rnd() * 0.04), 0.16, 'sine', v, i * 0.055)); },
     // Me.update 在 deer 模式下交给这里：位置、朝向、速度都由驯鹿算，再同步给人
     ride(dt, inp) {
       const Me = G.Me, W = G.W, D = this.deer, C = G.Car; D.mt = Math.min(1, D.mt + dt / 0.35);
       const circ0 = () => G.dynCircles.concat([-1.75, 0, 1.75].map(o => ({ x: C.x + Math.sin(C.yaw) * o, z: C.z + Math.cos(C.yaw) * o, r: 1.05 })), [TREE]);
-      const th = Math.abs(inp.th) > 0.1 ? inp.th : 0, want = th > 0 ? (inp.run ? RIDE.run : RIDE.trot) * th : th < 0 ? (D.v > 0.6 ? 0 : RIDE.back * th) : 0;
-      const a = want > D.v ? (inp.run ? 7.5 : 5.5) : th < 0 ? 13 : 5; D.v += clamp(want - D.v, -a * dt, a * dt);
-      const slg = this.sleigh(), PR = slg ? 0.75 : 0.55, sp = Math.abs(D.v), turn = (slg ? 0.82 : 1) * inp.st * lerp(2.5, 1.45, clamp(sp / RIDE.run, 0, 1)) * (D.j > 0 ? 0.45 : 1); D.yaw += turn * dt; D.lean = damp(D.lean, clamp(-turn * sp * 0.012, -0.2, 0.2), 6, dt);
+      const th = Math.abs(inp.th) > 0.1 ? inp.th : 0, want = D.fly ? (th > 0 ? lerp(FLY.glide, inp.run ? FLY.fast : FLY.cruise, th) : th < 0 ? FLY.slow : FLY.glide) : th > 0 ? (inp.run ? RIDE.run : RIDE.trot) * th : th < 0 ? (D.v > 0.6 ? 0 : RIDE.back * th) : 0;
+      const a = want > D.v ? (inp.run ? 11 : 5.5) : th < 0 ? (D.v > 0.05 ? 13 : TURN.backAcc) : 5; D.v += clamp(want - D.v, -a * dt, a * dt);
+      const slg = this.sleigh(), PR = slg ? 0.75 : 0.55, sp = Math.abs(D.v), back = !D.fly && (D.v < -0.02 || (th < 0 && D.v <= 0.02)), D0 = [D.x, D.z, D.yaw], S0 = [this.sl.x, this.sl.z, this.sl.yaw];
+      this.steer(dt, inp.st, sp, back, slg); D.lean = damp(D.lean, clamp(-D.w * sp * (D.fly ? 0.02 : 0.012), D.fly ? -0.42 : -0.2, D.fly ? 0.42 : 0.2), D.fly ? 3.5 : 6, dt);
+      this.coolT -= dt; D.rein = Math.max(0, D.rein - dt * 1.6);
+      if (inp.run && th > 0 && !D.was) { D.rein = 1; this.bells(); G.A.noise(0.4, 900, 0.05); } D.was = inp.run && th > 0;   // 加速靠抖缰绳、铃铛和星光，不抽鞭子
+      this.stars(dt, sp);
       D.run = damp(D.run, clamp((sp - 6.5) / 4.5, 0, 1), 5, dt);
       // 跳
-      if (inp.brake && !jumpHeld) this.jump(); jumpHeld = !!inp.brake;
-      if (D.vj !== 0 || D.j > 0) { D.j += D.vj * dt; D.vj -= RIDE.g * dt; if (D.j <= 0) { D.j = 0; D.vj = 0; this.kick(14, 2.2); G.A.play('step'); } }
+      if (inp.brake && !jumpHeld && !D.fly) this.jump(); jumpHeld = !!inp.brake;
+      D.hold = inp.brake ? D.hold + dt : 0; if (!D.fly && D.hold > FLY.hold && D.j > 0) this.takeoff();
+      if (!D.fly && (D.vj !== 0 || D.j > 0)) { D.j += D.vj * dt; D.vj -= RIDE.g * dt; if (D.j <= 0) { D.j = 0; D.vj = 0; this.kick(14, 2.2); G.A.play('step'); } }
       // 走一步：挡路的规则和步行一样，只是身子宽一点、能涉浅水
-      if (sp > 0.01) {
+      if (D.fly) { const L = W.LIMIT - 1; D.x = clamp(D.x + Math.sin(D.yaw) * D.v * dt, -L, L); D.z = clamp(D.z + Math.cos(D.yaw) * D.v * dt, -L, L); }
+      else if (sp > 0.01) {
         const n = Math.max(1, Math.ceil(sp * dt / 0.3)), st = dt / n, ox = D.x, oz = D.z; let hit = false;
         const circ = circ0();
         for (let i = 0; i < n && !hit; i++) {
@@ -117,23 +206,47 @@
         }
         const moved = Math.hypot(D.x - ox, D.z - oz); if (moved < sp * dt * 0.6) D.v = Math.sign(D.v) * moved / dt;
       }
-      const f0 = D.ph; D.ph += dt * (sp < 0.05 ? 0 : 4.6 + sp * 0.82) * Math.sign(D.v || 1);
+      D.gs = damp(D.gs, Math.max(Math.abs(D.v), Math.abs(D.w) * 0.85), 12, dt);
+      const f0 = D.ph; D.ph += dt * (D.gs < 0.05 ? 0 : 4.6 + D.gs * 0.82 - 0.8 * Math.max(0, 1 - D.gs / 3)) * (D.v < -0.02 ? -1 : 1) * (D.fly ? 0.7 : 1);
       if (sp > 1 && D.j <= 0 && Math.floor(D.ph / Math.PI) !== Math.floor(f0 / Math.PI)) { this.kick(D.run > 0.4 ? 7 : 2, D.run > 0.4 ? 1.7 : 0.7); G.A.play('step'); D.bell = (D.bell || 0) + 1; if (D.bell % 2) this.bells(1); }
       const g = Me.groundY(D.x, D.z); D.y = g < D.y ? damp(D.y, g, 18, dt) : damp(D.y, g, 26, dt); if (Math.abs(D.y - g) > 1.2) D.y = g;
-      if (slg) this.trail(dt, circ0());
+      if (D.fly) { this.air(dt, th, inp.brake); if (Math.floor(D.ph / 9) !== Math.floor(f0 / 9)) this.bells(1); }
+      if (slg) {
+        this.trail(dt, circ0());
+        // 倒车时雪橇走在前头：它顶住东西、要进深水或出界，整队就停下，不往驯鹿身上挤
+        if (D.v < 0) { const S = this.sl, S1 = Math.hypot(D.x - S.x, D.z - S.z), was = Math.hypot(D0[0] - S0[0], D0[1] - S0[1]); if ((S1 < HITCH - 0.06 && S1 < was) || W.WATER - Me.groundY(S.x, S.z) > RIDE.wade || Math.abs(S.x) > W.LIMIT || Math.abs(S.z) > W.LIMIT) { [D.x, D.z, D.yaw] = D0; [S.x, S.z, S.yaw] = S0; D.v = 0; D.w = 0; } }
+      }
       const at = slg ? M.tp(this.sleighM(), 0, 0.44, -0.4) : null; if (at) { Me.x = at[0]; Me.y = at[1]; Me.z = at[2]; } else { Me.x = D.x; Me.z = D.z; Me.y = D.y + D.j + RIDE.top - 0.34; }
-      Me.yaw = D.yaw; Me.sp = Math.abs(D.v); Me.vel = Me.sp; Me.running = D.run; Me.t += dt; Me.wave = Math.max(0, Me.wave - dt); if (Me.emo && (Me.emo.t -= dt) <= 0) Me.emo = null;
+      D.cam = damp(D.cam, slg && back ? 0.1 : 1, 3, dt);   // 倒车时镜头跟着雪橇，不跟着驯鹿左右摆
+      Me.yaw = slg ? this.sl.yaw + G.angDiff(this.sl.yaw, D.yaw) * D.cam : D.yaw; Me.sp = Math.abs(D.v); Me.vel = Me.sp; Me.running = D.run; Me.t += dt; Me.wave = Math.max(0, Me.wave - dt); if (Me.emo && (Me.emo.t -= dt) <= 0) Me.emo = null;
       Me.eyeT -= dt; if (Me.eyeT < 0) { Me.blink = 0.13; Me.eyeT = 2 + rnd() * 3; } Me.blink -= dt;
+    },
+    /* 转向：角速度慢慢加上去；跑起来按最小转弯半径走弧线，停着只能小步踏着转身。
+       倒车和开车一样：A 让车尾往左。雪橇倒车时由驯鹿摆出折角来推着它转，松开方向就自己摆正，所以不会越折越歪 */
+    steer(dt, st, sp, back, slg) {
+      const D = this.deer, T = TURN, L = G.W.LIMIT - 26;
+      // 飞到山谷边上：自己慢慢掉头回来
+      if (D.fly && ((Math.abs(D.x) > L && D.x * Math.sin(D.yaw) > 0) || (Math.abs(D.z) > L && D.z * Math.cos(D.yaw) > 0))) st = clamp(G.angDiff(D.yaw, Math.atan2(-D.x, -D.z)) * 2, -1, 1);
+      const full = lerp(2.5, 1.45, clamp(sp / RIDE.run, 0, 1)) * (D.j > 0 && !D.fly ? 0.45 : 1);
+      if (slg && back) {
+        const f = G.angDiff(this.sl.yaw, D.yaw), w = clamp((st * T.backFold - f) * 3.2, -1.1, 1.1); D.w = damp(D.w, w, T.ease, dt);
+      } else if (slg) {
+        const f = G.angDiff(this.sl.yaw, D.yaw), lim = lerp(T.fold0, T.fold, clamp(sp / 3, 0, 1)); let w = st * Math.max(Math.min(full * 0.82, sp / T.turnR), T.stepS * (1 - clamp(sp / 2, 0, 1)));
+        if (f * w > 0) w *= clamp((lim - Math.abs(f)) / 0.15, 0, 1);   // 快折到头了就转不动，等雪橇跟上来
+        D.w = damp(D.w, w, T.ease, dt);
+      } else D.w = damp(D.w, (back && sp > 0.3 ? -0.55 : 1) * st * Math.max(full * clamp(sp / 3, 0, 1), T.stepD), T.ease, dt);
+      D.yaw += D.w * dt;
     },
     // 雪橇跟在后面：挂点到雪橇中心的距离不变，折角最多约 60°；自己也会被树、车推开，推不开就拖慢驯鹿
     trail(dt, circ) {
       const D = this.deer, S = this.sl, W = G.W; let a = Math.atan2(D.x - S.x, D.z - S.z); const d0 = clamp(G.angDiff(D.yaw, a), -1.05, 1.05); a = D.yaw + d0;
-      let x = D.x - Math.sin(a) * HITCH, z = D.z - Math.cos(a) * HITCH; const p = W.push(x, z, 0.7); let ox = p[0], oz = p[1];
-      for (const q of circ) { const dx = x + ox - q.x, dz = z + oz - q.z, dd = Math.hypot(dx, dz), m = 0.7 + q.r; if (dd < m && dd > 1e-4) { ox += dx / dd * (m - dd); oz += dz / dd * (m - dd); } }
+      let x = D.x - Math.sin(a) * HITCH, z = D.z - Math.cos(a) * HITCH; const p = D.fly ? [0, 0] : W.push(x, z, 0.7); let ox = p[0], oz = p[1];
+      if (!D.fly) for (const q of circ) { const dx = x + ox - q.x, dz = z + oz - q.z, dd = Math.hypot(dx, dz), m = 0.7 + q.r; if (dd < m && dd > 1e-4) { ox += dx / dd * (m - dd); oz += dz / dd * (m - dd); } }
       if (Math.hypot(ox, oz) > 0.5) { D.v *= Math.exp(-6 * dt); }
-      S.x = x + ox; S.z = z + oz; S.yaw += G.angDiff(S.yaw, Math.atan2(D.x - S.x, D.z - S.z)) * (1 - Math.exp(-14 * dt));
+      S.x = x + ox; S.z = z + oz; S.yaw += G.angDiff(S.yaw, Math.atan2(D.x - S.x, D.z - S.z)) * (1 - Math.exp(-30 * dt));
       const g = G.Me.groundY(S.x, S.z), f = W.h(S.x + Math.sin(S.yaw) * 0.9, S.z + Math.cos(S.yaw) * 0.9), b = W.h(S.x - Math.sin(S.yaw) * 0.9, S.z - Math.cos(S.yaw) * 0.9);
-      S.y = Math.abs(S.y - g) > 1.2 ? g : damp(S.y, Math.max(g, W.WATER - 0.12), 20, dt); const j0 = S.j; S.j = damp(S.j, D.j, 11, dt); S.tilt = damp(S.tilt, clamp(Math.atan2(b - f, 1.8), -0.5, 0.5) - clamp((S.j - j0) / Math.max(dt, 1e-3) * 0.05, -0.25, 0.25), 9, dt);
+      S.y = Math.abs(S.y - g) > 1.2 ? g : damp(S.y, Math.max(g, W.WATER - 0.12), 20, dt); if (D.fly) { S.fy = damp(S.fy, D.fy, 5, dt); S.j = Math.max(0, S.fy - S.y); S.tilt = damp(S.tilt, -clamp(D.vy * 0.045, -0.28, 0.32), 5, dt); return; }
+      const j0 = S.j; S.j = damp(S.j, D.j, 11, dt); S.tilt = damp(S.tilt, clamp(Math.atan2(b - f, 1.8), -0.5, 0.5) - clamp((S.j - j0) / Math.max(dt, 1e-3) * 0.05, -0.25, 0.25), 9, dt);
       const sp = Math.abs(D.v); if (sp > 3 && S.j < 0.05 && rnd() < dt * sp * 4) { const s = rnd() < 0.5 ? -1 : 1, c = Math.cos(S.yaw), n = Math.sin(S.yaw); G.P.spawn({ x: S.x + c * s * 0.45 - n * 1.1, y: S.y + 0.08, z: S.z - n * s * 0.45 - c * 1.1, vx: (rnd() - 0.5) + c * s * 0.8, vy: 0.5 + rnd() * sp * 0.1, vz: (rnd() - 0.5) - n * s * 0.8, grav: 3, life: 0.7, s0: 0.1, s1: 0.34, col: SNOWDUST, a: 0.8, drag: 0.8 }); }
     },
     sleighM() { const S = this.sl; return M.chain(M.trans(S.x, S.y + S.j, S.z), M.rotY(S.yaw), M.rotX(S.tilt), M.rotZ(this.deer.lean * 0.6)); },
@@ -156,14 +269,15 @@
     },
     tick(dt, live) {
       time += dt; if (!this.on) return; const D = this.deer, Me = G.Me;
-      if (wasRide && !this.riding()) { wasRide = false; D.v = 0; D.j = D.vj = 0; }   // 从别处被带走（回家位等）：驯鹿留在原地
-      if (this.riding()) { D.away = 0; if (live) this.gifts(); return; }
-      const g = G.W.h(D.x, D.z); D.y = Math.abs(D.y - g) > 0.6 ? Me.groundY(D.x, D.z) : damp(D.y, Me.groundY(D.x, D.z), 10, dt); D.run = damp(D.run, 0, 5, dt); D.lean = damp(D.lean, 0, 5, dt); if (this.sleigh()) { const S = this.sl; S.y = Me.groundY(S.x, S.z); S.j = damp(S.j, 0, 10, dt); S.tilt = damp(S.tilt, 0, 5, dt); }
+      if (wasRide && !this.riding()) { wasRide = false; D.v = 0; this.land0(); }   // 从别处被带走（回家位等）：驯鹿留在原地
+      if (this.riding()) { D.away = 0; if (live && !D.fly) this.gifts(); if (live) this.falling(dt); return; }
+      if (live) this.falling(dt);
+      const g = G.W.h(D.x, D.z); D.y = Math.abs(D.y - g) > 0.6 ? Me.groundY(D.x, D.z) : damp(D.y, Me.groundY(D.x, D.z), 10, dt); D.run = damp(D.run, 0, 5, dt); D.gs = damp(D.gs, 0, 8, dt); D.w = 0; D.cam = 1; D.lean = damp(D.lean, 0, 5, dt); if (this.sleigh()) { const S = this.sl; S.y = Me.groundY(S.x, S.z); S.j = damp(S.j, 0, 10, dt); S.tilt = damp(S.tilt, 0, 5, dt); }
       // 自己走回家：离开驯鹿很远，过一会儿它就回到营地等你
       const P = Me.mode === 'drive' ? G.Car : Me; D.away = Math.hypot(P.x - D.x, P.z - D.z) > 55 && Math.hypot(HOME.x - D.x, HOME.z - D.z) > 3 ? D.away + dt : 0;
       if (D.away > 6) this.home();
     },
-    home() { Object.assign(this.deer, { x: HOME.x, z: HOME.z, yaw: HOME.yaw, y: G.W.h(HOME.x, HOME.z), v: 0, j: 0, vj: 0, away: 0 }); Object.assign(this.sl, { x: HOME.x - Math.sin(HOME.yaw) * HITCH, z: HOME.z - Math.cos(HOME.yaw) * HITCH, yaw: HOME.yaw, j: 0, tilt: 0 }); this.sl.y = G.W.h(this.sl.x, this.sl.z); },
+    home() { this.land0(); Object.assign(this.deer, { x: HOME.x, z: HOME.z, yaw: HOME.yaw, y: G.W.h(HOME.x, HOME.z), v: 0, j: 0, vj: 0, away: 0 }); Object.assign(this.sl, { x: HOME.x - Math.sin(HOME.yaw) * HITCH, z: HOME.z - Math.cos(HOME.yaw) * HITCH, yaw: HOME.yaw, j: 0, tilt: 0 }); this.sl.y = G.W.h(this.sl.x, this.sl.z); },
     // 车和行人绕开树、站着的驯鹿。每帧 Guests.update 会清空 dynCircles，之后再放进去
     collide() { if (!this.on) return; G.dynCircles.push({ x: TREE.x, z: TREE.z, r: TREE.r }); if (!this.riding()) G.dynCircles.push({ x: this.deer.x, z: this.deer.z, r: 0.5 }); for (const h of HERD) G.dynCircles.push({ x: h.x, z: h.z, r: 0.5 }); { const S = this.sleigh() ? this.sl : SLEIGH; if (S === SLEIGH || !this.riding()) G.dynCircles.push({ x: S.x, z: S.z, r: 0.95 }); } for (const m of MEN) G.dynCircles.push({ x: m.x, z: m.z, r: 0.5 }); },
 
@@ -173,6 +287,7 @@
       R.draw(ms.camp, null, { emitMul: glow, snow: 0.9 });
       R.draw(ms.bulbA, null, { emitAdd: tw ? 1 : 0.25, shadow: false }); R.draw(ms.bulbB, null, { emitAdd: tw ? 0.25 : 1, shadow: false });
       if (night > 0.2 && rnd() < 0.12) { const a = rnd() * 6.28, h = rnd() * 5, r = 2 - h * 0.3; G.P.spawn({ x: TREE.x + Math.cos(a) * r, y: G.W.h(TREE.x, TREE.z) + 1 + h, z: TREE.z + Math.sin(a) * r, life: 1.1, s0: 0.2, s1: 0.4, col: [1, 0.8, 0.45], a: 0.3, add: true }); }
+      for (const q of this.drops) R.draw(ms[q.k], M.chain(M.trans(q.x, q.y, q.z), M.rotY(q.r * 0.6), M.rotX(q.done ? 0 : q.r)), q.done > 20 ? { emitMul: 1, tint: [1, 1, 1] } : { emitMul: 1 });
       const P = G.Me.mode === 'drive' ? G.Car : G.Me;
       HERD.forEach((h, i) => { if (Math.hypot(h.x - P.x, h.z - P.z) < 90) this.drawDeer({ x: h.x, y: G.W.h(h.x, h.z), z: h.z, yaw: h.yaw, v: 0, ph: 0, j: 0, run: 0, lean: 0, eat: 0.5 + 0.5 * Math.sin(time * 0.35 + i * 2.6), i: i + 1 }, env); });
       const D = this.deer, c = Math.cos(D.yaw), s = Math.sin(D.yaw);
@@ -186,12 +301,12 @@
     },
     // 步态：慢跑时对角的两条腿一起，奔驰时前腿一对、后腿一对
     drawDeer(D, env) {
-      const R = G.R, sp = Math.abs(D.v), k = clamp(sp / 3, 0, 1), g = D.run, ph = D.ph, air = clamp(D.j * 3, 0, 1), o = { emitMul: 1, emitAdd: env.night * 0.05 };
-      const bob = (Math.abs(Math.sin(ph)) * 0.05 * (1 - g) + (0.5 + 0.5 * Math.sin(ph)) * 0.15 * g) * k + D.j, pit = (Math.sin(ph + 0.7) * 0.13 * g * k) * (1 - air) - clamp((D.vj || 0) * 0.055, -0.28, 0.28) * air;
+      const R = G.R, sp = Math.max(Math.abs(D.v), D.gs || 0), k = clamp(sp / 1.5, 0, 1), g = D.run, look = clamp((D.w || 0) * 0.32, -0.42, 0.42), ph = D.ph, air = D.fly ? 0 : clamp(D.j * 3, 0, 1), o = { emitMul: 1, emitAdd: env.night * 0.05 };
+      const bob = (Math.abs(Math.sin(ph)) * 0.05 * (1 - g) + (0.5 + 0.5 * Math.sin(ph)) * 0.15 * g) * k + D.j, pit = (Math.sin(ph + 0.7) * 0.13 * g * k) * (1 - air) - clamp((D.vj || 0) * 0.055, -0.28, 0.28) * air - (D.fly ? clamp(D.vy * 0.05, -0.3, 0.36) : 0);
       const base = M.chain(M.trans(D.x, D.y, D.z), M.rotY(D.yaw)), body = M.chain(base, M.trans(0, 0.98 + bob, 0), M.rotX(pit), M.rotZ(D.lean), M.trans(0, -0.98, 0));
       R.draw(D.i ? ms.body2 : ms.body, body, o);
       const nod = Math.sin(ph * (g > 0.5 ? 1 : 2) + 1) * 0.09 * k, idle = (1 - k) * Math.sin(time * 0.7 + (D.i || 0) * 2) * 0.22, eat = (D.eat || 0) * (1 - k);
-      R.draw(D.i ? ms.head2 : ms.head, M.chain(body, M.trans(0, 1.1, 0.5), M.rotY(idle), M.rotX(0.22 * g * k + nod + G.smooth(0.55, 0.95, eat) * 1.55)), o);
+      R.draw(D.i ? ms.head2 : ms.head, M.chain(body, M.trans(0, 1.1, 0.5), M.rotY(idle + look), M.rotX(0.22 * g * k + nod + G.smooth(0.55, 0.95, eat) * 1.55)), o);
       const PH = [[1, 1, 0, 0], [-1, 1, Math.PI, 0.55], [1, -1, Math.PI, Math.PI * 0.9], [-1, -1, 0, Math.PI * 0.9 + 0.5]];
       for (const L of PH) {
         const p = ph + lerp(L[2], L[3], g), A = (0.34 + 0.2 * Math.min(1, sp / 6) + 0.24 * g) * k; let up = -Math.sin(p) * A, lo = Math.max(0, Math.cos(p)) * (0.5 + 0.75 * g) * k * L[1];
@@ -204,7 +319,7 @@
     drawDriver(S, deer, env, rein) {
       const Me = G.Me, D = this.deer, g = D.run, k = clamp(Math.abs(D.v) / 4, 0, 1), sh = Math.sin(D.ph * 2) * 0.025 * k; let base = M.chain(S, M.trans(0, 0.44 + Math.abs(sh), -0.4));
       if (D.mt < 1 && D.from) { const e = D.mt * D.mt * (3 - 2 * D.mt), q = M.tp(base, 0, 0, 0); base = M.chain(M.trans(lerp(D.from[0], q[0], e), lerp(D.from[1], q[1], e) + Math.sin(e * Math.PI) * 0.45, lerp(D.from[2], q[2], e)), M.rotY(this.sl.yaw)); }
-      const pitch = 0.05 + g * 0.24, hy = 0.66 + sh, hz = 0.42 + g * 0.08, pose = { legL: -1.35, legR: -1.35, pitch, headPitch: -pitch * 0.8, headYaw: clamp(G.angDiff(this.sl.yaw, D.yaw), -0.7, 0.7), blink: Me.blink > 0, handL: [0.17, hy, hz], handR: [-0.17, hy, hz] };
+      const pitch = 0.05 + g * 0.24, hy = 0.66 + sh + Math.sin((1 - D.rein) * Math.PI * 4) * 0.13 * D.rein, hz = 0.42 + g * 0.08, pose = { legL: -1.35, legR: -1.35, pitch, headPitch: -pitch * 0.8, headYaw: clamp(G.angDiff(this.sl.yaw, D.yaw), -0.7, 0.7), blink: Me.blink > 0, handL: [0.17, hy, hz], handR: [-0.17, hy, hz] };
       if (Me.wave > 0) pose.handR = [-0.46 + Math.sin(Me.t * 15) * 0.12, 1.22, 0.06];
       pose.noHead = G.Cam.mode === 1 && !G.snapReq && G.playing; Me.baseM = base; G.drawChar(G.MD.chars[0], base, pose, env.night * 0.22);
       for (const s of [1, -1]) if (s > 0 || Me.wave <= 0) G.R.draw(G.MD.unit, M.seg(M.tp(base, s * 0.17, hy, hz), M.tp(deer[s > 0 ? 0 : 1], 0, 1.3, 0.72), 0.022, 0.022), rein);
@@ -250,6 +365,11 @@
       return q.build();
     };
     ms.body = body(1); ms.body2 = body(0); ms.head = head(1); ms.head2 = head(0);
+    // 往下丢的四样东西：比真的大一圈，从天上才看得清
+    g = new G.Geo(); g.box(0, 0.1, 0, 0.26, 0.5, 0.26, RD); g.box(0, -0.2, 0.13, 0.26, 0.24, 0.5, RD); g.box(0, -0.2, 0.36, 0.27, 0.22, 0.12, WH); g.box(0, 0.38, 0, 0.34, 0.17, 0.34, WH); ms.sock = g.build();
+    g = new G.Geo(); g.box(0, 0, 0, 0.52, 0.46, 0.52, GR); g.box(0, 0, 0, 0.54, 0.47, 0.12, GO); g.box(0, 0, 0, 0.12, 0.47, 0.54, GO); g.box(0, 0.28, 0, 0.26, 0.12, 0.12, GO); ms.gift = g.build();
+    g = new G.Geo(); for (let i = 0; i < 5; i++) g.box(0, -0.32 + i * 0.15, 0, 0.13, 0.15, 0.13, i % 2 ? WH : RD); g.box(0.1, 0.4, 0, 0.3, 0.13, 0.13, RD); g.box(0.24, 0.29, 0, 0.13, 0.13, 0.13, WH); ms.cane = g.build();
+    { const C1 = hex('#a8683a'); g = new G.Geo(); g.box(0, 0.26, 0, 0.3, 0.3, 0.12, C1); g.box(0, -0.02, 0, 0.26, 0.32, 0.12, C1); g.box(0, 0.05, 0, 0.6, 0.13, 0.12, C1); for (const s of [-1, 1]) { g.box(s * 0.1, -0.28, 0, 0.13, 0.26, 0.12, C1); g.box(s * 0.07, 0.3, 0.065, 0.05, 0.05, 0.02, WH); } for (const y of [-0.08, 0.06]) g.box(0, y, 0.065, 0.06, 0.06, 0.02, WH); ms.ginger = g.build(); }
     g = new G.Geo(); g.box(0, -0.17, 0, 0.14, 0.44, 0.19, BR, { bx: 0.8, bz: 0.75 }); ms.legU = g.build();
     g = new G.Geo(); g.box(0, -0.18, 0, 0.095, 0.4, 0.11, BD); g.box(0, -0.385, 0.015, 0.125, 0.09, 0.15, DK, { tx: 0.85, tz: 0.85 }); ms.legL = g.build();
     /* 圣诞老人装扮：红帽、白胡子、红袄、黑腰带、黑靴 */
