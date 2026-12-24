@@ -597,40 +597,41 @@ html[lang=en] #tbtns button{font-size:12.5px}
 @media (pointer:coarse) and (max-height:520px) and (min-width:641px){   /* 横屏手机：摇杆和按键沉到两角，拇指够得着；小地图挪到摇杆右边 */
   #stick{left:22px;bottom:20px}#mini{left:164px}#way{left:164px}#tbtns{right:22px;bottom:18px}#dash{left:50%;transform:translateX(-50%)}
 }
+@media (max-width:640px){.shopx .bench .seg{display:flex}.shopx .bench .seg button{flex:auto;min-width:0;padding:0 3px}}
 @media (max-width:380px){.chip{padding:0 6px;gap:5px}.chip b{font-size:14.5px}}
 /* 首次加载：C 型房车往右开，压过一道坎，前轮先颠、后轮再颠。只动位移和旋转，页面忙着建营地时也不卡。
    路 400px 一段、1.6 秒走完（250px/s），坎在 375px：0.48 秒到前轮（x 255），再过 0.6 秒到后轮（x 105），下面的关键帧按这个对的。 */
 #boot{position:fixed;inset:0;z-index:60;overflow:hidden;background:linear-gradient(180deg,#3b3557 0,#8a5a72 26%,#e08a5c 47%,#f6c27a 61%,#5b6b46 61.2%,#33422f 100%);color:#f7ecd2;transition:opacity .4s}
 #boot.out{opacity:0;pointer-events:none}
 #boot div,#boot svg{position:absolute}#boot svg{display:block;overflow:visible}
-.bsun{left:62%;top:36%;width:92px;height:92px;border-radius:50%;background:radial-gradient(circle,#fff3cf 0 38%,rgba(255,226,160,.5) 42%,rgba(255,210,140,0) 70%)}
-.bhill,.btree,.broad{left:calc(50% - 1380px);width:3600px;background-repeat:repeat-x;will-change:transform}
-.bhill{bottom:38.6%;height:120px;background-size:800px 120px;animation:bgo8 26s linear infinite;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='120'%3E%3Cpath fill='%23855a72' d='M0 120V74L90 30 190 82 300 20 420 80 520 42 640 92 730 50 800 74V120z'/%3E%3Cpath fill='%23675069' d='M0 120V96L130 62 250 104 390 66 540 108 670 74 800 96V120z'/%3E%3C/svg%3E")}
-.btree{bottom:38.4%;height:90px;background-size:800px 90px;animation:bgo8 9s linear infinite;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='90'%3E%3Cg fill='%23405a45'%3E%3Cpath d='M60 90V78H44L64 50H52L70 18 88 50H76L96 78H80V90zM250 90V82H238L254 58H244L258 34 272 58H262L278 82H266V90zM520 90V78H502L524 46H510L530 10 550 46H536L558 78H540V90zM690 90V82H678L694 60H684L698 38 712 60H702L718 82H706V90z'/%3E%3C/g%3E%3Cg fill='%23b98556'%3E%3Cpath d='M380 90V60h4v30zM368 58h28v12h-28z'/%3E%3C/g%3E%3C/svg%3E")}
-.bstage{left:50%;top:61%;width:360px;height:0;margin-left:-180px}
-.broad{left:-1200px;top:-2px;height:40px;background-size:400px 40px;animation:bgo4 1.6s linear infinite;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='40'%3E%3Cpath fill='%23b98a5c' d='M0 4H356C364 4 367-1 375-1S386 4 394 4H400V30H0z'/%3E%3Cpath fill='%238a6240' d='M0 30H400V36H0zM40 14h34v3H40zM150 20h22v3H150zM230 12h40v3H230zM318 21h26v3H318z'/%3E%3C/svg%3E")}
+#boot .bsun{left:62%;top:36%;width:92px;height:92px;border-radius:50%;background:radial-gradient(circle,#fff3cf 0 38%,rgba(255,226,160,.5) 42%,rgba(255,210,140,0) 70%)}
+#boot .bhill,#boot .btree,#boot .broad{left:calc(50% - 1380px);width:3600px;background-repeat:repeat-x;will-change:transform}
+#boot .bhill{bottom:38.6%;height:120px;background-size:800px 120px;animation:bgo8 26s linear infinite;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='120'%3E%3Cpath fill='%23855a72' d='M0 120V74L90 30 190 82 300 20 420 80 520 42 640 92 730 50 800 74V120z'/%3E%3Cpath fill='%23675069' d='M0 120V96L130 62 250 104 390 66 540 108 670 74 800 96V120z'/%3E%3C/svg%3E")}
+#boot .btree{bottom:38.4%;height:90px;background-size:800px 90px;animation:bgo8 9s linear infinite;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='90'%3E%3Cg fill='%23405a45'%3E%3Cpath d='M60 90V78H44L64 50H52L70 18 88 50H76L96 78H80V90zM250 90V82H238L254 58H244L258 34 272 58H262L278 82H266V90zM520 90V78H502L524 46H510L530 10 550 46H536L558 78H540V90zM690 90V82H678L694 60H684L698 38 712 60H702L718 82H706V90z'/%3E%3C/g%3E%3Cg fill='%23b98556'%3E%3Cpath d='M380 90V60h4v30zM368 58h28v12h-28z'/%3E%3C/g%3E%3C/svg%3E")}
+#boot .bstage{left:50%;top:61%;width:360px;height:0;margin-left:-180px}
+#boot .broad{left:-1200px;top:-2px;height:40px;background-size:400px 40px;animation:bgo4 1.6s linear infinite;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='40'%3E%3Cpath fill='%23b98a5c' d='M0 4H356C364 4 367-1 375-1S386 4 394 4H400V30H0z'/%3E%3Cpath fill='%238a6240' d='M0 30H400V36H0zM40 14h34v3H40zM150 20h22v3H150zM230 12h40v3H230zM318 21h26v3H318z'/%3E%3C/svg%3E")}
 @keyframes bgo8{to{transform:translateX(-800px)}}@keyframes bgo4{to{transform:translateX(-400px)}}
-.bvan{left:0;top:-172px;width:360px;height:174px;transform-origin:180px 150px;animation:bvan 1.6s linear infinite;will-change:transform}
+#boot .bvan{left:0;top:-172px;width:360px;height:174px;transform-origin:180px 150px;animation:bvan 1.6s linear infinite;will-change:transform}
 @keyframes bvan{0%,27%{transform:none}32%{transform:translateY(-5px) rotate(-2.6deg)}39%{transform:translateY(2px) rotate(.9deg)}46%{transform:none}64%{transform:none}69%{transform:translateY(-5px) rotate(2.3deg)}76%{transform:translateY(2px) rotate(-.8deg)}84%,100%{transform:none}}
-.bme,.blug{left:0;top:0;width:360px;height:174px;animation:bme 1.6s linear infinite;will-change:transform}
-.blug{animation-delay:.05s;animation-name:blug}
+#boot .bme,#boot .blug{left:0;top:0;width:360px;height:174px;animation:bme 1.6s linear infinite;will-change:transform}
+#boot .blug{animation-delay:.05s;animation-name:blug}
 @keyframes bme{0%,29%{transform:none}35%{transform:translateY(-6px)}42%{transform:translateY(1px)}48%,66%{transform:none}72%{transform:translateY(-4px)}79%,100%{transform:none}}
 @keyframes blug{0%,64%{transform:none}71%{transform:translateY(-8px)}79%{transform:translateY(1px)}85%,100%{transform:none}}
-.bwh{top:-42px;width:44px;height:44px;animation:bwf 1.6s linear infinite}.bwh.r{left:83px;animation-name:bwr}.bwh.f{left:233px}
-.bwh svg{animation:brot .55s linear infinite;will-change:transform}
+#boot .bwh{top:-42px;width:44px;height:44px;animation:bwf 1.6s linear infinite}#boot .bwh.r{left:83px;animation-name:bwr}#boot .bwh.f{left:233px}
+#boot .bwh svg{animation:brot .55s linear infinite;will-change:transform}
 @keyframes brot{to{transform:rotate(360deg)}}
 @keyframes bwf{0%,26%{transform:none}30%{transform:translateY(-5px)}35%,100%{transform:none}}
 @keyframes bwr{0%,63%{transform:none}67.5%{transform:translateY(-5px)}72%,100%{transform:none}}
-.bpuff{left:22px;top:-26px;width:13px;height:13px;border-radius:50%;background:#f3e5c8;opacity:0;animation:bpuff 1.2s ease-out infinite}.bpuff+.bpuff{animation-delay:.6s}
+#boot .bpuff{left:22px;top:-26px;width:13px;height:13px;border-radius:50%;background:#f3e5c8;opacity:0;animation:bpuff 1.2s ease-out infinite}#boot .bpuff+.bpuff{animation-delay:.6s}
 @keyframes bpuff{0%{transform:scale(.4);opacity:.7}100%{transform:translate(-62px,-20px) scale(1.9);opacity:0}}
-.bcap{left:50%;top:calc(61% + 58px);width:min(300px,78vw);transform:translateX(-50%);text-align:center}
-.bcap p{margin:0 0 9px;font:500 16px/1.4 var(--hand);white-space:nowrap}.bcap b{font:700 15px/1 var(--body);margin-left:8px;font-variant-numeric:tabular-nums}
+#boot .bcap{left:50%;top:calc(61% + 58px);width:min(300px,78vw);transform:translateX(-50%);text-align:center}
+#boot .bcap p{margin:0 0 9px;font:500 16px/1.4 var(--hand);white-space:nowrap}#boot .bcap b{font:700 15px/1 var(--body);margin-left:8px;font-variant-numeric:tabular-nums}
 #boot .bbar{position:relative;height:12px;border-radius:7px;background:#1d2a20;box-shadow:inset 0 2px 4px rgba(0,0,0,.5),0 0 0 2px #c9a468;overflow:hidden}
-.bbar i{position:absolute;inset:0;border-radius:7px;background:linear-gradient(180deg,#ffc266,#e5713a);transform:translateX(-100%);transition:transform .35s ease-out}
-.bcap button{margin-top:12px;height:44px;padding:0 20px;border-radius:12px;background:#e5713a;color:#fff;font:700 15px var(--body);border:0}
+#boot .bbar i{position:absolute;inset:0;border-radius:7px;background:linear-gradient(180deg,#ffc266,#e5713a);transform:translateX(-100%);transition:transform .35s ease-out}
+#boot .bcap button{margin-top:12px;height:44px;padding:0 20px;border-radius:12px;background:#e5713a;color:#fff;font:700 15px var(--body);border:0}
 #boot .blogo{left:50%;top:max(20px,9%);width:min(270px,66vw);transform:translateX(-50%)}#boot .blogo svg{position:static;width:100%;height:auto}
 @media (max-height:520px){#boot .blogo{width:190px;top:14px}}
-@media (prefers-reduced-motion:reduce){#boot,#boot *{animation:none!important;transition:none!important}.bpuff{display:none}}
+@media (prefers-reduced-motion:reduce){#boot,#boot *{animation:none!important;transition:none!important}#boot .bpuff{display:none}}
 </style>
 </head>
 <body>

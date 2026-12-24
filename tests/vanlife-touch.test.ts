@@ -36,4 +36,8 @@ describe('加载进度', () => {
     const n = (page.match(/<script src="js\//g) || []).length;
     expect(page).toContain('Math.max(all, ' + n + ')');
   });
+  it('加载画面的样式只管加载画面：类名都挂在 #boot 下面（重名把补给站的小车撑宽过一次）', () => {
+    const css = page.slice(page.indexOf('/* 首次加载：'), page.indexOf('</style>', page.indexOf('/* 首次加载：')));
+    expect(css.length).toBeGreaterThan(1000); expect(/(^|[},])\s*\.b[a-z]/m.test(css)).toBe(false);
+  });
 });
