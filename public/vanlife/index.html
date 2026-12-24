@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>campEmpire · 房车营地</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2324392e'/%3E%3Crect x='2' y='2' width='60' height='60' rx='13' fill='none' stroke='%23c9a468' stroke-width='2.5'/%3E%3Cg transform='translate(7.4 8.6) scale(.77)'%3E%3Cpath fill='%23f7ecd2' d='M9.5 23.5L21.5 33L32 13L42.5 33L54.5 23.5L50 46.5H14Z' stroke='%23f7ecd2' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M32 13L29.2 8M32 13L34.8 8' stroke='%23f7ecd2' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath fill='%23f2a93c' d='M32 22.5C32.5 32 35.5 41 40 48H24C28.5 41 31.5 32 32 22.5Z'/%3E%3Cpath d='M14.5 54H49.5' stroke='%23e5713a' stroke-width='4.4' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="preload" as="image" href="img/logo.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 思源宋体（Noto Serif SC），SIL OFL 1.1，可商用；按用到的字分片加载。不挡首屏：先用系统字，字体到了再换 -->
@@ -38,11 +40,9 @@ b,.num{font-variant-numeric:tabular-nums}
 #top{z-index:3;position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 #top>*{pointer-events:auto}
 #stats{max-width:calc(100% - 60px);display:flex;flex-wrap:wrap;align-items:center;min-height:42px;padding:0 4px;border-radius:14px;background:var(--enamel);box-shadow:var(--drop);margin:3px}
-/* logo（2026-12-24）：三座帐篷围成一顶王冠，中间那座透着灯光；字标是照营地木牌刻字画的圆头单线，自己画的路径，不用字体。--lh 是字标高度；颜色在深底、纸底上各一套 */
-.lg{--lh:24px;display:inline-flex;align-items:center;gap:calc(var(--lh)*.26);vertical-align:middle}
-.lg svg{display:block;flex:none;overflow:visible}.lg .lgw{height:var(--lh);width:calc(var(--lh)*5.328);transform:translateY(8%)}.lg .lgc{height:calc(var(--lh)*1.18);width:calc(var(--lh)*1.224)}
-.lg.ink{--lg-a:#2c4537;--lg-c:#d9622b;--lg-e:#2c4537;--lg-g:#f2a93c;--lg-b:#e5713a}
-.brand{--lh:19px!important;height:42px;padding:0 9px 0 9px}
+/* logo（2026-12-24，用户给的图）：立体木牌字，i 上的点是游戏里的小人。img/logo.webp 大图、logo-s.webp 顶栏、head.webp 只有小人头（窄窗口）、icon.png 标签页。--lh 是整块高度 */
+.lg{--lh:48px;display:inline-flex;align-items:center;vertical-align:middle}.lg img{display:block;flex:none;height:var(--lh);width:auto}.lg .lgc{display:none}
+.brand{--lh:32px!important;height:42px;padding:0 8px 0 6px}
 .chip{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 9px;border-radius:10px;color:var(--cream);font-size:13px}
 .chip b{font-size:15px;font-weight:650}
 .chip small{opacity:.6;font-size:11px}
@@ -389,7 +389,7 @@ body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #
 .album .pg.r .go{margin-top:14px}
 .cover{position:absolute;inset:0;z-index:2;border-radius:12px 18px 18px 12px;background:linear-gradient(100deg,rgba(40,18,6,.5) 0 20px,rgba(255,220,170,.16) 22px 24px,transparent 32px),var(--leather);box-shadow:inset 0 1px 0 rgba(255,220,170,.4),inset 0 0 70px rgba(48,22,8,.5);outline:1.5px dashed rgba(255,226,178,.55);outline-offset:-10px;transform-origin:left center;animation:opencover 1.5s .9s cubic-bezier(.6,.05,.3,1) forwards;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;backface-visibility:hidden}
 .cover .label{background:var(--sheet);border-radius:3px;padding:16px 34px 13px;transform:rotate(-1.5deg);box-shadow:inset 0 0 0 4px #fdf6e6,inset 0 0 0 5px rgba(201,164,104,.8),0 4px 10px rgba(30,14,4,.45);text-align:center}
-.cover .label b{--lh:46px;display:flex;justify-content:center;margin-bottom:8px}
+.cover .label b{display:flex;justify-content:center;margin-bottom:8px}.cover .label .lg{--lh:74px}
 .cover .label span{font:500 17.5px/1.4 var(--hand);color:var(--ink-soft)}
 @keyframes opencover{0%{transform:rotateY(0)}70%{opacity:1}100%{transform:rotateY(-108deg);opacity:0;visibility:hidden}}
 @media (max-width:720px){
@@ -427,7 +427,7 @@ body.pre #stats{background:none;box-shadow:none}body.pre .brand{display:none}
 .sheet.garage{--pine:#2c4537;--pine-2:#3d5b4a;width:clamp(320px,36vw,460px)!important;max-height:calc(100% - 8px);display:flex;flex-direction:column;overflow:hidden;padding:20px 20px 14px}
 .sheet.garage h1{display:flex;align-items:center;gap:12px;font-size:33px;line-height:1.25;margin:0 0 4px}
 .sheet.garage h1::after{content:"";flex:1;height:5px;border-radius:1px;background:linear-gradient(180deg,#e5713a 0 1.6px,transparent 1.6px 3.4px,#2c4537 3.4px)}
-.sheet.garage h1 .lg{--lh:41px}
+.sheet.garage h1 .lg{--lh:84px}
 .sheet.garage .lead{font-size:14px;line-height:1.6;margin:0 0 10px;flex:none}
 @media (max-height:520px){.sheet.garage .lead{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}   /* 横屏手机太矮，介绍只留两行 */
 .gfold{display:none}
@@ -492,7 +492,7 @@ button.txt.sure{color:#b6461c;font-weight:700}
   #modal.clear .sheet.garage{width:100%!important;margin:0;max-height:55%;border-radius:18px 18px 0 0;padding:6px 14px 12px;box-shadow:inset 0 1px 0 #fffdf5,0 0 0 1px rgba(92,62,32,.3),0 -10px 30px rgba(18,14,10,.35)}
   .gfold{display:flex;justify-content:center;align-items:center;width:100%;height:18px;flex:none}
   .gfold i{width:44px;height:5px;border-radius:3px;background:#c9a468;box-shadow:inset 0 1px 1px rgba(96,64,32,.35)}
-  .sheet.garage h1{font-size:23px;margin:0 0 2px}.sheet.garage h1 .lg{--lh:29px}
+  .sheet.garage h1{font-size:23px;margin:0 0 2px}.sheet.garage h1 .lg{--lh:54px}
   .sheet.garage .lead{font-size:12.5px;margin-bottom:8px}
   .sheet.garage.fold .gbody,.sheet.garage.fold .lead{display:none}
   .sheet.garage.fold .gtabs{border-radius:12px}
@@ -539,7 +539,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 .mppc i{position:absolute;right:5px;top:6px;width:18px;height:22px;border:1.5px dashed var(--persimmon);font:700 11px/20px var(--display);font-style:normal;text-align:center;color:var(--persimmon)}
 @media (max-width:640px){.mppc{width:120px}.mprc{grid-template-columns:1fr}.mprc .act{grid-row:auto;grid-column:1}}
 /* 中等宽度的窗口：顶栏收紧成一行，仪表不和按键说明叠在一起 */
-@media (min-width:761px) and (max-width:1140px){.tb{padding:0 9px}.tb kbd,#cJar small{display:none}.chip{padding:0 10px}.brand{padding:0 9px 0 10px}.brand .lgw{display:none}.ind{display:none}}
+@media (min-width:761px) and (max-width:1140px){.tb{padding:0 9px}.tb kbd,#cJar small{display:none}.chip{padding:0 10px}.brand{padding:0 9px 0 10px}.brand .lgw{display:none}.brand .lgc{display:block}.ind{display:none}}
 /* 补给站：一只木头陈列柜。雨棚和招牌钉在顶上不滚动；货架有顶灯，三格一层，层板连成一条；下半截是洞洞板工作台 */
 .sheet.shopx{width:min(880px,100%);padding:0;border:12px solid #6e4426;border-radius:16px;background:linear-gradient(180deg,rgba(20,34,30,.1),rgba(20,34,30,.55)),repeating-linear-gradient(90deg,#33584c 0 46px,#2b4c41 46px 48px,#3a6255 48px 50px);box-shadow:inset 0 0 0 2px #41250f,inset 0 0 60px rgba(8,16,12,.6),0 0 0 2px #41250f,inset 0 1px 0 #b98556,0 26px 54px rgba(14,10,6,.6);scrollbar-color:#c9a468 #41250f}
 .shopx .shtop{position:sticky;top:0;z-index:4;padding-bottom:9px;background:linear-gradient(180deg,#8a5a34,#6e4426);box-shadow:0 2px 0 #41250f,0 9px 16px rgba(10,12,8,.45)}
@@ -633,16 +633,15 @@ html[lang=en] #tbtns button{font-size:12.5px}
 #boot .bbar{position:relative;height:12px;border-radius:7px;background:#1d2a20;box-shadow:inset 0 2px 4px rgba(0,0,0,.5),0 0 0 2px #c9a468;overflow:hidden}
 #boot .bbar i{position:absolute;inset:0;border-radius:7px;background:linear-gradient(180deg,#ffc266,#e5713a);transform:translateX(-100%);transition:transform .35s ease-out}
 #boot .bcap button{margin-top:12px;height:44px;padding:0 20px;border-radius:12px;background:#e5713a;color:#fff;font:700 15px var(--body);border:0}
-#boot .blogo{left:50%;top:max(20px,9%);width:min(270px,66vw);transform:translateX(-50%)}#boot .blogo svg{position:static;width:100%;height:auto}
-@media (max-height:520px){#boot .blogo{width:190px;top:14px}}
+#boot .blogo{left:50%;top:max(20px,9%);width:min(400px,80vw);transform:translateX(-50%)}#boot .blogo img{display:block;width:100%;height:auto}
+@media (max-height:520px){#boot .blogo{width:230px;top:10px}}
 @media (prefers-reduced-motion:reduce){#boot,#boot *{animation:none!important;transition:none!important}#boot .bpuff{display:none}}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="lgCrown" viewBox="4 4 56 54"><path fill="var(--lg-a,#f7ecd2)" d="M9.5 23.5L21.5 33L32 13L42.5 33L54.5 23.5L50 46.5H14Z" stroke="var(--lg-a,#f7ecd2)" stroke-width="3" stroke-linejoin="round"/><path d="M32 13L29.2 8M32 13L34.8 8" stroke="var(--lg-a,#f7ecd2)" stroke-width="2.6" stroke-linecap="round"/><path fill="var(--lg-g,#f2a93c)" d="M32 22.5C32.5 32 35.5 41 40 48H24C28.5 41 31.5 32 32 22.5Z"/><path d="M14.5 54H49.5" stroke="var(--lg-b,#e5713a)" stroke-width="4.4" stroke-linecap="round"/></symbol><symbol id="lgWord" viewBox="0 6 618 116"><g fill="none" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><path stroke="var(--lg-c,#f7ecd2)" d="M53 50A25 25 0 1 0 53 80M117 65A25 25 0 1 0 67 65A25 25 0 1 0 117 65M117 40V90M134 40V90M134 58A17 18 0 0 1 168 58V90M168 58A17 18 0 0 1 202 58V90M219 40V114M219 65A25 25 0 1 0 269 65A25 25 0 1 0 219 65"/><path stroke="var(--lg-e,#f7ecd2)" d="M335 14H293V90H335M293 51H327M350 40V90M350 58A17 18 0 0 1 384 58V90M384 58A17 18 0 0 1 418 58V90M435 40V114M435 65A25 25 0 1 0 485 65A25 25 0 1 0 435 65M502 42V90M519 40V90M519 63A22 22 0 0 1 545 41M560 65H610A25 25 0 1 0 603 82"/></g><circle cx="502" cy="19" r="8.5" fill="var(--lg-g,#f2a93c)"/></symbol></svg>
 <div id="boot" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="正在加载 / Loading">
   <div class="bsun"></div><div class="bhill"></div><div class="btree"></div>
-  <div class="blogo" aria-hidden="true"><svg viewBox="0 6 618 116"><use href="#lgWord"/></svg></div>
+  <div class="blogo" aria-hidden="true"><img src="img/logo.webp" alt="" width="1040" height="241"></div>
   <div class="bstage" aria-hidden="true">
     <div class="broad"></div><div class="bpuff"></div><div class="bpuff"></div>
     <div class="bvan">
@@ -686,7 +685,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <div id="hud">
   <div id="top">
     <div id="stats">
-      <span class="brand lg" role="img" aria-label="campEmpire"><svg class="lgc" aria-hidden="true"><use href="#lgCrown"/></svg><svg class="lgw" aria-hidden="true"><use href="#lgWord"/></svg></span>
+      <span class="brand lg" role="img" aria-label="campEmpire"><img class="lgc" src="img/head.webp" alt=""><img class="lgw" src="img/logo-s.webp" alt="" width="360" height="84"></span>
       <span class="chip" title="金币：只用来给车添装备" data-en-title="Gold: only for upgrades and fuel"><i class="ic coin"></i><b id="vGold">1000</b></span>
       <button class="chip" id="cJar" title="铁皮罐：露营者留下、还没收的停车费，最多存 1300 金。人或车回到营地才能收。和房车水电无关" data-en-title="Tin jar: parking fees campers left that you have not collected yet, up to 1300 gold. Collect when you or the van are back at camp. Nothing to do with the van’s water or power"><i class="ic jar"></i><small class="lb" data-en="Jar">罐里</small><b id="vJar">0</b><small data-en="/ 1300 gold">/ 1300 金</small></button>
       <span class="chip" title="柴火" data-en-title="Firewood"><i class="ic log"></i><b id="vWood">0</b></span>
