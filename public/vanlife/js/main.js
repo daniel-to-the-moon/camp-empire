@@ -1,7 +1,7 @@
 /* Vanilo · 主循环：输入、互动、场景里会动的东西、自适应画质 */
 'use strict';
 (function () {
-  const $ = (id) => document.getElementById(id), M = G.M, clamp = G.clamp, rnd = Math.random;
+  const $ = (id) => document.getElementById(id), M = G.M, clamp = G.clamp, lerp = G.lerp, rnd = Math.random;
   const inp = G.inp = { th: 0, st: 0, brake: false, run: false };
   const keys = {}, stick = { on: false, x: 0, y: 0, id: -1 };
   let fHeld = false, fTimer = 0, hiddenSim = 0, last = 0, time = 0, saveT = 6, comeBackSum = null, fpsEma = 16, frames = 0, woodCool = 0, showT = 0, showSide = 0, showMount = 0;
