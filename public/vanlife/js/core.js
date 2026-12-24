@@ -180,6 +180,7 @@ out vec3 vW; out vec3 vN; out vec4 vC; out vec4 vS;
 void main(){ vec4 w = uModel*vec4(aPos,1.0); vW=w.xyz; vN=mat3(uModel)*aNrm; vC=aCol; vS=uShadowVP*w; gl_Position=uVP*w; }`;
 const FS_MAIN = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
+precision highp sampler2D; uniform sampler2D uNoise; uniform vec3 uSunT, uGlow, uShade;
 in vec3 vW; in vec3 vN; in vec4 vC; in vec4 vS; out vec4 o;
 uniform vec3 uSunDir, uSunCol, uSkyCol, uGndCol, uFogCol, uCam, uTint;
 uniform float uFogDen, uAlpha, uEmitMul, uEmitAdd, uShadowOn, uFogMul, uSnow, uSnowY;
@@ -209,6 +210,8 @@ void main(){
       sh = mix(sh, 1.0, smoothstep(0.85,1.0,edge));
     }
   }
+  // 云影：和头顶那层云同一张图、同一阵风，顺着光投下来
+  if(uShade.z > 0.0){ vec2 q = (vW.xz + uSunDir.xz/max(uSunDir.y,0.3)*80.0)*0.0021 + uShade.xy; sh *= 1.0 - uShade.z*smoothstep(0.48,0.68,textureLod(uNoise,q,0.0).r); }
   vec3 amb = mix(uGndCol, uSkyCol, n.y*0.5+0.5);
   vec3 lit = base*(amb + uSunCol*ndl*sh);
   // headlights (spot)
@@ -222,12 +225,14 @@ void main(){
   float e = clamp(vC.a*uEmitMul + uEmitAdd, 0.0, 1.0);
   vec3 col = mix(lit, base*1.35, e);
   float f = 1.0 - exp(-pow(dist*uFogDen*uFogMul, 2.0));
-  col = mix(col, uFogCol, f*(1.0-e*0.6));
+  // 朝着太阳的那边，远处的空气泛暖光（和天空地平线同一个算法，接得上）
+  float s0 = max(dot(-V/dist,uSunT),0.0);
+  col = mix(col, uFogCol + uGlow*(pow(s0,18.0)*0.28 + pow(s0,3.0)*0.10), f*(1.0-e*0.6));
   o = vec4(col, uAlpha);
 }`;
 // 出发页「尺寸」：镜头和车之间、离地 uCutY 以上的东西按网点淡出，地面留着。只有 cam.cut 时才用这一份，平时的着色器一个字没多
-const FS_CUT = FS_MAIN.replace('uniform vec4 uFire;', 'uniform vec4 uFire; uniform vec4 uCut; uniform float uCutY;').replace('void main(){', `void main(){
-  if(vW.y > uCutY && dot(vW - uCam, uCut.xyz) < uCut.w){ ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = (((q.x ^ q.y) & 1) << 3) | ((q.y & 1) << 2) | ((((q.x ^ q.y) >> 1) & 1) << 1) | ((q.y >> 1) & 1); if(float(b) + 0.5 < uCutK*16.0) discard; }`).replace('uniform float uCutY;', 'uniform float uCutY, uCutK;');
+const FS_CUT = FS_MAIN.replace('uniform vec4 uFire;', 'uniform vec4 uFire; uniform vec4 uCut; uniform vec3 uCutC; uniform float uCutY;').replace('void main(){', `void main(){
+  if(vW.y > uCutY && (dot(vW - uCam, uCut.xyz) < uCut.w || distance(vW.xz, uCutC.xy) < uCutC.z)){ ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = (((q.x ^ q.y) & 1) << 3) | ((q.y & 1) << 2) | ((((q.x ^ q.y) >> 1) & 1) << 1) | ((q.y >> 1) & 1); if(float(b) + 0.5 < uCutK*16.0) discard; }`).replace('uniform float uCutY;', 'uniform float uCutY, uCutK;');
 const VS_DEPTH = `#version 300 es
 layout(location=0) in vec3 aPos; uniform mat4 uShadowVP, uModel;
 void main(){ gl_Position = uShadowVP*uModel*vec4(aPos,1.0); }`;
@@ -235,25 +240,109 @@ const FS_DEPTH = `#version 300 es
 precision mediump float; void main(){}`;
 const VS_SKY = `#version 300 es
 out vec2 vP; void main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2))*2.0-1.0; vP=p; gl_Position=vec4(p,0.9999,1.0); }`;
+/* ---------- 天空：云、薄云、天边的积云，全靠一张 256² 的噪声图（R 蓬松的云团，G 细碎的薄云），不用一个多边形 ----------
+   水面倒影用同一段函数，倒影里的天就是头顶的天 */
+const SKY_FN = `
+precision highp sampler2D; uniform vec3 uZen,uHor,uFogCol,uSunT,uGlow,uMoonDir,uCloud,uLit; uniform float uNight,uTime; uniform sampler2D uNoise;
+float puff(vec2 p){ return textureLod(uNoise,p,0.0).r + (textureLod(uNoise,p*3.7+vec2(0.37,0.11),0.0).r-0.5)*0.30 + (textureLod(uNoise,p*9.3+vec2(0.7,0.3),0.0).r-0.5)*0.13; }
+vec3 air(vec3 d, float sd){ vec3 c = mix(uHor, uZen, pow(max(d.y,0.0),0.55)); c = mix(uFogCol, c, smoothstep(-0.02,0.10,d.y)); return c + uGlow*(pow(sd,18.0)*0.28 + pow(sd,3.0)*0.10); }
+// 头顶的云；返回颜色和遮住天的程度
+vec4 over(vec3 c, vec3 d, float sd){
+  float k = 1.0/(d.y+0.5); vec2 p = d.xz*k*0.24 + uTime*vec2(0.0006,0.0003);
+  vec2 L = uLit.xz/max(length(uLit.xz),0.001);
+  float n = puff(p), D = smoothstep(0.52,0.62,n), a = D*smoothstep(0.02,0.16,d.y)*0.96;
+  float q = 1.0/(d.y+0.25), ci = smoothstep(0.46,0.78,textureLod(uNoise,vec2(d.x*q*0.16+uTime*0.0002,d.z*q*0.42),0.0).g)*0.38*smoothstep(0.05,0.35,d.y);
+  c = mix(c, uCloud + uGlow*0.12*pow(sd,4.0), ci*(1.0-uNight*0.6));
+  if(a > 0.003){
+    // 往太阳那边挪一步再量一次厚薄：更薄就是迎光的边，厚的地方底子暗
+    float lit = clamp(0.62 + (n-puff(p+L*0.022))*4.2 - (n-0.5)*0.9, 0.0, 1.0);
+    vec3 cc = mix(mix(uZen,uCloud,0.42)*0.93, uCloud*1.04+uGlow*0.10, lit) + uGlow*pow(sd,6.0)*(1.0-D)*D*1.76;
+    c = mix(c, cc, a);
+  }
+  return vec4(c, max(a, ci*0.5));
+}
+`;
 const FS_SKY = `#version 300 es
 precision highp float; in vec2 vP; out vec4 o;
-uniform vec3 uF,uR,uU,uZen,uHor,uFogCol,uSunDir,uSunGlow,uMoonDir; uniform float uTan,uAsp,uNight,uTime;
+uniform vec3 uF,uR,uU; uniform float uTan,uAsp;
+${SKY_FN}
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 void main(){
   vec3 d = normalize(uF + uR*vP.x*uTan*uAsp + uU*vP.y*uTan);
-  float h = max(d.y,0.0);
-  vec3 c = mix(uHor, uZen, pow(h,0.55));
-  c = mix(uFogCol, c, smoothstep(-0.02,0.10,d.y));
-  float sd = max(dot(d,uSunDir),0.0);
-  c += uSunGlow*(pow(sd,350.0)*1.6 + pow(sd,18.0)*0.28 + pow(sd,3.0)*0.10);
+  float sd = max(dot(d,uSunT),0.0), a = 0.0; vec3 c = air(d, sd);
+  if(d.y > 0.01){
+    if(uNight > 0.01){
+      vec2 uv = vec2(atan(d.z,d.x)*38.0, d.y*60.0); vec2 id = floor(uv); vec2 f = fract(uv)-0.5; float hs = hash(id);
+      float st = step(0.965,hs)*smoothstep(0.16,0.0,length(f))*(0.6+0.4*sin(uTime*1.5+hs*40.0));
+      c += vec3(1.0,0.96,0.88)*st*uNight*smoothstep(0.02,0.25,d.y);
+    }
+    vec4 k = over(c, d, sd); c = k.rgb; a = k.a;
+    // 天边的积云：侧面看，顶上一团团鼓起来，底下平
+    if(d.y < 0.46){
+      float az = atan(d.z,d.x)/6.2831853, y = d.y, top = smoothstep(0.46,0.66,textureLod(uNoise,vec2(az+uTime*0.00012,0.13),0.0).r)*0.30;
+      if(top > 0.004){
+        vec2 q = vec2(az*6.0+uTime*0.0008, y*1.9+0.31), w = vec2(az*17.0+0.2, y*5.4+0.7);
+        float n = textureLod(uNoise,q,0.0).r*0.72 + textureLod(uNoise,w,0.0).r*0.28, D = smoothstep(0.0,0.045,(top-y)*0.9+(n-0.52)*0.30)*smoothstep(0.015,0.05,y)*smoothstep(0.03,0.11,top);
+        if(D > 0.003){
+          float sx = dot(vec2(-d.z,d.x)/max(length(d.xz),0.001), uLit.xz);
+          float n2 = textureLod(uNoise,q+vec2(sx*0.03,0.035),0.0).r*0.72 + textureLod(uNoise,w+vec2(sx*0.04,0.05),0.0).r*0.28;
+          float lit = clamp(0.50 + (n-n2)*5.5 + (min(y/top,1.4)-0.5)*0.55, 0.0, 1.0);
+          vec3 cc = mix(mix(mix(uHor,uZen,0.45),uCloud,0.35)*0.95, uCloud*1.04+uGlow*0.12, lit) + uGlow*pow(sd,6.0)*(1.0-D)*D*1.8;
+          c = mix(c, mix(c,cc,mix(0.55,0.92,smoothstep(0.0,0.22,y))), D); a = max(a, D);
+        }
+      }
+    }
+  }
   float md = max(dot(d,uMoonDir),0.0);
-  c += vec3(0.85,0.9,1.0)*uNight*(smoothstep(0.9993,0.9996,md) + pow(md,60.0)*0.12);
-  vec2 uv = vec2(atan(d.z,d.x)*38.0, d.y*60.0); vec2 id = floor(uv); vec2 f = fract(uv)-0.5;
-  float hs = hash(id);
-  float st = step(0.965,hs)*smoothstep(0.16,0.0,length(f))*(0.6+0.4*sin(uTime*1.5+hs*40.0));
-  c += vec3(1.0,0.96,0.88)*st*uNight*smoothstep(0.02,0.25,d.y);
+  c += vec3(0.85,0.9,1.0)*uNight*(smoothstep(0.9993,0.9996,md) + pow(md,60.0)*0.12)*(1.0-a*0.8);
+  c += uGlow*pow(sd,350.0)*1.6*(1.0-a*0.85);
   o = vec4(c,1.0);
 }`;
+/* 水面：两层细浪推着法线走，映出天和云，正对太阳有碎光；越斜着看越像镜子 */
+const FS_WATER = `#version 300 es
+precision highp float; in vec3 vW; in vec3 vN; in vec4 vC; in vec4 vS; out vec4 o;
+uniform vec3 uCam,uSkyCol,uSunCol,uSpotPos,uSpotDir,uSpotCol; uniform float uFogDen,uSpotOn,uSpotWide; uniform vec4 uFire; uniform vec3 uFireCol;
+${SKY_FN}
+void main(){
+  vec3 V = uCam - vW; float dist = length(V); V /= dist; float e = 0.012, near = 1.0/(1.0+dist*0.03);
+  vec2 p = vW.xz*0.045 + uTime*vec2(0.006,0.004), q = vW.zx*0.13 - uTime*vec2(0.011,0.007);
+  vec2 g = vec2(textureLod(uNoise,p+vec2(e,0.0),0.0).g-textureLod(uNoise,p-vec2(e,0.0),0.0).g, textureLod(uNoise,p+vec2(0.0,e),0.0).g-textureLod(uNoise,p-vec2(0.0,e),0.0).g)*0.55
+         + vec2(textureLod(uNoise,q+vec2(0.0,e),0.0).r-textureLod(uNoise,q-vec2(0.0,e),0.0).r, textureLod(uNoise,q+vec2(e,0.0),0.0).r-textureLod(uNoise,q-vec2(e,0.0),0.0).r)*0.5*near;
+  vec3 n = normalize(vec3(-g.x,1.0,-g.y)); float nv = max(dot(n,V),0.0), F = 0.06 + 0.94*pow(1.0-nv,4.0);
+  vec3 R = reflect(-V,n); R.y = abs(R.y)+0.015; float sd = max(dot(R,uSunT),0.0);
+  vec4 k = over(air(R,sd), R, sd);
+  vec3 deep = vC.rgb*(uSkyCol*0.75 + uSunCol*max(uLit.y,0.0)*0.42);
+  vec3 c = mix(deep, k.rgb, clamp(F+0.18,0.0,1.0));
+  c += uGlow*(pow(sd,260.0)*2.2 + pow(sd,40.0)*0.22)*(1.0-k.a*0.8);
+  c += vec3(0.85,0.9,1.0)*uNight*pow(max(dot(R,uMoonDir),0.0),220.0)*0.9*(1.0-k.a*0.8);
+  vec3 L = uSpotPos - vW; float d = length(L); L /= max(d,0.001);
+  c += vC.rgb*uSpotCol*smoothstep(uSpotWide,uSpotWide+0.14,dot(-L,uSpotDir))*uSpotOn/(1.0+0.012*d*d)*0.4;
+  float df = distance(uFire.xyz,vW); c += uFireCol*uFire.w*0.25/(1.0+0.05*df*df);
+  float f = 1.0 - exp(-pow(dist*uFogDen,2.0)), s0 = max(dot(-V,uSunT),0.0);
+  c = mix(c, uFogCol + uGlow*(pow(s0,18.0)*0.28+pow(s0,3.0)*0.10), f);
+  o = vec4(c, mix(0.66,0.97,F));
+}`;
+// 噪声图：启动时算一次。三层胞状噪声（一团团）加两层缓和的起伏，四边接得上
+G.skyNoise = function (N) {
+  let s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, out = new Float32Array(N * N * 2);
+  const cell = (c, amp, ch) => {
+    const px = new Float32Array(c * c), py = new Float32Array(c * c); for (let i = 0; i < c * c; i++) { px[i] = rnd(); py[i] = rnd(); }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fx = x * c / N, fy = y * c / N, ix = fx | 0, iy = fy | 0; let m = 9;
+      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const k = ((iy + j + c) % c) * c + (ix + i + c) % c, dx = ix + i + px[k] - fx, dy = iy + j + py[k] - fy, d = dx * dx + dy * dy; if (d < m) m = d; }
+      out[(y * N + x) * 2 + ch] += (1 - Math.sqrt(m)) * amp;
+    }
+  };
+  const soft = (c, amp, ch) => {
+    const v = new Float32Array(c * c); for (let i = 0; i < c * c; i++) v[i] = rnd();
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fx = x * c / N, fy = y * c / N, ix = fx | 0, iy = fy | 0, u = fx - ix, w = fy - iy, a = u * u * (3 - 2 * u), b = w * w * (3 - 2 * w), i1 = (ix + 1) % c, j1 = (iy + 1) % c;
+      out[(y * N + x) * 2 + ch] += ((v[iy * c + ix] * (1 - a) + v[iy * c + i1] * a) * (1 - b) + (v[j1 * c + ix] * (1 - a) + v[j1 * c + i1] * a) * b) * amp;
+    }
+  };
+  soft(4, 0.42, 0); soft(8, 0.2, 0); cell(10, 0.22, 0); cell(22, 0.11, 0); cell(48, 0.05, 0); soft(6, 0.4, 1); soft(16, 0.3, 1); soft(40, 0.2, 1); soft(96, 0.1, 1);
+  return out;
+};
 const VS_PART = `#version 300 es
 layout(location=0) in vec2 aCorner; layout(location=1) in vec4 iPS; layout(location=2) in vec4 iCol;
 uniform mat4 uVP; uniform vec3 uCamR, uCamU; out vec2 vUV; out vec4 vC;
@@ -300,7 +389,9 @@ G.R = {
       for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); u[info.name] = gl.getUniformLocation(p, info.name); }
       return { p, u };
     };
-    this.pMain = prog(VS_MAIN, FS_MAIN); this.prog = prog; this.pDepth = prog(VS_DEPTH, FS_DEPTH); this.pSky = prog(VS_SKY, FS_SKY);
+    this.pMain = prog(VS_MAIN, FS_MAIN); this.prog = prog; this.pDepth = prog(VS_DEPTH, FS_DEPTH); this.pSky = prog(VS_SKY.replace('0.9999', '1.0'), FS_SKY); this.pWater = prog(VS_MAIN, FS_WATER);
+    this.noiseTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.noiseTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, 256, 256, 0, gl.RG, gl.FLOAT, G.skyNoise(256));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     this.pPart = prog(VS_PART, FS_PART); this.pUnlit = prog(VS_UNLIT, FS_UNLIT); this.pTex = prog(VS_TEX, FS_TEX); this.texList = [];
     this.quadVao = gl.createVertexArray(); gl.bindVertexArray(this.quadVao); const qv = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qv);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
@@ -431,18 +522,17 @@ G.R = {
   scene(c, env, parts, time, SVP, useShadow, o) {
     const gl = this.gl, { VP, f, r, u, W, H, cam } = c;
     gl.viewport(0, 0, W, H); gl.depthMask(true); gl.clearColor(env.fog[0], env.fog[1], env.fog[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    // 天空
-    gl.disable(gl.BLEND); gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
-    let P = this.pSky; gl.useProgram(P.p); gl.bindVertexArray(this.skyVao);
-    gl.uniform3fv(P.u.uF, f); gl.uniform3fv(P.u.uR, r); gl.uniform3fv(P.u.uU, u); gl.uniform1f(P.u.uTan, Math.tan(cam.fov / 2)); gl.uniform1f(P.u.uAsp, W / H);
-    gl.uniform3fv(P.u.uZen, env.zen); gl.uniform3fv(P.u.uHor, env.hor); gl.uniform3fv(P.u.uFogCol, env.fog); gl.uniform3fv(P.u.uSunDir, env.sunDir); gl.uniform3fv(P.u.uSunGlow, env.sunGlow);
-    gl.uniform3fv(P.u.uMoonDir, env.moonDir); gl.uniform1f(P.u.uNight, env.night); gl.uniform1f(P.u.uTime, time);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+    gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.noiseTex); gl.activeTexture(gl.TEXTURE0);
+    const skyU = (u) => {   // 天空和水面共用的一组
+      gl.uniform3fv(u.uZen, env.zen); gl.uniform3fv(u.uHor, env.hor); gl.uniform3fv(u.uFogCol, env.fog); gl.uniform3fv(u.uSunT, env.sunDir); gl.uniform3fv(u.uGlow, env.sunGlow); gl.uniform3fv(u.uCloud, env.cloud);
+      gl.uniform3fv(u.uLit, env.lightDir); gl.uniform3fv(u.uMoonDir, env.moonDir); gl.uniform1f(u.uNight, env.night); gl.uniform1f(u.uTime, time); gl.uniform1i(u.uNoise, 2);
+    };
+    let P;
     // 不透明
     const cut = cam.cut && cam.cut.k > 0.01 ? cam.cut : null; if (cut && !this.pCut) this.pCut = this.prog(VS_MAIN, FS_CUT);
     P = cut ? this.pCut : this.pMain; gl.useProgram(P.p); const U = P.u;
-    if (cut) { gl.uniform4f(U.uCut, f[0], f[1], f[2], cut.d); gl.uniform1f(U.uCutY, cut.y); gl.uniform1f(U.uCutK, cut.k); }
+    if (cut) { gl.uniform4f(U.uCut, f[0], f[1], f[2], cut.d); const cc = cut.c || [0, 0, 0]; gl.uniform3f(U.uCutC, cc[0], cc[1], cc[2]); gl.uniform1f(U.uCutY, cut.y); gl.uniform1f(U.uCutK, cut.k); }
+    gl.uniform1i(U.uNoise, 2); gl.uniform3fv(U.uSunT, env.sunDir); gl.uniform3fv(U.uGlow, env.sunGlow); gl.uniform3f(U.uShade, time * 0.0011, time * 0.00055, this.shadowOn ? 0.34 * Math.max(0, 1 - env.night * 1.6) : 0);
     gl.uniformMatrix4fv(U.uVP, false, VP); gl.uniformMatrix4fv(U.uShadowVP, false, SVP);
     gl.uniform3fv(U.uSunDir, env.lightDir); gl.uniform3fv(U.uSunCol, env.sun); gl.uniform3fv(U.uSkyCol, env.sky); gl.uniform3fv(U.uGndCol, env.gnd);
     gl.uniform3fv(U.uFogCol, env.fog); gl.uniform3fv(U.uCam, cam.pos); gl.uniform1f(U.uFogDen, env.fogDen); gl.uniform1f(U.uShadowOn, useShadow ? 1 : 0);
@@ -460,7 +550,7 @@ G.R = {
     let n = 0;
     const drawList = (list) => {
       for (const it of list) {
-        if (!vis(it)) continue; n++;
+        if (it.o.water || !vis(it)) continue; n++;
         const q = it.o;
         gl.uniformMatrix4fv(U.uModel, false, it.model); gl.uniform3fv(U.uTint, q.tint || one);
         gl.uniform1f(U.uAlpha, q.alpha == null ? 1 : q.alpha); gl.uniform1f(U.uEmitMul, q.emitMul == null ? 0 : q.emitMul); gl.uniform1f(U.uEmitAdd, q.emitAdd || 0);
@@ -477,7 +567,19 @@ G.R = {
       }
       gl.disable(gl.BLEND); gl.useProgram(P.p); gl.activeTexture(gl.TEXTURE0);
     }
-    // 半透明（玻璃、水）
+    // 天空：放在不透明的东西后面画，被山、树、车挡住的像素不用算云
+    const S = this.pSky; gl.useProgram(S.p); gl.bindVertexArray(this.skyVao); gl.depthMask(false); skyU(S.u);
+    gl.uniform3fv(S.u.uF, f); gl.uniform3fv(S.u.uR, r); gl.uniform3fv(S.u.uU, u); gl.uniform1f(S.u.uTan, Math.tan(cam.fov / 2)); gl.uniform1f(S.u.uAsp, W / H);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // 水面
+    for (const it of this.alpha) {
+      if (!it.o.water || !vis(it)) continue; n++; const w = this.pWater.u; gl.useProgram(this.pWater.p); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); skyU(w);
+      gl.uniformMatrix4fv(w.uVP, false, VP); gl.uniformMatrix4fv(w.uModel, false, it.model); gl.uniform3fv(w.uCam, cam.pos); gl.uniform1f(w.uFogDen, env.fogDen); gl.uniform3fv(w.uSkyCol, env.sky); gl.uniform3fv(w.uSunCol, env.sun);
+      gl.uniform3fv(w.uSpotPos, env.spotPos); gl.uniform3fv(w.uSpotDir, env.spotDir); gl.uniform3fv(w.uSpotCol, env.spotCol); gl.uniform1f(w.uSpotOn, env.spotOn); gl.uniform1f(w.uSpotWide, env.spotWide); gl.uniform4fv(w.uFire, env.fire); gl.uniform3f(w.uFireCol, 1, 0.62, 0.3);
+      this.put(it, F);
+    }
+    gl.useProgram(P.p);
+    // 半透明（玻璃）
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     for (const it of this.alpha) { const m = it.model; it.dz = (it.o.order != null) ? it.o.order : -Math.hypot(m[12] - cp[0], m[13] - cp[1], m[14] - cp[2]); }
     this.alpha.sort((a, b) => a.dz - b.dz);

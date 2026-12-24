@@ -194,6 +194,19 @@
       G.UI.toast(d < 14 ? tt('嘀嘀。车就在旁边，灯在闪。', 'Beep-beep. The van is right here, lights flashing.') : tt('嘀嘀。车在 ', 'Beep-beep. The van is ') + d + tt(' 米外，灯在闪；小地图、方向条和橙色光柱都标出来了。', ' m away, lights flashing; it is marked on the minimap, the direction bar and by an orange beam.'));
     },
     cycleLights() { this.lightMode = this.lightMode === 'auto' ? 'on' : this.lightMode === 'on' ? 'off' : 'auto'; G.A.play('tick'); G.UI.toast(tt('大灯：', 'Headlights: ') + ({ auto: tt('自动（天黑自己亮）', 'auto (on when it gets dark)'), on: tt('常开', 'on'), off: tt('关闭', 'off') })[this.lightMode]); },
+    /* 车顶探照灯（2026-12-24 用户点名）：补给站买，U 开关，只在自己开车时亮；用生活电，比什么都费电 */
+    searchOn() { return !!(this.search && G.S.up.search && G.Me.mode === 'drive'); },
+    toggleSearch() {
+      const r = G.S.rv; if (!G.S.up.search) { G.UI.toast(tt('还没装车顶探照灯。旧镇补给站有。', 'No roof searchlight yet. Old Town Supply has one.')); return; }
+      if (!this.search && r.batt < 1) { G.UI.toast(tt('生活电用完了，探照灯点不亮。回营地接岸电，或者白天让太阳能板充。', 'The living battery is flat, so the searchlight stays dark. Plug in at camp, or let a solar panel charge it by day.')); return; }
+      this.search = !this.search; this.searchLow = r.batt < 20; G.A.play('tick'); G.UI.hudT = 0; G.UI.toast(this.search ? tt('探照灯开了，生活电 ', 'Searchlight on, living battery ') + Math.round(r.batt) + tt('%，掉得比较快。', '% and dropping fast.') : tt('探照灯关了。', 'Searchlight off.'));
+    },
+    searchTick(h) {
+      if (this.search && G.Me.mode !== 'drive') this.search = false;   // 下车随手关灯，不会人走了还在耗电
+      if (!this.searchOn()) return; const r = G.S.rv; r.batt = Math.max(0, r.batt - G.SEARCH_DRAIN * h);
+      if (r.batt <= 0) { this.search = false; G.UI.hudT = 0; G.UI.toast(tt('生活电用完，探照灯熄了。大灯照常亮。', 'The living battery is flat and the searchlight went out. The headlights still work.')); }
+      else if (r.batt < 20 && !this.searchLow) { this.searchLow = true; G.UI.toast(tt('生活电不到 20% 了，探照灯还能照一小会儿。', 'Living battery under 20%. The searchlight has a little time left.')); }
+    },
     toggleAwning() {
       const S = G.S; if (!S.up.awning) { G.UI.toast(tt('还没装侧边帐。旧镇补给站有。', 'No side awning yet. Old Town Supply has one.')); return; }
       if (Math.abs(this.v) > 0.3) { G.UI.toast(tt('停稳了再支帐子。', 'Come to a stop before opening the awning.')); return; }
@@ -205,7 +218,7 @@
       // 水电（#177）：电 < 30% 顶灯变暗但不全灭；接着岸电满亮、帐下桌灯 17 点就亮；开了暖灯（蜡烛灯 0.35）今晚不低于它
       const rv = S.rv, bk = rv.plug ? 1 : lerp(0.45, 1, clamp(rv.batt / 30, 0, 1)), lk = G.rvLampOn() ? rv.lampK : 0, eve = S.clock >= 17 || S.clock < 5;
       const v = this.rs = { x: this.x, y: this.rootY + (this.lift || 0), z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, campLit: rv.plug && eve ? Math.max(night, 0.9) : night, night,
-        door: this.door, slide: this.slide, gauge: this.slide > 0.01 || G.Cam.inside ? [rv.fresh / G.RV.FRESH, rv.grey / G.RV.GREY, rv.batt / G.RV.BATT] : null, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: Math.max(night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0), G.Sit ? G.Sit.warm() : 0) }, sit: G.Sit ? G.Sit.vis() : null };   // #219：坐着关上中门时车里亮一盏暖灯；转椅和小桌的位置
+        door: this.door, slide: this.slide, gauge: this.slide > 0.01 || G.Cam.inside ? [rv.fresh / G.RV.FRESH, rv.grey / G.RV.GREY, rv.batt / G.RV.BATT] : null, lights: { search: this.searchOn(), searchA: this.steer * 0.6, head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: Math.max(night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0), G.Sit ? G.Sit.warm() : 0) }, sit: G.Sit ? G.Sit.vis() : null };   // #219：坐着关上中门时车里亮一盏暖灯；转椅和小桌的位置
       v.pv = !G.playing && G.UI.startVan ? G.UI.startVan() : null;   // 出发页：按三根滑杆做的预览车
       const body = G.drawVan(v), R = G.R, MD = G.MD, T = (v.pv || MD.vans[S.variant]).H - 0.08;
       if (G.Sit) G.Sit.draw(body, env);   // #219：坐在副驾转椅上的自己、桌上的茶杯
@@ -232,6 +245,11 @@
       if (this.headOn) {
         const p = M.tp(body, 0, 1.0, 2.9), d = M.td(body, 0, -0.085, 1); const l = Math.hypot(d[0], d[1], d[2]);
         env.spotPos = p; env.spotDir = [d[0] / l, d[1] / l, d[2] / l]; env.spotOn = (0.25 + night * 1.35) * (S.up.bullbar ? 1.3 : 1); env.spotWide = S.up.bullbar ? 0.7 : 0.78; env.spotCol = [1.0, 0.9, 0.68];
+      }
+      // 探照灯：着色器只有一盏聚光灯，开着时由它接管；光束收窄、往远处打，近处不至于照成一片白
+      if (this.searchOn()) {
+        const a = this.steer * 0.6, p = M.tp(body, 0, T + 0.3, 1.5), d = M.td(body, Math.sin(a), -0.09, Math.cos(a)), l = Math.hypot(d[0], d[1], d[2]);
+        env.spotPos = p; env.spotDir = [d[0] / l, d[1] / l, d[2] / l]; env.spotOn = 0.4 + night * 3.2; env.spotWide = 0.86; env.spotCol = [0.93, 0.97, 1.0];
       }
     }
   };

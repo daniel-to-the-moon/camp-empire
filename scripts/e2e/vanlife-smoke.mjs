@@ -223,7 +223,10 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
       for (const [vw, vh] of [[w, h], [844, 390]]) {
         await v.setViewportSize({ width: vw, height: vh }); await v.waitForTimeout(400); await v.tap('#bMore'); await v.waitForTimeout(100); await v.waitForFunction(() => document.getElementById('btns').getAnimations({ subtree: true }).every(x => x.playState === 'finished'), null, { timeout: 8000 });   // 等展开动画真的停下再量
         const q = await v.evaluate(() => [...document.querySelectorAll('#btns .tb')].map(b => { const k = b.getBoundingClientRect(); return [b.id, k.width, k.height, k.left, k.right, k.bottom, b.scrollWidth > b.clientWidth + 1]; })); expect(q.length >= 7 && q.every(k => k[1] >= 44 && k[2] >= 40 && k[3] >= 0 && k[4] <= vw && k[5] <= vh && !k[6]), '手机菜单放不下 ' + JSON.stringify(q));
-        await v.screenshot({ path: join(out, `131-phone-menu-${vw}.png`) }); await v.touchscreen.tap(vw / 2 - 60, vh - 60); await v.waitForTimeout(150); expect(await v.evaluate(() => !document.getElementById('btns').classList.contains('open')), '点别处菜单没收起'); await v.screenshot({ path: join(out, `132-phone-${vw}.png`) });
+        await v.screenshot({ path: join(out, `131-phone-menu-${vw}.png`) }); { // 字和底色的对比度：每个菜单按钮都要读得清（WCAG 4.5）
+          const lo = await v.evaluate(() => { const P = (c) => { const m = c.match(/[\d.]+/g).map(Number); return m.length < 4 ? [...m, 1] : m; }, over = (t, b) => [0, 1, 2].map(i => t[i] * t[3] + b[i] * (1 - t[3])), L = (c) => { const q = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return q[0] * 0.2126 + q[1] * 0.7152 + q[2] * 0.0722; };
+            const base = over(P(getComputedStyle(document.getElementById('btns')).backgroundColor), [128, 128, 128]); return [...document.querySelectorAll('#btns .tb')].filter(e => e.offsetWidth).map(e => { const s = getComputedStyle(e), b = L(over(P(s.backgroundColor), base)), t = L(P(s.color).slice(0, 3)); return [e.id, +((Math.max(b, t) + 0.05) / (Math.min(b, t) + 0.05)).toFixed(1)]; }).filter(x => x[1] < 4.5); });
+          expect(!lo.length, '手机菜单的字看不清 ' + JSON.stringify(lo)); } await v.touchscreen.tap(vw / 2 - 60, vh - 60); await v.waitForTimeout(150); expect(await v.evaluate(() => !document.getElementById('btns').classList.contains('open')), '点别处菜单没收起'); await v.screenshot({ path: join(out, `132-phone-${vw}.png`) });
       }
     } finally { await c.close(); }
   });
@@ -579,6 +582,18 @@ await step('导航轮换从补给站开始，罐子在营地外点会指回家�
   const r = await ev(() => { G.setNav(null); G.cycleNav(); const a = G.navTo && G.navTo.k; G.cycleNav(); const b = G.navTo && G.navTo.k; G.setNav(null); return { a, b }; });
   expect(r.a === 'shop' && r.b === 'home', JSON.stringify(r));
 });
+await step('翻书：画册翻开、合上，路书前后翻页，纸有弯度，播完收干净', async () => {
+  // 把动作定在某一刻截图；定格时不看钟，慢机器也稳
+  const at = (T, how) => ev(([T, how]) => { const B = G.Book, run = B.run; B.run = (R, ms, f, done) => { R.done = done; for (let t = 0; t < T; t += 16) f(t, () => {}); f(T, () => {}); }; try { how === 'open' ? G.UI.openReturn(G.catchUp(900), null) : how === 'shut' ? G.UI.close() : G.UI.openBook(how); } finally { B.run = run; }
+    const a = [...document.querySelectorAll('.bookfx .lfs')].map(e => +(/rotateY\((-?[\d.]+)/.exec(e.style.transform) || [0, 0])[1]); return { n: a.length, bent: a.filter(v => Math.abs(v) > 0.5).length, hit: getComputedStyle(document.querySelector('.bookfx')).pointerEvents }; }, [T, how]);
+  const left = () => ev(() => { const al = document.querySelector('.album'); return { fx: document.querySelectorAll('.bookfx').length, clip: al ? al.style.clipPath + al.style.transform : '' }; });
+  await ev(() => G.UI.close()); const o = await at(1500, 'open'); await shot('190-album-turn'); expect(o.n >= 17 && o.bent > 8 && o.hit === 'none', '画册没有翻页 ' + JSON.stringify(o));
+  await ev(() => G.Book.stop()); let l = await left(); expect(l.fx === 0 && l.clip === '', '翻完没收干净 ' + JSON.stringify(l));
+  await at(330, 'shut'); await shot('191-album-shut'); expect(await ev(() => G.UI.modal === null), '合上时面板没关'); await ev(() => { G.Book.stop(); G.UI.openBook(0); });
+  const f = await at(230, 2); await shot('192-logbook-turn'); expect(f.bent > 5 && await ev(() => G.UI.bookTab === 2), '路书没有往后翻 ' + JSON.stringify(f)); await ev(() => G.Book.stop());
+  const b = await at(330, 0); await shot('193-logbook-back'); expect(b.bent > 5 && await ev(() => G.UI.bookTab === 0), '路书没有往前翻 ' + JSON.stringify(b)); await ev(() => G.Book.stop());
+  await ev(() => G.UI.openBook(2)); await page.waitForFunction(() => !document.querySelector('.bookfx'), null, { timeout: 8000 }); await ev(() => G.UI.close()); expect((await left()).fx === 0, '关掉路书还留着翻页');
+});
 await step('打开面板时山谷时间停住', async () => { await ev(() => { G.Me.mode = 'drive'; G.UI.openBook(0); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700); const b = await ev(() => G.S.clock); await shot('10-book-album'); await ev(() => G.UI.close()); expect(a === b, '时间还在走'); });
 await step('回访翻开画册，手写「你不在的时候」', async () => {
   const n = await ev(() => { const sum = G.catchUp(900); G.UI.openReturn(sum, { day: 2, gold: 40, next: 50 }); return { lines: document.querySelectorAll('.album .pg.r p.hand').length, ev: (sum.events || []).length, memory: document.body.classList.contains('memory') }; });
@@ -783,7 +798,7 @@ await step('水电 9：补给动机日志按低量区记 low / want，上限 60 
 await step('补给站陈列柜：商品和油漆刷都是 3D 小模型，悬停会转、移开转回来；点刷子换车漆；手机一行两格不溢出', async () => {
   const ink = (sel) => ev((sel) => [...document.querySelectorAll(sel)].map(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, h = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) { n++; h = (h * 31 + d[i - 3] + d[i - 2] * 3 + d[i - 1] * 7) | 0; } return [n, h]; }), sel);
   await ev(() => { window.__g0 = G.S.gold; G.S.gold = 1500; G.UI.openShop(); }); await page.waitForTimeout(1500); await shot('110-shop-shelves');
-  const a = await ink('#sheet .item canvas.m3'), b = await ink('#rowPaint canvas.m3'); expect(a.length === 9 && a.every(x => x[0] > 3000), '有商品没画出来 ' + JSON.stringify(a.map(x => x[0]))); expect(b.length === 8 && b.every(x => x[0] > 1500) && new Set(b.map(x => x[1])).size === 8, '刷子没画出来或颜色一样 ' + JSON.stringify(b));
+  const a = await ink('#sheet .item canvas.m3'), b = await ink('#rowPaint canvas.m3'); expect(a.length === (await ev(() => G.UPGRADES.length)) + 3 && a.every(x => x[0] > 3000), '有商品没画出来 ' + JSON.stringify(a.map(x => x[0]))); expect(b.length === 8 && b.every(x => x[0] > 1500) && new Set(b.map(x => x[1])).size === 8, '刷子没画出来或颜色一样 ' + JSON.stringify(b));
   await page.hover('#sheet .item:nth-child(3) .stage'); await page.waitForTimeout(600); const c = await ink('#sheet .item:nth-child(3) canvas.m3'); expect(c[0][1] !== a[2][1], '悬停没有转'); await shot('111-shop-hover');
   await page.mouse.move(2, 2); await page.waitForFunction(() => G.Shelf.live.size === 0, null, { timeout: 15000 }); const d = await ink('#sheet .item:nth-child(3) canvas.m3'); expect(d[0][1] === a[2][1], '移开后没转回正面');
   await ev(() => { document.getElementById('sheet').scrollTop = 1e6; window.__p0 = G.S.paint; }); await page.click('#rowPaint [data-id="berry"]'); expect(await ev(() => G.S.paint === 'berry' && document.querySelector('#rowPaint [data-id="berry"]').getAttribute('aria-pressed') === 'true'), '点刷子没换车漆'); await page.waitForTimeout(600); await shot('112-shop-brushes');
@@ -2556,13 +2571,28 @@ await step('红鼻子大灯：夜里骑驯鹿雪橇自己亮，前面的地变�
   await ev(() => { const X = G.Xmas; X.opt().nose = 'auto'; }); await page.keyboard.down('Shift'); await page.keyboard.down('w'); await page.waitForTimeout(1500); await page.keyboard.down(' '); await page.waitForTimeout(1800); await shot('172-nose-fly'); await page.keyboard.up(' '); await page.keyboard.up('w'); await page.keyboard.up('Shift');
   await ev(() => { const X = G.Xmas; X.dismount(true); X.set(false); G.Me.tr = null; G.Me.mode = 'walk'; G.Me.x = 0; G.Me.z = 14; G.S.clock = 13; G.Cam.snap = true; G.save && 0; }); await page.waitForTimeout(400);
 });
+await step('车顶探照灯：货架上有；夜里按 U 打开，远处的地比只开大灯亮；电在掉、仪表上看得到；没电自己熄（截图）', async () => {
+  const keep = await ev(() => { const S = G.S, C = G.Car, k = { up: S.up.search, batt: S.rv.batt, plug: S.rv.plug, lm: C.lightMode, clock: S.clock }; G.UI.close(); S.up.search = 0; G.UI.openShop(); document.querySelector('[data-buy="search"]').closest('.item').scrollIntoView({ block: 'center' }); return k; });
+  await page.waitForTimeout(600); await shot('180-search-shop');
+  await ev(() => { const S = G.S, C = G.Car; G.UI.close(); S.up.search = 1; S.rv.plug = false; S.rv.batt = 90; S.clock = 23; C.lightMode = 'on'; G.Me.tr = null; G.Me.sitAt = null; G.Me.mode = 'drive'; C.place(0.8, -14, Math.PI); C.v = 0; G.Cam.mode = 0; G.Cam.reset(); G.Cam.snap = true; });
+  await page.waitForFunction(() => G.env.night > 0.8 && G.UI.prompts.some(x => x.k === 'U'), null, { timeout: 15000 }); await page.waitForTimeout(600);
+  // 车头前方 18 米那块地在屏幕上的亮度
+  const lum = async (name) => { const p = await ev(() => { const C = G.Car, x = C.x + Math.sin(C.yaw) * 18, z = C.z + Math.cos(C.yaw) * 18; return G.R.project(x, G.W.h(x, z), z); }); const b64 = (await page.screenshot({ path: join(out, name + '.png') })).toString('base64'); return ev(async ([b, x, y]) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(Math.max(0, x - 20), Math.max(0, y - 6), 40, 12).data; let s = 0; for (let k = 0; k < d.length; k += 4) s += d[k] + d[k + 1] + d[k + 2]; return s / (d.length / 4) / 3; }, [b64, p[0], p[1]]); };
+  await ev(() => { document.getElementById('toasts').style.visibility = 'hidden'; });   // 提示条正好盖着取样的那块地
+  const head = await lum('181-search-off'); await page.keyboard.press('u'); await page.waitForTimeout(700); const beam = await lum('182-search-on');
+  const m = await ev(() => ({ on: G.Car.searchOn(), batt: G.S.rv.batt, lamp: document.getElementById('iLamp').textContent }));
+  expect(m.on && beam > head * 1.2 && m.batt < 90 && /\d+%/.test(m.lamp), '探照灯 ' + JSON.stringify([head, beam, m]));
+  await ev(() => { G.S.rv.batt = 0.02; }); await page.waitForFunction(() => !G.Car.search && G.S.rv.batt === 0 && G.Car.headOn, null, { timeout: 8000 });
+  await ev(() => { document.getElementById('toasts').style.visibility = ''; });
+  await ev((k) => { const S = G.S, C = G.Car; if (k.up) S.up.search = k.up; else delete S.up.search; S.rv.batt = k.batt; S.rv.plug = k.plug; C.lightMode = k.lm; S.clock = 13; C.search = false; C.place(0, -10, 0); G.Me.mode = 'walk'; G.Me.x = 0; G.Me.z = 14; G.Cam.snap = true; }, keep); await page.waitForTimeout(400);
+});
 await step('右上角只有「?」：移上去展开、移开收起、点「?」是操作说明；顶栏一行放得下', async () => {
   await ev(() => { G.UI.close(); const c = document.getElementById('cSand'); if (c) c.style.display = 'none'; }); await page.setViewportSize({ width: 1280, height: 800 }); await page.mouse.move(640, 500); await page.waitForTimeout(800);   // 「沙盒」标签只有测试链接才有，量宽度时先收起
   const st = () => ev(() => { const b = document.getElementById('btns').getBoundingClientRect(), s = document.getElementById('stats').getBoundingClientRect(); return { w: b.width, l: b.left, sr: s.right, sh: s.height, vis: [...document.querySelectorAll('#btns .tb')].filter(e => getComputedStyle(e).visibility === 'visible' && e.offsetWidth).map(e => e.id), cut: [...document.querySelectorAll('#btns.open .tb')].filter(e => e.offsetWidth && e.scrollWidth > e.clientWidth + 1).map(e => e.id) }; });
   const a = await st(); await shot('150-nav-closed'); await page.hover('#bMore'); await page.waitForTimeout(600); const b = await st(); await shot('151-nav-open');
   expect(a.w < 60 && a.vis.join() === 'bMore' && a.sh < 60, '平时右上角不止一个「?」 ' + JSON.stringify(a)); expect(b.vis.length >= 8 && !b.cut.length && b.l >= b.sr, '导航没展开、字被截断或压住状态栏 ' + JSON.stringify(b));
   await page.click('#bView'); const cam = await ev(() => G.Cam.mode); await page.click('#bView'); expect(cam === 1, '展开后点「视角」没反应 ' + cam);
-  await page.click('#bMore'); await page.waitForTimeout(200); const h = await ev(() => G.UI.modal); await ev(() => G.UI.close()); await page.mouse.move(640, 500); await page.waitForTimeout(900); const c = await st(); expect(h && c.w < 60, '点「?」没打开说明，或移开后没收起 ' + JSON.stringify([h, c])); await ev(() => { const c = document.getElementById('cSand'); if (c) c.style.display = ''; });
+  await page.click('#bMore'); await page.waitForTimeout(200); const h = await ev(() => G.UI.modal); await ev(() => G.UI.close()); await page.mouse.move(640, 500); await page.waitForFunction(() => document.getElementById('btns').getBoundingClientRect().width < 60, null, { timeout: 8000 }).catch(() => {}); const c = await st(); expect(h && c.w < 60, '点「?」没打开说明，或移开后没收起 ' + JSON.stringify([h, c])); await ev(() => { const c = document.getElementById('cSand'); if (c) c.style.display = ''; });
 });
 await step('点一点：移到吉他上有半透明白边和「弹琴」，移开就没有；拖动不算点；点一下直接弹；点猫会回应', async () => {
   await ev(() => { G.Pets.off = true; G.UI.close(); G.S.guideDone = true; const Me = G.Me, c = G.Guitar.crate(); if (G.Guitar.on) G.Guitar.stop(); G.setClock ? G.setClock(11) : (G.S.clock = 11); Me.tr = null; Me.mode = 'walk'; Me.sitAt = null; Me.x = c.x - 3.4; Me.z = c.z - 3; Me.vel = 0; Me.yaw = 0.8; G.Cam.mode = 0; G.Cam.reset(); G.Cam.yaw = 0.8; G.Cam.dist = 8; G.Cam.snap = true; });
@@ -2582,6 +2612,23 @@ await step('点一点：移到吉他上有半透明白边和「弹琴」，移�
   // 找一处什么都没指着的地方移过去，再等它淡出（慢机器一帧要很久，不靠固定时间）
   const off = await ev(() => { for (let y = 160; y < 700; y += 45) for (let x = 340; x < 1200; x += 60) if (document.elementFromPoint(x, y) === G.Poke.cv && [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(d => !G.Poke.pick(x + d[0], y + d[1]))) return [x, y]; return null; }); expect(off, '画面上找不到空地');
   await page.mouse.move(off[0], off[1]); await page.waitForFunction(() => !G.R.outline, null, { timeout: 8000 }).catch(async () => { throw new Error('移开后描边没有消失 ' + JSON.stringify(await ev(() => ({ hot: G.Poke.hot && G.Poke.hot.id, go: !!G.Poke.go, k: G.Poke.k, flash: G.Poke.flash, at: G.Poke.at })))); });
+});
+await step('天空和湖面：四个时辰各一张，云有明有暗，湖面映着天，昼夜分明', async () => {
+  // 镜头钉住、时辰钉住再截；读像素看画面真有内容，不是一片纯色
+  const look = async (name, hour, pos, to) => {
+    const r = await ev(async ([hour, pos, to]) => { const R = G.R, gl = R.gl, f0 = R.flush, S = G.S, Y = (p) => [p[0], p[1] + Math.max(G.W.h(p[0], p[2]), G.W.WATER), p[2]]; G.UI.close(); let got = null, n = 0;
+      if (window.__sky) R.flush = window.__sky; const base = window.__sky = R.flush; const eye = Y(pos), aim = [eye[0] + to[0], eye[1] + to[1], eye[2] + to[2]];
+      R.flush = function (cam, env, parts, time) { S.clock = hour; const e = G.Env.compute(hour); for (const k of ['zen', 'hor', 'sun', 'sky', 'gnd', 'fog', 'cloud', 'sunDir', 'moonDir', 'lightDir', 'sunGlow', 'night', 'fogDen']) if (e[k] !== undefined) env[k] = e[k];
+        base.call(this, Object.assign({}, cam, { pos: eye, target: aim, fov: 1, cut: null }), env, parts, 40);
+        if (++n === 6) { const W = R.canvas.width, H = R.canvas.height, d = new Uint8Array(W * 4), g = (y) => { gl.readPixels(0, Math.round(H * y), W, 1, gl.RGBA, gl.UNSIGNED_BYTE, d); const L = []; for (let i = 0; i < d.length; i += 4) L.push(d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11); const m = L.reduce((p, q) => p + q, 0) / L.length; return [m, Math.max(...L) - Math.min(...L)]; }; got = { top: g(0.86), low: g(0.2), err: gl.getError() }; } };
+      for (let i = 0; i < 200 && !got; i++) await new Promise(r => setTimeout(r, 50)); return got; }, [hour, pos, to]);
+    await shot(name); return r;
+  };
+  try {
+    const noon = await look('195-sky-noon', 11, [8, 3, 10], [-10, 3.4, 6]), dusk = await look('196-sky-dusk', 18.4, [8, 3, 10], [-10, 2.2, -4]), lake = await look('197-lake-late', 17.6, [-50, 3.2, 30], [-10, -0.4, 2]), night = await look('198-lake-night', 22.5, [-50, 3.2, 30], [-10, 0.6, 2]), dawn = await look('199-camp-dawn', 6.6, [-14, 5, 20], [10, 0.2, -9]);
+    for (const [k, r] of Object.entries({ noon, dusk, lake, night, dawn })) expect(r && !r.err, k + ' 没画出来 ' + JSON.stringify(r));
+    expect(noon.top[1] > 25 && dusk.top[1] > 18, '天上看不出云 ' + JSON.stringify({ noon, dusk })); expect(noon.top[0] > night.top[0] + 60, '昼夜没差别 ' + JSON.stringify({ noon, night }));
+  } finally { await ev(() => { if (window.__sky) { delete G.R.flush; if (G.R.flush !== window.__sky) G.R.flush = window.__sky; delete window.__sky; } }); }
 });
 await step('好友（#236）：普通打开（不带 ?mp=1、没有邀请链接）不连好友接口，页面上没有「好友」入口，路书还是 7 页', async () => {
   const r = await ev(() => { G.UI.openBook(0); const tabs = document.querySelectorAll('#sheet .tabs button').length; G.UI.close(); return { btn: !!document.getElementById('bFriends'), on: G.MP.on, tabs }; });

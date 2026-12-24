@@ -144,6 +144,7 @@
       else if (k === 'h') { if (driving) G.Car.horn(); else if (G.Me.mode === 'deer') G.Xmas.hoho(); }
       else if (k === 'f') { if (driving) G.Car.horn(); else { fHeld = true; clearTimeout(fTimer); fTimer = setTimeout(() => { if (fHeld) { fHeld = false; UI.openWheel(); } }, 380); } }   // 短按招手，长按表情轮（#158）
       else if (k === 'l') { if (G.Me.mode === 'deer') G.Xmas.cycleNose(); else G.Car.cycleLights(); }
+      else if (k === 'u') { if (driving) G.Car.toggleSearch(); }
       else if (k === 't') awning();
       else if (k === 'v') G.Cam.cycle();
       else if (k === 'r') { const p = UI.prompts.find(x => x.k === 'R'); if (p) p.fn(); else if (driving) G.Dash.togglePip(); }   // 步行：R 搭便车回到车边（#178）
@@ -243,6 +244,7 @@
     if (driving) {
       if (Math.abs(C.v) < 0.4) list.unshift({ k: 'E', t: tt('下车', 'Get out'), s: tt('下车', 'Out'), fn: () => Me.exitVan() });
       G.Gar.prompts(list, null);   // #191：没油停下时「叫道路救援」排第一
+      if (S.up.search && (C.search || (G.env && G.env.night > 0.35))) list.push({ k: 'U', t: (C.search ? tt('关探照灯 · 电 ', 'Searchlight off · ') : tt('开探照灯 · 电 ', 'Searchlight on · ')) + Math.round(S.rv.batt) + '%', s: C.search ? tt('关探照灯', 'Beam off') : tt('探照灯', 'Beam'), fn: () => C.toggleSearch() });
       if (S.up.awning && Math.abs(C.v) < 0.3) list.push({ k: 'T', t: C.awningOpen ? tt('收起侧边帐', 'Fold the side awning') : tt('支开侧边帐', 'Open the side awning'), fn: () => C.toggleAwning() });
     } else if (Me.mode === 'deer') { G.Xmas.ridePrompts(list);   // 骑着驯鹿（xmas.js）
     } else if (Me.mode === 'ride') { G.Ride.ridePrompts(list);   // 坐在别人的副驾上（#178）
@@ -270,7 +272,7 @@
       if (hl && (hl.st === 'touring' || hl.st === 'returning')) list.push({ k: 'F', t: tt('招手搭车', 'Wave for a ride'), s: tt('搭车', 'Ride'), fn: () => Me.doWave() });
       else if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), tf: 1, fn: () => Me.doWave() });   // tf：和触屏常驻的「招手」键是同一件事，手机上不再多摆一个（#228）
     }
-    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() || G.Cam.inside ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
+    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() ? [] : G.Cam.inside ? list.filter(p => p.k === 'U' && C.search) : list);   // 上下车动作那半秒里不给按钮，免得连按
   }
 
   /* ---------- 场景里会动的东西 ---------- */
@@ -278,8 +280,7 @@
     const R = G.R, W = G.W, D = W.dyn, S = G.S, night = env.night, P = G.Me.mode === 'drive' ? G.Car : G.Me;
     const glow = G.smooth(0.2, 0.7, night);
     R.draw(W.mesh, null, { emitMul: glow, snow: G.Xmas ? G.Xmas.snowK() : 0 });
-    R.draw(W.waterMesh, M.trans(0, Math.sin(time * 0.8) * 0.025, 0), { pass: 'a', alpha: 0.7, shadow: false, order: -1e9 });
-    R.draw(D.clouds, M.trans(Math.sin(time * 0.012) * 70, 0, Math.cos(time * 0.009) * 40), { tint: env.cloud, emitAdd: 0.5, fog: 0.22, shadow: false });
+    R.draw(W.waterMesh, M.trans(0, Math.sin(time * 0.8) * 0.025, 0), { pass: 'a', water: true, shadow: false, order: -1e9 });
     // 风车：转子在塔身外、挂在帽子伸出来的风轴上；轴口朝 −z 并往上仰一点，叶片下端离塔身有余量；面对转子看是逆时针转，帆布在桨杆的后缘
     const WM = W.WINDMILL; R.draw(D.blades, M.chain(M.trans(WM.hub[0], WM.hub[1], WM.hub[2]), M.rotY(Math.PI), M.rotX(-WM.tilt), M.rotZ(time * 0.55 + Math.sin(time * 0.13) * 0.6)));
     W.updateTrees(dt); W.drawTrees();
