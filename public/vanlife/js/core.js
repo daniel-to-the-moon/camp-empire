@@ -226,8 +226,8 @@ void main(){
   o = vec4(col, uAlpha);
 }`;
 // 出发页「尺寸」：镜头和车之间、离地 uCutY 以上的东西按网点淡出，地面留着。只有 cam.cut 时才用这一份，平时的着色器一个字没多
-const FS_CUT = FS_MAIN.replace('uniform vec4 uFire;', 'uniform vec4 uFire; uniform vec4 uCut; uniform float uCutY;').replace('void main(){', `void main(){
-  if(vW.y > uCutY && dot(vW - uCam, uCut.xyz) < uCut.w){ ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = (((q.x ^ q.y) & 1) << 3) | ((q.y & 1) << 2) | ((((q.x ^ q.y) >> 1) & 1) << 1) | ((q.y >> 1) & 1); if(float(b) + 0.5 < uCutK*16.0) discard; }`).replace('uniform float uCutY;', 'uniform float uCutY, uCutK;');
+const FS_CUT = FS_MAIN.replace('uniform vec4 uFire;', 'uniform vec4 uFire; uniform vec4 uCut; uniform vec3 uCutC; uniform float uCutY;').replace('void main(){', `void main(){
+  if(vW.y > uCutY && (dot(vW - uCam, uCut.xyz) < uCut.w || distance(vW.xz, uCutC.xy) < uCutC.z)){ ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = (((q.x ^ q.y) & 1) << 3) | ((q.y & 1) << 2) | ((((q.x ^ q.y) >> 1) & 1) << 1) | ((q.y >> 1) & 1); if(float(b) + 0.5 < uCutK*16.0) discard; }`).replace('uniform float uCutY;', 'uniform float uCutY, uCutK;');
 const VS_DEPTH = `#version 300 es
 layout(location=0) in vec3 aPos; uniform mat4 uShadowVP, uModel;
 void main(){ gl_Position = uShadowVP*uModel*vec4(aPos,1.0); }`;
@@ -442,7 +442,7 @@ G.R = {
     // 不透明
     const cut = cam.cut && cam.cut.k > 0.01 ? cam.cut : null; if (cut && !this.pCut) this.pCut = this.prog(VS_MAIN, FS_CUT);
     P = cut ? this.pCut : this.pMain; gl.useProgram(P.p); const U = P.u;
-    if (cut) { gl.uniform4f(U.uCut, f[0], f[1], f[2], cut.d); gl.uniform1f(U.uCutY, cut.y); gl.uniform1f(U.uCutK, cut.k); }
+    if (cut) { gl.uniform4f(U.uCut, f[0], f[1], f[2], cut.d); const cc = cut.c || [0, 0, 0]; gl.uniform3f(U.uCutC, cc[0], cc[1], cc[2]); gl.uniform1f(U.uCutY, cut.y); gl.uniform1f(U.uCutK, cut.k); }
     gl.uniformMatrix4fv(U.uVP, false, VP); gl.uniformMatrix4fv(U.uShadowVP, false, SVP);
     gl.uniform3fv(U.uSunDir, env.lightDir); gl.uniform3fv(U.uSunCol, env.sun); gl.uniform3fv(U.uSkyCol, env.sky); gl.uniform3fv(U.uGndCol, env.gnd);
     gl.uniform3fv(U.uFogCol, env.fog); gl.uniform3fv(U.uCam, cam.pos); gl.uniform1f(U.uFogDen, env.fogDen); gl.uniform1f(U.uShadowOn, useShadow ? 1 : 0);

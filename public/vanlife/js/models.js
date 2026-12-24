@@ -227,6 +227,9 @@
     g = new Geo(); g.box(0, RT + 0.06, -1.72, 1.6, 0.06, 0.62, hex('#2f4a78')); for (let k = 1; k < 4; k++) g.box(-0.8 + k * 0.4, RT + 0.095, -1.72, 0.02, 0.01, 0.62, hex('#7fa0d0')); g.box(0, RT + 0.095, -1.72, 1.6, 0.01, 0.02, hex('#7fa0d0')); g.box(0, RT + 0.02, -1.72, 1.66, 0.04, 0.68, greyL); U.solar = g.build();
     g = new Geo(); for (const s of [-1, 1]) { g.box(s * 0.82, RT + 0.2, -2.44, 0.05, 0.05, 0.64, dark); for (const z of [-2.73, -2.15]) g.box(s * 0.82, RT + 0.1, z, 0.05, 0.2, 0.05, dark); } for (const z of [-2.73, -2.15]) g.box(0, RT + 0.2, z, 1.7, 0.05, 0.05, dark);
     g.box(0, RT + 0.05, -2.44, 1.6, 0.04, 0.58, grey); g.cyl(0.15, RT + 0.24, -2.56, 0.16, 0.16, 1.2, 8, hex('#d2523c'), { axis: 'x', cap: cream }); g.box(-0.42, RT + 0.22, -2.3, 0.56, 0.28, 0.26, wood); g.box(0.4, RT + 0.2, -2.3, 0.44, 0.22, 0.24, hex('#5fa6a2')); U.rack = g.build();
+    // 车顶探照灯：一根横杆架四盏圆角灯
+    g = new Geo(); for (const s of [-1, 1]) g.box(s * 0.62, RT + 0.07, 1.22, 0.06, 0.16, 0.12, dark); g.box(0, RT + 0.12, 1.2, 1.44, 0.05, 0.07, dark); for (let k = 0; k < 4; k++) { g.box(-0.51 + k * 0.34, RT + 0.23, 1.24, 0.28, 0.22, 0.14, dark); g.box(-0.51 + k * 0.34, RT + 0.23, 1.31, 0.25, 0.19, 0.02, greyL); } U.search = g.build();
+    U.searchL = lampBox([0, 1, 2, 3].map(k => [-0.51 + k * 0.34, RT + 0.23, 1.325, 0.21, 0.15, 0.02]), hex('#f4f8ff'));
     g = new Geo(); for (const z of [VAN.FA, VAN.RA]) for (const s of [-1, 1]) { g.box(s * 0.78, 0.62, z + 0.3, 0.07, 0.42, 0.07, hex('#f3cf5a')); g.box(s * 0.78, 0.62, z + 0.3, 0.1, 0.06, 0.1, dark); } U.shocks = g.build();
 
     /* —— Q 版方块人 —— */
@@ -370,6 +373,7 @@
     const roofB = pv ? M.chain(roof, M.trans(0, 0, -pv.dL)) : roof;
     if (up.solar) R.draw(U.solar, roofB);
     if (up.rack) R.draw(U.rack, roofB);
+    if (up.search) { R.draw(U.search, roof); lamp(U.searchL, L.search, 0.7, roof); if (L.search && night > 0.15) R.draw(MD.cone, M.chain(roof, M.trans(0, 2.73, 1.33), M.rotY(L.searchA || 0), M.scale(0.8, 1, 1.5), M.trans(0, -0.98, -2.85)), { pass: 'add', alpha: Math.min(0.75, night) }); }
     if (up.bullbar) { R.draw(U.bullbar, body); lamp(U.fog, L.head, 0.7); }
     if (up.susp && !pv) R.draw(U.shocks, root);
     return body;

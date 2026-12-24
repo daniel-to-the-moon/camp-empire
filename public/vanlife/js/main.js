@@ -144,6 +144,7 @@
       else if (k === 'h') { if (driving) G.Car.horn(); else if (G.Me.mode === 'deer') G.Xmas.hoho(); }
       else if (k === 'f') { if (driving) G.Car.horn(); else { fHeld = true; clearTimeout(fTimer); fTimer = setTimeout(() => { if (fHeld) { fHeld = false; UI.openWheel(); } }, 380); } }   // 短按招手，长按表情轮（#158）
       else if (k === 'l') { if (G.Me.mode === 'deer') G.Xmas.cycleNose(); else G.Car.cycleLights(); }
+      else if (k === 'u') { if (driving) G.Car.toggleSearch(); }
       else if (k === 't') awning();
       else if (k === 'v') G.Cam.cycle();
       else if (k === 'r') { const p = UI.prompts.find(x => x.k === 'R'); if (p) p.fn(); else if (driving) G.Dash.togglePip(); }   // 步行：R 搭便车回到车边（#178）
@@ -243,6 +244,7 @@
     if (driving) {
       if (Math.abs(C.v) < 0.4) list.unshift({ k: 'E', t: tt('下车', 'Get out'), s: tt('下车', 'Out'), fn: () => Me.exitVan() });
       G.Gar.prompts(list, null);   // #191：没油停下时「叫道路救援」排第一
+      if (S.up.search && (C.search || (G.env && G.env.night > 0.35))) list.push({ k: 'U', t: (C.search ? tt('关探照灯 · 电 ', 'Searchlight off · ') : tt('开探照灯 · 电 ', 'Searchlight on · ')) + Math.round(S.rv.batt) + '%', s: C.search ? tt('关探照灯', 'Beam off') : tt('探照灯', 'Beam'), fn: () => C.toggleSearch() });
       if (S.up.awning && Math.abs(C.v) < 0.3) list.push({ k: 'T', t: C.awningOpen ? tt('收起侧边帐', 'Fold the side awning') : tt('支开侧边帐', 'Open the side awning'), fn: () => C.toggleAwning() });
     } else if (Me.mode === 'deer') { G.Xmas.ridePrompts(list);   // 骑着驯鹿（xmas.js）
     } else if (Me.mode === 'ride') { G.Ride.ridePrompts(list);   // 坐在别人的副驾上（#178）

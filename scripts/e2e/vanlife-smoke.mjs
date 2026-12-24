@@ -795,7 +795,7 @@ await step('水电 9：补给动机日志按低量区记 low / want，上限 60 
 await step('补给站陈列柜：商品和油漆刷都是 3D 小模型，悬停会转、移开转回来；点刷子换车漆；手机一行两格不溢出', async () => {
   const ink = (sel) => ev((sel) => [...document.querySelectorAll(sel)].map(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, h = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) { n++; h = (h * 31 + d[i - 3] + d[i - 2] * 3 + d[i - 1] * 7) | 0; } return [n, h]; }), sel);
   await ev(() => { window.__g0 = G.S.gold; G.S.gold = 1500; G.UI.openShop(); }); await page.waitForTimeout(1500); await shot('110-shop-shelves');
-  const a = await ink('#sheet .item canvas.m3'), b = await ink('#rowPaint canvas.m3'); expect(a.length === 9 && a.every(x => x[0] > 3000), '有商品没画出来 ' + JSON.stringify(a.map(x => x[0]))); expect(b.length === 8 && b.every(x => x[0] > 1500) && new Set(b.map(x => x[1])).size === 8, '刷子没画出来或颜色一样 ' + JSON.stringify(b));
+  const a = await ink('#sheet .item canvas.m3'), b = await ink('#rowPaint canvas.m3'); expect(a.length === (await ev(() => G.UPGRADES.length)) + 3 && a.every(x => x[0] > 3000), '有商品没画出来 ' + JSON.stringify(a.map(x => x[0]))); expect(b.length === 8 && b.every(x => x[0] > 1500) && new Set(b.map(x => x[1])).size === 8, '刷子没画出来或颜色一样 ' + JSON.stringify(b));
   await page.hover('#sheet .item:nth-child(3) .stage'); await page.waitForTimeout(600); const c = await ink('#sheet .item:nth-child(3) canvas.m3'); expect(c[0][1] !== a[2][1], '悬停没有转'); await shot('111-shop-hover');
   await page.mouse.move(2, 2); await page.waitForFunction(() => G.Shelf.live.size === 0, null, { timeout: 15000 }); const d = await ink('#sheet .item:nth-child(3) canvas.m3'); expect(d[0][1] === a[2][1], '移开后没转回正面');
   await ev(() => { document.getElementById('sheet').scrollTop = 1e6; window.__p0 = G.S.paint; }); await page.click('#rowPaint [data-id="berry"]'); expect(await ev(() => G.S.paint === 'berry' && document.querySelector('#rowPaint [data-id="berry"]').getAttribute('aria-pressed') === 'true'), '点刷子没换车漆'); await page.waitForTimeout(600); await shot('112-shop-brushes');
@@ -2567,6 +2567,21 @@ await step('红鼻子大灯：夜里骑驯鹿雪橇自己亮，前面的地变�
   expect(await ev(() => G.Xmas.opt().nose === 'off') && on > off * 1.25, '鼻子灯没照亮前面 ' + JSON.stringify([on, off]));
   await ev(() => { const X = G.Xmas; X.opt().nose = 'auto'; }); await page.keyboard.down('Shift'); await page.keyboard.down('w'); await page.waitForTimeout(1500); await page.keyboard.down(' '); await page.waitForTimeout(1800); await shot('172-nose-fly'); await page.keyboard.up(' '); await page.keyboard.up('w'); await page.keyboard.up('Shift');
   await ev(() => { const X = G.Xmas; X.dismount(true); X.set(false); G.Me.tr = null; G.Me.mode = 'walk'; G.Me.x = 0; G.Me.z = 14; G.S.clock = 13; G.Cam.snap = true; G.save && 0; }); await page.waitForTimeout(400);
+});
+await step('车顶探照灯：货架上有；夜里按 U 打开，远处的地比只开大灯亮；电在掉、仪表上看得到；没电自己熄（截图）', async () => {
+  const keep = await ev(() => { const S = G.S, C = G.Car, k = { up: S.up.search, batt: S.rv.batt, plug: S.rv.plug, lm: C.lightMode, clock: S.clock }; G.UI.close(); S.up.search = 0; G.UI.openShop(); document.querySelector('[data-buy="search"]').closest('.item').scrollIntoView({ block: 'center' }); return k; });
+  await page.waitForTimeout(600); await shot('180-search-shop');
+  await ev(() => { const S = G.S, C = G.Car; G.UI.close(); S.up.search = 1; S.rv.plug = false; S.rv.batt = 90; S.clock = 23; C.lightMode = 'on'; G.Me.tr = null; G.Me.sitAt = null; G.Me.mode = 'drive'; C.place(0.8, -14, Math.PI); C.v = 0; G.Cam.mode = 0; G.Cam.reset(); G.Cam.snap = true; });
+  await page.waitForFunction(() => G.env.night > 0.8 && G.UI.prompts.some(x => x.k === 'U'), null, { timeout: 15000 }); await page.waitForTimeout(600);
+  // 车头前方 18 米那块地在屏幕上的亮度
+  const lum = async (name) => { const p = await ev(() => { const C = G.Car, x = C.x + Math.sin(C.yaw) * 18, z = C.z + Math.cos(C.yaw) * 18; return G.R.project(x, G.W.h(x, z), z); }); const b64 = (await page.screenshot({ path: join(out, name + '.png') })).toString('base64'); return ev(async ([b, x, y]) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(Math.max(0, x - 20), Math.max(0, y - 6), 40, 12).data; let s = 0; for (let k = 0; k < d.length; k += 4) s += d[k] + d[k + 1] + d[k + 2]; return s / (d.length / 4) / 3; }, [b64, p[0], p[1]]); };
+  await ev(() => { document.getElementById('toasts').style.visibility = 'hidden'; });   // 提示条正好盖着取样的那块地
+  const head = await lum('181-search-off'); await page.keyboard.press('u'); await page.waitForTimeout(700); const beam = await lum('182-search-on');
+  const m = await ev(() => ({ on: G.Car.searchOn(), batt: G.S.rv.batt, lamp: document.getElementById('iLamp').textContent }));
+  expect(m.on && beam > head * 1.2 && m.batt < 90 && /\d+%/.test(m.lamp), '探照灯 ' + JSON.stringify([head, beam, m]));
+  await ev(() => { G.S.rv.batt = 0.02; }); await page.waitForFunction(() => !G.Car.search && G.S.rv.batt === 0 && G.Car.headOn, null, { timeout: 8000 });
+  await ev(() => { document.getElementById('toasts').style.visibility = ''; });
+  await ev((k) => { const S = G.S, C = G.Car; if (k.up) S.up.search = k.up; else delete S.up.search; S.rv.batt = k.batt; S.rv.plug = k.plug; C.lightMode = k.lm; S.clock = 13; C.search = false; C.place(0, -10, 0); G.Me.mode = 'walk'; G.Me.x = 0; G.Me.z = 14; G.Cam.snap = true; }, keep); await page.waitForTimeout(400);
 });
 await step('右上角只有「?」：移上去展开、移开收起、点「?」是操作说明；顶栏一行放得下', async () => {
   await ev(() => { G.UI.close(); const c = document.getElementById('cSand'); if (c) c.style.display = 'none'; }); await page.setViewportSize({ width: 1280, height: 800 }); await page.mouse.move(640, 500); await page.waitForTimeout(800);   // 「沙盒」标签只有测试链接才有，量宽度时先收起

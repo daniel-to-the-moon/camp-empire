@@ -300,7 +300,7 @@
       }
       this.cutK = G.Cam.t < 0.1 ? want : this.cutK + (want - this.cutK) * Math.min(1, dt * 9); if (this.cutK < 0.02 || !F) return;
       const t = cam.target, f = [t[0] - p[0], t[1] - p[1], t[2] - p[2]], q = Math.hypot(f[0], f[1], f[2]) || 1;
-      cam.cut = { k: this.cutK, y: G.W.h(TREE.x, TREE.z) + 0.3, d: ((F[0] - p[0]) * f[0] + (F[1] - p[1]) * f[1] + (F[2] - p[2]) * f[2]) / q - (G.Me.mode === 'drive' ? 3.6 : 1.6) };
+      cam.cut = { k: this.cutK, y: G.W.h(TREE.x, TREE.z) + 1.2, c: [TREE.x, TREE.z, 2.4], d: ((F[0] - p[0]) * f[0] + (F[1] - p[1]) * f[1] + (F[2] - p[2]) * f[2]) / q - (G.Me.mode === 'drive' ? 3.6 : 1.6) };
     },
     collide() { if (!this.on) return; G.dynCircles.push({ x: TREE.x, z: TREE.z, r: TREE.r }); if (!this.riding()) G.dynCircles.push({ x: this.deer.x, z: this.deer.z, r: 0.5 }); for (const h of HERD) G.dynCircles.push({ x: h.x, z: h.z, r: 0.5 }); { const S = this.sleigh() ? this.sl : SLEIGH; if (S === SLEIGH || !this.riding()) G.dynCircles.push({ x: S.x, z: S.z, r: 0.95 }); } for (const m of MEN) G.dynCircles.push({ x: m.x, z: m.z, r: 0.5 }); },
 
