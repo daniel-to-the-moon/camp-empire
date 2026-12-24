@@ -232,7 +232,9 @@ if [ "$ANALYTICS" = "on" ]; then
   case "$RETENTION_DAYS" in '' | *[!0-9]* | 0*) echo "::error::RETENTION_DAYS 必须是 1–180 的整数：$RETENTION_DAYS" >&2; exit 1 ;; esac
   [ "$RETENTION_DAYS" -le 180 ] || { echo "::error::RETENTION_DAYS 不能超过隐私说明承诺的 180 天：$RETENTION_DAYS" >&2; exit 1; }
   cutoff=$(( ($(date +%s) - RETENTION_DAYS * 86400) * 1000 ))
-  d1 "$(jq -nc --argjson c "$cutoff" '{sql: "DELETE FROM events WHERE ts < ?1", params: [$c]}')"
+  for t in events feedback; do
+    d1 "$(jq -nc --argjson c "$cutoff" --arg t "$t" '{sql: "DELETE FROM \($t) WHERE ts < ?1", params: [$c]}')"
+  done
   echo "匿名统计：D1 $dbname 就绪，已清理 $RETENTION_DAYS 天前的记录" | tee -a "$SUMMARY"
   # 组装发布目录：dist + functions + 只含 D1 绑定的 wrangler.toml
   cp -R "$DIST" "$workdir/dist"
