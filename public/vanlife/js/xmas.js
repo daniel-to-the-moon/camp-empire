@@ -13,7 +13,7 @@
   const TREE = { x: 13, z: -0.3, r: 1.25 }, HOME = { x: 6.6, z: 0.2, yaw: -Math.PI / 2 }, HITCH = 2.75;
   const HERD = [{ x: -9, z: 18.5, yaw: 0.6 }, { x: -12.6, z: 20, yaw: 2.2 }], SLEIGH = { x: -11.5, z: 16.4, yaw: 0.5 };
   const MEN = [{ x: 5.2, z: 20.6, yaw: -2.2 }, { x: 5.6, z: -22, yaw: -0.6 }], CANES = [[4.3, -13], [4.3, -2.2], [4.3, 12.6], [-4.3, -5.5], [-4.3, 3.5], [-4.3, 13]];
-  const RIDE = { trot: 6.2, run: 17, back: 1.4, jump: 4.6, g: 12, wade: 0.75, top: 1.24, seatZ: -0.06, near: 2.6, gift: 6 };
+  const RIDE = { trot: 6.2, run: 17, back: 1.4, backRun: 4, jump: 4.6, g: 12, wade: 0.75, top: 1.24, seatZ: -0.06, near: 2.6, gift: 6 };
   // 转向（2026-12-24 试玩反馈「倒退飘、转向不自然」）：turnR 驾雪橇最小转弯半径；step 停着时踏步转身的角速度；fold0/fold 停着 / 跑起来时驯鹿和雪橇的最大折角；backFold 倒车打满方向时的折角
   const TURN = { turnR: 3.6, stepS: 0.9, stepD: 1.5, fold0: 0.6, fold: 0.95, backFold: 0.5, ease: 7, backAcc: 2.6 };
   // 飞（2026-12-24 用户点名）：奔驰时按住空格升空。cruise / fast 普通 / 按住 Shift 的速度；glide 不推摇杆时的速度；up / down 升降速度；first 起飞后先自己升到这么高；clear 有树有房子的地方至少飞这么高；ceil 最高（离地）
@@ -76,12 +76,11 @@
     ridePrompts(list) {
       if (this.deer.fly) { const e = this.target(), it = ITEMS[this.next]; list.unshift({ k: 'E', t: e ? tt('丢' + it[1] + '给「' + e.g.name + '」', 'Drop ' + it[2] + ' to ' + e.g.name) : tt('往下丢' + it[1], 'Drop ' + it[2]), s: tt('丢礼物', 'Drop'), fn: () => this.drop() }); return; }
       list.unshift({ k: 'E', t: this.sleigh() ? tt('从雪橇上下来', 'Get out of the sleigh') : tt('从驯鹿上下来', 'Get off the reindeer'), s: tt('下来', 'Off'), fn: () => this.dismount() });
-      if (G.touchUI()) list.push({ k: '↑', t: tt('跳', 'Jump'), s: tt('跳', 'Jump'), fn: () => this.jump() });
     },
     mount() {
       const Me = G.Me, D = this.deer; if (!this.on || Me.mode !== 'walk' || Me.tr) return false;
       D.from = [Me.x, Me.y, Me.z]; D.mt = 0; D.v = 0; D.j = D.vj = 0; Me.mode = 'deer'; Me.sitAt = null; Me.emo = null; Me.vel = Me.sp = 0; Me.yaw = D.yaw; wasRide = true;
-      const cam = G.Cam; cam.off = 0; cam.look = cam.lookP = 0; this.bells(); G.A.play('pop'); const o = this.opt();
+      const cam = G.Cam; cam.off = 0; cam.look = cam.lookP = 0; this.bells(); G.A.play('pop'); G.A.sample('hohoho', 0); const o = this.opt();
       G.UI.toast(o.rode ? tt('铃铛抖了抖耳朵，准备好了。', 'Jingle flicks an ear, ready to go.') : kb(tt('W / S 快慢，A / D 转向，按住 Shift 奔驰，空格跳；跑起来后按住空格就能飞。H 是 HO HO HO。经过停好的露营者会送出一份礼物。', 'W / S for pace, A / D to turn, hold Shift to gallop, Space to jump; at speed, keep Space held to fly. H for a HO HO HO. Pass a parked camper to drop off a gift.'), tt('推摇杆快慢和转向，按住「奔驰」快跑，点「跳」起跳；跑起来后按住「升空」就能飞。经过停好的露营者会送出一份礼物。', 'Push the stick to move and turn, hold “Gallop” to run, tap “Jump” to leap; at speed, hold “Fly” to take off. Pass a parked camper to drop off a gift.')), 'story');
       o.rode = 1; return true;
     },
@@ -168,15 +167,9 @@
       if (e.st !== 'parked') { G.A.tone(466, 0.12, 'square', 0.03, 0.15); G.A.tone(466, 0.16, 'square', 0.03, 0.34); } G.A.play('pop'); this.bells(1);
       if (!first) return; e.xg = e.g; o.gifts++; G.UI.toast(tt('「' + e.g.name + '」接到了' + it[1] + '（第 ' + o.gifts + ' 份）', e.g.name + ' caught ' + it[2] + ' (gift no. ' + o.gifts + ')'), 'good');
     },
-    // 圣诞老人的喇叭：HO HO HO（现场合成的嗓音，不是录音）
+    // 圣诞老人的喇叭：HO HO HO。真人录音（CC0，来源见 docs/PLAYTEST_VANLIFE.md），2.6 秒
     hoho() {
-      if (!this.riding() || this.hoT > time) return false; this.hoT = time + 1.7; const A = G.A; G.Me.wave = 1.3; G.UI.say('me', 'HO HO HO！', 1.7);
-      if (A.ctx && A.master && !G.S.mute) try {
-        [[0, 0.3, 138, 112], [0.4, 0.32, 128, 104], [0.82, 0.55, 122, 84]].forEach(([w, d, p0, p1], i) => {
-          A.hush({ out: A.master, when: w, dur: 0.11, f: 900, f1: 520, q: 0.8, vol: 0.07, att: 0.02 });
-          A.voice({ out: A.master, when: w + 0.05, dur: d, vol: 0.34 - i * 0.02, att: 0.035, hold: 0.4, cents: 14, sub: 0.16, p: [[0, p0], [0.25, p0 * 1.06], [1, p1]], F: [[[520, 480, 400], 4, 1], [[960, 860, 760], 6, 0.6], [2450, 8, 0.1]], vib: [5.5, 3] });
-        });
-      } catch (e) { /* 声音出不来不影响玩 */ }
+      if (!this.riding() || this.hoT > time) return false; this.hoT = time + 2.6; G.A.sample('hohoho', 0.75); G.Me.wave = 1.6; G.UI.say('me', 'HO HO HO！', 2.4);
       let n = 0; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && !e.friend && n < 2 && Math.hypot(e.cx - G.Me.x, e.cz - G.Me.z) < 24) { n++; e.wave = 2.2; setTimeout(() => { if (e.cx != null) G.UI.sayAt(() => e.cx == null ? null : [e.cx, (e.cyy || 0) + 1.75, e.cz], n % 2 ? tt('是圣诞老人！', 'It’s Santa!') : 'Ho ho ho！', 2); }, 900 + n * 350); }
       return true;
     },
@@ -187,7 +180,7 @@
     ride(dt, inp) {
       const Me = G.Me, W = G.W, D = this.deer, C = G.Car; D.mt = Math.min(1, D.mt + dt / 0.35);
       const circ0 = () => G.dynCircles.concat([-1.75, 0, 1.75].map(o => ({ x: C.x + Math.sin(C.yaw) * o, z: C.z + Math.cos(C.yaw) * o, r: 1.05 })), [TREE]);
-      const th = Math.abs(inp.th) > 0.1 ? inp.th : 0, want = D.fly ? (th > 0 ? lerp(FLY.glide, inp.run ? FLY.fast : FLY.cruise, th) : th < 0 ? FLY.slow : FLY.glide) : th > 0 ? (inp.run ? RIDE.run : RIDE.trot) * th : th < 0 ? (D.v > 0.6 ? 0 : RIDE.back * th) : 0;
+      const th = Math.abs(inp.th) > 0.1 ? inp.th : 0, want = D.fly ? (th > 0 ? lerp(FLY.glide, inp.run ? FLY.fast : FLY.cruise, th) : th < 0 ? FLY.slow : FLY.glide) : th > 0 ? (inp.run ? RIDE.run : RIDE.trot) * th : th < 0 ? (D.v > 0.6 ? 0 : (inp.run ? RIDE.backRun : RIDE.back) * th) : 0;
       const a = want > D.v ? (inp.run ? 11 : 5.5) : th < 0 ? (D.v > 0.05 ? 13 : TURN.backAcc) : 5; D.v += clamp(want - D.v, -a * dt, a * dt);
       const slg = this.sleigh(), PR = slg ? 0.75 : 0.55, sp = Math.abs(D.v), back = !D.fly && (D.v < -0.02 || (th < 0 && D.v <= 0.02)), D0 = [D.x, D.z, D.yaw], S0 = [this.sl.x, this.sl.z, this.sl.yaw];
       this.steer(dt, inp.st, sp, back, slg); D.lean = damp(D.lean, clamp(-D.w * sp * (D.fly ? 0.02 : 0.012), D.fly ? -0.42 : -0.2, D.fly ? 0.42 : 0.2), D.fly ? 3.5 : 6, dt);
@@ -236,7 +229,8 @@
       if (D.fly && ((Math.abs(D.x) > L && D.x * Math.sin(D.yaw) > 0) || (Math.abs(D.z) > L && D.z * Math.cos(D.yaw) > 0))) st = clamp(G.angDiff(D.yaw, Math.atan2(-D.x, -D.z)) * 2, -1, 1);
       const full = lerp(2.5, 1.45, clamp(sp / RIDE.run, 0, 1)) * (D.j > 0 && !D.fly ? 0.45 : 1);
       if (slg && back) {
-        const f = G.angDiff(this.sl.yaw, D.yaw), w = clamp((st * T.backFold - f) * 3.2, -1.1, 1.1); D.w = damp(D.w, w, T.ease, dt);
+        // 倒快了折角会自己越滚越大：快退时折角收小一点，并把雪橇正在转的那一份先补上
+        const f = G.angDiff(this.sl.yaw, D.yaw), q = clamp((sp - RIDE.back) / 1.2, 0, 1), w = clamp((st * lerp(T.backFold, 0.36, q) - f) * 3.2, -1.1, 1.1) + q * D.v * Math.sin(f) / HITCH; D.w = damp(D.w, w, T.ease + q * 5, dt);
       } else if (slg) {
         const f = G.angDiff(this.sl.yaw, D.yaw), lim = lerp(T.fold0, T.fold, clamp(sp / 3, 0, 1)); let w = st * Math.max(Math.min(full * 0.82, sp / T.turnR), T.stepS * (1 - clamp(sp / 2, 0, 1)));
         if (f * w > 0) w *= clamp((lim - Math.abs(f)) / 0.15, 0, 1);   // 快折到头了就转不动，等雪橇跟上来

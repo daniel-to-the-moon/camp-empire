@@ -209,7 +209,21 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
       const r = await v.evaluate(() => { const go = document.getElementById('goStart').getBoundingClientRect(); return { over: [...document.querySelectorAll('.gtabs button')].filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.id), go: [go.top, go.bottom], wide: document.documentElement.scrollWidth }; });
       expect(!r.over.length && r.go[0] > 0 && r.go[1] <= h && r.wide <= w, '页签溢出或「出发」不在屏内 ' + JSON.stringify(r)); await v.screenshot({ path: join(out, `98-xmas-start-${w}.png`) });
       await v.tap('#goStart'); await v.waitForTimeout(400); await v.evaluate(() => { const Me = G.Me, D = G.Xmas.deer; G.S.guideDone = true; Me.tr = null; Me.mode = 'walk'; Me.x = D.x - 1; Me.z = D.z; G.Xmas.mount(); D.x = 0.8; D.z = -14; D.yaw = 0; D.v = 8; Object.assign(G.Xmas.sl, { x: 0.8, z: -16.75, yaw: 0 }); G.Cam.snap = true; }); await v.waitForTimeout(500);
-      const t = await v.evaluate(() => ({ run: document.getElementById('tB').textContent, up: document.getElementById('tT').textContent, ho: document.getElementById('tF').textContent, p: G.UI.prompts.map(x => x.s || x.t), touch: G.touchUI() })); expect(t.touch && /奔驰|Gallop/.test(t.run) && /升空|Fly/.test(t.up) && t.ho === 'HO HO' && t.p.length >= 2 && /跳|Jump/.test(t.p.join()), '触屏骑乘按钮不对 ' + JSON.stringify(t)); await v.screenshot({ path: join(out, `99-xmas-ride-${w}.png`) });
+      const t = await v.evaluate(() => ({ run: document.getElementById('tB').textContent, up: document.getElementById('tT').textContent, ho: document.getElementById('tF').textContent, p: G.UI.prompts.map(x => x.s || x.t), touch: G.touchUI() })); expect(t.touch && /奔驰|Gallop/.test(t.run) && /飞|升高|Fly|Climb/.test(t.up) && t.ho === 'HO HO', '触屏骑乘按钮不对 ' + JSON.stringify(t)); await v.screenshot({ path: join(out, `99-xmas-ride-${w}.png`) });
+      // 两根手指：左手一直推着摇杆，右手依次按「奔驰」（轻点锁住）、HO HO、升空、丢礼物，每一下都要生效，摇杆不能断
+      const cdp = await c.newCDPSession(v), at = (id) => v.evaluate((i) => { const b = document.getElementById(i).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, id);
+      const s0 = await at('stick'), L = { x: s0.x, y: s0.y - 50, id: 1 }, touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+      const st = () => v.evaluate(() => ({ th: G.inp.th, run: G.inp.run, lk: document.getElementById('tB').classList.contains('lk'), fly: G.Xmas.flying(), drops: G.Xmas.drops.length, ho: G.UI.bubbles.some(b => /HO HO HO/.test(b.el.textContent)), e: document.getElementById('tE').textContent }));
+      const tap = async (id, ms) => { const q = { ...(await at(id)), id: 2 }; await touch('touchStart', [L, q]); await v.waitForTimeout(ms); await touch('touchMove', [L]); await v.waitForTimeout(120); return st(); };
+      await touch('touchStart', [L]); await v.waitForTimeout(250); const r1 = await tap('tB', 60), r2 = await tap('tF', 60), r3 = await tap('tT', 900), r4 = await tap('tE', 60);
+      expect([r1, r2, r3, r4].every(q => q.th > 0.5) && r1.lk && r1.run && r2.ho && r3.fly && r4.drops > 0, '两根手指同时操作不行 ' + JSON.stringify([r1, r2, r3, r4])); await v.screenshot({ path: join(out, `130-two-thumbs-${w}.png`) });
+      await touch('touchEnd', []); await v.waitForTimeout(250); const r5 = await st(); expect(!r5.lk && !r5.run && Math.abs(r5.th) < 0.01, '松开后还在跑 ' + JSON.stringify(r5));
+      // 手机菜单：每一项够大、不出屏，点别处就收起；横屏也一样
+      for (const [vw, vh] of [[w, h], [844, 390]]) {
+        await v.setViewportSize({ width: vw, height: vh }); await v.waitForTimeout(400); await v.tap('#bMore'); await v.waitForTimeout(200);
+        const q = await v.evaluate(() => [...document.querySelectorAll('#btns .tb')].map(b => { const k = b.getBoundingClientRect(); return [b.id, k.width, k.height, k.left, k.right, k.bottom, b.scrollWidth > b.clientWidth + 1]; })); expect(q.length >= 7 && q.every(k => k[1] >= 44 && k[2] >= 40 && k[3] >= 0 && k[4] <= vw && k[5] <= vh && !k[6]), '手机菜单放不下 ' + JSON.stringify(q));
+        await v.screenshot({ path: join(out, `131-phone-menu-${vw}.png`) }); await v.touchscreen.tap(vw / 2 - 60, vh - 60); await v.waitForTimeout(150); expect(await v.evaluate(() => !document.getElementById('btns').classList.contains('open')), '点别处菜单没收起'); await v.screenshot({ path: join(out, `132-phone-${vw}.png`) });
+      }
     } finally { await c.close(); }
   });
 }

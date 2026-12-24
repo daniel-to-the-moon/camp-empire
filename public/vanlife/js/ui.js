@@ -50,7 +50,9 @@
       $('bMute').onclick = () => { G.A.init(); G.A.setMute(!G.S.mute); this.toast(G.S.mute ? tt('声音已关', 'Sound off') : tt('声音已开', 'Sound on')); };
       $('bHome').onclick = () => G.goHome();
       $('bLang').onclick = () => G.setLang(G.EN ? 'zh' : 'en');
-      $('bMore').onclick = () => $('btns').classList.toggle('open'); $('btns').addEventListener('click', (e) => { if (e.target.closest('.x2')) $('btns').classList.remove('open'); });
+      // 手机上的「⋯」：展开成一块两列的菜单；选了一项、点别处、按 Esc 都收起
+      { const bs = $('btns'), bm = $('bMore'), set = (v) => { bs.classList.toggle('open', v); bm.textContent = v ? '×' : '⋯'; bm.setAttribute('aria-expanded', v); }; bm.onclick = () => set(!bs.classList.contains('open'));
+        bs.addEventListener('click', (e) => { if (e.target.closest('.tb:not(#bMore)')) set(false); }); document.addEventListener('pointerdown', (e) => { if (bs.classList.contains('open') && !bs.contains(e.target)) set(false); }, true); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); }); }
       $('cJar').onclick = () => { if (G.W.inCamp(G.Car.x, G.Car.z) || (G.Me.mode !== 'drive' && G.W.inCamp(G.Me.x, G.Me.z))) G.collect(); else { G.setNav(G.W.pitches[0], tt('家位', 'Home pitch'), 'home'); this.toast(tt('罐子在营地，人或车回到营地才能收。导航已经指向家位。', 'The jar is at camp; you or the van must be back at camp to collect. The nav now points to the home pitch.')); } };
       // 点空白关面板；车厢面板（#186）背后是车厢画面：在空白处拖动是环顾车厢，松手时没怎么动才算「点空白 = 下车」
       { let dr = null; const md = $('modal');
@@ -148,7 +150,7 @@
       { const main = list[0] && !list[0].tf ? list[0] : null, te = $('tE'), lb = main ? (main.s || (G.EN ? main.t.split(' ')[0] : main.t.slice(0, 2))) : '', vis = lb ? '' : 'hidden'; if (te.textContent !== lb) te.textContent = lb; if (te.style.visibility !== vis) te.style.visibility = vis; }
       if (key === this.promptKey) return; this.promptKey = key;
       const box = $('prompt'); box.innerHTML = '';
-      for (const p of list) { const b = document.createElement('button'); b.className = 'pr' + (p.hint ? ' hint' : '') + (p.tf ? ' tf' : ''); b.innerHTML = '<span class="kc" data-k="' + esc(p.k.toLowerCase()) + '">' + esc(p.k) + '</span>' + esc(p.t); b.onclick = () => { G.A.init(); p.fn(); }; box.appendChild(b); }
+      for (const p of list) { const b = document.createElement('button'); b.className = 'pr' + (p.hint ? ' hint' : '') + (p.tf ? ' tf' : ''); b.innerHTML = '<span class="kc" data-k="' + esc(p.k.toLowerCase()) + '">' + esc(p.k) + '</span>' + esc(p.t); G.press(b, () => p.fn()); box.appendChild(b); }
     },
     /* —— 键帽引导：跟着当前状态换说明，按下时键帽会陷下去 —— */
     renderKeys() {
@@ -279,7 +281,7 @@
         $('iLamp').textContent = tt('大灯 ', 'Lights ') + ({ auto: tt('自动', 'auto'), on: tt('常开', 'on'), off: tt('关', 'off') })[C.lightMode];
         const tf = $('tF'), tfl = driving ? tt('喇叭', 'Horn') : G.Me.mode === 'deer' ? 'HO HO' : tt('招手', 'Wave'); if (tf.textContent !== tfl) { tf.textContent = tfl; tf.setAttribute('aria-label', tfl); }
         const tb = $('tB'), tbl = driving ? tt('加速', 'Boost') : G.Me.mode === 'deer' ? tt('奔驰', 'Gallop') : tt('奔跑', 'Run'); if (tb.textContent !== tbl) tb.textContent = tbl;
-        const tT = $('tT'), ttl = G.Me.mode === 'deer' ? tt('升空', 'Fly') : G.Me.mode === 'walk' || G.Me.mode === 'sit' ? tt('跳', 'Jump') : tt('帐子', 'Awning'); if (tT.textContent !== ttl) tT.textContent = ttl;
+        const tT = $('tT'), ttl = G.Me.mode === 'deer' ? (G.Xmas.flying() ? tt('升高', 'Climb') : tt('跳·飞', 'Hop·Fly')) : G.Me.mode === 'walk' || G.Me.mode === 'sit' ? tt('跳', 'Jump') : tt('帐子', 'Awning'); if (tT.textContent !== ttl) tT.textContent = ttl;
         $('vGold').textContent = S.gold; $('vJar').textContent = S.pending; $('vWood').textContent = S.wood;
         const jar = $('cJar'); jar.classList.toggle('has', S.pending > 0); jar.classList.toggle('full', S.pending >= G.PENDING_CAP);
         const h = S.clock | 0, m = Math.floor((S.clock - h) * 6) * 10; $('vPart').textContent = G.Env.label(S.clock); $('vClock').textContent = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
