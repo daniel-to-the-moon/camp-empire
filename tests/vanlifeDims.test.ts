@@ -1,4 +1,5 @@
 // #213 出发页「尺寸（仅预览）」：public/vanlife/js/dims.js 的范围、步长、约束、吸附与侧视几何
+import { loadVanlife } from './helpers/vanlife';
 import { describe, expect, it } from 'vitest';
 import models from '../public/vanlife/js/models.js?raw';
 import dimsSrc from '../public/vanlife/js/dims.js?raw';
@@ -89,5 +90,19 @@ describe('vanlife 出发页尺寸预览（#213）', () => {
 
   it('读数格式', () => {
     expect([5.6, 2.85, 3, 3.05, 6.4].map(D.fmt)).toEqual(['5.6', '2.85', '3.0', '3.05', '6.4']);
+  });
+});
+
+describe('出发页的 3D 预览车（models.js previewVan）', () => {
+  it('车尾按车长走、车头不动，后轮拱跟着轴距；车高照实；重做时释放上一辆', () => {
+    const G = loadVanlife(), freed: unknown[] = []; G.R.mesh = (d: Float32Array) => ({ d }); G.R.free = (m: unknown) => freed.push(m);
+    const box = (d: Float32Array, k: number) => { let a = 1e9, b = -1e9; for (let i = k; i < d.length; i += 10) { a = Math.min(a, d[i]!); b = Math.max(b, d[i]!); } return [a, b]; };
+    const base = G.previewVan({ L: 5.6, H: 2.8, WB: 3.4 }), long = G.previewVan({ L: 6.4, H: 3.05, WB: 3.8 }, base), short = G.previewVan({ L: 5, H: 2.5, WB: 3 }, long);
+    const z = (v: any) => box(v.paint.d, 2);
+    expect(z(long)[1]).toBeCloseTo(z(base)[1]!, 5); expect(z(base)[0]! - z(long)[0]!).toBeCloseTo(0.8, 4); expect(z(short)[0]! - z(base)[0]!).toBeCloseTo(0.6, 4);
+    expect([base.ra, long.ra, short.ra].map((x: number) => Math.round(x * 100) / 100)).toEqual([-1.65, -2.05, -1.25]);
+    // 轮拱是最后加进固定件的两块：中心就在后轴上
+    for (const v of [base, long, short]) { const d = v.fixed.d.slice(-360 * 2), r = box(d, 2); expect((r[0]! + r[1]!) / 2).toBeCloseTo(v.ra, 2); }
+    expect(long.H).toBe(3.05); expect(freed).toHaveLength(10);
   });
 });

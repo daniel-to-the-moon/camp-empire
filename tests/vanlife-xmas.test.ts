@@ -16,6 +16,10 @@ function mounted(at = [1, -14, 0], mount = 'deer') {
 }
 
 describe('圣诞地图包', () => {
+  it('点「出发」直接骑上选中的坐骑；地图包没开、或车停在远处时照旧从车上开始', () => {
+    for (const k of ['deer', 'sleigh']) { const G = loadVanlife(), X = G.Xmas; G.Me.mode = 'drive'; expect(X.start()).toBe(false); X.set(true); X.setMount(k); expect(X.start()).toBe(true); expect(G.Me.mode).toBe('deer'); expect(X.sleigh()).toBe(k === 'sleigh'); expect(X.dismount()).toBe(true); }
+    const G = loadVanlife(), X = G.Xmas; X.set(true); G.Me.mode = 'drive'; G.Car.x = 200; expect(X.start()).toBe(false); expect(G.Me.mode).toBe('drive');
+  });
   it('默认关：没有雪、没有驯鹿入口、天色不变；激活再收起后回到原样', () => {
     const G = loadVanlife(), X = G.Xmas, plain = G.MD.chars[0], cand: Any[] = [];
     X.apply();

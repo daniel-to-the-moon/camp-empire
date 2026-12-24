@@ -274,7 +274,7 @@
         const rv = G.Me.mode === 'ride' && G.Ride.on ? G.Ride.on.v || 0 : null, dv = driving ? C.v : rv;   // v0.9（#203）：坐在别人副驾上时，仪表显示那辆车的车速和挡位
         $('vSpeed').textContent = dv != null ? Math.round(Math.abs(dv) * 3.6) : Math.round(G.Me.sp * 3.6);
         $('speed').style.setProperty('--sp', Math.min(1, Math.abs(dv != null ? dv : G.Me.sp) * 3.6 / 100).toFixed(3));   // 圆表的指针弧：满格 100 km/h
-        document.body.classList.toggle('cock', driving && G.Cam.mode === 1); document.body.classList.toggle('onfoot', dv == null); document.body.classList.toggle('afoot', G.Me.mode === 'walk' || G.Me.mode === 'sit');   // 走路、坐着：整块仪表收起；骑驯鹿、搭车、开车才有速度可看
+        document.body.classList.toggle('cock', driving && G.Cam.mode === 1); document.body.classList.toggle('onfoot', dv == null); document.body.classList.toggle('afoot', !driving);   // 仪表盘是房车的：只有自己开车时出现，走路、坐着、骑驯鹿、坐雪橇、搭别人的车都收起
         $('gear').textContent = dv == null ? (G.Xmas && G.Xmas.flying() ? tt('飞', '↑') : tt('步', '–')) : dv < -0.05 ? 'R' : Math.abs(dv) < 0.05 ? 'P' : 'D';
         $('iLamp').textContent = tt('大灯 ', 'Lights ') + ({ auto: tt('自动', 'auto'), on: tt('常开', 'on'), off: tt('关', 'off') })[C.lightMode];
         const tf = $('tF'), tfl = driving ? tt('喇叭', 'Horn') : G.Me.mode === 'deer' ? 'HO HO' : tt('招手', 'Wave'); if (tf.textContent !== tfl) { tf.textContent = tfl; tf.setAttribute('aria-label', tfl); }

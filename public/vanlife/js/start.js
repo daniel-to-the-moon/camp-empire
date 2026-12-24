@@ -2,6 +2,7 @@
    左边（手机是下面的抽屉）一张路书纸：页签「选车｜车漆｜尺寸（仅预览）」，主按钮固定在纸的底部。
    - 选车、车漆照旧写 G.S（和以前一样存档）；
    - 尺寸页的车长、轴距只在 UI.gar.d 里，刷新就回到默认，不写存档、不改驾驶；车高松手吸附到最近一档 = 换「选车」。
+   - 尺寸页的 3D 车跟着三根滑杆实时变（startVan → models.js G.previewVan），挡在镜头前的树、车、雪橇淡出（main.js cam.cut）。
    - 车只在尺寸页转到侧视（main.js 开场机位读 UI.startSide()），背景、镜头不重启。 */
 'use strict';
 (function () {
@@ -15,7 +16,7 @@
   // 地图包：默认「平日」。选中就生效，后面的场景当场换过去
   const PACKS = [
     { id: '', zh: '暮色山谷 · 平日', en: 'Dusk Valley · Everyday', dz: '原来的样子：麦田、湖和晚霞。', de: 'The valley as you know it: wheat, lake and sunsets.', sky: ['#f0c79a', '#a8c468', '#4d9066'] },
-    { id: 'xmas', zh: '圣诞雪谷', en: 'Christmas Valley', dz: '下雪了。家位旁停着驯鹿雪橇，坐上去就能在营地里奔驰、送礼物。', de: 'It is snowing. A reindeer sleigh waits by your pitch: hop in, race around camp and drop off gifts.', sky: ['#a9bdd6', '#f4f7fd', '#2f7a50'] }
+    { id: 'xmas', zh: '圣诞雪谷', en: 'Christmas Valley', dz: '下雪了。选好坐骑，点「出发」就骑着它在营地里奔驰、送礼物。房车停在旁边。', de: 'It is snowing. Pick your mount and Set off already riding it: race around camp and drop off gifts. The van is parked close by.', sky: ['#a9bdd6', '#f4f7fd', '#2f7a50'] }
   ];
   const packSvg = (p) => '<svg viewBox="0 0 74 46" width="74" height="46" aria-hidden="true"><rect width="74" height="46" rx="7" fill="' + p.sky[0] + '"/><path d="M0 30Q18 22 38 29T74 26V39a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="' + p.sky[1] + '"/><path d="M52 9l8 12h-4l7 10H41l7-10h-4z" fill="' + p.sky[2] + '"/>' + (p.id ? '<path d="M52 4l1.4 3 3.2.3-2.4 2.1.8 3.1-3-1.7-3 1.7.8-3.1-2.4-2.1 3.2-.3z" fill="#f6c945"/><g fill="#d2392f"><circle cx="48" cy="20" r="1.6"/><circle cx="56" cy="26" r="1.6"/><circle cx="47" cy="28" r="1.6"/></g><g fill="#fff"><circle cx="9" cy="9" r="1.6"/><circle cx="21" cy="15" r="1.3"/><circle cx="31" cy="7" r="1.6"/><circle cx="67" cy="12" r="1.4"/><circle cx="15" cy="22" r="1.2"/></g>' : '<circle cx="18" cy="14" r="5" fill="#fff3da"/>') + '</svg>';
   const SL = [
@@ -30,6 +31,14 @@
     gar: null,
     // 开场机位要不要转到侧视：只在尺寸页
     startSide() { return this.modal === 'start' && !!this.gar && this.gar.tab === 'dims'; },
+    // 预览车：按 gar.d 现做，三个数没变就用上一辆；和当前车型一模一样时不用做
+    startVan() {
+      const g = this.gar; if (this.modal !== 'start' || !g || D.isDefault(g.d, G.S.variant)) return null;
+      const d = g.d, p = this.pvan; if (p && p.L === d.L && p.H === d.H && p.WB === d.WB) return p;
+      return (this.pvan = G.previewVan(d, p));
+    },
+    // 「地图」页签开着圣诞雪谷时，镜头去看选中的坐骑
+    startMount() { return this.modal === 'start' && !!this.gar && this.gar.tab === 'map' && !!(G.Xmas && G.Xmas.on); },
     garState() {
       const S = G.S;
       if (!this.gar) this.gar = { tab: 'car', fold: false, act: '', d: D.defaults(S.variant) };
@@ -41,11 +50,11 @@
       const car = '<div class="gcars" id="segVar">' + G.VAN.VARIANTS.map((v, i) => '<button data-i="' + i + '" aria-pressed="' + (S.variant === i) + '" class="gcar' + (S.variant === i ? ' on' : '') + '">' + this.vanSvg(G.PAINTS.find(p => p.id === S.paint).c, i, 74) + '<span><b>' + v.name + ' <span class="num">' + v.H + ' m</span></b><small>' + v.d + '</small></span><i class="tick" aria-hidden="true">✓</i></button>').join('') + '</div>';
       const paint = '<div class="gpaints" id="rowPaint">' + G.PAINTS.map(p => '<button class="gpaint' + (S.paint === p.id ? ' on' : '') + '" data-id="' + p.id + '" aria-pressed="' + (S.paint === p.id) + '">' + G.Shelf.brush(p) + '<em aria-hidden="true">✓</em><span>' + p.name + '</span></button>').join('') + '</div>';
       const map = '<div class="gcars" id="rowPack">' + PACKS.map(p => '<button data-id="' + p.id + '" aria-pressed="' + ((S.pack || '') === p.id) + '" class="gcar' + ((S.pack || '') === p.id ? ' on' : '') + '">' + packSvg(p) + '<span><b>' + tt(p.zh, p.en) + '</b><small>' + tt(p.dz, p.de) + '</small></span><i class="tick" aria-hidden="true">✓</i></button>').join('') + '</div>' +
-        '<div class="gopts" id="gXmas"' + (S.pack === 'xmas' ? '' : ' hidden') + '><div class="gmount" role="radiogroup" aria-label="' + tt('坐骑', 'Mount') + '"><b>' + tt('坐骑', 'Mount') + '</b>' + [['sleigh', '驯鹿雪橇', 'Reindeer sleigh'], ['deer', '单骑驯鹿', 'Ride a reindeer']].map(o => '<label><input type="radio" name="gmount" value="' + o[0] + '"' + (G.Xmas.opt().mount === o[0] ? ' checked' : '') + '><span>' + tt(o[1], o[2]) + '</span></label>').join('') + '</div>' + [['suit', '圣诞老人装扮', 'Santa outfit'], ['art', '车身涂鸦和彩灯', 'Van doodles and lights']].map(o => '<label><input type="checkbox" data-k="' + o[0] + '"' + (G.Xmas.opt()[o[0]] ? ' checked' : '') + '><span>' + tt(o[1], o[2]) + '</span></label>').join('') + '</div>';
+        '<div class="gopts" id="gXmas"' + (S.pack === 'xmas' ? '' : ' hidden') + '><div class="gmount" role="radiogroup" aria-label="' + tt('坐骑', 'Mount') + '"><b>' + tt('坐骑', 'Mount') + '</b>' + [['sleigh', '驯鹿雪橇', 'Reindeer sleigh'], ['deer', '单骑驯鹿', 'Ride a reindeer']].map(o => '<label><input type="radio" name="gmount" value="' + o[0] + '"' + (G.Xmas.opt().mount === o[0] ? ' checked' : '') + '><span>' + tt(o[1], o[2]) + '</span></label>').join('') + '</div>' + [['suit', '圣诞老人装扮', 'Santa outfit'], ['art', '车身涂鸦和彩灯', 'Van doodles and lights'], ['music', '圣诞音乐', 'Christmas music']].map(o => '<label><input type="checkbox" data-k="' + o[0] + '"' + (G.Xmas.opt()[o[0]] ? ' checked' : '') + '><span>' + tt(o[1], o[2]) + '</span></label>').join('') + '</div>';
       const dims = '<div class="gblue" id="gBlue"></div>' +
         SL.map(s => '<label class="gsl" data-k="' + s.k + '"><span class="gl">' + tt(s.zh, s.en) + '</span><input type="range" id="gs' + s.k + '" min="' + D.R[s.k].min + '" max="' + D.R[s.k].max + '" step="' + D.R[s.k].step + '" aria-label="' + tt(s.zh, s.en) + '"><b class="num gv" id="gv' + s.k + '"></b></label>').join('') +
         '<p class="note gwhy" id="gWhy" aria-live="polite"></p>' +
-        tt('<p class="note gpre">车长和轴距只在这里看看，不存档；上路仍按标准车长 5.6 m。车高松手会落到最近的一档车型。</p>', '<p class="note gpre">Length and wheelbase are a preview only and are not saved; on the road the van stays the standard 5.6 m. Height settles on the nearest model when you let go.</p>') +
+        tt('<p class="note gpre">后面的房车会跟着变。车长和轴距只在这里看看，不存档；上路仍按标准车长 5.6 m。车高松手会落到最近的一档车型。</p>', '<p class="note gpre">The van behind changes as you drag. Length and wheelbase are a preview only and are not saved; on the road the van stays the standard 5.6 m. Height settles on the nearest model when you let go.</p>') +
         '<button class="txt" id="gReset">' + tt('恢复默认', 'Reset to default') + '</button>';
       const html = '<button class="gfold" id="gFold" aria-expanded="' + !g.fold + '" aria-label="' + tt('收起或展开面板', 'Collapse or expand the panel') + '"><i></i></button>' +
         tt('<h1>' + this.logo() + '</h1><p class="lead">开一辆自己的小房车，在暮色山谷里安一个家。有人来停车就招招手，出门多远都有地方回来。</p>', '<h1>' + this.logo() + '</h1><p class="lead">Drive a little camper of your own and make a home in Dusk Valley. Wave when someone parks; however far you go, there is a place to come back to.</p>') +

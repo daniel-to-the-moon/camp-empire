@@ -28,7 +28,7 @@
     sl: { x: HOME.x + HITCH, z: HOME.z, y: 0, yaw: HOME.yaw, j: 0, tilt: 0 },   // 雪橇：挂在两头驯鹿后面，像拖车一样跟着走
     sleigh() { return this.opt().mount === 'sleigh'; },
     setMount(k) { this.opt().mount = k === 'deer' ? 'deer' : 'sleigh'; if (this.riding()) this.dismount(true); this.home(); this.apply(); },
-    opt() { const S = G.S; if (!S.xmas) S.xmas = {}; const o = S.xmas; if (o.suit == null) o.suit = 1; if (o.art == null) o.art = 1; if (o.gifts == null) o.gifts = 0; if (!o.mount) o.mount = 'sleigh'; return o; },
+    opt() { const S = G.S; if (!S.xmas) S.xmas = {}; const o = S.xmas; if (o.suit == null) o.suit = 1; if (o.art == null) o.art = 1; if (o.gifts == null) o.gifts = 0; if (o.music == null) o.music = 1; if (!o.mount) o.mount = 'sleigh'; return o; },
     riding() { return G.Me.mode === 'deer'; },
 
     /* ---------- 激活 ---------- */
@@ -84,6 +84,12 @@
       const cam = G.Cam; cam.off = 0; cam.look = cam.lookP = 0; this.bells(); G.A.play('pop'); const o = this.opt();
       G.UI.toast(o.rode ? tt('铃铛抖了抖耳朵，准备好了。', 'Jingle flicks an ear, ready to go.') : kb(tt('W / S 快慢，A / D 转向，按住 Shift 奔驰，空格跳；跑起来后按住空格就能飞。H 是 HO HO HO。经过停好的露营者会送出一份礼物。', 'W / S for pace, A / D to turn, hold Shift to gallop, Space to jump; at speed, keep Space held to fly. H for a HO HO HO. Pass a parked camper to drop off a gift.'), tt('推摇杆快慢和转向，按住「奔驰」快跑，点「跳」起跳；跑起来后按住「升空」就能飞。经过停好的露营者会送出一份礼物。', 'Push the stick to move and turn, hold “Gallop” to run, tap “Jump” to leap; at speed, hold “Fly” to take off. Pass a parked camper to drop off a gift.')), 'story');
       o.rode = 1; return true;
+    },
+    // 点「出发」时：车在家附近就直接骑在选中的坐骑上，不用先下车去找。车停在远处的老存档照旧从车上开始
+    start() {
+      const Me = G.Me, C = G.Car, D = this.deer; if (!this.on || Me.mode !== 'drive' || Me.tr || Math.hypot(C.x - HOME.x, C.z - HOME.z) > 40) return false;
+      this.home(); Me.mode = 'walk'; Me.x = D.x; Me.z = D.z; Me.y = Me.groundY(D.x, D.z); if (!this.mount()) { Me.mode = 'drive'; return false; }
+      D.mt = 1; G.Cam.snap = true; return true;
     },
     // 下来：先试左边，再试右边、后面；水里和贴着东西的地方不下。force：收起地图包时用
     dismount(force) {
@@ -175,7 +181,8 @@
       return true;
     },
     jump() { const D = this.deer; if (!this.riding() || D.j > 0 || D.vj > 0) return false; D.vj = RIDE.jump; this.bells(); return true; },
-    bells(soft) { const A = G.A, v = soft ? 0.012 : 0.03; if (!A.ctx) return; [2093, 2637, 3136].forEach((f, i) => A.tone(f * (0.98 + rnd() * 0.04), 0.16, 'sine', v, i * 0.055)); },
+    // 铃铛：只在骑上、起跑、起跳、起飞落地、送礼时轻轻响，1.5 秒内不重复；脚步不带铃（2026-12-24 试玩反馈「太吵」）
+    bells(soft) { const A = G.A, v = soft ? 0.006 : 0.012; if (!A.ctx) return; const t = A.ctx.currentTime; if (t - (this.bellT == null ? -9 : this.bellT) < 1.5) return; this.bellT = t; [1568, 2093, 2637].forEach((f, i) => A.tone(f * (0.98 + rnd() * 0.04), 0.22, 'sine', v, i * 0.07)); },
     // Me.update 在 deer 模式下交给这里：位置、朝向、速度都由驯鹿算，再同步给人
     ride(dt, inp) {
       const Me = G.Me, W = G.W, D = this.deer, C = G.Car; D.mt = Math.min(1, D.mt + dt / 0.35);
@@ -208,9 +215,9 @@
       }
       D.gs = damp(D.gs, Math.max(Math.abs(D.v), Math.abs(D.w) * 0.85), 12, dt);
       const f0 = D.ph; D.ph += dt * (D.gs < 0.05 ? 0 : 4.6 + D.gs * 0.82 - 0.8 * Math.max(0, 1 - D.gs / 3)) * (D.v < -0.02 ? -1 : 1) * (D.fly ? 0.7 : 1);
-      if (sp > 1 && D.j <= 0 && Math.floor(D.ph / Math.PI) !== Math.floor(f0 / Math.PI)) { this.kick(D.run > 0.4 ? 7 : 2, D.run > 0.4 ? 1.7 : 0.7); G.A.play('step'); D.bell = (D.bell || 0) + 1; if (D.bell % 2) this.bells(1); }
+      if (sp > 1 && D.j <= 0 && Math.floor(D.ph / Math.PI) !== Math.floor(f0 / Math.PI)) { this.kick(D.run > 0.4 ? 7 : 2, D.run > 0.4 ? 1.7 : 0.7); G.A.play('step'); }
       const g = Me.groundY(D.x, D.z); D.y = g < D.y ? damp(D.y, g, 18, dt) : damp(D.y, g, 26, dt); if (Math.abs(D.y - g) > 1.2) D.y = g;
-      if (D.fly) { this.air(dt, th, inp.brake); if (Math.floor(D.ph / 9) !== Math.floor(f0 / 9)) this.bells(1); }
+      if (D.fly) { this.air(dt, th, inp.brake); }
       if (slg) {
         this.trail(dt, circ0());
         // 倒车时雪橇走在前头：它顶住东西、要进深水或出界，整队就停下，不往驯鹿身上挤
@@ -334,8 +341,8 @@
     },
     // 车身涂鸦：贴着车漆外 1 厘米多的笔画几何，和车漆一起受光。中门上的那只鹿跟着门滑
     drawArt(env, tw) {
-      const C = G.Car, b = C.rs && C.rs.bodyM; if (!b) return; const R = G.R, V = G.VAN, H = V.VARIANTS[G.S.variant].H, sk = C.slide || 0, e = 1 - (1 - sk) * (1 - sk), lift = { emitAdd: 0.04 + env.night * 0.16, shadow: false };
-      R.draw(ms.art, b, lift);
+      const C = G.Car, b = C.rs && C.rs.bodyM; if (!b) return; const R = G.R, V = G.VAN, pv = C.rs.pv, H = pv ? pv.H : V.VARIANTS[G.S.variant].H, sk = C.slide || 0, e = 1 - (1 - sk) * (1 - sk), lift = { emitAdd: 0.04 + env.night * 0.16, shadow: false };
+      if (pv && pv.dL) { if (ms.artL !== pv.dL) { R.free(ms.artPv); ms.artPv = R.mesh(V.tail(ms.artD, pv.dL)); ms.artL = pv.dL; } R.draw(ms.artPv, b, lift); } else R.draw(ms.art, b, lift);
       if (!(G.Sit && G.Sit.on && sk >= 1)) R.draw(ms.artDoor, sk > 0.001 ? M.chain(b, M.trans(-V.SLIDE.out * Math.min(1, e * 4), 0, -V.SLIDE.back * e)) : b, lift);
       const roof = M.chain(b, M.trans(0, H - 2.5, 0)); R.draw(ms.roofA, roof, { emitAdd: tw ? 1 : 0.3, shadow: false }); R.draw(ms.roofB, roof, { emitAdd: tw ? 0.3 : 1, shadow: false });
       R.draw(ms.wreath, M.chain(b, M.trans(0, 1.0, G.S.up.bullbar ? 3.05 : 2.86), M.scale(0.46, 0.46, 0.46)), {});
@@ -438,6 +445,6 @@
     D.flake(0.12, 0.62, 0.07); D.flake(0.93, 0.2, 0.08); D.star(0.12, 0.16, 0.055, GO);
     // 车尾
     const Z = pad(g, (p, k) => [0.62 - p[0], 0.86 + p[1], -(2.8 + 0.013 + k * 0.0006)]); Z.text('HO HO HO', 0.02, 0.12, 0.2, 0.036, [R3, GR]);
-    ms.art = g.build(); ms.artDoor = d.build();
+    ms.artD = new Float32Array(g.d); ms.art = g.build(); ms.artDoor = d.build();
   }
 })();
