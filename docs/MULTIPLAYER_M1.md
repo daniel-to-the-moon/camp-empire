@@ -4,9 +4,9 @@
 
 ## 开关
 
-- 接口 `/api/mp/*` 只有在 Pages 环境变量 `MP_ENABLED=on` 且绑定了 D1 `DB` 时才响应，否则一律 404；表还没建（或 D1 故障）时 503。客户端见到非 200 就不显示好友入口。
+- 接口 `/api/mp/*` 只有在 Pages 环境变量 `MP_ENABLED=on` 且绑定了 D1 `DB` 时才响应，否则一律 404；表还没建（或 D1 故障）时 503。首次完整同步前隐藏入口。已连接时，短暂断网、限流或 5xx 保留上次状态，服务关闭或身份失效时收起入口。
 - `scripts/devloop/pages.sh` 在 `ANALYTICS=on`（functions 才会发布）且环境变量 `MP_ENABLED=on` 时，把 `MP_ENABLED = "on"` 写进 `wrangler.toml` 的 `[vars]`。
-- **待用户**：`ci.yml` 的 pages 任务还没把仓库变量 `MP_ENABLED` 传给 `pages.sh`（改 workflow 要用户看过，AGENTS 第五节），在那之前接口始终关着。
+- #249 已将仓库变量 `MP_ENABLED` 接入 `ci.yml` 的 pages 任务。客户端继续按邀请开放。
 - 表结构写在 `functions/schema.sql`。`ANALYTICS=on` 时，每次 main 发布 `pages.sh` 都会逐条执行其中的 `CREATE … IF NOT EXISTS`，所以合入后的第一次发布就会在现有统计库里建好空的 `mp_*` 表（#231 评论第八节第 2 问：放进现有 D1 库）。
 
 ## 身份
@@ -21,8 +21,9 @@
 | 接口 | 请求体 | 返回 |
 |---|---|---|
 | `POST hello` | `{card?, allowVisit?}`，注册时 `card` 必填 | `{created, recovery?, now}` |
-| `GET state?since=<ts>` | — | `{now, me, friends, visits, receipts, invites}`；`receipts` 只给 `ts > since` 的，最多 50 张 |
+| `GET state?since=<ts>` | — | `{now, me, friends, visits, receipts, invites}`；`receipts` 取 `ts > since` 的最新 50 张，按时间升序返回 |
 | `POST invite` / `DELETE invite` | `{}` / `{code}` | `{code, expires}` / `{ok}` |
+| `POST preview` | `{code}` | `{card}`，不消耗邀请，不返回邀请人的玩家 ID |
 | `POST accept` | `{code}` | `{friend, already}` |
 | `POST visit` | `{vid, friend, treat, slot?}` | `{vid, state, repeated}` |
 | `POST unfriend` | `{friend}` | `{ok}` |
@@ -31,6 +32,9 @@
 | `POST recover` | `{code, secret}`（不带认证头） | `{pid, card}` |
 | `DELETE me` | `{}` | `{ok}` |
 
+- `preview` 和 `accept` 都要求身份和有效邀请码。过期、撤回、已由别人使用或双方存在拉黑关系，统一返回 `invite_gone`。自己的码返回 `self`。预览不建好友关系，接受时重新校验。
+- 每个发起者最多同时持有 3 个未用且未过期的邀请，写入时原子检查。已用码不占名额。有效期内只有原接受者在双方仍是好友时可重试并得到 `already: true`，不会重复加人或恢复已删除的关系。再次生成时清理过期记录，删除身份时清理相关记录。
+- `friends[]` 返回 `{pid, card, since, allowVisit}`。许可只对好友可见，不返回好友在线状态或最后在线时间。`POST visit` 写入时仍检查许可、好友关系和空位。
 - 名片 `card = {name, model, paint}`：`name` 是程序生成营地名的编号（0–9999），`model` 是车型 id，`paint` 是车漆编号（0–255）。不收任何文字。
 - 款待 `treat` ∈ `tea`（留一壶茶）、`chairs`（椅子摆到侧帐下）、`fire`（火塘先生好）、`none`。好友位 `slot` 只有 `g3`（#231 评论第八节第 1 问）。
 - 错误：`{error}`，常见 `slot_busy`（这阵子好友位有人了）、`guest_busy`（他的车正在别处）、`not_allowed`（他没开允许）、`not_friends`、`pair_limit`、`invite_limit`、`friend_limit`、`invite_gone`、`rate`（429，客户端安静地稍后再试）。
@@ -58,11 +62,11 @@
 
 ## 测试
 
-`tests/mp-api.test.ts` 用 Node 自带的 `node:sqlite` 内存库跑真 SQL（`tests/helpers/d1.ts` 模拟 D1 的 `prepare / bind / first / all / run / batch`），覆盖 #231 第七节的自动验收：完整链路与双方收据同号、同号重复提交、抢同一好友位、删好友 / 拉黑 / 关允许、来客途中回来、不收统计 ID。两个浏览器上下文的端到端冒烟在客户端 PR 做。
+`tests/mp-api.test.ts` 用 Node 自带的 `node:sqlite` 内存库跑真 SQL（`tests/helpers/d1.ts` 模拟 D1 的 `prepare / bind / first / all / run / batch`），覆盖 #231 第七节的自动验收：完整链路与双方收据同号、同号重复提交、抢同一好友位、删好友 / 拉黑 / 关允许、来客途中回来、不收统计 ID。另覆盖撤回和过期后预览、并发生成上限、丢回包后重试、双向互访和超过 50 张的历史收据。
 
 ## 客户端（#236）
 
-- 只有带 `?mp=1` 或邀请链接打开过的人才去连接口；任何非 200（含静态托管回的非 JSON 网页）都当作「没有接口」，不显示入口。
-- 邀请链接：`/vanlife/?invite=<码>&c=<营地名编号>.<车型>.<车漆>`。`c` 只用于接受前显示对方名片（服务端没有按邀请码查名片的接口，名片全是程序编号）。
-- 本机键：`vanilo.pid`（玩家 ID）、`vanilo.mp`（密钥、恢复码、营地名编号、开关、收据游标与本机收据）、`vanilo.mpOpt`（带过 `?mp=1`）。不读、不写 `ce.analytics.*`。
-- 冒烟：`scripts/e2e/mp-smoke.mjs` 把 `/api/mp/*` 交给本文件所述的 `functions/_mp/core.js`，两个浏览器上下文走完整条链路。
+- 普通新档和沙盒不连接好友服务。通过 `?mp=1` 或有效格式的邀请进入时先注册或验证身份，再同步状态。自动拉取：人或车在营地时前台每 60 秒一次，离开营地后每 5 分钟一次，切回前台和完成动作也会同步。请求超时为 12 秒，短暂故障下可手动刷新或等下一轮。车库选车后，车型或车漆变化才补发名片。
+- 邀请链接保留 `/vanlife/?invite=<码>&c=<名片摘要>` 格式。客户端忽略 `c`，只展示服务器核对的名片。待处理的码暂存在当前标签页的 `sessionStorage`（`vanilo.pendingInvite`），随即从地址栏移除两个参数。关闭面板可稍后再看，刷新或切语言可继续。确认成功、明确谢绝、失效或删除账号后清除。
+- 本机键为 `vanilo.pid`（玩家 ID）、`vanilo.mp`（密钥、恢复码、营地名编号、开关、收据游标、最多 50 张收据与未读标记）、`vanilo.mpOpt`（带过 `?mp=1`）。读取收据会在本机清未读。匿名统计开着时，生成邀请、接受邀请、第一次看到一张收据各发一个事件名（#252，见 `docs/ANALYTICS.md`），不带玩家 ID、好友或来访号。好友模块不读写 `ce.analytics.*`。
+- 用 `node scripts/e2e/mp-smoke.mjs http://127.0.0.1:4173/vanlife/` 检查本机构建。独立浏览器上下文使用内存 SQLite 和实际接口处理函数，可控时钟推进等待、行程和停留。模拟第一次接受成功后丢失响应，检查重试、手机显示、许可变化、3 号位、收据、找回和删除，以及服务关闭时的单机体验。不需要线上邀请码或生产数据库。

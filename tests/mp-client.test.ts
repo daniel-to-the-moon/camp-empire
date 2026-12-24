@@ -12,6 +12,7 @@ type Any = any;
 function load(en = false) {
   const G: Any = {
     EN: en,
+    pitchName: () => '3 号位',
     SANDBOX: false,
     VAN: { VARIANTS: [{ id: 'low' }, { id: 'high' }, { id: 'brow' }] },
     PAINTS: [{ id: 'mist', c: '#6a98b8' }, { id: 'sage', c: '#8fb08a' }, { id: 'persimmon', c: '#e58a4e' }],
@@ -79,6 +80,170 @@ describe('#236 名片 → 好友车', () => {
     MP.data.visits[0].role = 'host';
     MP.on = false; // 接口不可用：什么都不留
     expect(MP.slotHold('g3')).toBe(false);
+  });
+});
+
+// 在相同浏览器存储里重新加载游戏脚本。网络替身只模拟状态和错误，接口契约另由 SQLite 测试覆盖。
+function session() {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => store.get(k),
+    setItem: (k: string, v: string) => store.set(k, v),
+    removeItem: (k: string) => store.delete(k),
+  };
+  const calls: string[] = [];
+  const fail = new Set<string>();
+  const stats: string[] = [];
+  const srv = { friends: [] as Any[], already: false };
+  let allow = false;
+  const run = async (search = '') => {
+    const G: Any = {
+      Away: { send: (ev: string) => stats.push(ev) },
+      EN: false, playing: true, S: { variant: 0, paint: 'mist' },
+      VAN: { VARIANTS: [{ id: 'low' }] }, PAINTS: [{ id: 'mist' }],
+      UI: { toast() {}, modal: null }, Me: { mode: 'walk' }, W: { inCamp: () => true },
+    };
+    async function fetch(url: string, req: Any) {
+      const op = url.split('/').pop()!.split('?')[0];
+      calls.push(op);
+      if (fail.has(op)) throw new Error('offline');
+      const card = { name: 42, model: 'low', paint: 0 };
+      const body = JSON.parse(req.body || '{}');
+      switch (op) {
+        case 'hello':
+          if ('allowVisit' in body) allow = body.allowVisit;
+          return Response.json({ created: !store.has('vanilo.pid'), recovery: '0123456789AB' });
+        case 'preview':
+          if (body.code === '0000000000') return Response.json({ error: 'invite_gone' }, { status: 404 });
+          return Response.json({ card });
+        case 'accept': return Response.json({ friend: 'p1', already: srv.already });
+        case 'state': return Response.json({ me: { card, allowVisit: allow }, friends: srv.friends, receipts: [], visits: [], invites: [] });
+        default: throw new Error('unexpected request');
+      }
+    }
+    const ctx = vm.createContext({
+      G, tt: (z: string) => z, crypto: globalThis.crypto, URL, URLSearchParams, AbortController, setTimeout, clearTimeout,
+      document: { getElementById: () => null, querySelector: () => null, addEventListener() {} },
+      history: { replaceState() {} }, setInterval() {}, localStorage: storage, sessionStorage: storage,
+      location: { search, href: 'https://example.org/vanlife/' + search }, fetch,
+    });
+    vm.runInContext(SRC, ctx);
+    const mp = G.MP;
+    mp.setOn = (v: boolean) => { mp.on = v; };
+    mp.shown = 0;
+    mp.open = () => { mp.shown++; };
+    await mp.boot();
+    return mp;
+  };
+  return { run, calls, fail, stats, srv };
+}
+
+describe('好友内测：断网和页面生命周期', () => {
+  it('普通开局和格式不对的邀请不连好友服务，有效码过期后不留在会话里', async () => {
+    const { run, calls } = session();
+    await run();
+    await run('?invite=bad');
+    expect(calls).toEqual([]);
+    const mp = await run('?invite=0000000000');
+    expect(mp.invite).toBeNull();
+    expect(mp.inviteError).toContain('过期');
+    expect((await run()).invite).toBeNull();
+    expect(calls).not.toContain('accept');
+  });
+
+  it('预览断网不能跳过确认，刷新后可继续', async () => {
+    const { run, fail, calls } = session();
+    fail.add('preview');
+    const mp = await run('?invite=ABCDEFGHJK&c=1.high.0');
+    await mp.accept();
+    expect(calls).not.toContain('accept');
+    expect(mp.invite.card).toBeUndefined();
+    fail.clear();
+    await mp.pull();
+    expect(mp.invite.card.name).toBe(42);
+    expect(mp.offline).toBe(false);
+  });
+
+  it('只相信服务器预览，刷新不丢邀请，关闭后不每秒重弹，接受失败可重试', async () => {
+    const { run, fail, calls } = session();
+    const first = await run('?invite=ABCDEFGHJK&c=1.high.0');
+    expect(first.invite.card.name).toBe(42);
+    const mp = await run();
+    expect(mp.invite.code).toBe('ABCDEFGHJK');
+    mp.tick(1);
+    mp.tick(1);
+    expect(mp.shown).toBe(1);
+    fail.add('accept');
+    await mp.accept();
+    expect(mp.invite.code).toBe('ABCDEFGHJK');
+    fail.clear();
+    await mp.accept();
+    expect((await run()).invite).toBeNull();
+    expect(calls.filter(k => k === 'accept')).toHaveLength(2);
+  });
+
+  it('接受邀请只计一次：回包丢失后重试照计，本来就是好友的不计', async () => {
+    const a = session();
+    const mp = await a.run('?invite=ABCDEFGHJK');
+    a.fail.add('accept');
+    await mp.accept();
+    expect(a.stats).not.toContain('vl_mp_accept');
+    a.fail.clear();
+    a.srv.already = true;
+    a.srv.friends = [{ pid: 'p1' }];
+    await mp.accept();
+    expect(a.stats.filter(e => e === 'vl_mp_accept')).toHaveLength(1);
+
+    const b = session();
+    b.srv.already = true;
+    b.srv.friends = [{ pid: 'p1' }];
+    const old = await b.run('?invite=ABCDEFGHJK');
+    b.fail.add('accept');
+    await old.accept();
+    b.fail.clear();
+    await old.accept();
+    expect(b.stats).not.toContain('vl_mp_accept');
+  });
+
+  it('同步临时失败保留状态，重连能恢复，开关写失败不保存为已允许', async () => {
+    const { run, fail } = session();
+    const mp = await run('?mp=1');
+    const last = mp.data;
+    fail.add('state');
+    await mp.pull();
+    expect(mp.on).toBe(true);
+    expect(mp.data).toBe(last);
+    fail.clear();
+    mp.tick(61);
+    await mp.syncing;
+    expect(mp.data).not.toBe(last);
+    fail.add('hello');
+    await mp.setAllow(true);
+    expect(mp.local().allow).toBe(false);
+    fail.clear();
+    await mp.setAllow(true);
+    expect(mp.local().allow).toBe(true);
+  });
+
+  it('操作与旧拉取重叠，等到操作后的新状态再结束', async () => {
+    const { run, calls } = session();
+    const mp = await run('?mp=1');
+    const previous = mp.pull();
+    await mp.setAllow(true);
+    await previous;
+    expect(calls.filter(k => k === 'state')).toHaveLength(3);
+    expect(mp.data.me.allowVisit).toBe(true);
+  });
+
+  it('收据区分中途折返和确实到过的短暂停留', () => {
+    const mp = load();
+    const rc = { vid: 'abcd', role: 'host', guestCard: { name: 2 }, hostCard: { name: 1 }, treat: 'tea', end: 10, arrive: null as number | null, reason: 'guest_back', stayMin: 0 };
+    mp.local().receipts.push(rc);
+    expect(mp.bookPage()).toContain('未到达');
+    expect(mp.bookPage()).not.toContain('来坐了坐');
+    rc.arrive = 9;
+    expect(mp.bookPage()).toContain('不到 1 分钟');
+    expect(mp.bookPage()).not.toContain('未到达');
   });
 });
 
