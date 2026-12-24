@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# analytics-retention.yml：每天删除 T1 匿名统计里超过保留期的记录（docs/ANALYTICS.md）。
+# analytics-retention.yml：每天删除 T1 匿名统计和玩家反馈里超过保留期的记录（docs/ANALYTICS.md）。
 # 与发布解耦：站点停止发布、或统计已关闭，已存的记录仍按期删除（Codex 审核 #66）。由 pages.test.mjs 用假 Cloudflare API 测试。
 #
 # 输入：CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID、PROJECT、RETENTION_DAYS（默认 180）、ANALYTICS、CF_API、SUMMARY
@@ -40,6 +40,12 @@ if [ -z "$dbid" ]; then
 fi
 case "$dbid" in *[!0-9a-f-]*) echo "::error::D1 数据库 ID 格式异常：$dbid" >&2; exit 1 ;; esac
 cutoff=$(( ($(date +%s) - RETENTION_DAYS * 86400) * 1000 ))
-r=$(cf POST "/d1/database/$dbid/query" "$(jq -nc --argjson c "$cutoff" '{sql: "DELETE FROM events WHERE ts < ?1", params: [$c]}')")
-[ "$(jq -r '.success' <<< "$r" 2>/dev/null)" = "true" ] || { echo "::error::清理失败：$(jq -c '.errors // .' <<< "$r" 2>/dev/null || echo "$r")" >&2; exit 1; }
+for t in events feedback; do
+  r=$(cf POST "/d1/database/$dbid/query" "$(jq -nc --argjson c "$cutoff" --arg t "$t" '{sql: "DELETE FROM \($t) WHERE ts < ?1", params: [$c]}')")
+  [ "$(jq -r '.success' <<< "$r" 2>/dev/null)" = "true" ] && continue
+  # 反馈表在合入后的下一次发布才建；还没有这张表就没有可删的。其他错误一律报出来
+  if [ "$t" = feedback ] && jq -e '[.errors[]?.message // empty | select(test("no such table: feedback"))] | length > 0' <<< "$r" > /dev/null 2>&1; then echo "还没有反馈表，跳过" | tee -a "$SUMMARY"; continue; fi
+  echo "::error::清理 $t 失败：$(jq -c '.errors // .' <<< "$r" 2>/dev/null || echo "$r")" >&2
+  exit 1
+done
 echo "已删除 $dbname 中 $RETENTION_DAYS 天前的记录" | tee -a "$SUMMARY"
