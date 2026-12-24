@@ -331,7 +331,7 @@
         rc.forEach(e => L.push(e.name + tt('开着', ' came by in a ') + tt(e.van.replace('房车', ''), e.van) + tt('来过，', ' and rested ') + G.atPitch(e.pitch) + tt('歇了 ', ' for ') + e.hours + tt(' 小时', ' h') + (e.pitch === 'love' ? tt('，没收钱。', ', free of charge.') : tt('。', '. '))));
         if (ev.length > rc.length) L.push(tt('前前后后还有 ', 'Another ') + (ev.length - rc.length) + tt(' 辆车来了又走，名字都记在「来访」那一页。', ' vans came and went; their names are on the “Visitors” page.'));
         if (!ev.length && sum.arrivals) L.push(tt('有车刚停进来，人还没走。', 'A van has just pulled in; they are still here.'));
-        if (!ev.length && !sum.arrivals) L.push(tt('没有人来。营地安安静静的，只有风。', 'Nobody came. The camp was quiet, just the wind.'));
+        if (!ev.length && !sum.arrivals && !(G.MP && G.MP.optIn)) L.push(tt('没有人来。营地安安静静的，只有风。', 'Nobody came. The camp was quiet, just the wind.'));
         if (sum.fireOut) L.push(tt('火塘的火自己灭了，灰还是温的。', 'The fire in the fire pit went out by itself; the ashes are still warm.'));
         if (sum.gold > 0) L.push(tt('铁皮罐里多了 ', 'The tin jar gained ') + sum.gold + tt(' 金，回营地时顺手收一下。', ' gold. Collect it when you are back at camp. ') + (sum.lost > 0 ? tt('罐子满了，就先不涨了。', 'The jar is full, so it has stopped growing for now.') : ''));
       } else L.push(tt('才离开一小会儿，山谷还是你走时的样子。', 'You were only gone a moment. The valley is just as you left it.'));
@@ -345,9 +345,13 @@
       const h = tt('<div class="album"><div class="pg l"><div class="daytag">第 ', '<div class="album"><div class="pg l"><div class="daytag">Day ') + S.day + tt(' 天', '') + (sum && sum.prevDay !== S.day ? tt('<small>上次翻到第 ', '<small>last opened on day ') + sum.prevDay + tt(' 天</small>', '</small>') : '') + '</div>' +
         tt('<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="memPhoto" alt=""></span><span>回来时的营地</span></div>', '<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="memPhoto" alt=""></span><span>The camp when you came back</span></div>') +
         '<div class="stkrow">' + this.myVan(104) + cars + '</div><div class="stkrow">' + stickers + '</div></div>' +
-        tt('<div class="pg r"><h2>你不在的时候</h2>', '<div class="pg r"><h2>While you were away</h2>') + L.map(t => '<p class="hand">' + esc(t) + '</p>').join('') + aw + g + tt('<div class="row"><button class="go" id="goBack">合上画册，回营地</button></div></div>', '<div class="row"><button class="go" id="goBack">Close the album, back to camp</button></div></div>') +
+        tt('<div class="pg r"><h2>你不在的时候</h2>', '<div class="pg r"><h2>While you were away</h2>') +
+        (G.MP && G.MP.optIn ? '<button class="sub mpPrimary" id="mpRead" hidden>' + tt('读好友来访新收据', 'Read new visit receipts') + '</button>' : '') +
+        L.map(t => '<p class="hand">' + esc(t) + '</p>').join('') + aw + g + tt('<div class="row"><button class="go" id="goBack">合上画册，回营地</button></div></div>', '<div class="row"><button class="go" id="goBack">Close the album, back to camp</button></div></div>') +
         tt('<div class="cover"><div class="label"><b>' + this.logo() + '</b><span>暮色山谷 · 画册</span></div>', '<div class="cover"><div class="label"><b>' + this.logo() + '</b><span>Dusk Valley · Album</span></div>') + this.myVan(150) + '</div></div>';
       this.open('return', h, false, true); $('goBack').onclick = () => { G.A.init(); this.close(); }; if (G.Away) G.Away.bindAlbum();
+      const read = $('mpRead');
+      if (read) { G.MP.markUnread(); read.onclick = () => { G.A.init(); this.openBook(7); }; }
     },
     setMemoryPhoto(url) { const im = $('memPhoto'); if (im) im.src = url; },
     openShop() {

@@ -334,12 +334,12 @@ async function endList(db, list, now, reason) {
 async function friendsOf(db, pid) {
   const { results } = await db
     .prepare(
-      `SELECT p.pid, p.card, f.since FROM mp_friends f JOIN mp_players p ON p.pid = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END
+      `SELECT p.pid, p.card, p.allow_visit, f.since FROM mp_friends f JOIN mp_players p ON p.pid = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END
        WHERE f.a = ?1 OR f.b = ?1 ORDER BY f.since`,
     )
     .bind(pid)
     .all();
-  return results.map((r) => ({ pid: r.pid, card: JSON.parse(r.card), since: r.since }));
+  return results.map((r) => ({ pid: r.pid, card: JSON.parse(r.card), allowVisit: !!r.allow_visit, since: r.since }));
 }
 
 async function areFriends(db, x, y) {
@@ -351,7 +351,30 @@ async function friendCount(db, pid) {
   return (await db.prepare('SELECT COUNT(*) AS n FROM mp_friends WHERE a = ?1 OR b = ?1').bind(pid).first()).n;
 }
 
+// 链接中的名片可以过时。预览与接受使用同一校验；预览只返回程序生成的名片。
+async function readInvite(db, body, pid, now) {
+  onlyKeys(body, ['code']);
+  const code = normalizeCode(body.code);
+  need(INVITE.test(code));
+  const inv = await db.prepare(
+    `SELECT i.from_pid, i.used_by, p.card FROM mp_invites i JOIN mp_players p ON p.pid = i.from_pid
+     WHERE i.code = ?1 AND i.expires > ?2 AND (i.used_by IS NULL OR i.used_by = ?3)
+       AND NOT EXISTS (SELECT 1 FROM mp_blocks WHERE (pid = ?3 AND blocked = i.from_pid) OR (pid = i.from_pid AND blocked = ?3))`,
+  ).bind(code, now, pid).first();
+  // 接受已成功但响应丢失时，原接受者重试只确认好友关系，不得恢复已删除的好友。
+  if (!inv || (inv.used_by && !(await areFriends(db, pid, inv.from_pid)))) fail(404, 'invite_gone');
+  if (inv.from_pid === pid) fail(409, 'self');
+  return { code, from: inv.from_pid, used: !!inv.used_by, card: JSON.parse(inv.card) };
+}
+
 const ROUTES = {
+  'POST preview': {
+    async run({ db, now, body, me }) {
+      const { card } = await readInvite(db, body, me.pid, now);
+      return { card };
+    },
+  },
+
   /** 注册，或上报 last_seen；可顺带改名片、改「允许我的车去好友营地」 */
   'POST hello': {
     register: true,
@@ -411,8 +434,8 @@ const ROUTES = {
         until: v.arrive != null ? v.arrive + v.stay : null,
       }));
       const receipts = (
-        await db.prepare('SELECT body, ts FROM mp_receipts WHERE pid = ?1 AND ts > ?2 ORDER BY ts LIMIT 50').bind(me.pid, since).all()
-      ).results.map((r) => ({ ...JSON.parse(r.body), ts: r.ts }));
+        await db.prepare('SELECT body, ts FROM mp_receipts WHERE pid = ?1 AND ts > ?2 ORDER BY ts DESC, vid DESC LIMIT 50').bind(me.pid, since).all()
+      ).results.reverse().map((r) => ({ ...JSON.parse(r.body), ts: r.ts }));
       const invites = (
         await db.prepare('SELECT code, expires FROM mp_invites WHERE from_pid = ?1 AND used_by IS NULL AND expires > ?2 ORDER BY expires').bind(me.pid, now).all()
       ).results;
@@ -424,14 +447,18 @@ const ROUTES = {
   'POST invite': {
     async run({ db, now, body, me }) {
       onlyKeys(body, []);
-      const open = (await db.prepare('SELECT COUNT(*) AS n FROM mp_invites WHERE from_pid = ?1 AND used_by IS NULL AND expires > ?2').bind(me.pid, now).first()).n;
-      if (open >= RULES.maxInvites) fail(409, 'invite_limit');
       if ((await friendCount(db, me.pid)) >= RULES.maxFriends) fail(409, 'friend_limit');
-      // 顺手清掉自己过期或用过的旧邀请
-      await db.prepare('DELETE FROM mp_invites WHERE from_pid = ?1 AND (used_by IS NOT NULL OR expires <= ?2)').bind(me.pid, now).run();
+      // 已接受的邀请保留到过期，原接受者丢失响应时可确认结果，不再占用名额
+      await db.prepare('DELETE FROM mp_invites WHERE from_pid = ?1 AND expires <= ?2').bind(me.pid, now).run();
       const code = randomCode(10);
       const expires = now + RULES.inviteTtl;
-      await db.prepare('INSERT INTO mp_invites (code, from_pid, expires, used_by, created) VALUES (?1, ?2, ?3, NULL, ?4)').bind(code, me.pid, expires, now).run();
+      // 同一个人可以同时开两个窗口，名额和写入必须在同一条语句里判断。
+      const result = await db.prepare(
+        `INSERT INTO mp_invites (code, from_pid, expires, used_by, created)
+         SELECT ?1, ?2, ?3, NULL, ?4
+         WHERE (SELECT COUNT(*) FROM mp_invites WHERE from_pid = ?2 AND used_by IS NULL AND expires > ?4) < ?5`,
+      ).bind(code, me.pid, expires, now, RULES.maxInvites).run();
+      if (!result.meta.changes) fail(409, 'invite_limit');
       return { code, expires };
     },
   },
@@ -449,17 +476,11 @@ const ROUTES = {
   /** 接受邀请，结成好友 */
   'POST accept': {
     async run({ db, now, body, me }) {
-      onlyKeys(body, ['code']);
-      need(typeof body.code === 'string' && INVITE.test(normalizeCode(body.code)));
-      const code = normalizeCode(body.code);
-      const inv = await db.prepare('SELECT from_pid, expires, used_by FROM mp_invites WHERE code = ?1').bind(code).first();
-      if (!inv || inv.used_by || inv.expires <= now) fail(404, 'invite_gone');
-      const from = inv.from_pid;
-      if (from === me.pid) fail(409, 'self');
-      const blocked = await db.prepare('SELECT 1 AS x FROM mp_blocks WHERE (pid = ?1 AND blocked = ?2) OR (pid = ?2 AND blocked = ?1)').bind(me.pid, from).first();
-      if (blocked) fail(404, 'invite_gone'); // 不透露谁拉黑了谁
+      const { code, from, used: accepted } = await readInvite(db, body, me.pid, now);
+      if (accepted) return { friend: from, already: true };
       if (await areFriends(db, me.pid, from)) {
-        await db.prepare('UPDATE mp_invites SET used_by = ?1 WHERE code = ?2 AND used_by IS NULL').bind(me.pid, code).run();
+        const used = await db.prepare('UPDATE mp_invites SET used_by = ?1 WHERE code = ?2 AND used_by IS NULL').bind(me.pid, code).run();
+        if (!used.meta.changes) fail(404, 'invite_gone');
         return { friend: from, already: true };
       }
       if ((await friendCount(db, me.pid)) >= RULES.maxFriends || (await friendCount(db, from)) >= RULES.maxFriends) fail(409, 'friend_limit');
