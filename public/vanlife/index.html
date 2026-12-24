@@ -272,11 +272,6 @@ body.onfoot #dash .sig,body.onfoot #dash .ind{display:none}
 .item .tagline{font-size:11px;color:#2f6b5c;font-weight:600;margin-left:7px}
 .item .act{grid-row:1/3;grid-column:2}
 .item.owned{background:linear-gradient(180deg,#f3f8ec,#e8f1e0);box-shadow:inset 0 1px 0 #fff,0 0 0 1.5px rgba(63,122,92,.6),0 2px 5px rgba(60,90,60,.12)}
-.item.pic{grid-template-columns:58px 1fr auto}
-.item.pic .pic svg{width:78%;height:78%}
-.item.pic .pic{grid-row:1/3;width:58px;height:58px;border-radius:10px;background:radial-gradient(circle at 50% 30%,#47695a,#28402f);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -3px 6px rgba(0,0,0,.3),0 0 0 1px #a98549;display:grid;place-items:center}
-.item.pic p{grid-column:2}
-.item.pic .act{grid-column:3}
 /* 水电表（#177 → #186）：仿中门顶那块深色表盘，三条发光条和车里的读数同色；不用红色、不闪烁 */
 .rvdash{background:linear-gradient(180deg,#2b322e,#171d1a);border-radius:12px;box-shadow:inset 0 2px 8px rgba(0,0,0,.6),0 0 0 2px #1a241e,0 0 0 4.5px #c9a468,0 0 0 5.5px #6d5228,0 5px 10px rgba(40,28,14,.3);margin:12px 5px 16px;padding:11px 14px 12px;color:var(--cream)}
 .rvcap{font-size:11.5px;letter-spacing:.3px;color:#cfbf9d}
@@ -436,11 +431,20 @@ body.pre #stats{background:none;box-shadow:none}body.pre .brand{display:none}
 .gtabs .gdot{width:7px;height:7px;border-radius:50%;background:#ff6a55;margin-left:1px}.gtabs .gdot[hidden]{display:none}
 .gopts{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px}.gopts[hidden]{display:none}
 .gopts label{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;cursor:pointer}.gmount{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;flex-basis:100%;font-size:14px}.gopts input{width:20px;height:20px;margin:0;accent-color:var(--pine)}
-.gpaints{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 6px}
-.gpaint{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;padding:4px 0;border-radius:10px}
-.gpaint .swatch{display:flex;align-items:center;justify-content:center;width:42px;height:42px}
-.gpaint em{color:#fff;text-shadow:0 0 3px rgba(42,37,48,.9);font-size:16px}
-.gpaint.on .swatch{box-shadow:0 0 0 3px #fcf4e2,0 0 0 5.5px var(--pine),0 5px 9px rgba(60,40,24,.3)}.gpaint.on em{visibility:visible}.gpaint.on span{font-weight:700}
+/* 车漆：钉子上挂着的油漆刷，刷毛上就是那一色；停上去会晃两下，在后面的板上刷出一道 */
+.gpaints{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px}
+.gpaint{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;padding:6px 0 5px;border-radius:12px;transition:background .15s}
+.brushy{position:relative;display:block;width:52px;height:84px}
+.brushy::before{content:"";position:absolute;left:50%;top:1px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#fff3cf,#c9a468 55%,#7d5c2a);box-shadow:0 2px 2px rgba(50,30,12,.4);z-index:1}
+.brushy .m3{position:absolute;left:0;top:0;width:52px;height:84px;transform-origin:50% 7%;filter:drop-shadow(2px 4px 2px rgba(50,30,12,.34));transition:transform .2s}
+.brushy .stroke{position:absolute;left:-13px;bottom:6px;width:78px;height:30px;overflow:visible}
+.brushy .stroke path{stroke-dasharray:0 200;opacity:0;transition:stroke-dasharray .42s cubic-bezier(.3,.7,.3,1),opacity .1s}
+.gpaint:hover .stroke path,.gpaint:focus-visible .stroke path,.gpaint.on .stroke path{stroke-dasharray:101 200;opacity:1}
+.gpaint:hover .m3,.gpaint:focus-visible .m3{animation:brushsw .62s ease-in-out infinite alternate}
+.gpaint:active .m3{transform:translateY(5px) scale(.96)}
+@keyframes brushsw{from{transform:rotate(-11deg)}to{transform:rotate(11deg)}}
+.gpaint em{position:absolute;right:calc(50% - 36px);top:4px;width:21px;height:21px;border-radius:50%;background:#2f6b4c;color:#fff;font:900 12px/21px var(--body);text-align:center;box-shadow:0 0 0 2px #fdf6e6,0 2px 4px rgba(40,24,10,.4);z-index:2}
+.gpaint.on em{visibility:visible}.gpaint.on span:last-child{font-weight:700}
 .gblue{background:linear-gradient(rgba(63,122,130,.1) 1px,transparent 1px) 0 0/100% 14px,linear-gradient(90deg,rgba(63,122,130,.1) 1px,transparent 1px) 0 0/14px 100%,#fffaf0;border-radius:10px;box-shadow:var(--card);padding:2px 4px;margin-bottom:10px}
 .gblue svg{display:block;width:100%;height:auto}
 .gblue .dims{stroke:#5b5262;stroke-width:1.3;fill:#5b5262;font:600 12px var(--body)}
@@ -517,11 +521,43 @@ html[lang=en] #tbtns button{font-size:12.5px}
 @media (max-width:640px){.mppc{width:120px}.mprc{grid-template-columns:1fr}.mprc .act{grid-row:auto;grid-column:1}}
 /* 中等宽度的窗口：顶栏收紧成一行，仪表不和按键说明叠在一起 */
 @media (min-width:761px) and (max-width:1140px){.tb{padding:0 9px}.tb kbd,#cJar small{display:none}.chip{padding:0 10px}.brand{padding:0 9px 0 10px}.brand .lgw{display:none}.ind{display:none}}
+/* 补给站：一只木头陈列柜。雨棚和招牌钉在顶上不滚动；货架有顶灯，三格一层，层板连成一条；下半截是洞洞板工作台 */
+.sheet.shopx{width:min(880px,100%);padding:0;border:12px solid #6e4426;border-radius:16px;background:linear-gradient(180deg,rgba(20,34,30,.1),rgba(20,34,30,.55)),repeating-linear-gradient(90deg,#33584c 0 46px,#2b4c41 46px 48px,#3a6255 48px 50px);box-shadow:inset 0 0 0 2px #41250f,inset 0 0 60px rgba(8,16,12,.6),0 0 0 2px #41250f,inset 0 1px 0 #b98556,0 26px 54px rgba(14,10,6,.6);scrollbar-color:#c9a468 #41250f}
+.shopx .shtop{position:sticky;top:0;z-index:4;padding-bottom:9px;background:linear-gradient(180deg,#8a5a34,#6e4426);box-shadow:0 2px 0 #41250f,0 9px 16px rgba(10,12,8,.45)}
+.shopx .valance{height:31px;background:repeating-linear-gradient(90deg,#ee7a35 0 36px,#fbf0d8 36px 72px);-webkit-mask:radial-gradient(circle 18px at 18px 13px,#000 98%,transparent) 0 0/36px 100%,linear-gradient(#000,#000) 0 0/100% 14px no-repeat;mask:radial-gradient(circle 18px at 18px 13px,#000 98%,transparent) 0 0/36px 100%,linear-gradient(#000,#000) 0 0/100% 14px no-repeat;filter:drop-shadow(0 3px 2px rgba(30,16,4,.45))}
+.shopx .head{margin:3px 14px 0;gap:12px}.shopx .head h2{flex:1;margin:0;color:#fdeecb;font-size:25px;letter-spacing:2px;text-shadow:0 1px 0 #3b210c,0 2px 4px rgba(30,14,2,.6)}
+.shopx .till{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px 0 9px;border-radius:9px;background:var(--enamel);box-shadow:var(--enamel-in),0 0 0 2px #a98549;color:var(--cream);font-size:17px}
+.shopx .chalk{max-width:none;margin:14px 18px 2px;color:#dfe9d8;font:500 15.5px/1.55 var(--hand)}
+.shelves{display:grid;grid-template-columns:repeat(3,1fr);padding:0 12px}
+.shopx .item{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0;border-radius:0;background:none!important;box-shadow:none!important}
+.shopx .stage{position:relative;height:132px;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(ellipse 62% 92% at 50% 0,rgba(255,226,158,.42),rgba(255,214,140,.1) 60%,transparent 74%);transition:background .2s}
+.shopx .stage::before{content:"";position:absolute;top:0;left:50%;width:34px;height:7px;margin-left:-17px;border-radius:0 0 9px 9px;background:linear-gradient(180deg,#8f6a35,#ffe7ae);box-shadow:0 2px 10px 2px rgba(255,224,150,.55)}
+.shopx .stage::after{content:"";position:absolute;left:0;right:0;bottom:-13px;height:14px;background:linear-gradient(180deg,#d6a065,#a8713e 45%,#7d4f28);box-shadow:0 1px 0 #41250f,0 9px 12px rgba(8,12,8,.5);z-index:0}
+.shopx .stage .m3{position:relative;z-index:1;width:150px;height:118px;max-width:96%;margin-bottom:-7px;filter:drop-shadow(0 5px 3px rgba(24,12,2,.5));transform-origin:50% 100%;transition:transform .24s cubic-bezier(.3,1.7,.5,1);cursor:pointer}
+.m3.in{animation:stockin .34s cubic-bezier(.3,1.5,.5,1)}@keyframes stockin{from{opacity:0;transform:translateY(-16px) scale(.86)}}
+.shopx .item:hover .stage,.shopx .item:focus-within .stage{background:radial-gradient(ellipse 74% 104% at 50% 0,rgba(255,234,176,.72),rgba(255,220,150,.2) 62%,transparent 78%)}
+.shopx .item:hover .m3,.shopx .item:focus-within .m3{transform:translateY(-5px) scale(1.09)}
+.shopx .card{position:relative;flex:1;display:flex;flex-direction:column;margin:22px 8px 16px;padding:13px 13px 12px;border-radius:5px;background:linear-gradient(180deg,#fffaf0,#f6e8cb);box-shadow:inset 0 0 0 3px #fffaf0,inset 0 0 0 4px rgba(201,164,104,.65),0 3px 7px rgba(6,12,8,.45);transform-origin:50% -8px;transition:transform .2s}
+.shopx .card::before{content:"";position:absolute;top:-12px;left:50%;width:20px;height:17px;margin-left:-10px;border-radius:3px;background:linear-gradient(180deg,#f0d28c,#a9803d);box-shadow:0 1px 2px rgba(20,10,0,.5)}
+.shopx .item:hover .card{animation:tagsw .5s ease-out}@keyframes tagsw{30%{transform:rotate(1.3deg)}65%{transform:rotate(-.8deg)}}
+.shopx .item h4{font:900 16.5px/1.3 var(--display)}.shopx .item .tagline{display:block;margin:1px 0 0;font:600 11.5px/1.4 var(--body)}
+.shopx .item p{flex:1;margin:5px 0 10px;font-size:12.5px;line-height:1.55;color:#5a4a3c}
+.shopx .act .sub{width:100%;height:auto;min-height:38px;padding:6px 8px;line-height:1.25}.shopx .act .sub:not([disabled]){background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,0) 46%),var(--glaze);color:#fff;font-size:14.5px;text-shadow:0 1px 2px rgba(110,36,8,.5);box-shadow:var(--glaze-in),0 0 0 1px #b04d1f,0 2px 0 #9c4119}
+.shopx .act .note{display:block;height:38px;line-height:38px;text-align:center;color:#2f6b4c;font-weight:600}
+.stampy{position:absolute;right:9px;top:14px;z-index:2;padding:3px 9px;border:2px solid #9ee0b4;border-radius:5px;color:#c4f2d2;background:rgba(24,60,42,.72);font:900 12.5px/1.3 var(--display);transform:rotate(8deg)}
+.shopx .bench{position:relative;margin-top:4px;padding:18px 20px 20px;border-top:12px solid #7d4f28;background:var(--grain),linear-gradient(180deg,#d9ab6e,#c08d52);box-shadow:inset 0 12px 14px -6px rgba(60,32,8,.5)}
+.shopx .bench h2{color:#3b210c;margin:0 0 4px}.shopx .bench h2 .tagline{margin-left:10px;padding:2px 8px;border-radius:6px;background:#2f6b4c;color:#fff;font:600 12px/1.5 var(--body);vertical-align:4px}
+.shopx .bench p{color:#40260f;max-width:none}.shopx .bench p:not(.note),.shopx .bench h2{margin-right:170px}.shopx .bench h3{color:#3b210c;margin-top:14px}
+.shopx .bvan{position:absolute;right:20px;top:10px}.shopx .bench .gpaints{grid-template-columns:repeat(8,1fr);padding:12px 8px 6px;border-radius:10px;background:radial-gradient(circle,rgba(66,42,18,.55) 0 1.9px,transparent 2.5px) 0 0/20px 20px,linear-gradient(180deg,#f0dcb2,#e2c48e);box-shadow:inset 0 0 0 2px #8a5a34,inset 0 4px 10px rgba(90,52,16,.35)}.shopx .bench .gpaint span:last-child{padding:1px 7px;border-radius:5px;background:#fdf5e2;box-shadow:0 1px 2px rgba(60,32,8,.35)}.shopx .bench .seg{background:#7d4f28}.shopx .bench .seg button:not(.on){color:#fdeecb}.shopx .bench .gpaint{color:#2f1a08;font-weight:600}
+@media (max-width:760px){.shopx .bench .gpaints{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:640px){.sheet.shopx{padding:0;border-width:8px}.shelves{grid-template-columns:1fr 1fr;padding:0 5px}.shelves .item:last-child:nth-child(odd){grid-column:1/3}.shopx .stage{height:116px}.shopx .stage .m3{width:134px;height:105px}.shopx .card{margin:21px 5px 12px;padding:12px 10px 10px}.shopx .item h4{font-size:15.5px}.shopx .head h2{font-size:20px;letter-spacing:1px}.shopx .bench{padding:14px 14px 16px}.shopx .bvan{right:8px;top:8px;transform:scale(.78);transform-origin:100% 0}.shopx .bench p:not(.note),.shopx .bench h2{margin-right:112px}}
+@media (max-width:760px) and (orientation:portrait){.garage .brushy,.garage .brushy .m3{width:42px;height:68px}.garage .brushy .stroke{left:-14px;width:70px;bottom:3px}.garage .gpaints{gap:3px 4px}.garage .gpaint{padding:4px 0 3px}}
+@media (prefers-reduced-motion:reduce){.gpaint .m3,.m3.in,.shopx .item:hover .card{animation:none!important}.shopx .m3,.brushy .stroke path{transition:none!important}}
 /* 手机上的面板：放在最后，才盖得住上面的通用尺寸 */
 @media (max-width:760px){
   .sheet{padding:17px 17px 18px}
   .sheet.pinned{border-width:7px;outline-offset:-4.5px;padding:12px 14px 16px}.sheet.pinned>.scroll{margin:0 -14px -16px;padding:2px 14px 16px}
-  .item{padding:12px 13px}.item.pic{grid-template-columns:44px 1fr auto;gap:3px 11px}.item.pic .pic{width:44px;height:44px}
+  .item{padding:12px 13px}
   html[lang=en] #vPart{display:none}html[lang=en] #vClock{display:inline;font-size:14.5px;font-weight:700;opacity:1}   /* 英文的时段词太长，手机上改写钟点 */
   .sub{padding:0 13px}.gcar svg{width:100%;height:auto}
   .diary .dpage{padding-left:40px}.diary .dpage::before{left:28px}
@@ -587,6 +623,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <script src="js/garage.js"></script>
 <script src="js/routines.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/shelf.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/dims.js"></script>
 <script src="js/start.js"></script>
