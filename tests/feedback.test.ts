@@ -64,7 +64,7 @@ describe('反馈接收端 /api/fb', () => {
 // 只跑 fb.js 自己：给一个最小的 G 和页面
 function load(canSend = true) {
   const els: Any = {}, sent: string[] = [], calls: Any[] = [];
-  const el = (i: string) => (els[i] ??= { hidden: true, setAttribute() {}, remove() {} });
+  const el = (i: string) => (els[i] ??= { hidden: true, style: {}, setAttribute() {}, remove() {} });
   const doc = { hidden: false, getElementById: el, querySelectorAll: () => [] };
   const G: Any = { playing: true, S: {}, save() {}, Me: { mode: 'walk', j: 0 }, Car: { v: 0 }, Cam: {}, UI: { modal: null, toast() {}, open(n: string) { G.UI.modal = n; }, close() { G.UI.modal = null; } }, Away: { canSend: () => canSend, send: (e: string) => sent.push(e), ver: () => 'v' } };
   const net = { ok: true };

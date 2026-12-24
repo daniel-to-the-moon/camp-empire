@@ -39,7 +39,8 @@
     },
     touch() { lastInput = Date.now(); },
     ask() {
-      st().seen = 1; G.save(); left = SHOW; $('fbAsk').hidden = false; if (G.Away) G.Away.send('vl_fb_show');
+      st().seen = 1; G.save(); left = SHOW; const c = $('fbAsk'); c.style.top = window.innerWidth > 760 ? $('btns').getBoundingClientRect().bottom + 12 + 'px' : ''; c.hidden = false;   // 工具栏可能折成两行，卡片总在它下面
+      if (G.Away) G.Away.send('vl_fb_show');
     },
     hide() { left = 0; $('fbAsk').hidden = true; },
     open(from) {
