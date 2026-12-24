@@ -20,6 +20,15 @@ describe('圣诞地图包', () => {
     for (const k of ['deer', 'sleigh']) { const G = loadVanlife(), X = G.Xmas; G.Me.mode = 'drive'; expect(X.start()).toBe(false); X.set(true); X.setMount(k); expect(X.start()).toBe(true); expect(G.Me.mode).toBe('deer'); expect(X.sleigh()).toBe(k === 'sleigh'); expect(X.dismount()).toBe(true); }
     const G = loadVanlife(), X = G.Xmas; X.set(true); G.Me.mode = 'drive'; G.Car.x = 200; expect(X.start()).toBe(false); expect(G.Me.mode).toBe('drive');
   });
+  it('点「出发」后圣诞树挡在镜头前就淡出，骑远了恢复；地图包没开时不动', () => {
+    for (const k of ['deer', 'sleigh']) {
+      const G = loadVanlife(), X = G.Xmas; G.R.canvas = { clientWidth: 1280, clientHeight: 800 }; G.Me.mode = 'drive'; X.set(true); X.setMount(k); X.start();
+      const look = (sec: number) => { let c = null as Any; for (let t = 0; t < sec; t += DT) { c = G.Cam.update(DT); X.treeCut(c, DT); } return c; };
+      const c = look(1.5), T = X.TREE, near = Math.hypot(c.pos[0] - T.x, c.pos[2] - T.z); expect(near).toBeLessThan(5); expect(c.cut.k).toBeGreaterThan(0.95); expect(c.cut.d).toBeGreaterThan(2);
+      X.deer.x = 0.8; X.deer.z = -40; G.Me.x = 0.8; G.Me.z = -40; G.Cam.snap = true; expect(look(1.5).cut === undefined).toBe(true);
+    }
+    const G = loadVanlife(); G.R.canvas = { clientWidth: 1280, clientHeight: 800 }; const c = G.Cam.update(DT); G.Xmas.treeCut(c, DT); expect(c.cut === undefined).toBe(true);
+  });
   it('默认关：没有雪、没有驯鹿入口、天色不变；激活再收起后回到原样', () => {
     const G = loadVanlife(), X = G.Xmas, plain = G.MD.chars[0], cand: Any[] = [];
     X.apply();

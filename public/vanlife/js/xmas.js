@@ -280,6 +280,18 @@
     },
     home() { this.land0(); Object.assign(this.deer, { x: HOME.x, z: HOME.z, yaw: HOME.yaw, y: G.W.h(HOME.x, HOME.z), v: 0, j: 0, vj: 0, away: 0 }); Object.assign(this.sl, { x: HOME.x - Math.sin(HOME.yaw) * HITCH, z: HOME.z - Math.cos(HOME.yaw) * HITCH, yaw: HOME.yaw, j: 0, tilt: 0 }); this.sl.y = G.W.h(this.sl.x, this.sl.z); },
     // 车和行人绕开树、站着的驯鹿。每帧 Guests.update 会清空 dynCircles，之后再放进去
+    // 跟随镜头被圣诞树挡住（起步时它正好在身后）：树淡出，离开就恢复。画法和出发页「尺寸」相同（core.js 的 cam.cut）
+    cutK: 0,
+    treeCut(cam, dt) {
+      const p = cam.pos, F = cam.focus; let want = 0;
+      if (this.on && G.playing && G.Cam.mode === 0 && !G.Cam.inside && F) {
+        const dx = F[0] - p[0], dz = F[2] - p[2], n = Math.hypot(dx, dz) || 1, a = ((TREE.x - p[0]) * dx + (TREE.z - p[2]) * dz) / n, l = Math.abs((TREE.x - p[0]) * dz - (TREE.z - p[2]) * dx) / n;
+        if (l < 2.6 && a > -2.4 && a < n - 0.5 && lerp(p[1], F[1], clamp(a / n, 0, 1)) < G.W.h(TREE.x, TREE.z) + 7) want = 1;
+      }
+      this.cutK = G.Cam.t < 0.1 ? want : this.cutK + (want - this.cutK) * Math.min(1, dt * 9); if (this.cutK < 0.02 || !F) return;
+      const t = cam.target, f = [t[0] - p[0], t[1] - p[1], t[2] - p[2]], q = Math.hypot(f[0], f[1], f[2]) || 1;
+      cam.cut = { k: this.cutK, y: G.W.h(TREE.x, TREE.z) + 0.3, d: ((F[0] - p[0]) * f[0] + (F[1] - p[1]) * f[1] + (F[2] - p[2]) * f[2]) / q - (G.Me.mode === 'drive' ? 3.6 : 1.6) };
+    },
     collide() { if (!this.on) return; G.dynCircles.push({ x: TREE.x, z: TREE.z, r: TREE.r }); if (!this.riding()) G.dynCircles.push({ x: this.deer.x, z: this.deer.z, r: 0.5 }); for (const h of HERD) G.dynCircles.push({ x: h.x, z: h.z, r: 0.5 }); { const S = this.sleigh() ? this.sl : SLEIGH; if (S === SLEIGH || !this.riding()) G.dynCircles.push({ x: S.x, z: S.z, r: 0.95 }); } for (const m of MEN) G.dynCircles.push({ x: m.x, z: m.z, r: 0.5 }); },
 
     /* ---------- 画 ---------- */
