@@ -272,7 +272,7 @@
       if (hl && (hl.st === 'touring' || hl.st === 'returning')) list.push({ k: 'F', t: tt('招手搭车', 'Wave for a ride'), s: tt('搭车', 'Ride'), fn: () => Me.doWave() });
       else if (near) list.push({ k: 'F', t: tt('招手', 'Wave'), tf: 1, fn: () => Me.doWave() });   // tf：和触屏常驻的「招手」键是同一件事，手机上不再多摆一个（#228）
     }
-    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() || G.Cam.inside ? [] : list);   // 上下车动作那半秒里不给按钮，免得连按
+    G.UI.setPrompts(G.UI.modal || !G.playing || Me.tr || G.Gar.busy() ? [] : G.Cam.inside ? list.filter(p => p.k === 'U' && C.search) : list);   // 上下车动作那半秒里不给按钮，免得连按
   }
 
   /* ---------- 场景里会动的东西 ---------- */

@@ -532,7 +532,7 @@ G.R = {
     const cut = cam.cut && cam.cut.k > 0.01 ? cam.cut : null; if (cut && !this.pCut) this.pCut = this.prog(VS_MAIN, FS_CUT);
     P = cut ? this.pCut : this.pMain; gl.useProgram(P.p); const U = P.u;
     if (cut) { gl.uniform4f(U.uCut, f[0], f[1], f[2], cut.d); const cc = cut.c || [0, 0, 0]; gl.uniform3f(U.uCutC, cc[0], cc[1], cc[2]); gl.uniform1f(U.uCutY, cut.y); gl.uniform1f(U.uCutK, cut.k); }
-    gl.uniform1i(U.uNoise, 2); gl.uniform3fv(U.uSunT, env.sunDir); gl.uniform3fv(U.uGlow, env.sunGlow); gl.uniform3f(U.uShade, time * 0.0011, time * 0.00055, 0.34 * Math.max(0, 1 - env.night * 1.6));
+    gl.uniform1i(U.uNoise, 2); gl.uniform3fv(U.uSunT, env.sunDir); gl.uniform3fv(U.uGlow, env.sunGlow); gl.uniform3f(U.uShade, time * 0.0011, time * 0.00055, this.shadowOn ? 0.34 * Math.max(0, 1 - env.night * 1.6) : 0);
     gl.uniformMatrix4fv(U.uVP, false, VP); gl.uniformMatrix4fv(U.uShadowVP, false, SVP);
     gl.uniform3fv(U.uSunDir, env.lightDir); gl.uniform3fv(U.uSunCol, env.sun); gl.uniform3fv(U.uSkyCol, env.sky); gl.uniform3fv(U.uGndCol, env.gnd);
     gl.uniform3fv(U.uFogCol, env.fog); gl.uniform3fv(U.uCam, cam.pos); gl.uniform1f(U.uFogDen, env.fogDen); gl.uniform1f(U.uShadowOn, useShadow ? 1 : 0);
