@@ -65,7 +65,8 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(r.btn === '好友', '没有「好友」按钮'); nameA = r.name;
   });
   await step('好友（#236）：甲生成邀请链接（截图：好友面板 电脑 / 手机竖屏）', async () => {
-    await A.page.click('#bFriends'); await A.page.click('#mpInvite');
+    await A.page.hover('#bMore'); await A.page.waitForTimeout(500); await A.page.click('#bFriends');   // 「好友」收在右上角「?」里，移上去才展开
+    await A.page.click('#mpInvite');
     await A.page.waitForFunction(() => !!document.querySelector('.mplink input'), null, { timeout: 10000 });
     link = await A.page.evaluate(() => document.querySelector('.mplink input').value);
     expect(await A.page.evaluate(() => G.Away.sent.filter(e => e === 'vl_mp_invite').length) === 1, '生成邀请没记一次 vl_mp_invite（#252）');
