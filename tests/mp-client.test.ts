@@ -93,9 +93,12 @@ function session() {
   };
   const calls: string[] = [];
   const fail = new Set<string>();
+  const stats: string[] = [];
+  const srv = { friends: [] as Any[], already: false };
   let allow = false;
   const run = async (search = '') => {
     const G: Any = {
+      Away: { send: (ev: string) => stats.push(ev) },
       EN: false, playing: true, S: { variant: 0, paint: 'mist' },
       VAN: { VARIANTS: [{ id: 'low' }] }, PAINTS: [{ id: 'mist' }],
       UI: { toast() {}, modal: null }, Me: { mode: 'walk' }, W: { inCamp: () => true },
@@ -113,8 +116,8 @@ function session() {
         case 'preview':
           if (body.code === '0000000000') return Response.json({ error: 'invite_gone' }, { status: 404 });
           return Response.json({ card });
-        case 'accept': return Response.json({ already: false });
-        case 'state': return Response.json({ me: { card, allowVisit: allow }, friends: [], receipts: [], visits: [], invites: [] });
+        case 'accept': return Response.json({ friend: 'p1', already: srv.already });
+        case 'state': return Response.json({ me: { card, allowVisit: allow }, friends: srv.friends, receipts: [], visits: [], invites: [] });
         default: throw new Error('unexpected request');
       }
     }
@@ -132,7 +135,7 @@ function session() {
     await mp.boot();
     return mp;
   };
-  return { run, calls, fail };
+  return { run, calls, fail, stats, srv };
 }
 
 describe('好友内测：断网和页面生命周期', () => {
@@ -177,6 +180,29 @@ describe('好友内测：断网和页面生命周期', () => {
     await mp.accept();
     expect((await run()).invite).toBeNull();
     expect(calls.filter(k => k === 'accept')).toHaveLength(2);
+  });
+
+  it('接受邀请只计一次：回包丢失后重试照计，本来就是好友的不计', async () => {
+    const a = session();
+    const mp = await a.run('?invite=ABCDEFGHJK');
+    a.fail.add('accept');
+    await mp.accept();
+    expect(a.stats).not.toContain('vl_mp_accept');
+    a.fail.clear();
+    a.srv.already = true;
+    a.srv.friends = [{ pid: 'p1' }];
+    await mp.accept();
+    expect(a.stats.filter(e => e === 'vl_mp_accept')).toHaveLength(1);
+
+    const b = session();
+    b.srv.already = true;
+    b.srv.friends = [{ pid: 'p1' }];
+    const old = await b.run('?invite=ABCDEFGHJK');
+    b.fail.add('accept');
+    await old.accept();
+    b.fail.clear();
+    await old.accept();
+    expect(b.stats).not.toContain('vl_mp_accept');
   });
 
   it('同步临时失败保留状态，重连能恢复，开关写失败不保存为已允许', async () => {

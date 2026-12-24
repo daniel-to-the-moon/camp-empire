@@ -335,11 +335,14 @@
     linkOf(code) { const c = myCard(); let base = location.origin + location.pathname; return base + '?invite=' + code + '&c=' + c.name + '.' + c.model + '.' + c.paint; },
     async accept() {
       const inv = this.invite; if (!inv || !inv.card) return;
-      const r = await this.act('POST', 'accept', { code: inv.code });
+      // 记下第一次点接受之前的好友：回包丢了再试，服务端回 already，但这仍是一次新结的好友，要计一次（#252）
+      if (!this.tried || this.tried.code !== inv.code) this.tried = { code: inv.code, had: ((this.data && this.data.friends) || []).map(f => f.pid), lost: false };
+      const tried = this.tried, r = await this.act('POST', 'accept', { code: inv.code });
       if (!r) return;
+      if (transient(r)) tried.lost = true;
       if (r.status === 200 || ['invite_gone', 'self'].includes(r.body && r.body.error)) this.clearInvite();
       if (r.status === 200) {
-        if (!r.body.already) stat('vl_mp_accept');
+        if (!r.body.already || (tried.lost && !tried.had.includes(r.body.friend))) stat('vl_mp_accept');
         const name = campName(inv.card.name);
         this.welcome = tt('已和「' + name + '」成为好友。', 'You and ' + name + ' are now friends.');
         G.UI.toast(this.welcome, 'good');
