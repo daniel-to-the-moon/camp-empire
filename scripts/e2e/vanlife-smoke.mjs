@@ -2566,7 +2566,9 @@ await step('点一点：移到吉他上有半透明白边和「弹琴」，移�
   await page.waitForTimeout(500); p = await where('guitar'); await page.mouse.click(p[0], p[1]); await page.waitForFunction(() => G.Guitar.on, null, { timeout: 15000 }); await ev(() => { G.Guitar.stop(); G.Me.stand(); });
   await ev(() => { const c = G.Pets.LIST.find(q => q.id === 'cat'); c.st = 'sit'; c.t = 0; c.dur = 99; c.path = null; G.Me.tr = null; G.Me.mode = 'walk'; G.Me.x = c.x - 2.5; G.Me.z = c.z - 2.5; G.Cam.snap = true; }); await page.waitForTimeout(500);
   p = await where('cat'); await page.mouse.move(p[0], p[1]); await page.waitForTimeout(400); await shot('161-poke-cat'); const n0 = await ev(() => G.Pets.count.cat); p = await where('cat'); await page.mouse.click(p[0], p[1]); await page.waitForFunction((n) => G.Pets.count.cat > n, n0, { timeout: 12000 }).catch(() => { throw new Error('点了猫没有摸到'); });
-  await page.mouse.move(640, 60); await page.waitForTimeout(700); expect(!(await ev(() => !!G.R.outline)), '移开后描边没有消失');
+  // 找一处什么都没指着的地方移过去，再等它淡出（慢机器一帧要很久，不靠固定时间）
+  const off = await ev(() => { for (let y = 160; y < 700; y += 45) for (let x = 340; x < 1200; x += 60) if (document.elementFromPoint(x, y) === G.Poke.cv && [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(d => !G.Poke.pick(x + d[0], y + d[1]))) return [x, y]; return null; }); expect(off, '画面上找不到空地');
+  await page.mouse.move(off[0], off[1]); await page.waitForFunction(() => !G.R.outline, null, { timeout: 8000 }).catch(async () => { throw new Error('移开后描边没有消失 ' + JSON.stringify(await ev(() => ({ hot: G.Poke.hot && G.Poke.hot.id, go: !!G.Poke.go, k: G.Poke.k, flash: G.Poke.flash, at: G.Poke.at })))); });
 });
 await step('好友（#236）：普通打开（不带 ?mp=1、没有邀请链接）不连好友接口，页面上没有「好友」入口，路书还是 7 页', async () => {
   const r = await ev(() => { G.UI.openBook(0); const tabs = document.querySelectorAll('#sheet .tabs button').length; G.UI.close(); return { btn: !!document.getElementById('bFriends'), on: G.MP.on, tabs }; });

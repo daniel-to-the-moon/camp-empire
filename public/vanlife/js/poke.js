@@ -69,11 +69,11 @@
     },
     bind(cv) {
       let dn = null;
-      cv.addEventListener('pointerdown', (e) => { dn = dn ? { n: 2 } : { n: 1, id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() }; });
+      cv.addEventListener('pointerdown', (e) => { dn = dn ? { n: 2 } : { n: 1, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp }; });
       cv.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.at = e.buttons ? null : [e.clientX, e.clientY]; });
       cv.addEventListener('pointerleave', () => { this.at = null; });
       cv.addEventListener('pointercancel', () => { dn = null; });
-      cv.addEventListener('pointerup', (e) => { const d = dn; dn = null; if (!d || d.n > 1 || d.id !== e.pointerId || Math.hypot(e.clientX - d.x, e.clientY - d.y) > SLOP || performance.now() - d.t > HOLD) return;
+      cv.addEventListener('pointerup', (e) => { const d = dn; dn = null; if (!d || d.n > 1 || d.id !== e.pointerId || Math.hypot(e.clientX - d.x, e.clientY - d.y) > SLOP || e.timeStamp - d.t > HOLD) return;
         const t = this.pick(e.clientX, e.clientY); if (t) { this.hot = t; this.act(t); } });
       this.cv = cv; this.el = document.getElementById('pokeTag');
     },
