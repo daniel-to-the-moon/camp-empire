@@ -611,6 +611,22 @@ await step('下车步行：没有仪表盘；空格跳（走、跑、坐着起�
   const t = await ev(() => { G.UI.hudT = 0; G.UI.update(0.016, G.env); const b = document.getElementById('tT'); b.click(); return { t: b.textContent, up: G.Me.j > 0 }; }); expect(t.t === '跳' && t.up, '手机「跳」 ' + JSON.stringify(t));
   await ev(() => { const M = G.Me, k = window.__m0; M.j = M.vj = 0; M.mode = k[0]; M.x = k[1]; M.z = k[2]; G.Car.v = k[3]; G.UI.hudT = 0; });
 });
+await step('性能：不画镜头外的东西，画面和全画时逐像素相同；开着补给站时背景降频', async () => {
+  const r = await ev(async () => {
+    const R = G.R, gl = R.gl, f0 = R.flush, p0 = R.planes, M = G.Me, keep = [M.mode, M.x, M.z, G.Cam.yaw, G.Car.v], out = []; G.UI.close(); G.Car.v = 0; M.tr = null; M.mode = 'walk'; let want = false;
+    R.flush = function (...a) {
+      if (!want) return f0.apply(this, a); want = false; const L = [this.opaque.slice(), this.alpha.slice(), this.add.slice(), this.texList.slice()], d0 = gl.drawArrays; let tri = 0; gl.drawArrays = function (m, b, c) { tri += c / 3; return d0.call(gl, m, b, c); };
+      const grab = () => { const W = R.canvas.width, H = R.canvas.height, d = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
+      R.planes = (m, o) => { o.fill(0); for (let i = 3; i < 24; i += 4) o[i] = 1; return o; }; f0.apply(this, a); const A = grab(), all = tri; tri = 0; R.planes = p0;
+      this.opaque.push(...L[0]); this.alpha.push(...L[1]); this.add.push(...L[2]); this.texList.push(...L[3]); f0.apply(this, a); const B = grab(); delete gl.drawArrays; let diff = 0; for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) diff++; out.push({ diff, all: Math.round(all), cut: Math.round(tri) });
+    };
+    for (const [x, z, y] of [[4, 12, 0.6], [4, 12, 3.6], [-30, -20, 2]]) { M.x = x; M.z = z; G.Cam.yaw = y; G.Cam.snap = true; await new Promise(r => setTimeout(r, 500)); want = true; for (let i = 0; i < 100 && want; i++) await new Promise(r => setTimeout(r, 50)); }
+    let n = 0, t = 0; R.flush = function (...a) { n++; return f0.apply(this, a); }; const u0 = G.UI.update; G.UI.update = function (...a) { t++; return u0.apply(this, a); }; G.UI.openShop(); G.Cam.snap = false; await new Promise(r => setTimeout(r, 2500)); const shop = [n, t]; G.UI.close(); G.UI.update = u0; delete R.flush; if (R.flush !== f0) R.flush = f0;
+    [M.mode, M.x, M.z, G.Cam.yaw, G.Car.v] = keep; G.Cam.snap = true; return { out, shop };
+  });
+  console.log('  每帧三角形（全画 → 剔除后）' + JSON.stringify(r.out) + '；补给站开着时 重画/总帧 ' + r.shop.join('/'));
+  expect(r.out.length === 3 && r.out.every(o => o.diff === 0 && o.cut < o.all * 0.8), '剔除后画面变了，或没省下来 ' + JSON.stringify(r.out)); expect(r.shop[1] > 3 && r.shop[0] <= Math.ceil(r.shop[1] / 4) + 1, '背景没降频 ' + r.shop);
+});
 await step('太阳东升西落（#161）', async () => {
   const r = await ev(() => ({ rise: G.Env.compute(6.2).sunDir[0], set: G.Env.compute(18.6).sunDir[0], noonZ: G.Env.compute(12.4).sunDir[2] }));
   expect(r.rise > 0.5 && r.set < -0.5 && r.noonZ < -0.2, JSON.stringify(r));
