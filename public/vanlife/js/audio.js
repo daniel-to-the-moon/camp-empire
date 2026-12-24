@@ -1,4 +1,4 @@
-/* Vanilo · 声音：WebAudio 现场合成；只有圣诞老人的 HO HO HO 是录音（audio/hohoho.mp3，CC0） */
+/* Vanilo · 声音：WebAudio 现场合成；录音只有圣诞老人的 HO HO HO 和翻书声（audio/*.mp3，都是 CC0） */
 'use strict';
 (function () {
   const A = G.A = {
@@ -27,10 +27,10 @@
       o.connect(g); g.connect(out || this.master); o.start(t); o.stop(t + dur + 0.05);
     },
     // 录音：第一次用到才下载；vol 为 0 只是先备好。下载慢了超过 1 秒就不补播，免得声音对不上动作
-    sample(name, vol) {
+    sample(name, vol, rate) {
       const c = this.ctx, S = this.smp || (this.smp = {}); if (!c || !c.decodeAudioData) return; const t0 = c.currentTime;
       if (!S[name]) S[name] = fetch('audio/' + name + '.mp3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).catch(() => { S[name] = null; });
-      if (vol) S[name].then(b => { if (!b || G.S.mute || c.currentTime - t0 > 1) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(this.master); s.start(); });
+      if (vol) S[name].then(b => { if (!b || G.S.mute || c.currentTime - t0 > 1) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; if (rate) s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(this.master); s.start(); });
     },
     noise(dur, freq, vol) {
       const c = this.ctx; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;

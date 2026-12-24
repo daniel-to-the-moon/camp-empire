@@ -579,6 +579,18 @@ await step('导航轮换从补给站开始，罐子在营地外点会指回家�
   const r = await ev(() => { G.setNav(null); G.cycleNav(); const a = G.navTo && G.navTo.k; G.cycleNav(); const b = G.navTo && G.navTo.k; G.setNav(null); return { a, b }; });
   expect(r.a === 'shop' && r.b === 'home', JSON.stringify(r));
 });
+await step('翻书：画册翻开、合上，路书前后翻页，纸有弯度，播完收干净', async () => {
+  // 把动作定在某一刻截图；定格时不看钟，慢机器也稳
+  const at = (T, how) => ev(([T, how]) => { const B = G.Book, run = B.run; B.run = (R, ms, f, done) => { R.done = done; for (let t = 0; t < T; t += 16) f(t, () => {}); f(T, () => {}); }; try { how === 'open' ? G.UI.openReturn(G.catchUp(900), null) : how === 'shut' ? G.UI.close() : G.UI.openBook(how); } finally { B.run = run; }
+    const a = [...document.querySelectorAll('.bookfx .lfs')].map(e => +(/rotateY\((-?[\d.]+)/.exec(e.style.transform) || [0, 0])[1]); return { n: a.length, bent: a.filter(v => Math.abs(v) > 0.5).length, hit: getComputedStyle(document.querySelector('.bookfx')).pointerEvents }; }, [T, how]);
+  const left = () => ev(() => { const al = document.querySelector('.album'); return { fx: document.querySelectorAll('.bookfx').length, clip: al ? al.style.clipPath + al.style.transform : '' }; });
+  await ev(() => G.UI.close()); const o = await at(1500, 'open'); await shot('190-album-turn'); expect(o.n >= 17 && o.bent > 8 && o.hit === 'none', '画册没有翻页 ' + JSON.stringify(o));
+  await ev(() => G.Book.stop()); let l = await left(); expect(l.fx === 0 && l.clip === '', '翻完没收干净 ' + JSON.stringify(l));
+  await at(330, 'shut'); await shot('191-album-shut'); expect(await ev(() => G.UI.modal === null), '合上时面板没关'); await ev(() => { G.Book.stop(); G.UI.openBook(0); });
+  const f = await at(230, 2); await shot('192-logbook-turn'); expect(f.bent > 5 && await ev(() => G.UI.bookTab === 2), '路书没有往后翻 ' + JSON.stringify(f)); await ev(() => G.Book.stop());
+  const b = await at(330, 0); await shot('193-logbook-back'); expect(b.bent > 5 && await ev(() => G.UI.bookTab === 0), '路书没有往前翻 ' + JSON.stringify(b)); await ev(() => G.Book.stop());
+  await ev(() => G.UI.openBook(2)); await page.waitForFunction(() => !document.querySelector('.bookfx'), null, { timeout: 8000 }); await ev(() => G.UI.close()); expect((await left()).fx === 0, '关掉路书还留着翻页');
+});
 await step('打开面板时山谷时间停住', async () => { await ev(() => { G.Me.mode = 'drive'; G.UI.openBook(0); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700); const b = await ev(() => G.S.clock); await shot('10-book-album'); await ev(() => G.UI.close()); expect(a === b, '时间还在走'); });
 await step('回访翻开画册，手写「你不在的时候」', async () => {
   const n = await ev(() => { const sum = G.catchUp(900); G.UI.openReturn(sum, { day: 2, gold: 40, next: 50 }); return { lines: document.querySelectorAll('.album .pg.r p.hand').length, ev: (sum.events || []).length, memory: document.body.classList.contains('memory') }; });

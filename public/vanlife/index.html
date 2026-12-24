@@ -378,8 +378,8 @@ body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #
 .album{position:relative;display:grid;grid-template-columns:1fr 1fr;background:var(--leather);padding:13px;border-radius:12px 18px 18px 12px;outline:1.5px dashed rgba(255,226,178,.5);outline-offset:-7px;box-shadow:inset 0 1px 0 rgba(255,220,170,.35),0 2px 4px rgba(20,12,6,.4),0 30px 60px rgba(20,12,10,.55);max-height:calc(100vh - 32px);animation:rise .9s ease-out both}
 @keyframes rise{from{transform:translateY(24px) rotate(-1deg);opacity:0}to{transform:none;opacity:1}}
 .album .pg{background:var(--sheet);padding:24px 24px 20px;min-height:440px;overflow:auto;max-height:calc(100vh - 58px);position:relative}
-.album .pg.l{border-radius:6px 0 0 6px;box-shadow:inset -18px 0 22px -18px rgba(42,37,48,.35);display:flex;flex-direction:column;align-items:center;gap:16px}
-.album .pg.r{border-radius:0 6px 6px 0;box-shadow:inset 18px 0 22px -18px rgba(42,37,48,.35)}
+.album .pg.l{border-radius:6px 0 0 6px;box-shadow:inset -18px 0 22px -18px rgba(42,37,48,.35),-1px 0 #d8c39a,-2px 0 #fbf3df,-3px 0 #d8c39a,-4px 0 #f3e6cb;display:flex;flex-direction:column;align-items:center;gap:16px}
+.album .pg.r{border-radius:0 6px 6px 0;box-shadow:inset 18px 0 22px -18px rgba(42,37,48,.35),1px 0 #d8c39a,2px 0 #fbf3df,3px 0 #d8c39a,4px 0 #f3e6cb}
 .album .daytag{font:500 27px/1 var(--hand);color:var(--persimmon);align-self:flex-start}
 .album .daytag small{font-size:19px;color:var(--ink-soft);margin-left:8px}
 .album .stkrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center}
@@ -387,17 +387,27 @@ body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #
 .album .pg.r p.hand{margin:0 0 4px}
 .album .pg.r .giftline{margin-top:12px;padding-top:10px;border-top:1.5px dashed var(--line)}
 .album .pg.r .go{margin-top:14px}
-.cover{position:absolute;inset:0;z-index:2;border-radius:12px 18px 18px 12px;background:linear-gradient(100deg,rgba(40,18,6,.5) 0 20px,rgba(255,220,170,.16) 22px 24px,transparent 32px),var(--leather);box-shadow:inset 0 1px 0 rgba(255,220,170,.4),inset 0 0 70px rgba(48,22,8,.5);outline:1.5px dashed rgba(255,226,178,.55);outline-offset:-10px;transform-origin:left center;animation:opencover 1.5s .9s cubic-bezier(.6,.05,.3,1) forwards;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;backface-visibility:hidden}
+.cover{position:absolute;inset:0;z-index:2;border-radius:12px 18px 18px 12px;background:linear-gradient(100deg,rgba(40,18,6,.5) 0 20px,rgba(255,220,170,.16) 22px 24px,transparent 32px),var(--leather);box-shadow:inset 0 1px 0 rgba(255,220,170,.4),inset 0 0 70px rgba(48,22,8,.5);outline:1.5px dashed rgba(255,226,178,.55);outline-offset:-10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;backface-visibility:hidden}
 .cover .label{background:var(--sheet);border-radius:3px;padding:16px 34px 13px;transform:rotate(-1.5deg);box-shadow:inset 0 0 0 4px #fdf6e6,inset 0 0 0 5px rgba(201,164,104,.8),0 4px 10px rgba(30,14,4,.45);text-align:center}
 .cover .label b{display:flex;justify-content:center;margin-bottom:8px}.cover .label .lg{--lh:74px}
 .cover .label span{font:500 17.5px/1.4 var(--hand);color:var(--ink-soft)}
-@keyframes opencover{0%{transform:rotateY(0)}70%{opacity:1}100%{transform:rotateY(-108deg);opacity:0;visibility:hidden}}
+/* 翻书（js/book.js）：只画动作，点不到 */
+.bookfx{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;perspective:1900px;perspective-origin:50% 42%}
+.lfst{position:absolute;transform-style:preserve-3d}.lf,.lfs{position:absolute;top:0;height:100%;transform-style:preserve-3d}.lf{left:0;width:0;z-index:1}.lfs{transform-origin:0 50%;will-change:transform}
+.lff{position:absolute;left:0;top:0;height:100%;overflow:hidden;background:var(--sheet)}.lff.back{transform:rotateY(180deg)}
+.lfi{position:absolute!important;top:0;height:100%!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;border-radius:0!important;animation:none!important;display:block!important;overflow:hidden!important}
+.lfi>.pg{height:100%;max-height:none;min-height:0;overflow:hidden}.lfi>.pg.r .polaroid{width:min(230px,80%);margin:12px auto}.lfsh{position:absolute;inset:0}
+.lfi>.cover{animation:none}.lf.hard .lff{background:none}.endp{position:absolute;inset:0;border-radius:12px 0 0 12px;background:linear-gradient(90deg,transparent 82%,rgba(40,20,8,.35)),repeating-linear-gradient(45deg,rgba(150,96,52,.14) 0 9px,transparent 9px 18px),#e9d3a8;background-clip:padding-box;border:13px solid #7a4a2c;border-right:0;box-sizing:border-box}
+.lfcast{position:absolute;top:0;height:100%;opacity:0;transform:translateZ(1.2px)}.lfcast.r{left:0;background:linear-gradient(90deg,rgba(40,22,10,.55),rgba(40,22,10,.3) 70%,transparent)}.lfcast.l{right:100%;background:linear-gradient(270deg,rgba(40,22,10,.55),rgba(40,22,10,.3) 70%,transparent)}
+.lfdrop{position:absolute;right:100%;top:0;width:100%;height:100%;opacity:0;border-radius:12px 0 0 12px;transform:translateZ(-1px);box-shadow:0 2px 4px rgba(20,12,6,.4),0 30px 60px rgba(20,12,10,.55);clip-path:inset(-90px 0 -90px -90px)}
+.lfbase,.halfl{position:absolute;inset:0}.lfpage{height:100%;overflow:hidden;background:var(--grain),linear-gradient(180deg,#fcf4e3,#f7ebd2)}.lfblank{height:100%;background:linear-gradient(90deg,rgba(90,60,30,.05),transparent 30%),#f3e6cb}.lfunder{position:absolute!important;inset:0!important;width:100%!important;max-height:none!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;border-radius:0!important;display:block!important}
 @media (max-width:720px){
   .album{grid-template-columns:1fr;overflow:auto}
   .album .pg{min-height:0;max-height:none;overflow:visible}
   .album .pg.l{border-radius:6px 6px 0 0;box-shadow:none;padding-bottom:6px}
   .album .pg.r{border-radius:0 0 6px 6px;box-shadow:none}
   .album .pg.l .polaroid{width:min(250px,80%)}
+  .cover .label{padding:14px 20px 11px}.cover .label .lg{--lh:56px}
 }
 #wheel{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:min(300px,82vw);aspect-ratio:1;animation:wheelin .18s ease-out;filter:drop-shadow(0 8px 16px rgba(22,18,14,.42))}
 #wheel svg{display:block;width:100%;height:100%;overflow:visible}
@@ -510,7 +520,7 @@ button.txt.sure{color:#b6461c;font-weight:700}
   .sheet.garage .lead{line-height:1.5;margin-bottom:6px}
   .gcar:not(.on) small{display:none}.gcar:not(.on) svg{height:26px;width:auto;justify-self:center}
 }
-@media (prefers-reduced-motion:reduce){.toast,.pr,.album,.gtabs button.pop svg{animation:none}.gtabs .gmark,.gtabs button{transition:none}.cover{animation:none;display:none}#dash,#keys:not(.off){animation:none}#keysOn{transition:none}#stage,.go,button.chip,.kc{transition:none}#modal.mem::before,#modal.mem::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.toast,.pr,.album,.gtabs button.pop svg{animation:none}.gtabs .gmark,.gtabs button{transition:none}.cover{display:none}#dash,#keys:not(.off){animation:none}#keysOn{transition:none}#stage,.go,button.chip,.kc{transition:none}#modal.mem::before,#modal.mem::after{animation:none}}
 
 /* —— English：同一套衬线标题；手写处用斜体衬线；字母比汉字窄，按钮和键帽略收字距 —— */
 /* 中文字体里的弯引号和省略号是全角的，英文里会多出一个空位：这几个符号改用本机的西文字体 */
@@ -740,6 +750,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <script src="js/audio.js"></script>
 <script src="js/carols.js"></script>
 <script src="js/shelf.js"></script>
+<script src="js/book.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/dims.js"></script>
 <script src="js/start.js"></script>

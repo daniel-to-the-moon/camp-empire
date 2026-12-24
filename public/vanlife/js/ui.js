@@ -297,8 +297,8 @@
       }
     },
     /* —— 面板 —— */
-    open(name, html, clear, bare) { this.closeWheel(); const sh = $('sheet'), top = this.modal === name && name !== 'start' ? sh.scrollTop : 0;   /* v0.12.2：同一个面板重画时留在原来的位置，换车漆不再跳回顶上 */ this.modal = name; sh.innerHTML = html; sh.classList.remove('garage', 'fold'); sh.onkeydown = null; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); sh.classList.toggle('shopx', name === 'shop'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('rvin', name === 'rv'); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = top; G.inp.th = G.inp.st = 0; },
-    close(keep) { const was = this.modal; this.modal = null; $('modal').hidden = true; document.body.classList.remove('memory'); $('stage').focus(); if (was === 'rv' && !keep) G.rvLeave(); },   // 关车厢面板 = 下车关中门（#186）
+    open(name, html, clear, bare) { this.closeWheel(); if (G.Book) G.Book.stop(); const sh = $('sheet'), top = this.modal === name && name !== 'start' ? sh.scrollTop : 0;   /* v0.12.2：同一个面板重画时留在原来的位置，换车漆不再跳回顶上 */ this.modal = name; sh.innerHTML = html; sh.classList.remove('garage', 'fold'); sh.onkeydown = null; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); sh.classList.toggle('shopx', name === 'shop'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('rvin', name === 'rv'); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = top; G.inp.th = G.inp.st = 0; },
+    close(keep) { const was = this.modal; if (G.Book) { if (was === 'return') G.Book.shutAlbum(); else G.Book.stop(); } this.modal = null; $('modal').hidden = true; document.body.classList.remove('memory'); $('stage').focus(); if (was === 'rv' && !keep) G.rvLeave(); },   // 关车厢面板 = 下车关中门（#186）
     pickers() {
       const S = G.S, v = G.VAN.VARIANTS[S.variant];
       return tt('<h3>车型（顶高）</h3><div class="seg" id="segVar">', '<h3>Model (roof height)</h3><div class="seg" id="segVar">') + G.VAN.VARIANTS.map((x, i) => '<button data-i="' + i + '" class="' + (S.variant === i ? 'on' : '') + '">' + x.name + ' ' + x.H + ' m</button>').join('') + '</div><p class="note" style="margin:6px 0 0">' + v.d + '</p>' +
@@ -346,7 +346,7 @@
         '<div class="stkrow">' + this.myVan(104) + cars + '</div><div class="stkrow">' + stickers + '</div></div>' +
         tt('<div class="pg r"><h2>你不在的时候</h2>', '<div class="pg r"><h2>While you were away</h2>') + L.map(t => '<p class="hand">' + esc(t) + '</p>').join('') + aw + g + tt('<div class="row"><button class="go" id="goBack">合上画册，回营地</button></div></div>', '<div class="row"><button class="go" id="goBack">Close the album, back to camp</button></div></div>') +
         tt('<div class="cover"><div class="label"><b>' + this.logo() + '</b><span>暮色山谷 · 画册</span></div>', '<div class="cover"><div class="label"><b>' + this.logo() + '</b><span>Dusk Valley · Album</span></div>') + this.myVan(150) + '</div></div>';
-      this.open('return', h, false, true); $('goBack').onclick = () => { G.A.init(); this.close(); }; if (G.Away) G.Away.bindAlbum();
+      this.open('return', h, false, true); $('goBack').onclick = () => { G.A.init(); this.close(); }; if (G.Book) G.Book.openAlbum(); if (G.Away) G.Away.bindAlbum();
     },
     setMemoryPhoto(url) { const im = $('memPhoto'); if (im) im.src = url; },
     openShop() {
@@ -401,7 +401,7 @@
     },
     /* —— 路书：一本画册。日记是手写的，照片是到一处盖章时自动拍的 —— */
     openBook(tab) {
-      const S = G.S, mpBook = !!(G.MP && G.MP.hasBook()); if (tab != null) this.bookTab = tab; if (this.bookTab === 7 && !mpBook) this.bookTab = 0; const T = this.bookTab, old = this.modal === 'book' && this.bookShown === T ? $('bookBody') : null, top = old ? old.scrollTop : 0; this.bookShown = T; const names = [tt('画册', 'Album'), tt('来访', 'Visitors'), tt('贴纸与印章', 'Stickers & stamps'), tt('技能卡', 'Skill cards'), tt('车型', 'Models'), tt('卡片', 'Card'), tt('说明', 'About')];
+      const was = this.bookShown, old0 = G.Book && G.Book.shot(); const S = G.S, mpBook = !!(G.MP && G.MP.hasBook()); if (tab != null) this.bookTab = tab; if (this.bookTab === 7 && !mpBook) this.bookTab = 0; const T = this.bookTab, old = this.modal === 'book' && this.bookShown === T ? $('bookBody') : null, top = old ? old.scrollTop : 0; this.bookShown = T; const names = [tt('画册', 'Album'), tt('来访', 'Visitors'), tt('贴纸与印章', 'Stickers & stamps'), tt('技能卡', 'Skill cards'), tt('车型', 'Models'), tt('卡片', 'Card'), tt('说明', 'About')];
       if (mpBook) names.push(tt('好友来访', 'Friend visits'));   // #236：好友入口开着、或本机有好友来访收据时才有这一页
       let h = tt('<div class="head"><h2>路书</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><div class="tabs">', '<div class="head"><h2>Logbook</h2><button class="x" id="xClose" aria-label="Close">×</button></div><div class="tabs">') + names.map((n, i) => '<button data-tab="' + i + '" class="' + (i === T ? 'on' : '') + '">' + n + '</button>').join('') + '</div><div class="scroll" id="bookBody">';
       if (T === 0) {
@@ -453,6 +453,7 @@
       this.open('book', h); $('xClose').onclick = () => this.close(); if (top) $('bookBody').scrollTop = top; if (T === 7) G.MP.watchBook();
       const on = document.querySelector('#sheet .tabs .on'); if (on) on.parentNode.scrollLeft = Math.max(0, on.offsetLeft - on.parentNode.offsetLeft - 24);   // 手机上标签栏横向滚动，当前页签要露出来
       document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.openBook(+b.dataset.tab));
+      if (old0 && was !== T) G.Book.turn(old0, T > was);   // 换页签：真的翻一页（只画动作，内容已经在下面）
       document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const el = $('ph' + b.dataset.ph), box = $('bookBody'); if (el && box) { box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; G.A.play('tick'); } });   // #187：照片在日记下面，点一下翻过去
       document.querySelectorAll('[data-eq]').forEach(b => b.onclick = () => { const id = b.dataset.eq, i = S.equip.indexOf(id); if (i >= 0) S.equip.splice(i, 1); else if (S.equip.length < 3) S.equip.push(id); else this.toast(tt('最多带 3 张。先卸下一张。', 'You can carry 3 at most. Unequip one first.')); G.A.play('pop'); this.openBook(3); });
       if (T === 0 && G.Away) G.Away.bindBook();
