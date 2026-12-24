@@ -248,7 +248,7 @@ float puff(vec2 p){ return textureLod(uNoise,p,0.0).r + (textureLod(uNoise,p*3.7
 vec3 air(vec3 d, float sd){ vec3 c = mix(uHor, uZen, pow(max(d.y,0.0),0.55)); c = mix(uFogCol, c, smoothstep(-0.02,0.10,d.y)); return c + uGlow*(pow(sd,18.0)*0.28 + pow(sd,3.0)*0.10); }
 // 头顶的云；返回颜色和遮住天的程度
 vec4 over(vec3 c, vec3 d, float sd){
-  float k = 1.0/(d.y+0.12); vec2 p = d.xz*k*0.115 + uTime*vec2(0.0006,0.0003);
+  float k = 1.0/(d.y+0.26); vec2 p = d.xz*k*0.15 + uTime*vec2(0.0006,0.0003);
   vec2 L = uLit.xz/max(length(uLit.xz),0.001);
   float n = puff(p), D = smoothstep(0.50,0.66,n), a = D*smoothstep(0.02,0.16,d.y)*0.96;
   float q = 1.0/(d.y+0.25), ci = smoothstep(0.46,0.78,textureLod(uNoise,vec2(d.x*q*0.16+uTime*0.0002,d.z*q*0.42),0.0).g)*0.38*smoothstep(0.05,0.35,d.y);
@@ -279,10 +279,10 @@ void main(){
     vec4 k = over(c, d, sd); c = k.rgb; a = k.a;
     // 天边的积云：侧面看，顶上一团团鼓起来，底下平
     if(d.y < 0.46){
-      float az = atan(d.z,d.x)/6.2831853, y = d.y, top = smoothstep(0.46,0.68,textureLod(uNoise,vec2(az*2.0+uTime*0.00025,0.13),0.0).r)*0.32;
+      float az = atan(d.z,d.x)/6.2831853, y = d.y, top = smoothstep(0.46,0.66,textureLod(uNoise,vec2(az+uTime*0.00012,0.13),0.0).r)*0.30;
       if(top > 0.004){
         vec2 q = vec2(az*6.0+uTime*0.0008, y*1.9+0.31), w = vec2(az*17.0+0.2, y*5.4+0.7);
-        float n = textureLod(uNoise,q,0.0).r*0.72 + textureLod(uNoise,w,0.0).r*0.28, D = smoothstep(0.0,0.045,(top-y)*0.9+(n-0.52)*0.42)*smoothstep(0.015,0.05,y)*smoothstep(0.004,0.04,top);
+        float n = textureLod(uNoise,q,0.0).r*0.72 + textureLod(uNoise,w,0.0).r*0.28, D = smoothstep(0.0,0.045,(top-y)*0.9+(n-0.52)*0.30)*smoothstep(0.015,0.05,y)*smoothstep(0.03,0.11,top);
         if(D > 0.003){
           float sx = dot(vec2(-d.z,d.x)/max(length(d.xz),0.001), uLit.xz);
           float n2 = textureLod(uNoise,q+vec2(sx*0.03,0.035),0.0).r*0.72 + textureLod(uNoise,w+vec2(sx*0.04,0.05),0.0).r*0.28;
