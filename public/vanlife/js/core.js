@@ -14,6 +14,16 @@ G.EN = G.LANG === 'en';
 const tt = (zh, en) => G.EN ? en : zh;
 // v0.9（#203）：触屏上不教键盘。判定和 index.html 里显示触屏按钮（#touch）的媒体查询是同一条；kb(键盘说法, 触屏说法)
 G.touchUI = () => !!(window.matchMedia && matchMedia('(pointer:coarse),(max-width:760px)').matches);
+// 按键：按下就生效，每根手指各算各的。不用 click——手机上第二根手指按下去时浏览器不发 click。键盘和读屏的「点击」（detail 为 0）照样走一遍
+G.press = (el, dn, up) => {
+  let id = null, at = 0;   // 按了多久用手指真正按下、抬起的时刻（timeStamp）算：手机一卡，处理得晚也不会把轻点当成长按
+  const end = (e) => { if (id === null || e.pointerId !== id) return; id = null; el.classList.remove('dn'); G.A.init(); if (up) up(e.type === 'pointerup', e.timeStamp - at); };
+  el.addEventListener('pointerdown', (e) => { if (id !== null || e.button > 0) return; id = e.pointerId; at = e.timeStamp; try { el.setPointerCapture(id); } catch (x) { /* 模拟的手指没有捕获 */ } el.classList.add('dn'); G.A.init(); dn(); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, end);
+  el.addEventListener('click', (e) => { if (e.detail) return; G.A.init(); dn(); if (up) up(true, 0); });
+  el.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // 不补发 click：按键刚打开的面板不会被同一下点穿
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+};
 const kb = (desk, touch) => G.touchUI() ? touch : desk;
 const ttb = (zh, en) => zh + '\u001f' + en;
 G.pk = (s) => { s = String(s); const i = s.indexOf('\u001f'); return i < 0 ? s : G.EN ? s.slice(i + 1) : s.slice(0, i); };
@@ -215,6 +225,9 @@ void main(){
   col = mix(col, uFogCol, f*(1.0-e*0.6));
   o = vec4(col, uAlpha);
 }`;
+// 出发页「尺寸」：镜头和车之间、离地 uCutY 以上的东西按网点淡出，地面留着。只有 cam.cut 时才用这一份，平时的着色器一个字没多
+const FS_CUT = FS_MAIN.replace('uniform vec4 uFire;', 'uniform vec4 uFire; uniform vec4 uCut; uniform float uCutY;').replace('void main(){', `void main(){
+  if(vW.y > uCutY && dot(vW - uCam, uCut.xyz) < uCut.w){ ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = (((q.x ^ q.y) & 1) << 3) | ((q.y & 1) << 2) | ((((q.x ^ q.y) >> 1) & 1) << 1) | ((q.y >> 1) & 1); if(float(b) + 0.5 < uCutK*16.0) discard; }`).replace('uniform float uCutY;', 'uniform float uCutY, uCutK;');
 const VS_DEPTH = `#version 300 es
 layout(location=0) in vec3 aPos; uniform mat4 uShadowVP, uModel;
 void main(){ gl_Position = uShadowVP*uModel*vec4(aPos,1.0); }`;
@@ -254,6 +267,18 @@ void main(){ vUV = uUV.xy + vec2(0.5 + aP.x, 0.5 - aP.y)*uUV.zw; gl_Position = u
 const FS_TEX = `#version 300 es
 precision mediump float; in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uBright, uBlend;
 void main(){ vec4 c = texture(uTex, vUV); o = vec4(c.rgb*uBright, mix(1.0, c.a, uBlend)); }`;
+// 描边（poke.js）：先把目标画成一张白剪影（圆柱范围之外的丢掉，这样合进大地图网格里的东西也能单独描），再取剪影外面的一圈
+const VS_SIL = `#version 300 es
+layout(location=0) in vec3 aPos; uniform mat4 uVP,uModel; out vec3 vW;
+void main(){ vec4 w = uModel*vec4(aPos,1.0); vW = w.xyz; gl_Position = uVP*w; }`;
+const FS_SIL = `#version 300 es
+precision highp float; in vec3 vW; out vec4 o; uniform vec4 uCyl; uniform float uTop;
+void main(){ if (length(vW.xz-uCyl.xy) > uCyl.z || vW.y < uCyl.w || vW.y > uTop) discard; o = vec4(1.0); }`;
+const FS_EDGE = `#version 300 es
+precision highp float; in vec2 vP; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uA;
+void main(){ vec2 p = vP*0.5+0.5; float c = texture(uTex,p).r, m = 0.0;
+  for (int i=0;i<12;i++){ float a = float(i)*0.5236; m = max(m, texture(uTex, p+vec2(cos(a),sin(a))*uPx).r); }
+  o = vec4(1.0,1.0,1.0, max(m*(1.0-c), c*0.07)*uA); }`;
 const VS_UNLIT = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=2) in vec4 aCol; uniform mat4 uVP,uModel; out vec4 vC;
 void main(){ vC=aCol; gl_Position=uVP*uModel*vec4(aPos,1.0); }`;
@@ -275,7 +300,7 @@ G.R = {
       for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); u[info.name] = gl.getUniformLocation(p, info.name); }
       return { p, u };
     };
-    this.pMain = prog(VS_MAIN, FS_MAIN); this.pDepth = prog(VS_DEPTH, FS_DEPTH); this.pSky = prog(VS_SKY, FS_SKY);
+    this.pMain = prog(VS_MAIN, FS_MAIN); this.prog = prog; this.pDepth = prog(VS_DEPTH, FS_DEPTH); this.pSky = prog(VS_SKY, FS_SKY);
     this.pPart = prog(VS_PART, FS_PART); this.pUnlit = prog(VS_UNLIT, FS_UNLIT); this.pTex = prog(VS_TEX, FS_TEX); this.texList = [];
     this.quadVao = gl.createVertexArray(); gl.bindVertexArray(this.quadVao); const qv = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qv);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
@@ -358,6 +383,7 @@ G.R = {
     }
     if (n) gl.drawArrays(gl.TRIANGLES, a, n);
   },
+  free(me) { if (me && this.gl) { this.gl.deleteVertexArray(me.vao); this.gl.deleteBuffer(me.vbo); } },
   FM: new Float32Array(24), FS: new Float32Array(24),
   resize() {
     const c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2) * this.scale;
@@ -414,7 +440,9 @@ G.R = {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
     // 不透明
-    P = this.pMain; gl.useProgram(P.p); const U = P.u;
+    const cut = cam.cut && cam.cut.k > 0.01 ? cam.cut : null; if (cut && !this.pCut) this.pCut = this.prog(VS_MAIN, FS_CUT);
+    P = cut ? this.pCut : this.pMain; gl.useProgram(P.p); const U = P.u;
+    if (cut) { gl.uniform4f(U.uCut, f[0], f[1], f[2], cut.d); gl.uniform1f(U.uCutY, cut.y); gl.uniform1f(U.uCutK, cut.k); }
     gl.uniformMatrix4fv(U.uVP, false, VP); gl.uniformMatrix4fv(U.uShadowVP, false, SVP);
     gl.uniform3fv(U.uSunDir, env.lightDir); gl.uniform3fv(U.uSunCol, env.sun); gl.uniform3fv(U.uSkyCol, env.sky); gl.uniform3fv(U.uGndCol, env.gnd);
     gl.uniform3fv(U.uFogCol, env.fog); gl.uniform3fv(U.uCam, cam.pos); gl.uniform1f(U.uFogDen, env.fogDen); gl.uniform1f(U.uShadowOn, useShadow ? 1 : 0);
@@ -509,6 +537,7 @@ G.R = {
       }
     }
     const n = this.scene({ VP, f, r, u, W, H, cam }, env, parts, time, SVP, useShadow, { tex: true });
+    if (this.outline) this.drawOutline(VP, W, H);
     // 倒车影像：直接画进主画面上的一个小窗（视口 + 裁剪），不额外开画布
     if (RV.pip && RV.ok && RV.renders) {
       const k = W / Math.max(1, this.canvas.clientWidth), p = RV.pip, x = Math.round(p.x * k), y = Math.round(H - (p.y + p.h) * k), w = Math.round(p.w * k), h = Math.round(p.h * k);
@@ -521,6 +550,25 @@ G.R = {
     this.texList.length = 0;
     this.drawCalls = n + RV.drawCalls;
     this.opaque.length = 0; this.alpha.length = 0; this.add.length = 0;
+  },
+  // 给一个目标描半透明白边：只重画碰到它的那几段网格，不指着东西时完全不跑
+  drawOutline(VP, W, H) {
+    const gl = this.gl, q = this.outline, w = W >> 1, h = H >> 1; let S = this.sil;
+    if (!S) { S = this.sil = { p: this.prog(VS_SIL, FS_SIL), e: this.prog(VS_SKY, FS_EDGE), tex: gl.createTexture(), fb: gl.createFramebuffer(), w: 0, h: 0 }; }
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.tex);
+    if (S.w !== w || S.h !== h) {
+      S.w = w; S.h = h; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, S.tex, 0);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.useProgram(S.p.p); gl.uniformMatrix4fv(S.p.u.uVP, false, VP); gl.uniform4f(S.p.u.uCyl, q.x, q.z, q.r, q.y0); gl.uniform1f(S.p.u.uTop, q.y1);
+    const F = [1, 0, 0, q.r - q.x, -1, 0, 0, q.r + q.x, 0, 1, 0, -q.y0, 0, -1, 0, q.y1, 0, 0, 1, q.r - q.z, 0, 0, -1, q.r + q.z];
+    for (const it of this.opaque) { if (!this.seen(F, it)) continue; gl.uniformMatrix4fv(S.p.u.uModel, false, it.model); this.put(it, F); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.useProgram(S.e.p); gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.uniform1i(S.e.u.uTex, 1); const t = 2.4 * (q.w || 1) * W / Math.max(1, this.canvas.clientWidth); gl.uniform2f(S.e.u.uPx, t / W, t / H); gl.uniform1f(S.e.u.uA, q.a);
+    gl.bindVertexArray(this.quadVao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+    gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
   },
   // 后视贴图是自下而上存的；镜子和倒车影像都要左右镜像（与真车一致）
   UV_MIRROR: [1, 1, -1, -1],

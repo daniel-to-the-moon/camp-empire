@@ -480,7 +480,7 @@
   /* ---------- 对外 ---------- */
   const R = G.Pets = {
     K, GAIT, RUSH_LAT, SFX, stride, A, LIST, off: false, holding: false, count: { cat: 0, dog: 0, fetched: 0, squirrel: 0 }, minCar: 1e9,
-    ready: () => ready,
+    ready: () => ready, pet, throwStick,
     reset(seed) { rng = G.rng(seed == null ? 16201 : seed); rcg = G.rng((seed == null ? 16201 : seed) + 1); rsg = G.rng((seed == null ? 16201 : seed) + 2); setup(); this.holding = false; this.minCar = 1e9; },
     sq: () => SQ,
     tick(dt) {

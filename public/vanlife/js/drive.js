@@ -52,14 +52,15 @@
       { const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); this.grade = clamp((W.h(this.x + fx * 1.7, this.z + fz * 1.7) - W.h(this.x - fx * 1.7, this.z - fz * 1.7)) / VAN.WB, -0.4, 0.4); }
       { const gd = this.grade * (this.v < -0.3 || (Math.abs(this.v) <= 0.3 && active && inp.th < -0.05) ? -1 : 1); vmax *= gd > 0 ? Math.max(0.55, 1 - gd * 1.8) : Math.min(1.2, 1 - gd * 1.2); }
       const boost = active && inp.run && th > 0.05 && surf.type !== 'water'; this.boost = damp(this.boost || 0, boost ? 1 : 0, boost ? 5 : 2.5, dt); if (boost) vmax *= BOOST; if (S.fuel != null && S.fuel <= 0) vmax = 0;   // #191：见底就走不动，只能叫道路救援
+      const rb = active && inp.run && th < -0.05 && surf.type !== 'water', rmax = rb ? 8 : 4.4;   // 倒车按住加速：4.4 → 8 m/s；松开就慢回来
       let v = this.v, a = 0; const v0 = v; this.braking = false;
       if (hb) { a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 12); this.braking = active && inp.brake; }
       else if (th > 0.05) { if (v < -0.3) { a = 9 * th; this.braking = true; } else a = (boost ? 8.2 : 6.4) * th * (1 - Math.pow(clamp(v / vmax, 0, 1), 2) * 0.88); }
-      else if (th < -0.05) { if (v > 0.3) { a = 9.5 * th; this.braking = true; } else a = 3.4 * th * (1 - clamp(-v / 4.4, 0, 1)); }
+      else if (th < -0.05) { if (v > 0.3) { a = 9.5 * th; this.braking = true; } else a = (rb ? 5.2 : 3.4) * th * (1 - clamp(-v / rmax, 0, 1)); }
       else a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 1.5 + Math.abs(v) * 0.14);
       if (!hb) a -= 9.8 * this.grade * G.SLOPE_G;
       if (v > vmax + 0.2) a = Math.min(a, -2.2 - (v - vmax) * 1.5);
-      if (v < -5.3) a = Math.max(a, 2.2 + (-v - 5.3) * 1.5);   // 倒车限速：坡道重力也不能把倒车推过约 19 km/h（倒车最高 4.4 m/s，下坡 ×1.2）
+      if (v < -rmax * 1.2) a = Math.max(a, 2.2 + (-v - rmax * 1.2) * 1.5);   // 倒车限速：坡道重力也不能把倒车推过约 19 km/h（倒车最高 4.4 m/s，下坡 ×1.2；按住加速时按 8 m/s 算）
       v += a * dt; if (Math.abs(th) < 0.05 && Math.abs(v) < 0.04) v = 0;
       // 转向：低速打得多，高速打得少
       // 车速越高，方向打得越慢（键盘是开关量，高速一点就甩出路面）
@@ -205,7 +206,8 @@
       const rv = S.rv, bk = rv.plug ? 1 : lerp(0.45, 1, clamp(rv.batt / 30, 0, 1)), lk = G.rvLampOn() ? rv.lampK : 0, eve = S.clock >= 17 || S.clock < 5;
       const v = this.rs = { x: this.x, y: this.rootY + (this.lift || 0), z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, campLit: rv.plug && eve ? Math.max(night, 0.9) : night, night,
         door: this.door, slide: this.slide, gauge: this.slide > 0.01 || G.Cam.inside ? [rv.fresh / G.RV.FRESH, rv.grey / G.RV.GREY, rv.batt / G.RV.BATT] : null, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: Math.max(night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0), G.Sit ? G.Sit.warm() : 0) }, sit: G.Sit ? G.Sit.vis() : null };   // #219：坐着关上中门时车里亮一盏暖灯；转椅和小桌的位置
-      const body = G.drawVan(v), R = G.R, MD = G.MD, T = MD.vans[S.variant].H - 0.08;
+      v.pv = !G.playing && G.UI.startVan ? G.UI.startVan() : null;   // 出发页：按三根滑杆做的预览车
+      const body = G.drawVan(v), R = G.R, MD = G.MD, T = (v.pv || MD.vans[S.variant]).H - 0.08;
       if (G.Sit) G.Sit.draw(body, env);   // #219：坐在副驾转椅上的自己、桌上的茶杯
       // 方向盘：打多少，转多少
       const sv = clamp(this.steer / 0.62, -1, 1) * 1.45; this.steerVis = sv;

@@ -1,17 +1,17 @@
 /* Vanilo · 主循环：输入、互动、场景里会动的东西、自适应画质 */
 'use strict';
 (function () {
-  const $ = (id) => document.getElementById(id), M = G.M, clamp = G.clamp, rnd = Math.random;
+  const $ = (id) => document.getElementById(id), M = G.M, clamp = G.clamp, lerp = G.lerp, rnd = Math.random;
   const inp = G.inp = { th: 0, st: 0, brake: false, run: false };
   const keys = {}, stick = { on: false, x: 0, y: 0, id: -1 };
-  let fHeld = false, fTimer = 0, hiddenSim = 0, last = 0, time = 0, saveT = 6, comeBackSum = null, fpsEma = 16, frames = 0, woodCool = 0, showT = 0, showSide = 0;
+  let fHeld = false, fTimer = 0, hiddenSim = 0, last = 0, time = 0, saveT = 6, comeBackSum = null, fpsEma = 16, frames = 0, woodCool = 0, showT = 0, showSide = 0, showMount = 0;
   let PIER_SEAT = null, fireAcc = 0;
   G.playing = false; G.snapReq = null;
 
   function boot() {
     const cv = $('stage');
     let ok = false; try { ok = G.R.init(cv); } catch (e) { ok = false; console.error(e); }
-    if (!ok) { const el = $('err'); el.style.display = 'flex'; el.textContent = tt('这台设备的浏览器不支持 WebGL2，画面开不起来。换一个新一点的浏览器再试试。', 'This device’s browser does not support WebGL2, so the game cannot draw. Please try a newer browser.'); return; }
+    if (!ok) { if (window.BOOT) window.BOOT.done(); const el = $('err'); el.style.display = 'flex'; el.textContent = tt('这台设备的浏览器不支持 WebGL2，画面开不起来。换一个新一点的浏览器再试试。', 'This device’s browser does not support WebGL2, so the game cannot draw. Please try a newer browser.'); return; }
     G.W.build(); G.W.buildDynamic(); G.buildModels(); G.Gar.build();
     const had = G.load() && G.S.started;
     if (!G.SANDBOX && G.Away) G.Away.send('vl_session_start');   // #252：每次打开页面一次
@@ -24,18 +24,20 @@
     G.UI.init(); G.Dash.init(); bindInput(cv);
     document.body.classList.add('pre'); G.UI.openStart(had); urlHooks();
     if (G.MP) G.MP.boot();   // #236 好友（多人在线 M1）：只有带 ?mp=1 / 邀请链接打开过的人才连接口；接口不可用时什么都不显示
+    if (window.BOOT) window.BOOT.set(90);
     requestAnimationFrame(loop);
   }
   G.begin = function () {
-    G.A.init(); const S = G.S, first = !S.started; S.started = true; G.playing = true; document.body.classList.remove('pre'); G.UI.close(); G.Cam.snap = true; G.Cam.reset();
+    G.A.init(); const S = G.S, first = !S.started; S.started = true; G.playing = true; document.body.classList.remove('pre'); G.UI.close(); G.Cam.snap = true; G.Cam.reset(); if (G.R.free && G.UI.pvan) { for (const k of ['paint', 'fixed', 'glass', 'tl', 'tr']) G.R.free(G.UI.pvan[k]); G.UI.pvan = null; }
     const scene = !!(G.Scene && G.Scene.status === 'loading');   // v0.10：场景链接正在摆（scene.js apply 调的 begin，或场景还没读完就点了「出发」）：金币由场景定，不发见面礼、不弹那条通知
     const gift = scene ? null : G.dailyGift();
+    const rides = !scene && !!(G.Xmas && G.Xmas.start());   // 圣诞雪谷：直接骑在选中的坐骑上
     if (first) {
       G.note('moment', 'start', { paint: S.paint, variant: S.variant }); setTimeout(() => G.takePhoto('phFirst'), 1500);
       if (!scene) G.UI.toast(tt('欢迎来到暮色山谷。第一天的见面礼：', 'Welcome to Dusk Valley. Your day-one welcome gift: ') + (gift ? gift.gold : 30) + tt(' 金。', ' gold.'), 'good');
       // v0.10（#211）：触屏开场只留第一句；「视角」那句等第一次开出去再停下时说（viewTip）。键盘版不变
       (S.ui = S.ui || {}).viewTip = 1;
-      if (!scene) setTimeout(() => G.UI.toast(kb(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.'), tt('往上推左下角的摇杆出发。', 'Push the stick at the bottom left upward to set off.'))), 2600);   // v0.9（#203）：触屏上不教键盘
+      if (!scene && !rides) setTimeout(() => G.UI.toast(kb(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.'), tt('往上推左下角的摇杆出发。', 'Push the stick at the bottom left upward to set off.'))), 2600);   // v0.9（#203）：触屏上不教键盘
     } else if (gift || (comeBackSum && comeBackSum.minutes > 3)) {
       // 回访：先拍一张“回来时的营地”，再翻开日历
       const sum = comeBackSum; comeBackSum = null; G.UI.openReturn(sum, gift, null);
@@ -49,7 +51,7 @@
     if (ui.viewTip === 1) { if (Math.abs(C.v) > 2) ui.viewTip = 2; return; }
     if (Math.abs(C.v) > 0.3) return;
     delete ui.viewTip;
-    if (G.touchUI()) G.UI.toast(tt('拖动画面可以绕着车看；右上角的「视角」（窄屏在「⋯」里）换到座舱视角。', 'Drag to look around the van; “View” at the top right (under “⋯” on narrow screens) switches to the cockpit view.'));
+    if (G.touchUI()) G.UI.toast(tt('拖动画面可以绕着车看；点右上角的「?」，用「视角」换到座舱视角。', 'Drag to look around the van; tap “?” at the top right and use “View” to switch to the cockpit view.'));
   };
   G.goHome = function () {
     if (!G.playing) return;
@@ -119,8 +121,9 @@
   function bindInput(cv) {
     // v0.12.2：面板里焦点在按钮、勾选框、输入框上时，空格和方向键归它们自己用（以前被全局拦下，空格按不动按钮、恢复码框里光标移不了）
     const awning = () => { if (G.Me.mode === 'drive') G.Car.toggleAwning(); else G.UI.toast(tt('回车上再支帐子。', 'Get back in the van to open the awning.')); };   // 键盘 T 和触屏「帐子」同一条规则
-    const uiKey = (e, k) => { const t = e.target; if (!G.UI.modal || !t || !t.closest || !t.closest('#sheet')) return false; return t.tagName === 'INPUT' || (k === ' ' && t.tagName === 'BUTTON'); };
+    const uiKey = (e, k) => { const t = e.target; if (!G.UI.modal || !t || !t.closest || !t.closest('#sheet')) return false; return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || (k === ' ' && t.tagName === 'BUTTON'); };
     window.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;   // 输入法选字时的空格、回车、Esc 归输入法
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; const onUI = uiKey(e, k); if (e.repeat && k !== 'Shift') { keys[k] = true; if (!onUI && [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); return; }
       keys[k] = true; G.A.init(); G.UI.keyVis(k, true);
       if (!onUI && [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
@@ -140,7 +143,7 @@
       else if (k === '/' || k === '?') UI.toggleKeys();
       else if (k === 'h') { if (driving) G.Car.horn(); else if (G.Me.mode === 'deer') G.Xmas.hoho(); }
       else if (k === 'f') { if (driving) G.Car.horn(); else { fHeld = true; clearTimeout(fTimer); fTimer = setTimeout(() => { if (fHeld) { fHeld = false; UI.openWheel(); } }, 380); } }   // 短按招手，长按表情轮（#158）
-      else if (k === 'l') G.Car.cycleLights();
+      else if (k === 'l') { if (G.Me.mode === 'deer') G.Xmas.cycleNose(); else G.Car.cycleLights(); }
       else if (k === 't') awning();
       else if (k === 'v') G.Cam.cycle();
       else if (k === 'r') { const p = UI.prompts.find(x => x.k === 'R'); if (p) p.fn(); else if (driving) G.Dash.togglePip(); }   // 步行：R 搭便车回到车边（#178）
@@ -166,18 +169,21 @@
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => { e.preventDefault(); G.Cam.zoom(e.deltaY > 0 ? 1.1 : 0.91); }, { passive: false });
     cv.addEventListener('dblclick', () => { G.Cam.reset(); });
+    if (G.Poke) G.Poke.bind(cv);   // 点小动物、点东西
     // 触屏摇杆
     const st = $('stick'), knob = st.firstElementChild;
     const mv = (e) => { const r = st.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.transform = 'translate(' + x * 34 + 'px,' + y * 34 + 'px)'; };
-    st.addEventListener('pointerdown', (e) => { st.setPointerCapture(e.pointerId); stick.on = true; G.A.init(); mv(e); });
-    st.addEventListener('pointermove', (e) => { if (stick.on) mv(e); });
-    const su = () => { stick.on = false; stick.x = stick.y = 0; knob.style.transform = ''; };
+    st.addEventListener('pointerdown', (e) => { if (stick.on) return; st.setPointerCapture(e.pointerId); stick.on = true; stick.id = e.pointerId; G.A.init(); mv(e); });
+    st.addEventListener('pointermove', (e) => { if (stick.on && e.pointerId === stick.id) mv(e); });
+    const su = (e) => { if (e.pointerId !== stick.id) return; stick.on = false; stick.id = -1; stick.x = stick.y = 0; knob.style.transform = ''; stick.free(); };
     st.addEventListener('pointerup', su); st.addEventListener('pointercancel', su);
-    $('tE').onclick = () => { G.A.init(); const p = G.UI.prompts[0]; if (p && !p.tf) p.fn(); };
-    { const tf = $('tF'); let lp = 0, long = false; tf.addEventListener('pointerdown', () => { long = false; lp = setTimeout(() => { if (G.Me.mode !== 'drive') { long = true; G.UI.openWheel(); } }, 420); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tf.addEventListener(ev, () => clearTimeout(lp));
-      tf.onclick = () => { G.A.init(); if (long) { long = false; return; } if (G.Me.mode === 'drive') G.Car.horn(); else if (G.Me.mode === 'deer') G.Xmas.hoho(); else G.Me.doWave(); }; }
-    $('tT').onclick = () => { const m = G.Me.mode; if (m === 'walk' || m === 'sit') { G.A.init(); G.Me.jump(); } else if (m !== 'deer') awning(); }; $('tT').addEventListener('pointerdown', () => { if (G.Me.mode === 'deer') stick.up = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('tT').addEventListener(ev, () => { stick.up = false; });   // 骑着驯鹿时这颗键是「升空」；下车后是「跳」
-    const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
+    // 触屏按键一律按下就生效、各跟各的手指（G.press）：左手推着摇杆，右手照样能丢礼物、跳、按喇叭
+    G.press($('tE'), () => { const p = G.UI.prompts[0]; if (p && !p.tf) p.fn(); });
+    { let lp = 0, long = false; G.press($('tF'), () => { const md = G.Me.mode; long = false; if (md === 'drive') G.Car.horn(); else if (md === 'deer') G.Xmas.hoho(); else lp = setTimeout(() => { long = true; G.UI.openWheel(); }, 420); }, (ok) => { clearTimeout(lp); if (ok && !long && G.Me.mode !== 'drive' && G.Me.mode !== 'deer') G.Me.doWave(); }); }
+    G.press($('tT'), () => { const md = G.Me.mode; if (md === 'deer') stick.up = true; else if (md === 'walk' || md === 'sit') G.Me.jump(); else awning(); }, () => { stick.up = false; });   // 骑着驯鹿：点一下跳，按住升空；下车后是「跳」
+    // 加速 / 奔驰 / 奔跑：按住就快；推着摇杆轻点一下会锁住，腾出拇指按别的，再点一下或松开摇杆就解除
+    { const tb = $('tB'); let was = false; const lock = (v) => { stick.lock = v; tb.classList.toggle('lk', v); }; stick.free = () => { if (stick.lock) { lock(false); stick.boost = false; } };
+      G.press(tb, () => { was = !!stick.lock; stick.boost = true; }, (ok, ms) => { const keep = ok && !was && stick.on && ms < 260; lock(keep); stick.boost = keep; }); }
     // 切到后台：浏览器会停掉动画帧，营地时间也跟着停。回来时把这段时间补回放（Codex：否则切后台的停车费会丢）
     let hiddenAt = 0;
     document.addEventListener('visibilitychange', () => {
@@ -200,7 +206,8 @@
     if (G.UI.modal || !G.playing || G.Cam.inside) { inp.th = inp.st = 0; inp.brake = false; inp.run = false; return; }
     let th = (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0), st = (keys.a || keys.ArrowLeft ? 1 : 0) - (keys.d || keys.ArrowRight ? 1 : 0);
     if (stick.on) { const dz = (v) => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82; th = -dz(stick.y); st = -dz(stick.x); }
-    inp.th = th; inp.st = st; inp.brake = !!keys[' '] || !!stick.up; inp.run = !!keys.Shift || !!stick.boost;
+    const pk = G.Poke && G.Poke.steer(1 / 60, th, st); if (pk) { th = pk.th; st = pk.st; }   // 点了远处的东西：自己走过去
+    inp.th = th; inp.st = st; inp.brake = !!keys[' '] || !!stick.up; inp.run = !!keys.Shift || !!stick.boost || !!(pk && pk.run);
   }
 
   /* ---------- 互动 ---------- */
@@ -354,14 +361,16 @@
     if (back && ++backN % 4) { backT += dt; tail(raw, dt, env, driving); return; }
     const fdt = dt; { const d = Math.min(0.2, dt + backT); backT = 0; if (!back) backN = 0; draw3d(d, env, driving); }
     tail(raw, fdt, env, driving);
+    if (window.BOOT && ++booted === 2) window.BOOT.done();   // 画过两帧（第一帧要编译着色器）才收起加载画面
   }
-  let backN = 0, backT = 0;
+  let backN = 0, backT = 0, booted = 0;
   function draw3d(dt, env, driving) {
     const C = G.Car, Me = G.Me;
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
     drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); if (G.Pets) G.Pets.draw(env); if (G.Guitar) G.Guitar.draw(env); G.Birds.draw(dt, env); if (G.Xmas) G.Xmas.draw(env);
     let cam = G.Cam.update(dt);
+    if (G.Xmas) G.Xmas.treeCut(cam, dt);   // 圣诞树挡在镜头前时淡出
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
     if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）
     else if (!G.playing) {
@@ -371,10 +380,16 @@
       showSide = still ? want : showSide + (want - showSide) * (1 - Math.exp(-dt * 6));
       // 手机竖屏（#213）：面板是下面的抽屉，车放在上半屏——机位退远一点、朝车下方看，整辆车落在画面上部
       const wide = innerWidth > 760, tall = !wide && innerHeight > innerWidth * 1.2;
-      showT += dt * (1 - showSide); const a0 = C.yaw + 0.9 + Math.sin(showT * 0.25) * 0.5, a = a0 + G.angDiff(a0, C.yaw - Math.PI / 2) * showSide, r = tall ? 19 : 12, px = C.x + Math.sin(a) * r, pz = C.z + Math.cos(a) * r;
-      const rx = Math.cos(a), rz = -Math.sin(a), sh = wide ? -3.2 : 0;
-      cam = { pos: [px, Math.max(C.rootY, G.W.h(px, pz)) + 4.2 - 2 * showSide, pz], target: [C.x + rx * sh, C.rootY + 1.3 - 0.2 * showSide - (tall ? 3.6 : 0), C.z + rz * sh], fov: 0.8, near: 0.3, focus: [C.x, C.rootY, C.z], shadowExt: 46 };
+      const wantM = G.UI.startMount && G.UI.startMount() ? 1 : 0; showMount = still ? wantM : showMount + (wantM - showMount) * (1 - Math.exp(-dt * 5));
+      const pv = C.rs && C.rs.pv, back = pv ? -pv.dL / 2 * showSide : 0, X = G.Xmas, m0 = X && X.on ? (X.sleigh() ? [(X.deer.x + X.sl.x) / 2, (X.deer.z + X.sl.z) / 2] : [X.deer.x, X.deer.z]) : [C.x, C.z];
+      const cx = lerp(C.x + Math.sin(C.yaw) * back, m0[0], showMount), cz = lerp(C.z + Math.cos(C.yaw) * back, m0[1], showMount), cy = lerp(C.rootY, G.W.h(m0[0], m0[1]), showMount);   // 看着哪儿：车（尺寸页取预览车的正中），或选中的坐骑
+      showT += dt * (1 - showSide); const a0 = C.yaw + 0.9 + Math.sin(showT * 0.25) * 0.5, a = a0 + G.angDiff(a0, C.yaw - Math.PI / 2) * showSide, r = lerp(tall ? 19 : 12, tall ? 13 : 8, showMount), px = cx + Math.sin(a) * r, pz = cz + Math.cos(a) * r;
+      const rx = Math.cos(a), rz = -Math.sin(a), sh = wide ? lerp(-3.2, -2.1, showMount) : 0;
+      cam = { pos: [px, Math.max(cy, G.W.h(px, pz)) + 4.2 - 2 * showSide - 1.4 * showMount, pz], target: [cx + rx * sh, cy + 1.3 - 0.2 * showSide - (tall ? lerp(3.6, 2.4, showMount) : 0), cz + rz * sh], fov: 0.8, near: 0.3, focus: [cx, cy, cz], shadowExt: 46 };
+      // 尺寸页：镜头和车之间的树、别人的车、雪橇、水电桩淡出，只留地面。d 是留给车自己的边（半宽加后视镜）
+      if (showSide > 0.01) cam.cut = { k: clamp(showSide * 1.4 - 0.4, 0, 1), y: C.rootY + 0.3, d: r * Math.cos(Math.atan2(2.2, r)) - 1.9 };
     }
+    if (G.Poke) G.Poke.tick(dt);
     G.R.flush(cam, env, G.P, time);
     if (G.snapReq) { const cb = G.snapReq; G.snapReq = null; try { cb(G.R.canvas); } catch (e) { console.error(e); } }
   }

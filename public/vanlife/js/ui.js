@@ -45,12 +45,25 @@
         '<circle cx="36" cy="64" r="9.500" fill="#2e2b32"/><circle cx="36" cy="64" r="4" fill="#c5c8cc"/><circle cx="92" cy="64" r="9.500" fill="#2e2b32"/><circle cx="92" cy="64" r="4" fill="#c5c8cc"/></g></svg>';
     },
     myVan(w) { const S = G.S; return this.vanSvg(G.PAINTS.find(p => p.id === S.paint).c, S.variant, w); },
+    // 放一次动效：重复触发时从头来
+    fx(el, c) { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); el.addEventListener('animationend', () => el.classList.remove(c), { once: true }); },
     init() {
+      if (typeof Image === 'function') { this.lgIm = new Image(); this.lgIm.src = 'img/logo.webp'; }   // 露营卡片画 logo 用；加载画面已经下过，走缓存
+      document.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest('#hud button,.go,.gtabs button,.tabs button'); if (b && !b.disabled) this.fx(b, 'rip'); });
       $('bBook').onclick = () => this.openBook(); $('bView').onclick = () => G.Cam.cycle(); $('bHelp').onclick = () => this.openHelp(); $('bNav').onclick = () => G.cycleNav(); $('mini').onclick = () => { G.A.init(); if (G.playing) G.cycleNav(); };
       $('bMute').onclick = () => { G.A.init(); G.A.setMute(!G.S.mute); this.toast(G.S.mute ? tt('声音已关', 'Sound off') : tt('声音已开', 'Sound on')); };
       $('bHome').onclick = () => G.goHome();
       $('bLang').onclick = () => G.setLang(G.EN ? 'zh' : 'en');
-      $('bMore').onclick = () => $('btns').classList.toggle('open'); $('btns').addEventListener('click', (e) => { if (e.target.closest('.x2')) $('btns').classList.remove('open'); });
+      // 右上角的「?」：鼠标移上去就展开整条导航，离开收起，点「?」是操作说明；手机和键盘是点开、再点收起。选了一项、点别处、按 Esc 都收起
+      { const bs = $('btns'), bm = $('bMore'); let t = 0, mouse = false;
+        const phone = () => matchMedia('(max-width:760px),(pointer:coarse) and (max-height:520px)').matches;
+        const set = (v) => { clearTimeout(t); bs.classList.toggle('open', v); bm.textContent = v && phone() ? '×' : '?'; bm.setAttribute('aria-expanded', v); };
+        bs.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !phone()) set(true); });
+        bs.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !phone()) { clearTimeout(t); t = setTimeout(() => set(false), 350); } });
+        bm.addEventListener('pointerdown', (e) => { mouse = e.pointerType === 'mouse'; });
+        bm.onclick = (e) => { if (!phone() && (e.detail ? mouse : bs.classList.contains('open'))) this.openHelp(); else set(!bs.classList.contains('open')); };
+        bs.addEventListener('click', (e) => { if (phone() && e.target.closest('.tb:not(#bMore)')) set(false); });
+        document.addEventListener('pointerdown', (e) => { if (bs.classList.contains('open') && !bs.contains(e.target)) set(false); }, true); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); }); }
       $('cJar').onclick = () => { if (G.W.inCamp(G.Car.x, G.Car.z) || (G.Me.mode !== 'drive' && G.W.inCamp(G.Me.x, G.Me.z))) G.collect(); else { G.setNav(G.W.pitches[0], tt('家位', 'Home pitch'), 'home'); this.toast(tt('罐子在营地，人或车回到营地才能收。导航已经指向家位。', 'The jar is at camp; you or the van must be back at camp to collect. The nav now points to the home pitch.')); } };
       // 点空白关面板；车厢面板（#186）背后是车厢画面：在空白处拖动是环顾车厢，松手时没怎么动才算「点空白 = 下车」
       { let dr = null; const md = $('modal');
@@ -148,7 +161,7 @@
       { const main = list[0] && !list[0].tf ? list[0] : null, te = $('tE'), lb = main ? (main.s || (G.EN ? main.t.split(' ')[0] : main.t.slice(0, 2))) : '', vis = lb ? '' : 'hidden'; if (te.textContent !== lb) te.textContent = lb; if (te.style.visibility !== vis) te.style.visibility = vis; }
       if (key === this.promptKey) return; this.promptKey = key;
       const box = $('prompt'); box.innerHTML = '';
-      for (const p of list) { const b = document.createElement('button'); b.className = 'pr' + (p.hint ? ' hint' : '') + (p.tf ? ' tf' : ''); b.innerHTML = '<span class="kc" data-k="' + esc(p.k.toLowerCase()) + '">' + esc(p.k) + '</span>' + esc(p.t); b.onclick = () => { G.A.init(); p.fn(); }; box.appendChild(b); }
+      for (const p of list) { const b = document.createElement('button'); b.className = 'pr' + (p.hint ? ' hint' : '') + (p.tf ? ' tf' : ''); b.innerHTML = '<span class="kc" data-k="' + esc(p.k.toLowerCase()) + '">' + esc(p.k) + '</span>' + esc(p.t); G.press(b, () => p.fn()); box.appendChild(b); }
     },
     /* —— 键帽引导：跟着当前状态换说明，按下时键帽会陷下去 —— */
     renderKeys() {
@@ -160,8 +173,8 @@
       let h = '<div class="kgrp"><div class="kwasd">' + kc('w', 'W') + kc('a', 'A') + kc('s', 'S') + kc('d', 'D') + '</div><span class="kl">' + (driving ? tt('油门 · 转向 · 倒车', 'Throttle · Steer · Reverse') : sit ? tt('动一下就起身', 'Move to stand up') : ride ? tt('坐稳，看风景', 'Sit back, enjoy the view') : fly ? tt('前进 · 转向 · S 降落', 'Go · Turn · S to land') : deer ? tt('快慢 · 转向 · 停', 'Pace · Turn · Stop') : tt('走路', 'Walk')) + '</span></div><div class="kact">';
       if (driving) h += item(' ', tt('空格', 'Space'), tt('刹车', 'Brake')) + item('shift', 'Shift', tt('加速挡', 'Boost')) + item('e', 'E', tt('下车', 'Get out')) + item('h', 'H', tt('喇叭', 'Horn')) + item('v', 'V', tt('第一人称', 'First person')) + item('l', 'L', tt('大灯', 'Lights'), 1) + (G.S.up.awning ? item('t', 'T', tt('侧边帐', 'Side awning'), 1) : '') + item('r', 'R', tt('后视', 'Rear view'), 1) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
       else if (ride) h += item('e', 'E', tt('到站下车', 'Get out at the stop')) + item('v', 'V', tt('副驾视角', 'Passenger view')) + item('k', 'K', tt('我的车在哪', 'Where’s my van')) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
-      else if (fly) h += item('shift', 'Shift', tt('飞快些', 'Faster')) + item(' ', tt('空格', 'Space'), tt('升高', 'Climb')) + item('e', 'E', tt('丢礼物', 'Drop gift')) + item('h', 'H', 'HO HO HO') + item('v', 'V', tt('第一人称', 'First person'));
-      else if (deer) h += item('shift', 'Shift', tt('奔驰', 'Gallop')) + item(' ', tt('空格', 'Space'), tt('跳 · 按住飞', 'Jump · hold to fly')) + item('h', 'H', 'HO HO HO') + item('e', 'E', tt('下来', 'Get off')) + item('f', 'F', tt('招手', 'Wave')) + item('v', 'V', tt('第一人称', 'First person')) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
+      else if (fly) h += item('shift', 'Shift', tt('飞快些', 'Faster')) + item(' ', tt('空格', 'Space'), tt('升高', 'Climb')) + item('e', 'E', tt('丢礼物', 'Drop gift')) + item('h', 'H', 'HO HO HO') + item('v', 'V', tt('第一人称', 'First person')) + item('l', 'L', tt('鼻子灯', 'Nose light'), 1);
+      else if (deer) h += item('shift', 'Shift', tt('奔驰', 'Gallop')) + item(' ', tt('空格', 'Space'), tt('跳 · 按住飞', 'Jump · hold to fly')) + item('h', 'H', 'HO HO HO') + item('e', 'E', tt('下来', 'Get off')) + item('f', 'F', tt('招手', 'Wave')) + item('v', 'V', tt('第一人称', 'First person')) + item('l', 'L', tt('鼻子灯', 'Nose light'), 1) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
       else h += item('shift', 'Shift', tt('奔跑', 'Run')) + item(' ', tt('空格', 'Space'), sit ? tt('起身', 'Stand up') : tt('跳', 'Jump')) + item('e', 'E', sit ? tt('起身', 'Stand up') : tt('互动', 'Interact')) + item('f', 'F', tt('招手 · F+数字 表情', 'Wave · F+1–6 emote')) + item('k', 'K', tt('钥匙找车', 'Find van')) + item('v', 'V', tt('第一人称', 'First person')) + item('n', 'N', tt('导航', 'Nav'), 1) + item('j', 'J', tt('路书', 'Logbook'), 1);
       h += tt('</div><button class="kx" id="keysX" aria-label="收起按键提示" title="收起（/ 键再打开）">×</button>', '</div><button class="kx" id="keysX" aria-label="Hide key hints" title="Hide (press / to show again)">×</button>'); const box = $('keys'); box.className = ''; box.innerHTML = h; $('keysX').onclick = () => this.toggleKeys();
       box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { const k = b.dataset.act; if (k === ' ' && !driving && !deer) { G.Me.jump(); return; } if (k === ' ' || k === 'shift') return; window.dispatchEvent(new KeyboardEvent('keydown', { key: k })); window.dispatchEvent(new KeyboardEvent('keyup', { key: k })); });
@@ -190,26 +203,18 @@
       x.save(); x.clearRect(0, 0, 300, 300); x.beginPath(); x.arc(150, 150, 150, 0, 6.3); x.clip();
       x.fillStyle = '#9fb38a'; x.fillRect(0, 0, 300, 300);
       x.translate(150, 150); x.scale(Z, Z); x.translate(-px, -py); x.drawImage(this.miniBase, 0, 0);
-      const dot = (wx, wz, c, r) => { x.fillStyle = c; x.strokeStyle = '#2a2530'; x.lineWidth = 1.2; x.beginPath(); x.arc(150 - wx * S, 150 - wz * S, r, 0, 6.3); x.fill(); x.stroke(); };
-      for (const s of W.STAMPS) dot(s.x, s.z, G.S.stamps[s.id] ? '#e5713a' : '#fbf2e0', 3.2);
+      const dot = (wx, wz, c, r) => { x.fillStyle = c; x.strokeStyle = '#fff'; x.lineWidth = 1.4; x.beginPath(); x.arc(150 - wx * S, 150 - wz * S, r, 0, 6.3); x.fill(); x.stroke(); };
+      for (const s of W.STAMPS) dot(s.x, s.z, G.S.stamps[s.id] ? '#ee6a30' : '#8b968e', 3.2);
       dot(W.SHOP.x, W.SHOP.z, '#3f8f8b', 4); dot(W.GAR.x, W.GAR.z, '#f0b43c', 4); dot(W.pitches[0].x, W.pitches[0].z, '#f2a93c', 4.4);
-      for (const e of G.Guests.list) if (e.st !== 'empty') dot(e.x, e.z, '#fff', 2.4);
+      for (const e of G.Guests.list) if (e.st !== 'empty') dot(e.x, e.z, '#1b241f', 2.4);
       if (G.Me.mode !== 'drive') dot(G.Car.x, G.Car.z, G.PAINTS.find(p => p.id === G.S.paint).c, 3.6);
       const t = G.navTarget();
       if (t) { const tx = 150 - t.x * S, ty = 150 - t.z * S, k = 4 + Math.sin(Date.now() / 220) * 1.5; x.strokeStyle = '#e5713a'; x.lineWidth = 2.4; x.beginPath(); x.arc(tx, ty, k + 2, 0, 6.3); x.stroke(); }
       x.restore();
-      if (t) { const dx = -(t.x - P.x) * S * Z, dy = -(t.z - P.z) * S * Z, d = Math.hypot(dx, dy); if (d > 138) { x.fillStyle = '#e5713a'; x.strokeStyle = '#2a2530'; x.lineWidth = 2; x.beginPath(); x.arc(150 + dx / d * 138, 150 + dy / d * 138, 8, 0, 6.3); x.fill(); x.stroke(); } }
+      if (t) { const dx = -(t.x - P.x) * S * Z, dy = -(t.z - P.z) * S * Z, d = Math.hypot(dx, dy); if (d > 138) { x.fillStyle = '#e5713a'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(150 + dx / d * 138, 150 + dy / d * 138, 8, 0, 6.3); x.fill(); x.stroke(); } }
       const yaw = G.Me.mode === 'drive' ? G.Car.yaw : G.Me.yaw; x.save(); x.translate(150, 150); x.rotate(Math.atan2(-Math.sin(yaw), Math.cos(yaw)));
-      x.fillStyle = '#2a2530'; x.beginPath(); x.moveTo(0, -15); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.fill(); x.strokeStyle = '#fbf2e0'; x.lineWidth = 2.4; x.stroke(); x.restore();
-      if (!this.miniGl) this.miniGl = this.miniGlass(); x.drawImage(this.miniGl, 0, 0);
-    },
-    // 小地图的玻璃：四周压暗、上沿一道反光、外圈刻度，北在上
-    miniGlass() {
-      const c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'); x.beginPath(); x.arc(150, 150, 150, 0, 6.3); x.clip();
-      let g = x.createRadialGradient(150, 158, 96, 150, 150, 150); g.addColorStop(0, 'rgba(38,30,16,0)'); g.addColorStop(0.72, 'rgba(38,30,16,.14)'); g.addColorStop(1, 'rgba(24,20,12,.62)'); x.fillStyle = g; x.fillRect(0, 0, 300, 300);
-      x.strokeStyle = 'rgba(255,246,222,.85)'; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, m = i % 6 === 0; x.lineWidth = m ? 4 : 2; x.beginPath(); x.moveTo(150 + Math.cos(a) * 148, 150 + Math.sin(a) * 148); x.lineTo(150 + Math.cos(a) * (m ? 134 : 141), 150 + Math.sin(a) * (m ? 134 : 141)); x.stroke(); }
-      g = x.createLinearGradient(0, 6, 0, 120); g.addColorStop(0, 'rgba(255,255,255,.42)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(150, 62, 104, 52, 0, 0, 6.3); x.fill();
-      return c;
+      x.fillStyle = 'rgba(238,106,48,.22)'; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 62, -2.05, -1.09); x.closePath(); x.fill(); x.fillStyle = '#ee6a30'; x.strokeStyle = '#fff'; x.lineWidth = 5; x.lineJoin = 'round'; x.beginPath(); x.moveTo(0, -17); x.lineTo(12, 12); x.lineTo(0, 5); x.lineTo(-12, 12); x.closePath(); x.stroke(); x.fill(); x.restore();   // 你和你看的方向
+      x.fillStyle = '#1b241f'; x.beginPath(); x.arc(150, 24, 15, 0, 6.3); x.fill(); x.fillStyle = '#fff'; x.font = '700 18px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('N', 150, 25);   // 北在上
     },
     /* —— 便签：第一天是引导，之后是今天想做的事 —— */
     renderNote() {
@@ -274,13 +279,13 @@
         const rv = G.Me.mode === 'ride' && G.Ride.on ? G.Ride.on.v || 0 : null, dv = driving ? C.v : rv;   // v0.9（#203）：坐在别人副驾上时，仪表显示那辆车的车速和挡位
         $('vSpeed').textContent = dv != null ? Math.round(Math.abs(dv) * 3.6) : Math.round(G.Me.sp * 3.6);
         $('speed').style.setProperty('--sp', Math.min(1, Math.abs(dv != null ? dv : G.Me.sp) * 3.6 / 100).toFixed(3));   // 圆表的指针弧：满格 100 km/h
-        document.body.classList.toggle('cock', driving && G.Cam.mode === 1); document.body.classList.toggle('onfoot', dv == null); document.body.classList.toggle('afoot', G.Me.mode === 'walk' || G.Me.mode === 'sit');   // 走路、坐着：整块仪表收起；骑驯鹿、搭车、开车才有速度可看
+        document.body.classList.toggle('cock', driving && G.Cam.mode === 1); document.body.classList.toggle('onfoot', dv == null); document.body.classList.toggle('afoot', !driving);   // 仪表盘是房车的：只有自己开车时出现，走路、坐着、骑驯鹿、坐雪橇、搭别人的车都收起
         $('gear').textContent = dv == null ? (G.Xmas && G.Xmas.flying() ? tt('飞', '↑') : tt('步', '–')) : dv < -0.05 ? 'R' : Math.abs(dv) < 0.05 ? 'P' : 'D';
         $('iLamp').textContent = tt('大灯 ', 'Lights ') + ({ auto: tt('自动', 'auto'), on: tt('常开', 'on'), off: tt('关', 'off') })[C.lightMode];
         const tf = $('tF'), tfl = driving ? tt('喇叭', 'Horn') : G.Me.mode === 'deer' ? 'HO HO' : tt('招手', 'Wave'); if (tf.textContent !== tfl) { tf.textContent = tfl; tf.setAttribute('aria-label', tfl); }
         const tb = $('tB'), tbl = driving ? tt('加速', 'Boost') : G.Me.mode === 'deer' ? tt('奔驰', 'Gallop') : tt('奔跑', 'Run'); if (tb.textContent !== tbl) tb.textContent = tbl;
-        const tT = $('tT'), ttl = G.Me.mode === 'deer' ? tt('升空', 'Fly') : G.Me.mode === 'walk' || G.Me.mode === 'sit' ? tt('跳', 'Jump') : tt('帐子', 'Awning'); if (tT.textContent !== ttl) tT.textContent = ttl;
-        $('vGold').textContent = S.gold; $('vJar').textContent = S.pending; $('vWood').textContent = S.wood;
+        const tT = $('tT'), ttl = G.Me.mode === 'deer' ? (G.Xmas.flying() ? tt('升高', 'Climb') : tt('跳·飞', 'Hop·Fly')) : G.Me.mode === 'walk' || G.Me.mode === 'sit' ? tt('跳', 'Jump') : tt('帐子', 'Awning'); if (tT.textContent !== ttl) tT.textContent = ttl;
+        for (const [id, v] of [['vGold', S.gold], ['vJar', S.pending], ['vWood', S.wood]]) { const e = $(id), t = String(v); if (e.textContent !== t) { const up = this.hudOn && +t > +e.textContent; e.textContent = t; if (up) this.fx(e, 'bump'); } } this.hudOn = true;
         const jar = $('cJar'); jar.classList.toggle('has', S.pending > 0); jar.classList.toggle('full', S.pending >= G.PENDING_CAP);
         const h = S.clock | 0, m = Math.floor((S.clock - h) * 6) * 10; $('vPart').textContent = G.Env.label(S.clock); $('vClock').textContent = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
         if (this.dirty) { this.dirty = false; this.renderNote(); if (this.modal === 'book') this.openBook(this.bookTab); if (this.modal === 'shop') this.openShop(); if (this.modal === 'rv') this.openRV(); }
@@ -452,21 +457,8 @@
       if (T === 0 && G.Away) G.Away.bindBook();
       const mk = $('mkCard'); if (mk) mk.onclick = () => { mk.disabled = true; G.snapReq = (cv) => { this.makeCard(cv); mk.disabled = false; }; };
     },
-    // 把 logo 画到画布上（露营卡片用）：直接读 <symbol> 里的路径，和页面上是同一份图形；h 是王冠高度
-    logoOn(x, left, top, h) {
-      const ink = { a: '#2c4537', c: '#d9622b', e: '#2c4537', g: '#f2a93c', b: '#e5713a' }, col = (v) => { const m = /--lg-(\w)/.exec(v || ''); return m ? ink[m[1]] : null; };
-      let at = left;
-      for (const [id, k, dy] of [['lgCrown', h / 54, 0], ['lgWord', h * 0.85 / 116, h * 0.14]]) {
-        const sym = $(id), vb = sym && sym.getAttribute('viewBox').split(' ').map(Number); if (!vb) return;
-        x.save(); x.translate(at, top + dy); x.scale(k, k); x.translate(-vb[0], -vb[1]); x.lineCap = x.lineJoin = 'round';
-        for (const el of sym.querySelectorAll('path,circle')) {
-          const at2 = (n) => el.getAttribute(n) || (el.parentNode.tagName === 'g' ? el.parentNode.getAttribute(n) : null), p = new Path2D(el.getAttribute('d') || undefined);
-          if (el.tagName === 'circle') p.arc(+at2('cx'), +at2('cy'), +at2('r'), 0, Math.PI * 2);
-          const f = col(at2('fill')), s = col(at2('stroke')); if (f) { x.fillStyle = f; x.fill(p); } if (s) { x.strokeStyle = s; x.lineWidth = +at2('stroke-width'); x.stroke(p); }
-        }
-        x.restore(); at += vb[2] * k + h * 0.2;
-      }
-    },
+    // 把 logo 画到画布上（露营卡片用）：加载画面用的就是这张图，这时早已读好；h 是高度
+    logoOn(x, left, top, h) { const im = document.querySelector('.brand .lgw'), b = this.lgIm || im; if (b && b.complete && b.naturalWidth) x.drawImage(b, left, top, h * b.naturalWidth / b.naturalHeight, h); },
     makeCard(src) {
       const S = G.S, c = document.createElement('canvas'); c.width = 720; c.height = 960; const x = c.getContext('2d');
       x.fillStyle = '#fbf2e0'; x.fillRect(0, 0, 720, 960);
@@ -474,7 +466,7 @@
       x.drawImage(src, (sw - cw) / 2, (sh - chh) / 2, cw, chh, 20, 20, 680, 520);
       x.strokeStyle = '#2a2530'; x.lineWidth = 4; x.strokeRect(20, 20, 680, 520); x.strokeRect(8, 8, 704, 944);
       const css = getComputedStyle(document.documentElement), disp = css.getPropertyValue('--display').trim() || 'serif', body = css.getPropertyValue('--body').trim() || 'sans-serif';
-      this.logoOn(x, 34, 556, 62); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.textAlign = 'right'; x.fillText(tt('露营卡片', 'Camping Card'), 684, 606); x.textAlign = 'left';
+      this.logoOn(x, 30, 548, 78); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.textAlign = 'right'; x.fillText(tt('露营卡片', 'Camping Card'), 684, 606); x.textAlign = 'left';
       const d = new Date(); x.font = '20px ' + body; x.fillStyle = '#5b5262';
       x.fillText(tt(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日　山谷第 ' + S.day + ' 天　', d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '  ·  Valley day ' + S.day + '  ·  ') + G.Env.label(S.clock), 36, 650);
       x.fillStyle = '#3f8f8b'; x.font = 'bold 22px ' + body; x.fillText(G.vanName({ paint: S.paint, variant: S.variant }) + tt('　已装 ', '  ·  ') + Object.keys(S.up).length + tt(' 件装备', ' upgrades fitted'), 36, 700);

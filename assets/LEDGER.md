@@ -57,6 +57,13 @@ CC0 不要求署名；本批致谢建议另写 Kenney、PWL，以及 Freesound �
 
 Mixkit Achievement bell（[目录](https://mixkit.co/free-sound-effects/bell/)，[SFX Free License](https://mixkit.co/license/modal/sfxFree/)）曾被维护者选定为购买成功音。许可允许用于商业游戏等 End Product，但写明不得把该素材单独、作为素材库、或随源码再分发（「You can’t redistribute the Item on its own, as stock, in a tool or template, or with source files.」）。因仓库为公开源码仓库，2026-11-28 维护者改选 CC0 的 PWL `bell_ding3`（本表 `assets/audio/sfx-rwd-purchase-pwl-bell-ding3.wav`）。该 Mixkit 原始文件**不入库**。它曾出现在未合并的 [PR #118](https://github.com/daniel-to-the-moon/camp-empire/pull/118) 历史中；请不要合并该 PR。已公开副本无法保证从 GitHub 彻底消除。本分支历史中从未包含该文件。
 
+vanlife 体验版（2026-12-24 登记，Claude Code）：
+
+| 文件路径 | 用途 | 来源 | 许可证 | 改动说明 | 体积 / SHA256 前 16 位 | 风险与备注 |
+|---|---|---|---|---|---|---|
+| `public/vanlife/img/logo.webp`、`logo-s.webp`、`head.webp`、`icon.png` | 游戏 logo、顶栏、小人头、网页标签图标 | 用户 2026-12-24 在 [#281](https://github.com/daniel-to-the-moon/camp-empire/pull/281) 评论里提供的截图（2278×560 PNG） | 用户说明（2026-12-24）：和 GPT 一起创作。若用的是个人版 ChatGPT，适用 [OpenAI Terms of Use](https://openai.com/policies/row-terms-of-use/)（2026-01-01 生效，2026-12-24 再读）：「own the Output」；没有单独写商用；「output may not be unique」；不得把输出说成纯人工创作。经 API 或企业版生成则适用另一份协议（见下文）。使用渠道**待核实** | 去掉浅色底、裁边、缩小；`head.webp` 和 `icon.png` 只取 i 上的小人头 | 34 KB `99b7d3407ecfe807`；10 KB `cdc18f4e4a9c59ba`；4 KB `a819d87349b0d825`；17 KB `c4b4c367f331930e` | 归属以法律允许为限，AI 生成部分能否取得著作权各地不同；没有做商标检索，申请商标前要做 |
+| `public/vanlife/audio/hohoho.mp3` | 坐骑鸣笛的圣诞老人笑声 | canucklovingbrit /「santa - ho ho ho #2」，[Freesound 110642](https://freesound.org/people/canucklovingbrit/sounds/110642/)，站上 128 kbps 试听版 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)（2026-12-24 在作品页核对） | 见体验说明 | 约 2.6 s，60 KB，`a0b29a4f94b717ed` | 不要求署名 |
+
 ## 参考图（不是资产）
 
 | 文件 | 用途 | 来源 |

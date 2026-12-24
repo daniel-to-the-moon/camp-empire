@@ -4,7 +4,7 @@ import vm from 'node:vm';
 
 type Any = any;
 const SRC = import.meta.glob('../../public/vanlife/js/*.js', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const ORDER = ['core', 'world', 'roads', 'models', 'game', 'drive', 'acts', 'ride', 'garage', 'routines', 'audio', 'shelf', 'ui', 'dims', 'start', 'dash', 'main', 'scene', 'away', 'guitar', 'sit', 'animals', 'xmas'];
+const ORDER = ['core', 'world', 'roads', 'models', 'game', 'drive', 'acts', 'ride', 'garage', 'routines', 'audio', 'carols', 'shelf', 'ui', 'dims', 'start', 'dash', 'main', 'scene', 'away', 'guitar', 'sit', 'animals', 'xmas', 'poke'];
 
 /** 怎么取、怎么调都不报错的空壳 */
 function stub(): Any {

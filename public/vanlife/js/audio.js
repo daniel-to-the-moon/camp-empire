@@ -4,7 +4,7 @@
   const A = G.A = {
     ctx: null, on: true, eng: null, noteT: 0, chirpT: 3, hornBuf: null, hornLoading: null, hornQueued: false,
     init() {
-      if (this.ctx) return;
+      if (this.ctx) { if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') this.ctx.resume(); return; }   // 手机上来过电话、切过后台，下一次触碰时接着响
       try {
         const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
         const c = this.ctx = new AC(); this.master = c.createGain(); this.master.gain.value = G.S.mute ? 0 : 0.8; this.master.connect(c.destination);
@@ -26,6 +26,12 @@
       o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       o.connect(g); g.connect(out || this.master); o.start(t); o.stop(t + dur + 0.05);
+    },
+    // 录音：第一次用到才下载；vol 为 0 只是先备好。下载慢了超过 1 秒就不补播，免得声音对不上动作
+    sample(name, vol) {
+      const c = this.ctx, S = this.smp || (this.smp = {}); if (!c || !c.decodeAudioData) return; const t0 = c.currentTime;
+      if (!S[name]) S[name] = fetch('audio/' + name + '.mp3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).catch(() => { S[name] = null; });
+      if (vol) S[name].then(b => { if (!b || G.S.mute || c.currentTime - t0 > 1) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(this.master); s.start(); });
     },
     noise(dur, freq, vol) {
       const c = this.ctx; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
