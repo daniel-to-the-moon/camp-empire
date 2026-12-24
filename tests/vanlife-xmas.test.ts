@@ -87,6 +87,27 @@ describe('圣诞地图包', () => {
     put(-30, -20, 0); const d = run(3, { st: 1 }); expect(d.fold < 0.7).toBe(true); expect(d.path < 0.05).toBe(true); expect(D.yaw).toBeGreaterThan(0.4);
     put(C.x, C.z + 6, 0); run(5, { th: -1 }); expect(Math.abs(D.v) < 0.2).toBe(true); expect(Math.hypot(D.x - S.x, D.z - S.z)).toBeGreaterThan(X.HITCH - 0.15); expect(S.z - C.z).toBeGreaterThan(1.6);   // 车是横着停的
   });
+  it('飞：奔驰时按住空格升空，轻点只是跳；乱飞不穿树和房子、不出地图；按住 S 能落回空地', () => {
+    const G = mounted([-30, -20, 0], 'sleigh'), X = G.Xmas, D = X.deer, S = X.sl, W = G.W, put = () => { D.x = -30; D.z = -20; D.yaw = 0; D.v = 0; S.x = -30; S.z = -22.75; S.yaw = 0; };
+    put(); ride(G, 0.5, { brake: true }); expect(!!D.fly).toBe(false); ride(G, 1, {});   // 停着按住：只跳一下
+    put(); ride(G, 1.6, { th: 1, run: true }); expect(D.v).toBeGreaterThan(14); ride(G, 0.1, { th: 1, run: true, brake: true }); ride(G, 1.2, { th: 1 }); expect(!!D.fly).toBe(false); expect(D.j).toBe(0);   // 轻点：跳
+    ride(G, 0.5, { th: 1, run: true, brake: true }); expect(X.flying()).toBe(true); ride(G, 2.5, { th: 1, run: true }); expect(D.j).toBeGreaterThan(5); expect(D.v).toBeGreaterThan(18);
+    expect(X.dismount()).toBe(false); expect(G.Me.y).toBeGreaterThan(W.h(S.x, S.z) + 4);
+    let r = 7, low = 9, out = 0; const rand = () => (r = (r * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 60; i++) { const inp = { th: rand() < 0.75 ? 1 : -1, st: Math.floor(rand() * 3) - 1, run: rand() < 0.5, brake: rand() < 0.15 }; for (let k = 0; k < 10; k++) { ride(G, 0.1, inp); if (!D.fly) { D.v = 9; X.jump(); D.j = 0.2; X.takeoff(); } out = Math.max(out, Math.abs(D.x), Math.abs(D.z)); const p = W.push(D.x, D.z, 0.4); if (Math.abs(p[0]) + Math.abs(p[1]) > 0.01) low = Math.min(low, D.fy - W.h(D.x, D.z)); } }
+    expect(out < W.LIMIT).toBe(true); expect(low).toBeGreaterThan(4.5); expect(Number.isFinite(D.x + D.fy + S.x + S.j)).toBe(true);
+    let t = 0; while (D.fly && t < 40) { ride(G, 0.2, { th: -1 }); t += 0.2; } expect(!!D.fly).toBe(false); expect(X.landable(D.x, D.z)).toBe(true); ride(G, 2, {}); expect(X.dismount()).toBe(true); expect(D.j + S.j).toBe(0);
+  });
+  it('在天上丢礼物：路上开着的房车也接得到，每位只记一份、不给金币；没人的地方落在雪地上', () => {
+    const G = mounted([-30, -20, 0], 'sleigh'), X = G.Xmas, D = X.deer, S = X.sl, W = G.W, e = G.park('g2'), gold = G.S.gold, up = (x: number, z: number) => { D.x = S.x = x; D.z = z; S.z = z - X.HITCH; D.yaw = 0; D.v = 9; D.j = 0.2; D.fly = 0; X.takeoff(); D.fy = S.fy = W.h(x, z) + 12; D.auto = 0; ride(G, DT / 2, {}); X.coolT = 0; };
+    const tour = () => { G.Me.mode = 'deer'; e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; return G.Guests.startTour(e, 'lake'); };
+    expect(tour()).toBe(true); for (let i = 0; i < 300; i++) G.Guests.update(DT); expect(Math.abs(e.v)).toBeGreaterThan(1);   // 倒出车位、上了路
+    up(e.x + 4, e.z - 4); expect(X.target() === e).toBe(true); const list: Any[] = []; X.ridePrompts(list); expect(list.length).toBe(1); list[0].fn(); expect(X.drops.length).toBe(1);
+    ride(G, 3, {}); expect(X.drops.length).toBe(0); expect(G.S.xmas.gifts).toBe(1); expect(e.xg === e.g).toBe(true);
+    up(e.x, e.z - 4); X.drop(); ride(G, 3, {}); expect(G.S.xmas.gifts).toBe(1); expect(G.S.gold).toBe(gold);   // 再丢一次：接得到，不重复记
+    up(-60, 60); for (const o of G.Guests.list) if (Math.hypot(o.x + 60, o.z - 60) < 25) o.st = 'empty'; X.drop(); ride(G, 3, {}); expect(X.drops.length).toBe(1); expect(X.drops[0].y < W.h(X.drops[0].x, X.drops[0].z) + 1.4).toBe(true); ride(G, 24, {}); expect(X.drops.length).toBe(0);
+    expect(X.hoho()).toBe(true); expect(X.hoho()).toBe(false);   // 一声没完不叠第二声
+  });
   it('送礼物：每位停好的露营者每次来访一份，不给金币；换了客人再送', () => {
     const G = mounted(), X = G.Xmas, D = X.deer, e = G.park('g2'), gold = G.S.gold;
     D.x = e.cx + 3; D.z = e.cz; X.tick(DT, true); X.tick(DT, true);
