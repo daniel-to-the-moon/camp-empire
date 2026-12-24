@@ -16,7 +16,7 @@
       const ribbon = (r, cuts, col, off) => {
         for (let i = 0; i < r.length - 1; i++) {
           const a = r[i], b = r[i + 1], na = norm(r, i), nb = norm(r, i + 1);
-          for (let k = 0; k < cuts.length - 1; k++) { const c = col(i, k); if (c) g.quad(P(a, na, cuts[k], off), P(a, na, cuts[k + 1], off), P(b, nb, cuts[k + 1], off), P(b, nb, cuts[k], off), c); }
+          for (let k = 0; k < cuts.length - 1; k++) { const c = col(i, k); if (c) g.quad(P(a, na, cuts[k], off), P(a, na, cuts[k + 1], off), P(b, nb, cuts[k + 1], off), P(b, nb, cuts[k], off), c, -0.02); }
         }
       };
 

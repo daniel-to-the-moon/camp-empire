@@ -1,0 +1,83 @@
+// 圣诞地图包（public/vanlife/js/xmas.js）：默认关、开关可逆、摆放不挡路、骑驯鹿、送礼物。画面在 scripts/e2e/vanlife-smoke.mjs 里截图。
+import { describe, expect, it, vi } from 'vitest';
+import { loadVanlife } from './helpers/vanlife';
+
+type Any = any;
+vi.setConfig({ testTimeout: 60_000 });
+const DT = 1 / 30;
+const ride = (G: Any, sec: number, inp: Any) => { for (let t = 0; t < sec; t += DT) { G.Me.update(DT, { th: 0, st: 0, run: false, brake: false, ...inp }); G.Guests.update(DT); G.Xmas.collide(); G.Xmas.tick(DT, true); } };
+/** 激活地图包、走到驯鹿旁边骑上去，再把驯鹿摆到空地 */
+function mounted(at = [1, -14, 0], mount = 'deer') {
+  const G = loadVanlife(), X = G.Xmas, D = X.deer;
+  X.set(true); X.setMount(mount); G.Me.mode = 'walk'; G.Me.x = D.x + 1; G.Me.z = D.z;
+  expect(X.mount()).toBe(true);
+  D.x = at[0]; D.z = at[1]; D.yaw = at[2]; D.y = G.W.h(D.x, D.z);
+  return G;
+}
+
+describe('圣诞地图包', () => {
+  it('默认关：没有雪、没有驯鹿入口、天色不变；激活再收起后回到原样', () => {
+    const G = loadVanlife(), X = G.Xmas, plain = G.MD.chars[0], cand: Any[] = [];
+    X.apply();
+    G.Me.mode = 'walk'; G.Me.x = X.deer.x; G.Me.z = X.deer.z;
+    const same = () => { const e = G.Env.compute(12), a = JSON.stringify(e); return JSON.stringify(X.env(e)) === a; };
+    X.prompts(cand);
+    expect(G.S.pack).toBe(''); expect(X.on).toBe(false); expect(X.snowK()).toBe(0); expect(cand.length).toBe(0); expect(same()).toBe(true);
+    X.set(true); X.prompts(cand);
+    expect(G.S.pack).toBe('xmas'); expect(X.snowK()).toBe(1); expect(cand.length).toBe(1); expect(same()).toBe(false); expect(G.MD.chars[0] === plain).toBe(false);
+    G.S.xmas.suit = 0; X.apply(); expect(G.MD.chars[0] === plain).toBe(true);
+    G.S.xmas.suit = 1; X.set(false);
+    expect(X.snowK()).toBe(0); expect(G.MD.chars[0] === plain).toBe(true); expect(same()).toBe(true);
+  });
+  it('圣诞树、驯鹿、雪橇、雪人不压车位和路，也不和原来的东西叠在一起', () => {
+    const G = loadVanlife(), X = G.Xmas, W = G.W;
+    for (const [p, r] of [[X.TREE, X.TREE.r], [X.HOME, 0.9], [{ x: X.HOME.x + X.HITCH, z: X.HOME.z }, 1], [X.SLEIGH, 1.1], ...X.HERD.map((h: Any) => [h, 0.6]), ...X.MEN.map((m: Any) => [m, 0.5]), ...X.CANES.map((c: Any) => [{ x: c[0], z: c[1] }, 0.2])] as Any[]) {
+      expect(Math.hypot(...(W.push(p.x, p.z, r) as [number, number]))).toBe(0);
+      expect(W.roadDist(p.x, p.z) - r).toBeGreaterThan(W.ROADHW);
+      for (const q of W.pitches) expect(Math.hypot(Math.max(0, Math.abs(q.x - p.x) - 3.7), Math.max(0, Math.abs(q.z - p.z) - 1.75)) - r).toBeGreaterThan(0.3);
+    }
+  });
+  it('骑驯鹿：慢跑约 6 m/s，奔驰更快；松手会停；跳起来再落地', () => {
+    const G = mounted([40, 14, Math.PI / 2]), D = G.Xmas.deer;
+    D.x = -30; D.z = -20; D.yaw = 0;
+    ride(G, 2, { th: 1 }); expect(D.v).toBeGreaterThan(5.5); expect(D.v > 6.3).toBe(false); expect(G.Me.x).toBe(D.x); expect(G.Me.mode).toBe('deer');
+    D.x = -30; D.z = -20; D.yaw = 0; ride(G, 1.4, { th: 1, run: true }); expect(D.v).toBeGreaterThan(10);
+    ride(G, 0.1, { th: 1, run: true, brake: true }); expect(D.j).toBeGreaterThan(0.2);
+    ride(G, 1.2, { th: -1 }); expect(D.j).toBe(0);
+    ride(G, 3, {}); expect(Math.abs(D.v) < 0.05).toBe(true);
+  });
+  it('不穿车、不进深水、不出地图', () => {
+    const G = mounted(), D = G.Xmas.deer, W = G.W, C = G.Car;
+    D.x = C.x; D.z = C.z - 5; D.yaw = 0; ride(G, 2, { th: 1, run: true });
+    for (const o of [-1.75, 0, 1.75]) expect(Math.hypot(C.x + Math.sin(C.yaw) * o - D.x, C.z + Math.cos(C.yaw) * o - D.z)).toBeGreaterThan(1.5);
+    D.x = W.LAKE.x + 32; D.z = W.LAKE.z; D.yaw = -Math.PI / 2; ride(G, 6, { th: 1, run: true }); expect(W.WATER - W.h(D.x, D.z) > 0.8).toBe(false);
+    D.x = 100; D.z = -100; D.yaw = Math.PI / 2; ride(G, 6, { th: 1, run: true }); expect(Math.abs(D.x) > W.LIMIT).toBe(false);
+  });
+  it('下来站在旁边的空地上；浅水里不让下；回家位和收起地图包时不会卡在骑乘状态', () => {
+    const G = mounted(), X = G.Xmas, D = X.deer, W = G.W;
+    expect(X.dismount()).toBe(true); expect(G.Me.mode).toBe('walk'); expect(Math.hypot(G.Me.x - D.x, G.Me.z - D.z)).toBeGreaterThan(1);
+    X.mount(); D.x = W.FORD.x; D.z = W.FORD.z; expect(X.dismount()).toBe(false); expect(G.Me.mode).toBe('deer');
+    G.goHome(); X.tick(DT, true); expect(G.Me.mode).toBe('drive'); expect(D.v).toBe(0);
+    for (let i = 0; i < 300; i++) X.tick(DT, true);
+    expect(Math.hypot(D.x - X.HOME.x, D.z - X.HOME.z) < 0.1).toBe(true);   // 离得远，自己回营地
+    G.Me.mode = 'walk'; G.Me.x = D.x + 1; G.Me.z = D.z; X.mount(); X.set(false); expect(G.Me.mode).toBe('walk');
+  });
+  it('默认坐骑是驯鹿雪橇，不用解锁：人坐在雪橇上，雪橇跟在驯鹿后面，拐弯和急停都不脱开、不穿车', () => {
+    const G = loadVanlife(), X = G.Xmas, D = X.deer, S = X.sl, C = G.Car;
+    X.set(true); expect(X.sleigh()).toBe(true); X.home(); G.Me.mode = 'walk'; G.Me.x = S.x; G.Me.z = S.z - 1.5; const cand: Any[] = []; X.prompts(cand); expect(cand.length).toBe(1);
+    expect(X.mount()).toBe(true); D.x = -30; D.z = -20; D.yaw = 0; S.x = -30; S.z = -22.75; S.yaw = 0;
+    const gap = () => Math.hypot(D.x - S.x, D.z - S.z);
+    ride(G, 1.5, { th: 1, run: true }); expect(D.v).toBeGreaterThan(9); expect(Math.abs(gap() - X.HITCH) < 0.3).toBe(true); expect(Math.hypot(G.Me.x - S.x, G.Me.z - S.z) < 0.7).toBe(true);
+    D.x = 0; D.z = -14; S.x = 0; S.z = -16.75; D.yaw = 0; D.v = 6;
+    for (let i = 0; i < 6; i++) { ride(G, 0.3, { th: 1, st: i % 2 ? 1 : -1 }); expect(gap() > X.HITCH + 0.8).toBe(false); expect(Math.abs(Math.atan2(Math.sin(S.yaw - D.yaw), Math.cos(S.yaw - D.yaw))) < 1.3).toBe(true); }
+    D.x = C.x; D.z = C.z - 7; D.yaw = 0; S.x = D.x; S.z = D.z - 2.75; ride(G, 3, { th: 1, run: true, st: 0.3 });
+    for (const o of [-1.75, 0, 1.75]) expect(Math.hypot(C.x + Math.sin(C.yaw) * o - S.x, C.z + Math.cos(C.yaw) * o - S.z)).toBeGreaterThan(1.3);
+    D.x = 0; D.z = -14; S.x = 0; S.z = -16.75; D.v = 0; expect(X.dismount()).toBe(true); expect(Math.hypot(G.Me.x - S.x, G.Me.z - S.z)).toBeGreaterThan(1);
+  });
+  it('送礼物：每位停好的露营者每次来访一份，不给金币；换了客人再送', () => {
+    const G = mounted(), X = G.Xmas, D = X.deer, e = G.park('g2'), gold = G.S.gold;
+    D.x = e.cx + 3; D.z = e.cz; X.tick(DT, true); X.tick(DT, true);
+    expect(G.S.xmas.gifts).toBe(1); expect(G.S.gold).toBe(gold);
+    e.g = { ...e.g }; X.tick(DT, true); expect(G.S.xmas.gifts).toBe(2);
+  });
+});

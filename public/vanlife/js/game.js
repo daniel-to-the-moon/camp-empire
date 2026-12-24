@@ -45,6 +45,7 @@
     first: {},   // 第一次停好车 / 第一次收罐子上报过没有（#252）：每份存档各一次
     guideDone: false, photos: [], diary: [], stickers: {}, today: {}, did: {}, wish: { day: 0, list: [], done: {} },
     rv: { fresh: 100, grey: 0, batt: 100, plug: false, lampDay: 0, lampK: 1, log: [] },   // 房车水电（#177，B 邀请版）
+    pack: '', xmas: null,   // 地图包（xmas.js）：'' 平日，'xmas' 圣诞雪谷；xmas = { suit, art, gifts, rode }
     away: null   // 你不在的时候自己出门（#208）：种子、行程、纪念盒；默认值由 away.js 补，老存档也一样
   });
   G.S = fresh();

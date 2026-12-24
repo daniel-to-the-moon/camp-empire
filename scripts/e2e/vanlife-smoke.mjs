@@ -33,11 +33,11 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
   const pe = (fn, a) => p.evaluate(fn, a);
   await p.goto(url); await p.waitForFunction(() => typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 });
   let k0 = '';
-  await step('出发页（#213）：电脑上左侧路书纸不超过 460 px，三个页签，「出发」是唯一的橙色大按钮，「English」是文字按钮', async () => {
+  await step('出发页（#213）：电脑上左侧路书纸不超过 460 px，四个页签，「出发」是唯一的橙色大按钮，「English」是文字按钮', async () => {
     const r = await pe(() => { const sh = document.getElementById('sheet').getBoundingClientRect(), go = document.getElementById('goStart').getBoundingClientRect();
       return { w: sh.width, right: sh.right, garage: document.getElementById('sheet').classList.contains('garage'), tabs: [...document.querySelectorAll('.gtabs [role=tab]')].map(b => b.id), gos: document.querySelectorAll('#sheet .go').length, lang: document.getElementById('goLang').className, goIn: go.bottom <= sh.bottom && go.top >= sh.top, sel: document.querySelector('.gtabs [aria-selected=true]').id }; });
     expect(r.garage && r.w >= 320 && r.w <= 462 && r.right < 640, '面板尺寸不对 ' + JSON.stringify(r));
-    expect(r.tabs.join() === 'gt-car,gt-paint,gt-dims' && r.sel === 'gt-car', '页签不对 ' + JSON.stringify(r));
+    expect(r.tabs.join() === 'gt-car,gt-paint,gt-dims,gt-map' && r.sel === 'gt-car', '页签不对 ' + JSON.stringify(r));
     expect(r.gos === 1 && r.lang === 'txt' && r.goIn, '按钮层级不对 ' + JSON.stringify(r));
     k0 = await pe(() => Object.keys(G.S).sort().join());
     await p.screenshot({ path: join(out, '213-01-garage-car.png') });
@@ -124,6 +124,60 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
       expect(r.go[0] > 0 && r.go[1] <= h, '「出发」不在屏内 ' + JSON.stringify(r)); expect(r.top >= h * 0.36, '抽屉太高，看不到车 ' + JSON.stringify(r));
       expect(r.on, '选中车型的说明没露全 ' + JSON.stringify(r)); if (loc === 'zh-CN') expect(r.body[1] <= r.body[0] + 4, '「选车」页要滚动才看得全 ' + JSON.stringify(r));
       await v.screenshot({ path: join(out, `252-start-${w}x${h}-${loc}.png`) });
+    } finally { await c.close(); }
+  });
+}
+// —— 圣诞地图包（public/vanlife/js/xmas.js）：出发页「地图」页签里激活，场景当场换；骑驯鹿；关掉回到原样。独立上下文，跑完就关 ——
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' }), p = await ctx.newPage(), pe = (fn, a) => p.evaluate(fn, a), ps = (n) => p.screenshot({ path: join(out, n + '.png') });
+  p.on('pageerror', (e) => errors.push(`pageerror(圣诞): ${e.message}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console.error(圣诞): ${m.text()}`); });
+  await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
+  const ready = (q) => q.waitForFunction(() => typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 });
+  await p.goto(url); await ready(p);
+  await step('圣诞地图包：默认关；点「地图 → 圣诞雪谷」后雪景、装扮、涂鸦马上生效，两个开关可单独关', async () => {
+    const a = await pe(() => ({ on: G.Xmas.on, pack: G.S.pack, dot: !!document.querySelector('#gt-map .gdot') }));
+    expect(!a.on && a.pack === '' && a.dot, '默认就开了，或页签没有提示点 ' + JSON.stringify(a));
+    await p.click('#gt-map'); await p.click('#rowPack [data-id="xmas"]'); await p.waitForTimeout(900);
+    const b = await pe(() => ({ on: G.Xmas.on, pack: G.S.pack, opts: !document.getElementById('gXmas').hidden, santa: G.MD.chars[0] === G.Xmas.ms.santa, mount: document.querySelector('#gXmas [name=gmount]:checked').value, pressed: document.querySelector('#rowPack [data-id="xmas"]').getAttribute('aria-pressed'), over: (() => { const t = document.querySelector('.gtabs'); return [...t.querySelectorAll('button')].some(x => x.scrollWidth > x.clientWidth + 1); })() }));
+    expect(b.on && b.pack === 'xmas' && b.opts && b.santa && b.mount === 'sleigh' && b.pressed === 'true', '激活没生效 ' + JSON.stringify(b)); expect(!b.over, '四个页签的字放不下 ' + JSON.stringify(b));
+    await ps('90-xmas-start');
+    await p.click('#gXmas [data-k="suit"]'); expect(await pe(() => G.MD.chars[0] === G.Xmas.plain && G.S.xmas.suit === 0), '装扮关不掉'); await p.click('#gXmas [data-k="suit"]');
+  });
+  await step('圣诞地图包：出发后走到驯鹿雪橇旁按 E 坐上去（默认坐骑），W + Shift 奔驰，空格跳，再按 E 下来', async () => {
+    await p.click('#gFold').catch(() => {}); await pe(() => G.begin()); await p.waitForTimeout(400);
+    await pe(() => { const Me = G.Me, D = G.Xmas.deer; G.S.guideDone = true; G.S.clock = 14; G.UI.close(); Me.tr = null; Me.mode = 'walk'; Me.x = D.x + 1.6; Me.z = D.z + 1.7; Me.y = G.W.h(Me.x, Me.z); Me.yaw = 0.8; G.Cam.mode = 0; G.Cam.yaw = 0.6; G.Cam.dist = 9; G.Cam.snap = true; });
+    await p.waitForTimeout(500); expect(await pe(() => G.UI.prompts.some(x => x.k === 'E' && /驯鹿雪橇/.test(x.t))), '走到驯鹿雪橇旁没有提示 ' + JSON.stringify(await pe(() => G.UI.prompts.map(x => x.t)))); await ps('91-xmas-camp');
+    await p.keyboard.press('e'); await p.waitForTimeout(500); expect(await pe(() => G.Me.mode === 'deer'), '按 E 没骑上');
+    await pe(() => { const D = G.Xmas.deer; D.x = 0.8; D.z = -24; D.y = G.W.h(D.x, D.z); D.yaw = 0; Object.assign(G.Xmas.sl, { x: 0.8, z: -26.75, yaw: 0 }); G.Cam.snap = true; });
+    await p.keyboard.down('Shift'); await p.keyboard.down('w'); let top = 0; for (let i = 0; i < 12; i++) { await p.waitForTimeout(120); top = Math.max(top, await pe(() => G.Xmas.deer.v)); if (i === 6) await ps('92-xmas-gallop'); }
+    await pe(() => { G.Xmas.jump(); }); let air = 0; for (let i = 0; i < 4; i++) { await p.waitForTimeout(60); air = Math.max(air, await pe(() => G.Xmas.deer.j)); } await p.keyboard.up('w'); await p.keyboard.up('Shift');
+    expect(top > 6.5, '奔驰不够快 ' + top); expect(air > 0.05, '没跳起来 ' + air);
+    await pe(() => { const D = G.Xmas.deer; D.v = 0; D.j = D.vj = 0; D.x = 1; D.z = 14; D.y = G.W.h(1, 14); D.yaw = 2.6; Object.assign(G.Xmas.sl, { x: -0.4, z: 16.4, yaw: 2.6 }); G.S.clock = 20.8; G.Cam.snap = true; }); await p.waitForTimeout(700); await ps('93-xmas-night');
+    await pe(() => { const D = G.Xmas.deer; G.S.clock = 11; D.v = 9; D.run = 1; D.ph = 1; D.x = 1; D.z = -10; D.yaw = 0; Object.assign(G.Xmas.sl, { x: 1, z: -12.75, yaw: 0 }); G.Cam.off = 1.35; G.Cam.pitch = 0.2; G.Cam.dist = 7; G.Cam.snap = true; }); await p.waitForTimeout(150); await ps('94-xmas-ride-side'); await pe(() => { G.Cam.reset(); G.Xmas.deer.v = 0; });
+    await p.waitForTimeout(700); await p.keyboard.press('e'); await p.waitForTimeout(200); expect(await pe(() => G.Me.mode === 'walk'), '按 E 没下来');
+  });
+  await step('圣诞地图包：车身两侧和车尾的涂鸦、车顶彩灯；坐进车里看不到雪', async () => {
+    const view = async (off, n) => { await pe((o) => { const Me = G.Me, C = G.Car; Me.tr = null; Me.mode = 'drive'; C.v = 0; G.S.clock = 11; G.Cam.mode = 0; G.Cam.off = o; G.Cam.pitch = 0.2; G.Cam.dist = 8; G.Cam.snap = true; }, off); await p.waitForTimeout(350); await ps(n); };
+    await view(1.45, '95-xmas-van-a'); await view(-1.45, '95-xmas-van-b'); await view(0.35, '95-xmas-van-rear');
+    const n = await pe(() => { G.Cam.reset(); G.Cam.mode = 1; G.Cam.snap = true; const C = G.Car, a = new Float32Array(2400 * 8), k = G.Xmas.fill(a, 0, 2400, G.R && [C.x, C.rootY + 2, C.z]); let bad = 0; for (let i = 0; i < k; i++) { const x = a[i * 8] - C.x, z = a[i * 8 + 2] - C.z, c = Math.cos(C.yaw), s = Math.sin(C.yaw); if (Math.abs(x * c - z * s) < 1 && Math.abs(x * s + z * c) < 2.8 && a[i * 8 + 1] < C.rootY + 2.6) bad++; } return { k, bad }; });
+    expect(n.k > 200 && n.bad === 0, '雪片数不对或飘进车里 ' + JSON.stringify(n)); await p.waitForTimeout(400); await ps('96-xmas-cockpit');
+  });
+  await step('圣诞地图包：选择跟着存档；重新打开还在，切回「平日」就恢复原样', async () => {
+    await pe(() => G.save()); await p.reload(); await ready(p); const a = await pe(() => ({ on: G.Xmas.on, mode: G.Me.mode })); expect(a.on && a.mode === 'drive', '重新打开后地图包没了 ' + JSON.stringify(a));
+    await p.click('#gt-map'); await p.click('#rowPack [data-id=""]'); await p.waitForTimeout(400);
+    const b = await pe(() => ({ on: G.Xmas.on, k: G.Xmas.snowK(), me: G.MD.chars[0] === G.Xmas.plain, saved: JSON.parse(localStorage.getItem('manmankai.save.v1')).pack, opts: document.getElementById('gXmas').hidden })); expect(!b.on && b.k === 0 && b.me && b.saved === '' && b.opts, '切回平日没恢复 ' + JSON.stringify(b)); await ps('97-xmas-off');
+  });
+  await ctx.close();
+  for (const [w, h, loc] of [[390, 844, 'zh-CN'], [360, 640, 'en-US']]) await step(`圣诞地图包手机竖屏 ${w}×${h} ${loc}：页签放得下、「出发」在屏内；触屏驾雪橇有「奔驰」和「跳」`, async () => {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, locale: loc }), v = await c.newPage(); v.on('pageerror', (e) => errors.push(`pageerror(圣诞手机): ${e.message}`));
+    try {
+      await v.route('**/fonts.googleapis.com/**', (r) => r.abort()); await v.goto(url); await ready(v);
+      await v.tap('#gt-map'); await v.tap('#rowPack [data-id="xmas"]'); await v.waitForTimeout(700);
+      const r = await v.evaluate(() => { const go = document.getElementById('goStart').getBoundingClientRect(); return { over: [...document.querySelectorAll('.gtabs button')].filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.id), go: [go.top, go.bottom], wide: document.documentElement.scrollWidth }; });
+      expect(!r.over.length && r.go[0] > 0 && r.go[1] <= h && r.wide <= w, '页签溢出或「出发」不在屏内 ' + JSON.stringify(r)); await v.screenshot({ path: join(out, `98-xmas-start-${w}.png`) });
+      await v.tap('#goStart'); await v.waitForTimeout(400); await v.evaluate(() => { const Me = G.Me, D = G.Xmas.deer; G.S.guideDone = true; Me.tr = null; Me.mode = 'walk'; Me.x = D.x - 1; Me.z = D.z; G.Xmas.mount(); D.x = 0.8; D.z = -14; D.yaw = 0; D.v = 8; Object.assign(G.Xmas.sl, { x: 0.8, z: -16.75, yaw: 0 }); G.Cam.snap = true; }); await v.waitForTimeout(500);
+      const t = await v.evaluate(() => ({ run: document.getElementById('tB').textContent, p: G.UI.prompts.map(x => x.s || x.t), touch: G.touchUI() })); expect(t.touch && /奔驰|Gallop/.test(t.run) && t.p.length >= 2 && /跳|Jump/.test(t.p.join()), '触屏骑乘按钮不对 ' + JSON.stringify(t)); await v.screenshot({ path: join(out, `99-xmas-ride-${w}.png`) });
     } finally { await c.close(); }
   });
 }

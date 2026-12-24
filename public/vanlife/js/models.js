@@ -229,9 +229,13 @@
       q.box(0, 0.0, -0.24, 0.5, 0.14, 0.16, hair); q.box(0.18, 0.42, 0.24, 0.16, 0.1, 0.06, hair); q.box(-0.16, 0.44, 0.24, 0.2, 0.08, 0.06, hair);
       if (p.hat === 'beanie') { q.box(0, 0.56, 0, 0.6, 0.2, 0.56, cap, { tx: 0.85, tz: 0.85 }); q.box(0, 0.48, 0, 0.62, 0.08, 0.58, G.mul3(cap, 0.85)); q.box(0, 0.7, 0, 0.14, 0.12, 0.14, cream); }
       else if (p.hat === 'straw') { q.box(0, 0.5, 0, 0.9, 0.04, 0.86, cap); q.box(0, 0.58, 0, 0.5, 0.14, 0.48, cap, { tx: 0.9, tz: 0.9 }); q.box(0, 0.53, 0, 0.52, 0.04, 0.5, hex('#d2523c')); }
+      else if (p.hat === 'santa') {   // 圣诞帽：白绒边、往一侧耷拉的帽尖、绒球；再加一把白胡子
+        const fur = [0.97, 0.97, 0.95]; q.box(0, 0.5, 0, 0.66, 0.14, 0.62, fur); q.box(0, 0.65, -0.01, 0.56, 0.2, 0.52, cap, { tx: 0.72, tz: 0.72 }); q.box(0.1, 0.8, -0.05, 0.32, 0.18, 0.3, cap, { tx: 0.65, tz: 0.65, m: M.rotZ(-0.5) }); q.box(0.27, 0.8, -0.08, 0.24, 0.13, 0.15, cap, { m: M.rotZ(-0.75) }); q.box(0.36, 0.67, -0.09, 0.16, 0.16, 0.16, fur);
+        q.box(0, 0.06, 0.25, 0.46, 0.16, 0.12, fur, { bx: 0.7 }); q.box(0, -0.04, 0.24, 0.3, 0.12, 0.1, fur, { bx: 0.6 }); for (const s of [-1, 1]) { q.box(s * 0.25, 0.12, 0.17, 0.08, 0.2, 0.2, fur); q.box(s * 0.075, 0.165, 0.29, 0.14, 0.055, 0.05, fur, { m: M.rotZ(s * -0.2) }); }
+      }
       else { q.box(0, 0.56, -0.01, 0.6, 0.16, 0.56, cap, { tx: 0.9, tz: 0.9 }); q.box(0, 0.5, 0.36, 0.46, 0.045, 0.26, G.mul3(cap, 0.9)); q.box(0, 0.655, 0, 0.08, 0.04, 0.08, G.mul3(cap, 0.85)); }
       c.head = q.build();
-      q = new Geo(); q.box(0, 0.22, 0, 0.46, 0.44, 0.3, top); q.box(0, 0.03, 0, 0.48, 0.07, 0.32, G.mul3(top, 0.9)); q.box(0, 0.42, 0, 0.26, 0.05, 0.24, G.mul3(top, 0.9)); c.torso = q.build();
+      q = new Geo(); q.box(0, 0.22, 0, 0.46, 0.44, 0.3, top); q.box(0, 0.03, 0, 0.48, 0.07, 0.32, G.mul3(top, 0.9)); q.box(0, 0.42, 0, 0.26, 0.05, 0.24, G.mul3(top, 0.9)); if (p.santa) { const fur = [0.97, 0.97, 0.95]; q.box(0, 0.02, 0, 0.51, 0.09, 0.35, fur); q.box(0, 0.25, 0.155, 0.09, 0.38, 0.02, fur); q.box(0, 0.15, 0, 0.48, 0.07, 0.32, hex('#33272a')); q.box(0, 0.15, 0.17, 0.12, 0.1, 0.02, hex('#f6c945')); } c.torso = q.build();
       q = new Geo(); q.box(0, -0.08, 0, 0.21, 0.18, 0.25, bot); q.box(0, -0.15, 0, 0.215, 0.03, 0.255, [1, 1, 1]); q.box(0, -0.2, 0, 0.14, 0.08, 0.16, skin); q.box(0, -0.25, 0, 0.15, 0.05, 0.17, [1, 1, 1]); q.box(0, -0.3, 0.04, 0.18, 0.09, 0.3, shoe); c.leg = q.build();
       c.top = top; c.skin = skin; return c;
     };
@@ -257,7 +261,7 @@
     if (pose.blink && !pose.noHead) { for (const s of [-1, 1]) R.draw(MD.unit, M.chain(head, M.trans(s * 0.13, 0.275, 0.268), M.scale(0.09, 0.12, 0.02)), { tint: ch.skin, emitAdd: glow || 0 }); }
     for (const s of [-1, 1]) {
       const ang = s > 0 ? (pose.legL || 0) : (pose.legR || 0);
-      R.draw(ch.leg, M.chain(base, M.trans(s * 0.115, hipY, 0), M.rotX(ang)), o);
+      R.draw(ch.leg, M.chain(base, M.trans(s * (0.115 + (pose.spread || 0)), hipY, 0), M.rotZ(s * (pose.splay || 0)), M.rotX(ang)), o);   // spread / splay：骑驯鹿时两腿分开
       const hand = s > 0 ? pose.handL : pose.handR;
       const sh = M.tp(body, s * 0.27, 0.36, 0), hd = hand ? M.tp(base, hand[0], hand[1], hand[2]) : M.tp(body, s * 0.31, 0.02, 0.03);
       const el = s < 0 && pose.elbowR ? M.tp(base, pose.elbowR[0], pose.elbowR[1], pose.elbowR[2]) : null;
