@@ -28,7 +28,7 @@
     sl: { x: HOME.x + HITCH, z: HOME.z, y: 0, yaw: HOME.yaw, j: 0, tilt: 0 },   // 雪橇：挂在两头驯鹿后面，像拖车一样跟着走
     sleigh() { return this.opt().mount === 'sleigh'; },
     setMount(k) { this.opt().mount = k === 'deer' ? 'deer' : 'sleigh'; if (this.riding()) this.dismount(true); this.home(); this.apply(); },
-    opt() { const S = G.S; if (!S.xmas) S.xmas = {}; const o = S.xmas; if (o.suit == null) o.suit = 1; if (o.art == null) o.art = 1; if (o.gifts == null) o.gifts = 0; if (o.music == null) o.music = 1; if (!o.mount) o.mount = 'sleigh'; return o; },
+    opt() { const S = G.S; if (!S.xmas) S.xmas = {}; const o = S.xmas; if (o.suit == null) o.suit = 1; if (o.art == null) o.art = 1; if (o.gifts == null) o.gifts = 0; if (o.music == null) o.music = 1; if (!o.mount) o.mount = 'sleigh'; if (!o.nose) o.nose = 'auto'; return o; },
     riding() { return G.Me.mode === 'deer'; },
 
     /* ---------- 激活 ---------- */
@@ -73,7 +73,17 @@
       if (!this.on || G.Act) return; const Me = G.Me, D = this.deer, sl = this.sleigh(), d = Math.min(Math.hypot(D.x - Me.x, D.z - Me.z), sl ? Math.hypot(this.sl.x - Me.x, this.sl.z - Me.z) : 1e9);
       if (d < RIDE.near) cand.push([d - 0.9, { k: 'E', t: sl ? tt('坐上驯鹿雪橇', 'Get in the reindeer sleigh') : tt('骑上驯鹿「铃铛」', 'Ride Jingle the reindeer'), s: sl ? tt('坐雪橇', 'Sleigh') : tt('骑驯鹿', 'Ride'), fn: () => this.mount() }]);
     },
+    /* ---------- 红鼻子大灯（2026-12-24 用户点名）：天黑自己亮，L 键换「自动 / 常亮 / 关」。和房车大灯共用一盏聚光灯，骑着的时候归鼻子用 ---------- */
+    noseOn(night) { const k = this.opt().nose; return this.riding() && (k === 'on' || (k === 'auto' && night > 0.35)); },
+    cycleNose() { const o = this.opt(); o.nose = o.nose === 'auto' ? 'on' : o.nose === 'on' ? 'off' : 'auto'; G.A.play('tick'); G.UI.toast(tt('铃铛的红鼻子：', 'Jingle’s red nose: ') + ({ auto: tt('自动（天黑自己亮）', 'auto (glows when it gets dark)'), on: tt('常亮', 'always on'), off: tt('关', 'off') })[o.nose]); if (G.save) G.save(); return o.nose; },
+    noseLight(env) {
+      if (!this.noseOn(env.night) || !this.headM) return; const D = this.deer, n = env.night, up = Math.max(0, D.y + D.j - G.W.h(D.x, D.z)), high = clamp(up / 9, 0, 1), dn = lerp(0.13, 0.75, high), l = Math.hypot(1, dn);
+      G.R.draw(G.MD.unit, M.chain(this.headM, M.trans(0, 0.485, 0.68), M.scale(0.15, 0.14, 0.12)), { tint: [1, 0.3, 0.22], emitAdd: 1, shadow: false });
+      env.spotPos = M.tp(this.headM, 0, 0.485, 0.8); env.spotDir = [Math.sin(D.yaw) / l, -dn / l, Math.cos(D.yaw) / l]; env.spotOn = (0.3 + n * 1.5) * (1 + high * 1.2); env.spotWide = lerp(0.74, 0.8, high); env.spotCol = [1, 0.66, 0.46];   // 飞高了灯往下压、亮一些，照得到地
+      this.noseT = (this.noseT || 0) + 1; if (this.noseT % 3 === 0) { const p = env.spotPos, v = D.v; G.P.spawn({ x: p[0], y: p[1], z: p[2], vx: Math.sin(D.yaw) * v, vz: Math.cos(D.yaw) * v, life: 0.22, s0: 0.5, s1: 0.75, col: [1, 0.25, 0.15], a: 0.28 + n * 0.2, add: true }); }
+    },
     ridePrompts(list) {
+      if (G.env && (G.env.night > 0.35 || this.opt().nose === 'on')) { const on = this.noseOn(G.env.night); list.unshift({ k: 'L', t: on ? tt('关掉鼻子灯', 'Nose light off') : tt('点亮红鼻子', 'Light the red nose'), s: on ? tt('关灯', 'Light off') : tt('鼻子灯', 'Nose light'), fn: () => { this.opt().nose = on ? 'off' : 'on'; G.A.play('tick'); } }); }
       if (this.deer.fly) { const e = this.target(), it = ITEMS[this.next]; list.unshift({ k: 'E', t: e ? tt('丢' + it[1] + '给「' + e.g.name + '」', 'Drop ' + it[2] + ' to ' + e.g.name) : tt('往下丢' + it[1], 'Drop ' + it[2]), s: tt('丢礼物', 'Drop'), fn: () => this.drop() }); return; }
       list.unshift({ k: 'E', t: this.sleigh() ? tt('从雪橇上下来', 'Get out of the sleigh') : tt('从驯鹿上下来', 'Get off the reindeer'), s: tt('下来', 'Off'), fn: () => this.dismount() });
     },
@@ -310,7 +320,7 @@
         for (const q of [[A, 0.4], [B, -0.4]]) for (const e of [-0.2, 0.2]) R.draw(G.MD.unit, M.seg(M.tp(S, q[1], 0.55, 0.9), M.tp(q[0], e, 0.95, 0.3), 0.035, 0.035), { tint: BD });
         if (this.riding()) this.drawDriver(S, [A, B], env, one);
       } else { R.draw(ms.sleigh, M.chain(M.trans(SLEIGH.x, G.W.h(SLEIGH.x, SLEIGH.z), SLEIGH.z), M.rotY(SLEIGH.yaw)), { emitMul: glow, snow: 0.8 }); const body = this.drawDeer(D, env); if (this.riding()) this.drawRider(D, body, env); }
-      if (this.opt().art) this.drawArt(env, tw);
+      this.noseLight(env); if (this.opt().art) this.drawArt(env, tw);
     },
     // 步态：慢跑时对角的两条腿一起，奔驰时前腿一对、后腿一对
     drawDeer(D, env) {
@@ -319,7 +329,7 @@
       const base = M.chain(M.trans(D.x, D.y, D.z), M.rotY(D.yaw)), body = M.chain(base, M.trans(0, 0.98 + bob, 0), M.rotX(pit), M.rotZ(D.lean), M.trans(0, -0.98, 0));
       R.draw(D.i ? ms.body2 : ms.body, body, o);
       const nod = Math.sin(ph * (g > 0.5 ? 1 : 2) + 1) * 0.09 * k, idle = (1 - k) * Math.sin(time * 0.7 + (D.i || 0) * 2) * 0.22, eat = (D.eat || 0) * (1 - k);
-      R.draw(D.i ? ms.head2 : ms.head, M.chain(body, M.trans(0, 1.1, 0.5), M.rotY(idle + look), M.rotX(0.22 * g * k + nod + G.smooth(0.55, 0.95, eat) * 1.55)), o);
+      const hm = M.chain(body, M.trans(0, 1.1, 0.5), M.rotY(idle + look), M.rotX(0.22 * g * k + nod + G.smooth(0.55, 0.95, eat) * 1.55)); if (!D.i) this.headM = hm; R.draw(D.i ? ms.head2 : ms.head, hm, o);
       const PH = [[1, 1, 0, 0], [-1, 1, Math.PI, 0.55], [1, -1, Math.PI, Math.PI * 0.9], [-1, -1, 0, Math.PI * 0.9 + 0.5]];
       for (const L of PH) {
         const p = ph + lerp(L[2], L[3], g), A = (0.34 + 0.2 * Math.min(1, sp / 6) + 0.24 * g) * k; let up = -Math.sin(p) * A, lo = Math.max(0, Math.cos(p)) * (0.5 + 0.75 * g) * k * L[1];

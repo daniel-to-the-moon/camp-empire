@@ -143,7 +143,7 @@
       else if (k === '/' || k === '?') UI.toggleKeys();
       else if (k === 'h') { if (driving) G.Car.horn(); else if (G.Me.mode === 'deer') G.Xmas.hoho(); }
       else if (k === 'f') { if (driving) G.Car.horn(); else { fHeld = true; clearTimeout(fTimer); fTimer = setTimeout(() => { if (fHeld) { fHeld = false; UI.openWheel(); } }, 380); } }   // 短按招手，长按表情轮（#158）
-      else if (k === 'l') G.Car.cycleLights();
+      else if (k === 'l') { if (G.Me.mode === 'deer') G.Xmas.cycleNose(); else G.Car.cycleLights(); }
       else if (k === 't') awning();
       else if (k === 'v') G.Cam.cycle();
       else if (k === 'r') { const p = UI.prompts.find(x => x.k === 'R'); if (p) p.fn(); else if (driving) G.Dash.togglePip(); }   // 步行：R 搭便车回到车边（#178）
