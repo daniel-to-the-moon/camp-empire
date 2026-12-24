@@ -73,4 +73,4 @@ npm run build      # 类型检查 + 生产构建
 | `docs/GAME_PILLARS.md` · `GDD-v0.1-讨论稿.md` | 玩法支柱与策划案 |
 | `docs/ECONOMY_M1.md` · `docs/SWEPT_PATH.md` · `docs/DRIVING_VIEW.md` | 数值、转弯包络、驾驶视角 |
 | `MODEL_PACKAGE.md` · `models.json` · `CLEANROOM_SPEC.md` | 车型尺寸、锚点与 clean-room 规格 |
-| `docs/BUSINESS_PLAN.md` · `docs/ANALYTICS.md` | 商业目标（提案）与匿名统计 |
+| `docs/BUSINESS_PLAN.md` · `docs/COMMERCIAL_OPTIONS.md` · `docs/ANALYTICS.md` | 商业目标（提案）、变现路径比较与 90 天计划（提案）、匿名统计 |
