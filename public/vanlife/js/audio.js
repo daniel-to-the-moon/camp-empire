@@ -27,10 +27,33 @@
       o.connect(g); g.connect(out || this.master); o.start(t); o.stop(t + dur + 0.05);
     },
     // 录音：第一次用到才下载；vol 为 0 只是先备好。下载慢了超过 1 秒就不补播，免得声音对不上动作
-    sample(name, vol, rate) {
+    sample(name, vol, rate, echo) {
       const c = this.ctx, S = this.smp || (this.smp = {}); if (!c || !c.decodeAudioData) return; const t0 = c.currentTime;
       if (!S[name]) S[name] = fetch('audio/' + name + '.mp3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).catch(() => { S[name] = null; });
-      if (vol) S[name].then(b => { if (!b || G.S.mute || c.currentTime - t0 > 1) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; if (rate) s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(this.master); s.start(); });
+      if (vol) S[name].then(b => { if (!b || G.S.mute || c.currentTime - t0 > 1) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; if (rate) s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(this.master); s.start(); if (echo) this.echo(b, vol, echo); });
+    },
+    /* 山谷回声：朝四面八方找挡住声音的山坡，远的回来得晚、更轻更闷，从那边的耳朵进来 */
+    hills(x, z, y) {
+      const W = G.W, out = [];
+      for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a); for (let d = 18; d <= 150; d += 6) { const px = x + dx * d, pz = z + dz * d; if (Math.abs(px) > W.SIZE || Math.abs(pz) > W.SIZE) break; if (W.h(px, pz) > y + 5) { out.push({ d, a }); break; } } }
+      return out;
+    },
+    // 挑四面最近、又错得开的山。真实声速下几声会糊在一起，间隔放大到听得出一声一声
+    echoes(x, z, y, yaw) {
+      const out = []; for (const h of this.hills(x, z, y).sort((p, q) => p.d - q.d)) if (out.length < 4 && out.every(o => Math.abs(o.d - h.d) >= 12)) out.push(h);
+      if (!out.length) out.push({ d: 110, a: yaw });   // 四周太开阔：只有很远的一声
+      return out.map((h, i) => ({ d: h.d, t: 0.55 + h.d * 0.014 + i * 0.16, vol: 0.5 / (1 + h.d / 50) / (1 + i * 0.25), cut: Math.max(650, 2600 - h.d * 15), pan: Math.max(-0.85, Math.min(0.85, Math.sin(yaw - h.a) * 0.85)) }));
+    },
+    echo(buf, vol, list) {
+      const c = this.ctx, t = c.currentTime;
+      if (!this.tail) {   // 散在山谷里的余音：一段越来越轻、越来越闷的噪声当混响
+        const n = Math.round(c.sampleRate * 2.4), ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { const u = i / n; lp += (Math.random() * 2 - 1 - lp) * (0.42 - 0.34 * u); d[i] = lp * Math.pow(1 - u, 2.6) * Math.min(1, i / (c.sampleRate * 0.09)); } }
+        const v = c.createConvolver(), g = c.createGain(); v.buffer = ir; g.gain.value = 0.55; v.connect(g); g.connect(this.master); this.tail = v;
+      }
+      for (const e of list) {
+        const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : null; s.buffer = buf; f.type = 'lowpass'; f.frequency.value = e.cut; g.gain.value = vol * e.vol;
+        s.connect(f); f.connect(g); if (p) { p.pan.value = e.pan; g.connect(p); p.connect(this.master); } else g.connect(this.master); g.connect(this.tail); s.start(t + e.t);
+      }
     },
     noise(dur, freq, vol) {
       const c = this.ctx; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;

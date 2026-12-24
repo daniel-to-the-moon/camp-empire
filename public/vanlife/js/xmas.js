@@ -179,7 +179,7 @@
     },
     // 圣诞老人的喇叭：HO HO HO。真人录音（CC0，来源见 docs/PLAYTEST_VANLIFE.md），2.6 秒
     hoho() {
-      if (!this.riding() || this.hoT > time) return false; this.hoT = time + 2.6; G.A.sample('hohoho', 0.75); G.Me.wave = 1.6; G.UI.say('me', 'HO HO HO！', 2.4);
+      if (!this.riding() || this.hoT > time) return false; this.hoT = time + 2.6; G.A.sample('hohoho', 0.75, 0, G.A.echoes(this.deer.x, this.deer.z, G.W.h(this.deer.x, this.deer.z) + (this.deer.j || 0), G.Cam.yaw || 0)); G.Me.wave = 1.6; G.UI.say('me', 'HO HO HO！', 2.4);
       let n = 0; for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && !e.friend && n < 2 && Math.hypot(e.cx - G.Me.x, e.cz - G.Me.z) < 24) { n++; e.wave = 2.2; setTimeout(() => { if (e.cx != null) G.UI.sayAt(() => e.cx == null ? null : [e.cx, (e.cyy || 0) + 1.75, e.cz], n % 2 ? tt('是圣诞老人！', 'It’s Santa!') : 'Ho ho ho！', 2); }, 900 + n * 350); }
       return true;
     },
