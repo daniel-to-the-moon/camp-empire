@@ -13,11 +13,9 @@ describe('点一点', () => {
     const G = at(0, 21), c = G.Guitar.crate(); G.Me.x = c.x - 1.2; G.Me.z = c.z - 1.2;
     expect(G.Poke.act(find(G, 'guitar'))).toBe(true); expect(G.Guitar.on).toBe(true); expect(G.Me.mode).toBe('sit');
   });
-  it('远处点吉他，自己走过去再弹；跟随视角朝哪边都走得对', () => {
-    for (const yaw of [0, 1.6, 3.1, -1.6]) {
-      const G = at(-9, 14); G.Cam.mode = 0; G.Cam.yaw = yaw; G.Poke.act(find(G, 'guitar')); expect(G.Guitar.on).toBe(false);
-      const t = walk(G, 12); expect(G.Guitar.on).toBe(true); expect(t).toBeLessThan(10);
-    }
+  for (const yaw of [0, 1.6, 3.1, -1.6]) it(`远处点吉他，自己走过去再弹（镜头朝向 ${yaw}）`, () => {   // 每个朝向单独一条：搭一次地图约 1 秒
+    const G = at(-9, 14); G.Cam.mode = 0; G.Cam.yaw = yaw; G.Poke.act(find(G, 'guitar')); expect(G.Guitar.on).toBe(false);
+    const t = walk(G, 12); expect(G.Guitar.on).toBe(true); expect(t).toBeLessThan(10);
   });
   it('第一人称下也走得到', () => {
     const G = at(-9, 14); G.Cam.mode = 1; G.Me.yaw = 2.5; G.Poke.act(find(G, 'guitar')); walk(G, 14); expect(G.Guitar.on).toBe(true);
