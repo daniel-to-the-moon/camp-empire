@@ -89,6 +89,11 @@
   const claims = new Map();   // 地点 → 谁在用（水电桩、火塘座位、钓位）
   const claim = (id, e) => { const o = claims.get(id); if (o && o !== e && o.rt && o.st === 'parked') return false; claims.set(id, e); return true; };
   const free = (id, e) => { const o = claims.get(id); return !o || o === e || !o.rt || o.st !== 'parked'; };
+  // v0.12.2：火塘座位三处共用（日常、听吉他、技能卡火边）：别人正坐着或正走过去的，0.8 m 内都算有人
+  G.fireSeatTaken = (x, z, me) => G.Guests.list.some(o => { if (o === me || o.st !== 'parked') return false; const near = (p) => !!p && Math.hypot(p.x - x, p.z - z) < 0.8;
+    if (o.act) return (!!o.act.listen || o.act.kind === 'fire') && o.act.ph !== 'home' && near(o.act.gm);
+    return !!o.rt && o.rt.g === o.g && o.rt.q.slice(o.rt.i).some(s => s.k === 'do' && s.what === 'fire' && near(s)); });
+  const seatFree = (s, e) => free('seat-' + s.id, e) && !G.fireSeatTaken(s.x, s.z, e);
   const unclaim = (e) => { for (const [k, v] of claims) if (v === e) claims.delete(k); };
 
   // 每件事：在哪、待多久、什么姿势；van：在自家车边（不能连着两件）；idle：「空闲类」，吉他响时可以过来听
@@ -134,7 +139,7 @@
       const w = SPOT.wood(), f = SPOT.feed();
       q.push({ k: 'go', to: { x: w.x, z: w.z } }, { k: 'do', what: 'wood', pose: 'pick', x: w.x, z: w.z, yaw: w.yaw, dur: 2.6 }, { k: 'go', to: { x: f.x, z: f.z }, carry: 'log' }, { k: 'do', what: 'wood', pose: 'feed', x: f.x, z: f.z, yaw: f.yaw, dur: 3.2, hold: 'log' });
     } else if (k === 'fire') {
-      const st = SPOT.seats().find(s => free('seat-' + s.id, e));
+      const st = SPOT.seats().find(s => seatFree(s, e)) || SPOT.seats()[0];
       q.push({ k: 'go', to: { x: st.x, z: st.z }, claim: 'seat-' + st.id }, { k: 'do', what: 'fire', pose: 'sit', h: st.h, x: st.x, z: st.z, yaw: st.yaw, dur: dur(KIND.fire.dur), hold: G.isNight() || rr() < 0.5 ? 'cup' : null });
     } else if (k === 'inside') {
       const cp = charPos(e); q.push({ k: 'go', to: { x: cp[0], z: cp[1] } }, { k: 'hide', what: 'inside', dur: 1e9 });
@@ -156,7 +161,7 @@
       const K = KIND[k]; let w = K.w[pt] || 0; if (!w) continue;
       if (k === r.last || (K.van && lastVan) || (K.once && r.did[k])) continue;
       if (k === 'inside' && !late) continue; if (late && k !== 'inside' && k !== 'fire') continue;
-      if (k === 'fire') { if (!SPOT.seats().some(s => free('seat-' + s.id, e))) continue; if (night && !G.fireLit()) w *= 0.25; }
+      if (k === 'fire') { if (!SPOT.seats().some(s => seatFree(s, e))) continue; if (night && !G.fireLit()) w *= 0.25; }
       if (k === 'water' && !free('hook', e)) continue;
       if (k === 'fish') { const L = lake(); if (!L || !L.spots.some((s, i) => free('fish' + i, e))) continue; }
       for (const c of cards) if (LIKES[c] && LIKES[c][k]) w *= LIKES[c][k];
@@ -275,14 +280,15 @@
         for (const o of G.dynCircles) if (o.r < 1) push(o.x, o.z, o.r);   // 修车厂门洞、老秦等小圆
         if (G.Me.mode === 'walk' || G.Me.mode === 'sit') push(G.Me.x, G.Me.z, 0.3);
       }
-      if (d < s.best - 0.3) { s.best = d; s.stT = 0; } else if ((s.stT += dt) > 4) { e.hx = q[0]; e.hz = q[1]; s.pi++; s.best = 1e9; s.stT = 0; return s.pi >= s.path.length; }   // 卡住 4 秒：挪到这一段的终点
+      if (d < s.best - 0.3) { s.best = d; s.stT = 0; } else if ((s.stT += dt) > 4) { s.stT = 0; s.best = 1e9; if (this.clearAt(q[0], q[1])) { e.hx = q[0]; e.hz = q[1]; } s.pi++; return s.pi >= s.path.length; }   // 卡住 4 秒：挪到这一段的终点；终点被车占着就不挪，直接朝下一个点走（不挪进车身）
       e.hyaw += G.angDiff(e.hyaw, Math.atan2(ux, uz)) * Math.min(1, dt * 8); e.hx = nx; e.hz = nz; e.walkT += dt * 9 * Math.min(1.6, sp / WALK); r.moving = true; return false;
     },
     // 路上有开着的车（来访车进出、观光，或者你正在开）靠近：在路肩等它过去
     // 开着的来访车下一步会不会碰到走路的露营者（game.js 的 blocked 用）：车停下等人走过去
     blocks(v, nx, nz) {
-      if (this.off) return false; const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+      if (this.off) return false; const s = Math.sin(v.yaw), c = Math.cos(v.yaw), dir = v.rev ? -1 : 1;
       for (const o of G.Guests.list) { if (o === v || o.st !== 'parked' || !o.rt || o.rt.g !== o.g || o.act || o.rb || this.hidden(o)) continue;
+        if (((o.hx - nx) * s + (o.hz - nz) * c) * dir < -0.5) continue;   // 人在车身后半段旁边或车后：车往前开碰不到，不用停（#216 搭车 a-2：路肩上去钓鱼的人把靠边后要开走的车拦住）
         for (const k of [-1.7, 0, 1.7]) if (Math.hypot(o.hx - nx - s * k, o.hz - nz - c * k) < 1.75) return true; }
       return false;
     },
@@ -290,6 +296,12 @@
     // 人落在任何一辆车（停着的、开着的、你的车）的车身里：挪到车身外（等太久的车慢慢开过去时、或车落位时）
     clearOf(e) { for (const o of G.Guests.list) { if (!MOVING[o.st]) continue; const s = Math.sin(o.yaw), c = Math.cos(o.yaw);
         for (const k of [-1.7, 0, 1.7]) { const ex = e.hx - o.x - s * k, ez = e.hz - o.z - c * k, dd = Math.hypot(ex, ez), m = 1.5; if (dd < m && dd > 1e-4) { e.hx += ex / dd * (m - dd); e.hz += ez / dd * (m - dd); } } } },
+    // 这一点有没有被车身（停着的、开着的、你的车）占着
+    clearAt(x, z) { return vanCircles().every(o => Math.hypot(x - o.x, z - o.z) >= 0.34 + o.r); },
+    // 每帧所有车都动完以后（Guests.update 末尾）：露营者走路在前、车动在后，开着的车这一帧刚好拱到人身上，就把人挤到车身外
+    afterMove() { if (this.off) return;
+      for (const e of G.Guests.list) { const r = e.rt; if (e.st !== 'parked' || !r || r.g !== e.g || e.act || e.rb || e.hx == null || this.hidden(e)) continue;
+        const x0 = e.hx, z0 = e.hz; this.clearOf(e); if (e.hx !== x0 || e.hz !== z0) { e.cx = r.wcx = e.hx; e.cz = r.wcz = e.hz; e.cyy = G.W.h(e.hx, e.hz); } } },
     // 量：露营者此刻站在哪辆车的车身里（冒烟用：应当一直是 0）
     overlaps() { let n = 0; const vs = G.Guests.list.filter(o => o.st !== 'empty').map(o => o).concat([G.Car]);
       for (const e of G.Guests.list) { if (e.st !== 'parked' || !e.rt || this.hidden(e) || e.hx == null) continue;
@@ -459,7 +471,10 @@
       if (Q.moving) { const w = Math.sin(Q.walkT); return { legL: w * 0.55, legR: -w * 0.55, bob: Math.abs(Math.cos(Q.walkT)) * 0.025, handL: [0.31, 0.36, w * 0.16], handR: Q.wrench ? [-0.3, 0.42, 0.15] : [-0.31, 0.36, -w * 0.16] }; }
       if (s && s.k === 'do') {
         if (s.what === 'take' || s.what === 'back') { const k = Math.sin(clamp(Q.t / s.dur, 0, 1) * Math.PI); return { headPitch: -0.2, handR: [-0.2, 0.7 + k * 0.75, 0.3 + k * 0.15], handL: [0.31, 0.36, 0.02] }; }
-        if (s.what === 'lift') { const k = Math.sin(t * 9); return { headPitch: -0.55, handL: [0.15, 1.38, 0.42], handR: [-0.15, 1.36 + Math.max(0, k) * 0.08, 0.45] }; }
+        // v0.11 打磨（#228）：原来头后仰 0.55、两手并在脸前，从门口看只剩后脑勺的灰头发和橙帽子，像举着个箱子。
+        // 现在头少仰一点、朝门口偏；只有里侧（背着门口）那只手举到车底，靠门口的那只手放低在胸前，脸前面没有胳膊。扳手一直在右手：右手在里侧就举着拧，在外侧就拿在胸前
+        if (s.what === 'lift') { const w = Math.max(0, Math.sin(t * 9)) * 0.08, dr = s.yaw > 0;   // dr：面朝 +x（右工位），这时右手靠门口
+          return { headPitch: -0.3, headYaw: dr ? -0.55 : 0.55, handL: dr ? [0.3, 1.4, 0.34] : [0.3, 0.78, 0.26], handR: dr ? [-0.3, 0.78 + w * 0.5, 0.26] : [-0.3, 1.4 + w, 0.34] }; }
       }
       return { handR: [-0.32, 0.55, 0.12], headYaw: Math.sin(t * 3) * 0.2, bob: Math.sin(t * 9) * 0.008 };
     }

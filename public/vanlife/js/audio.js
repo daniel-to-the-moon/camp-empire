@@ -21,11 +21,11 @@
       } catch (e) { this.ctx = null; }
     },
     setMute(m) { G.S.mute = m; if (this.master) this.master.gain.value = m ? 0 : 0.8; },
-    tone(freq, dur, type, vol, when, slide) {
+    tone(freq, dur, type, vol, when, slide, out) {
       const c = this.ctx; if (!c) return; const t = c.currentTime + (when || 0), o = c.createOscillator(), g = c.createGain();
       o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+      o.connect(g); g.connect(out || this.master); o.start(t); o.stop(t + dur + 0.05);
     },
     noise(dur, freq, vol) {
       const c = this.ctx; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;

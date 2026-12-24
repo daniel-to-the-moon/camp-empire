@@ -141,7 +141,7 @@
     A.gpose = gp; A.ppose = pp;
   }
   G.teaNote = function (e, A) {
-    const p = { n: e.g.name, tea: A.teaI, from: A.fromI }; if (!e.teaed) { e.teaed = true; G.note('tea', 'tea', p); } G.A.play('chime'); G.UI.dirty = true; return p;
+    const p = { n: e.g.name, tea: A.teaI, from: A.fromI }; A.logged = !e.teaed; if (!e.teaed) { e.teaed = true; G.note('tea', 'tea', p); } G.A.play('chime'); G.UI.dirty = true; return p;
   };
   G.teaStart = function (e) {
     if (G.Act || !G.teaOk(e)) return false;
@@ -154,7 +154,9 @@
   G.Act = null;
   G.actStart = function (e) {
     if (G.Act || !e.invite || e.st !== 'parked') return false;
-    const A = G.Act = plan(e, e.invite); e.act = A; e.hx = e.cx; e.hz = e.cz; e.hyaw = e.cy || 0; e.walkT = 0;
+    const A = G.Act = plan(e, e.invite); e.act = A;
+    if (A.kind === 'fire') for (const o of G.Guests.list) if (o !== e && o.act && o.act.listen && o.act.ph !== 'home' && Math.hypot(o.act.gm.x - A.gm.x, o.act.gm.z - A.gm.z) < 0.8) G.Guitar.home(o, o.act, ''); else if (o !== e && o.st === 'parked' && !o.act && !o.rb && o.rt && o.rt.g === o.g && o.rt.q.slice(o.rt.i).some(s => s.what === 'fire' && Math.hypot(s.x - A.gm.x, s.z - A.gm.z) < 0.8)) G.Routines.force(o, 'home');   // v0.12.2：那个座位上原来的人先让一让
+    e.hx = e.cx; e.hz = e.cz; e.hyaw = e.cy || 0; e.walkT = 0;
     // v0.9（#203）：台词带上去处（哪辆车的哪一侧、火塘边），不再只说「过来看看」
     const mine = A.id === 'A4' && A.c === 4;
     const lines = { van: mine ? tt('走，去你车的右前轮那边看看', 'Come on, let’s look at your van’s front right wheel') : tt('来，到我车的右前轮这边看看', 'Come over to my van’s front right wheel'), fire: tt('走，去火塘边坐', 'Come on, let’s sit by the fire pit'), sky: tt('这儿没树挡着', 'No trees in the way here'), cups: tt('壶里还有', 'There’s more in the pot') };
@@ -269,7 +271,8 @@
     }
     const A = G.Act; if (!A) return;
     const e = A.e; A.t += dt;
-    if (e.st !== 'parked') { G.Act = null; e.act = null; return; }
+    // v0.12.2：切到后台再回来时营地会追帧，这位露营者可能已经走了、车位换了新来的人（arrive 会清掉 e.act）：这一场就此收掉，不和新来的人接着演、也不记到他头上
+    if (e.st !== 'parked' || e.act !== A) { G.Act = null; if (e.act === A) e.act = null; if (Me.sitAt && Me.sitAt.act) Me.stand(); return; }
     if (A.ph === 'gather') {
       A.gt += dt; const there = walkTo(e, A.gm.x, A.gm.z, dt);
       if (there) e.hyaw += G.angDiff(e.hyaw, A.gm.yaw) * Math.min(1, dt * 6);
@@ -291,7 +294,7 @@
       if (A.t < dt * 1.5) {
         if (Me.sitAt && Me.sitAt.act) Me.stand();
         e.wave = 2.4;
-        if (A.tea) { if (A.noted) G.UI.toastMerge('log', tt('记进路书 · ', 'In the logbook · '), G.say('tea', A.note), tt('', ' '));
+        if (A.tea) { if (A.logged) G.UI.toastMerge('log', tt('记进路书 · ', 'In the logbook · '), G.say('tea', A.note), tt('', ' '));
           if (A.noted && !S.teaPhoto && !G.snapReq) { S.teaPhoto = S.day; G.snapDuo = { ax: Me.x, az: Me.z, bx: e.hx, bz: e.hz }; G.takePhoto('phTea', A.note); } }
         else { G.UI.toastMerge('log', tt('记进路书 · ', 'In the logbook · '), G.say('why', e.story), tt('', ' '));   // #187：同时的几条并成一条
         const mr = S.metRules = S.metRules || {}, rid = G.RULES[A.r].id + (G.RULES[A.r].one || '');
@@ -312,6 +315,7 @@
       // v0.9（#203）：还没走到落点时，提示栏写明往哪走（屏幕边另有「走到这儿」箭头标签，ui.js）
       else { const tip = tt('走到发光处 · ', 'Walk to the glowing spot · ') + A.take; cand.push([0.6 + d * 0.01, { k: 'E', t: tip + tt('（还有 ', ' (') + Math.round(d) + tt(' 米）', ' m)'), s: tt('去那', 'Go'), hint: 1, go: 1, fn: () => G.UI.toast(tt('发光的地方就是位置，屏幕边的箭头指着它。走到了', 'The glowing spot is the place; the arrow at the screen edge points to it. Once there, ') + kb(tt('再按 E。', 'press E again.'), tt('再点一次这个按钮。', 'tap this button again.'))) }]); } } return; }
     for (const e of G.Guests.list) {
+      if (e.friend) continue;   // #236：好友车主托管中，不能一起喝茶、不能对话
       // 车友正邀请你一起做技能卡上的事时，先让那件事（E 只有一个），喝茶等做完再说
       if (G.teaOk(e) && !(e.invite && !(e.inviteCool > 0))) { const tp = G.teaSpot(e), d = Math.hypot(tp[0] - Me.x, tp[1] - Me.z); if (d < 2.3) cand.push([d - 1.5, { k: 'E', t: tt('和 ' + G.nm(e.g.name) + ' 坐下喝杯茶', 'Sit down for tea with ' + G.nm(e.g.name)), s: tt('喝茶', 'Tea'), fn: () => G.teaStart(e) }]); }
       if (!e.invite || e.st !== 'parked' || e.cx == null || e.inviteCool > 0) continue;

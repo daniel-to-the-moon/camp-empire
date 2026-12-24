@@ -15,6 +15,8 @@
 #   PUBLIC     为 "true" 时正式地址应可公开访问；预览地址始终要求 Access 保护
 #   ANALYTICS  为 "on" 时启用 T1 匿名统计：确保 D1 数据库与表存在、清理超过保留期的记录，连同 functions/ 一起发布
 #   FUNCTIONS_DIR  Pages Functions 目录（取自 main 的 functions/，内含 api/ev.js；schema.sql 在其中）
+#   MP_ENABLED 为 "on" 时（且 ANALYTICS=on，functions 才会发布）把 MP_ENABLED = "on" 写进 Pages 环境变量，打开多人在线 M1 接口 /api/mp/*（#231）；
+#              其他值一律不写，接口 404。ci.yml 把仓库变量 MP_ENABLED 传进来之前，这里始终是关的
 #   RETENTION_DAYS 统计记录保留天数（默认 180，提案值；不得超过隐私说明承诺的 180）
 #   PREVIEW_BRANCH 设置时为“PR 预览”发布（accept.yml 发布把关角色）：只发到该分支的预览地址 https://<分支>.<子域>，
 #                  不做 main 最新检查、不带 functions / 统计；无论 PUBLIC 如何都要求预览地址受 Access 保护。只允许 pr-<数字>。
@@ -23,7 +25,7 @@ set -euo pipefail
 : "${WRANGLER:=npx -y wrangler@4.158.0}"
 : "${SUMMARY:=${GITHUB_STEP_SUMMARY:-/dev/null}}"
 : "${RETENTION_DAYS:=180}"
-: "${DEPLOY:=}" "${PUBLIC:=}" "${ANALYTICS:=}"
+: "${DEPLOY:=}" "${PUBLIC:=}" "${ANALYTICS:=}" "${MP_ENABLED:=}"
 
 report_failure() {
   printf '%s\n' "::error::$1" >&2
@@ -246,6 +248,10 @@ binding = "DB"
 database_name = "$dbname"
 database_id = "$dbid"
 TOML
+  if [ "$MP_ENABLED" = "on" ]; then
+    printf '\n[vars]\nMP_ENABLED = "on"\n' >> "$workdir/wrangler.toml"
+    echo "多人在线 M1：接口 /api/mp/* 已打开（MP_ENABLED=on）" | tee -a "$SUMMARY"
+  fi
   site="dist"
 fi
 upload "$site" main

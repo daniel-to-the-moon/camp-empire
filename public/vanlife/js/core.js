@@ -172,7 +172,7 @@ const FS_MAIN = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vW; in vec3 vN; in vec4 vC; in vec4 vS; out vec4 o;
 uniform vec3 uSunDir, uSunCol, uSkyCol, uGndCol, uFogCol, uCam, uTint;
-uniform float uFogDen, uAlpha, uEmitMul, uEmitAdd, uShadowOn, uFogMul;
+uniform float uFogDen, uAlpha, uEmitMul, uEmitAdd, uShadowOn, uFogMul, uSnow, uSnowY;
 uniform sampler2DShadow uShadow;
 uniform vec3 uSpotPos, uSpotDir, uSpotCol; uniform float uSpotOn, uSpotWide;
 uniform vec4 uFire; uniform vec3 uFireCol;
@@ -180,6 +180,13 @@ void main(){
   vec3 n = normalize(vN); vec3 V = uCam - vW; float dist = length(V);
   if(dot(n,V) < 0.0) n = -n;
   vec3 base = vC.rgb*uTint;
+  // 圣诞地图包的积雪：朝上的面盖白；路面（顶点 e 是一点点负数，world.js / roads.js 标的）压薄；火塘边化开；水面以下不盖。uSnow 为 0 时这段不起作用
+  if(uSnow > 0.0){
+    float k = uSnow*smoothstep(0.14,0.72,n.y)*smoothstep(uSnowY-0.02,uSnowY+0.12,vW.y)*(1.0-clamp(vC.a*4.0,0.0,1.0));
+    k *= vC.a < -0.005 ? 0.52 : 0.94;
+    if(uFire.w > 0.01) k *= smoothstep(1.3,3.0,distance(vW.xz,uFire.xz));
+    base = mix(base, vec3(0.85,0.89,0.97)*(0.93+0.07*fract(sin(dot(floor(vW.xz*3.0),vec2(12.9898,78.233)))*43758.5453)), k);
+  }
   float ndl = max(dot(n,uSunDir),0.0);
   float sh = 1.0;
   if(uShadowOn > 0.5){
@@ -327,7 +334,7 @@ G.R = {
     const w = Math.max(2, Math.round(c.clientWidth * dpr)), h = Math.max(2, Math.round(c.clientHeight * dpr));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   },
-  // o: {tint, alpha, emitMul, emitAdd, shadow, pass:'o'|'a'|'add', fog}
+  // o: {tint, alpha, emitMul, emitAdd, shadow, pass:'o'|'a'|'add', fog, snow:积雪 0..1（圣诞地图包）}
   draw(mesh, model, o) {
     if (!mesh) return;
     const it = { mesh, model: model || G.M.ident(), o: o || {} };
@@ -382,7 +389,7 @@ G.R = {
     gl.uniform3fv(U.uSunDir, env.lightDir); gl.uniform3fv(U.uSunCol, env.sun); gl.uniform3fv(U.uSkyCol, env.sky); gl.uniform3fv(U.uGndCol, env.gnd);
     gl.uniform3fv(U.uFogCol, env.fog); gl.uniform3fv(U.uCam, cam.pos); gl.uniform1f(U.uFogDen, env.fogDen); gl.uniform1f(U.uShadowOn, useShadow ? 1 : 0);
     gl.uniform3fv(U.uSpotPos, env.spotPos); gl.uniform3fv(U.uSpotDir, env.spotDir); gl.uniform3fv(U.uSpotCol, env.spotCol); gl.uniform1f(U.uSpotOn, env.spotOn); gl.uniform1f(U.uSpotWide, env.spotWide);
-    gl.uniform4fv(U.uFire, env.fire); gl.uniform3fv(U.uFireCol, [1.0, 0.62, 0.3]);
+    gl.uniform1f(U.uSnowY, G.W ? G.W.WATER : -1e9); gl.uniform4fv(U.uFire, env.fire); gl.uniform3fv(U.uFireCol, [1.0, 0.62, 0.3]);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.uniform1i(U.uShadow, 0);
     const one = [1, 1, 1], cp = cam.pos, cull = o.cull, far = o.far || 1e9;
     // 包围球在相机后方、或比 far 还远，就不画
@@ -399,7 +406,7 @@ G.R = {
         const q = it.o;
         gl.uniformMatrix4fv(U.uModel, false, it.model); gl.uniform3fv(U.uTint, q.tint || one);
         gl.uniform1f(U.uAlpha, q.alpha == null ? 1 : q.alpha); gl.uniform1f(U.uEmitMul, q.emitMul == null ? 0 : q.emitMul); gl.uniform1f(U.uEmitAdd, q.emitAdd || 0);
-        gl.uniform1f(U.uFogMul, q.fog == null ? 1 : q.fog);
+        gl.uniform1f(U.uFogMul, q.fog == null ? 1 : q.fog); gl.uniform1f(U.uSnow, q.snow || 0);
         gl.bindVertexArray(it.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count);
       }
     };
@@ -426,7 +433,7 @@ G.R = {
     if (parts) {
       P = this.pPart; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uVP, false, VP); gl.uniform3fv(P.u.uCamR, r); gl.uniform3fv(P.u.uCamU, u);
       gl.bindVertexArray(this.pvao); gl.bindBuffer(gl.ARRAY_BUFFER, this.pbuf);
-      const nA = parts.fill(this.pdata, false, this.MAXP);
+      const nA = parts.fill(this.pdata, false, this.MAXP, cp);
       if (nA) { gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.pdata, 0, nA * 8); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniform3fv(P.u.uLight, env.partLight); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nA); }
       const nB = parts.fill(this.pdata, true, this.MAXP);
       if (nB) { gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.pdata, 0, nB * 8); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.uniform3fv(P.u.uLight, one); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nB); }
@@ -514,7 +521,7 @@ G.P = {
       if (p.wob) { p.x += Math.sin(p.t * 2.1 + p.ph) * p.wob * dt; p.z += Math.cos(p.t * 1.7 + p.ph) * p.wob * dt; }
     }
   },
-  fill(arr, add, max) {
+  fill(arr, add, max, cp) {
     let n = 0; const L = this.list;
     for (let i = 0; i < L.length && n < max; i++) {
       const p = L[i]; if (p.add !== add) continue;
@@ -523,6 +530,7 @@ G.P = {
       arr[o + 4] = p.col[0]; arr[o + 5] = p.col[1]; arr[o + 6] = p.col[2]; arr[o + 7] = p.a * Math.min(1, u * 7) * (1 - u) * (1 - u * 0.3);
       n++;
     }
+    if (!add && cp && G.Xmas && G.Xmas.on) n = G.Xmas.fill(arr, n, max, cp);   // 圣诞地图包的飘雪
     return n;
   }
 };

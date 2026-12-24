@@ -44,9 +44,13 @@
      第三人称机位：贴着厨台一侧（+x 墙）、厨台后沿上方，朝中门看、略偏车头——中门整个门洞在画面中间偏右，坐在转椅上、头朝中门的自己和桌上的杯子在左边。
      （首版放在主驾座椅上方、从背后看，离头只有 0.7 m，Q 版大头占了半屏、挡住门；第二版在右后角但离得还近。现在离头约 2.2 m，头高不到画面的 1/5，
      机位不越过淋浴间前沿 z −0.88，门洞后沿不被淋浴间挡住。）竖屏同一位置、更高、视角更广、往下看：门洞在上半屏，小桌在中间偏左。
+     2026-12-12（#228，用户选定方案 A）：坐稳以后不画停在车尾那一侧、已经拉到底的中门门板（drawVan 里的 v.sit.noDoor），关门、开门的滑动过程照常画。
+     对着 CI 截图看，画面右边那一大块其实是淋浴间和浴帘，门板在它后面，藏掉门板只让右后窗干净一些；门洞变宽靠的是机位：
+     电脑机位从 2.2 m 降到 1.95 m、视角从 1.45 收到 1.18、再往车头偏一点，门洞占画面宽约 1/3（原来 21%），门顶高过地平线，门外看得到远处的营地而不只是脚下的地；
+     机位低了以后头的包围盒反而矮一点（约 21%，上限 22% 不变）。竖屏视角从 1.95 放到 2.05、少往下看一点，头连头发整个在画面里。
      坐标都是车身本地，三种车身相同。 */
   VAN.SIT = { seat: { x: -0.45, z: 0.86 }, table: { x: -0.15, y: 1.18, z: 0.35, r: 0.225 }, stow: { x: 0.415, y: 1.0, z: -0.2 }, floor: 0.56,
-    cam: { pos: [0.9, 2.2, -0.9], tgt: [-0.9, 1.4, 0.1], fov: 1.45 }, tall: { pos: [0.92, 2.25, -0.9], tgt: [-0.9, 1.0, 0.15], fov: 1.95 } };
+    cam: { pos: [0.92, 1.95, -0.9], tgt: [-0.61, 1.52, 0.39], fov: 1.18 }, tall: { pos: [0.93, 2.25, -0.9], tgt: [-0.78, 1.23, 0.13], fov: 2.05 } };
   const GAUGE = VAN.GAUGE = { x: -0.968, y: 2.315, z: -0.3, h: 0.16, l: 0.62 };
   function slideParts(P, F, GL) {
     const S = VAN.SILL, hw = 1.05, z0 = SLIDE.z0, z1 = SLIDE.z1, zc = (z0 + z1) / 2, zl = z1 - z0;
@@ -225,9 +229,13 @@
       q.box(0, 0.0, -0.24, 0.5, 0.14, 0.16, hair); q.box(0.18, 0.42, 0.24, 0.16, 0.1, 0.06, hair); q.box(-0.16, 0.44, 0.24, 0.2, 0.08, 0.06, hair);
       if (p.hat === 'beanie') { q.box(0, 0.56, 0, 0.6, 0.2, 0.56, cap, { tx: 0.85, tz: 0.85 }); q.box(0, 0.48, 0, 0.62, 0.08, 0.58, G.mul3(cap, 0.85)); q.box(0, 0.7, 0, 0.14, 0.12, 0.14, cream); }
       else if (p.hat === 'straw') { q.box(0, 0.5, 0, 0.9, 0.04, 0.86, cap); q.box(0, 0.58, 0, 0.5, 0.14, 0.48, cap, { tx: 0.9, tz: 0.9 }); q.box(0, 0.53, 0, 0.52, 0.04, 0.5, hex('#d2523c')); }
+      else if (p.hat === 'santa') {   // 圣诞帽：白绒边、往一侧耷拉的帽尖、绒球；再加一把白胡子
+        const fur = [0.97, 0.97, 0.95]; q.box(0, 0.5, 0, 0.66, 0.14, 0.62, fur); q.box(0, 0.65, -0.01, 0.56, 0.2, 0.52, cap, { tx: 0.72, tz: 0.72 }); q.box(0.1, 0.8, -0.05, 0.32, 0.18, 0.3, cap, { tx: 0.65, tz: 0.65, m: M.rotZ(-0.5) }); q.box(0.27, 0.8, -0.08, 0.24, 0.13, 0.15, cap, { m: M.rotZ(-0.75) }); q.box(0.36, 0.67, -0.09, 0.16, 0.16, 0.16, fur);
+        q.box(0, 0.06, 0.25, 0.46, 0.16, 0.12, fur, { bx: 0.7 }); q.box(0, -0.04, 0.24, 0.3, 0.12, 0.1, fur, { bx: 0.6 }); for (const s of [-1, 1]) { q.box(s * 0.25, 0.12, 0.17, 0.08, 0.2, 0.2, fur); q.box(s * 0.075, 0.165, 0.29, 0.14, 0.055, 0.05, fur, { m: M.rotZ(s * -0.2) }); }
+      }
       else { q.box(0, 0.56, -0.01, 0.6, 0.16, 0.56, cap, { tx: 0.9, tz: 0.9 }); q.box(0, 0.5, 0.36, 0.46, 0.045, 0.26, G.mul3(cap, 0.9)); q.box(0, 0.655, 0, 0.08, 0.04, 0.08, G.mul3(cap, 0.85)); }
       c.head = q.build();
-      q = new Geo(); q.box(0, 0.22, 0, 0.46, 0.44, 0.3, top); q.box(0, 0.03, 0, 0.48, 0.07, 0.32, G.mul3(top, 0.9)); q.box(0, 0.42, 0, 0.26, 0.05, 0.24, G.mul3(top, 0.9)); c.torso = q.build();
+      q = new Geo(); q.box(0, 0.22, 0, 0.46, 0.44, 0.3, top); q.box(0, 0.03, 0, 0.48, 0.07, 0.32, G.mul3(top, 0.9)); q.box(0, 0.42, 0, 0.26, 0.05, 0.24, G.mul3(top, 0.9)); if (p.santa) { const fur = [0.97, 0.97, 0.95]; q.box(0, 0.02, 0, 0.51, 0.09, 0.35, fur); q.box(0, 0.25, 0.155, 0.09, 0.38, 0.02, fur); q.box(0, 0.15, 0, 0.48, 0.07, 0.32, hex('#33272a')); q.box(0, 0.15, 0.17, 0.12, 0.1, 0.02, hex('#f6c945')); } c.torso = q.build();
       q = new Geo(); q.box(0, -0.08, 0, 0.21, 0.18, 0.25, bot); q.box(0, -0.15, 0, 0.215, 0.03, 0.255, [1, 1, 1]); q.box(0, -0.2, 0, 0.14, 0.08, 0.16, skin); q.box(0, -0.25, 0, 0.15, 0.05, 0.17, [1, 1, 1]); q.box(0, -0.3, 0.04, 0.18, 0.09, 0.3, shoe); c.leg = q.build();
       c.top = top; c.skin = skin; return c;
     };
@@ -253,9 +261,17 @@
     if (pose.blink && !pose.noHead) { for (const s of [-1, 1]) R.draw(MD.unit, M.chain(head, M.trans(s * 0.13, 0.275, 0.268), M.scale(0.09, 0.12, 0.02)), { tint: ch.skin, emitAdd: glow || 0 }); }
     for (const s of [-1, 1]) {
       const ang = s > 0 ? (pose.legL || 0) : (pose.legR || 0);
-      R.draw(ch.leg, M.chain(base, M.trans(s * 0.115, hipY, 0), M.rotX(ang)), o);
+      R.draw(ch.leg, M.chain(base, M.trans(s * (0.115 + (pose.spread || 0)), hipY, 0), M.rotZ(s * (pose.splay || 0)), M.rotX(ang)), o);   // spread / splay：骑驯鹿时两腿分开
       const hand = s > 0 ? pose.handL : pose.handR;
       const sh = M.tp(body, s * 0.27, 0.36, 0), hd = hand ? M.tp(base, hand[0], hand[1], hand[2]) : M.tp(body, s * 0.31, 0.02, 0.03);
+      const el = s < 0 && pose.elbowR ? M.tp(base, pose.elbowR[0], pose.elbowR[1], pose.elbowR[2]) : null;
+      if (el) {   // 带肘的手臂（#256 抱吉他的右手）：上臂、小臂两段，肘上补一块盖住接缝；手跟着人物转，不按世界轴摆
+        R.draw(MD.unit, M.seg(sh, el, 0.13, 0.13), { tint: ch.top, emitAdd: glow || 0 });
+        R.draw(MD.unit, M.seg(el, hd, 0.12, 0.12), { tint: ch.top, emitAdd: glow || 0 });
+        R.draw(MD.unit, M.chain(base, M.trans(pose.elbowR[0], pose.elbowR[1], pose.elbowR[2]), M.scale(0.13, 0.13, 0.13)), { tint: ch.top, emitAdd: glow || 0 });
+        R.draw(MD.unit, M.chain(base, M.trans(hand[0], hand[1], hand[2]), M.scale(0.12, 0.12, 0.12)), { tint: ch.skin, emitAdd: glow || 0 });
+        continue;
+      }
       R.draw(MD.unit, M.seg(sh, hd, 0.13, 0.13), { tint: ch.top, emitAdd: glow || 0 });
       R.draw(MD.unit, M.chain(M.trans(hd[0], hd[1], hd[2]), M.scale(0.12, 0.12, 0.12)), { tint: ch.skin, emitAdd: glow || 0 });
       if (pose.thumbs) {   // 握方向盘：拇指从内侧搭在轮圈上，四指一道指缝
@@ -285,7 +301,9 @@
       const m = k > 0.001 ? M.chain(body, M.trans(hx, 0, hz), M.rotY(-s * a), M.trans(-hx, 0, -hz)) : body, D = G.MD.doors[i];
       R.draw(D.paint, m, { tint: v.paint }); R.draw(D.fixed, m, { emitMul: emit }); R.draw(D.glass, m, { pass: 'a', alpha: ga, shadow: false });
     }
-    if (sk > 0.001) {   // 中门：先往外让，再顺着车身往后滑
+    // 坐在生活区里（v.sit.noDoor，#219 #228）：门板拉到底、停稳了就不画；只要在滑（关门、开门途中）就照常画
+    const parked = !!(v.sit && v.sit.noDoor) && sk >= 1; v.slideHid = parked;
+    if (sk > 0.001 && !parked) {   // 中门：先往外让，再顺着车身往后滑
       const D = MD.slide, e = 1 - (1 - sk) * (1 - sk), m = M.chain(body, M.trans(-VAN.SLIDE.out * Math.min(1, e * 4), 0, -VAN.SLIDE.back * e));
       R.draw(D.paint, m, { tint: v.paint }); R.draw(D.fixed, m, { emitMul: emit }); R.draw(D.glass, m, { pass: 'a', alpha: ga, shadow: false });
     }
