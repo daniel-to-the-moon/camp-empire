@@ -373,7 +373,7 @@
     const roofB = pv ? M.chain(roof, M.trans(0, 0, -pv.dL)) : roof;
     if (up.solar) R.draw(U.solar, roofB);
     if (up.rack) R.draw(U.rack, roofB);
-    if (up.search) { R.draw(U.search, roof); lamp(U.searchL, L.search, 0.7, roof); if (L.search && night > 0.15) R.draw(MD.cone, M.chain(roof, M.trans(0, 2.73, 1.33), M.rotY(L.searchA || 0), M.scale(0.8, 1, 1.5), M.trans(0, -0.98, -2.85)), { pass: 'add', alpha: Math.min(1, night * 1.5) }); }
+    if (up.search) { R.draw(U.search, roof); lamp(U.searchL, L.search, 0.7, roof); if (L.search && night > 0.15) R.draw(MD.cone, M.chain(roof, M.trans(0, 2.73, 1.33), M.rotY(L.searchA || 0), M.scale(0.8, 1, 1.5), M.trans(0, -0.98, -2.85)), { pass: 'add', alpha: Math.min(0.75, night) }); }
     if (up.bullbar) { R.draw(U.bullbar, body); lamp(U.fog, L.head, 0.7); }
     if (up.susp && !pv) R.draw(U.shocks, root);
     return body;

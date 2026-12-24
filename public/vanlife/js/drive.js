@@ -246,10 +246,10 @@
         const p = M.tp(body, 0, 1.0, 2.9), d = M.td(body, 0, -0.085, 1); const l = Math.hypot(d[0], d[1], d[2]);
         env.spotPos = p; env.spotDir = [d[0] / l, d[1] / l, d[2] / l]; env.spotOn = (0.25 + night * 1.35) * (S.up.bullbar ? 1.3 : 1); env.spotWide = S.up.bullbar ? 0.7 : 0.78; env.spotCol = [1.0, 0.9, 0.68];
       }
-      // 探照灯：着色器只有一盏聚光灯，开着时由它接管；从车顶照出去，近处也盖得住
+      // 探照灯：着色器只有一盏聚光灯，开着时由它接管；光束收窄、往远处打，近处不至于照成一片白
       if (this.searchOn()) {
-        const a = this.steer * 0.6, p = M.tp(body, 0, T + 0.3, 1.5), d = M.td(body, Math.sin(a), -0.11, Math.cos(a)), l = Math.hypot(d[0], d[1], d[2]);
-        env.spotPos = p; env.spotDir = [d[0] / l, d[1] / l, d[2] / l]; env.spotOn = 0.5 + night * 3.6; env.spotWide = 0.76; env.spotCol = [0.93, 0.97, 1.0];
+        const a = this.steer * 0.6, p = M.tp(body, 0, T + 0.3, 1.5), d = M.td(body, Math.sin(a), -0.09, Math.cos(a)), l = Math.hypot(d[0], d[1], d[2]);
+        env.spotPos = p; env.spotDir = [d[0] / l, d[1] / l, d[2] / l]; env.spotOn = 0.4 + night * 3.2; env.spotWide = 0.86; env.spotCol = [0.93, 0.97, 1.0];
       }
     }
   };
