@@ -1530,6 +1530,36 @@ await step('重新开始：点两次清空存档，重载后只剩「出发」�
   expect(after.start === '出发' && !after.nw && after.day === 1 && after.gold === 1000 && after.stamps === 0, '存档没清掉 ' + JSON.stringify(after));
 });
 
+// —— #252：首访统计。本机地址不发统计，所以用一个假域名把请求转回本地服务，截下 sendBeacon 真正要发的请求体 ——
+await step('首访统计（#252）：打开页面、第一次停好车、第一次收罐子各发一次；刷新后「第一次」不再发；老存档不补发；关掉统计一个都不发；请求体只有三项', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, locale: 'zh-CN' }), local = new URL(url), fake = 'http://vanilo.test' + local.pathname; let got = [];
+  try {
+    await ctx.exposeFunction('__beacon', (to, body) => { got.push({ to, body }); });
+    await ctx.addInitScript(() => { navigator.sendBeacon = (to, b) => { b.text().then(t => window.__beacon(String(to), t)); return true; }; });
+    await ctx.route('**/fonts.googleapis.com/**', (r) => r.abort());
+    await ctx.route('http://vanilo.test/**', async (r) => { const u = new URL(r.request().url()); await r.fulfill({ response: await r.fetch({ url: local.origin + u.pathname + u.search }) }); });
+    const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(`pageerror(#252): ${e.message}`));
+    const open = async () => { got = []; await p.goto(fake); await p.waitForFunction(() => typeof G !== 'undefined' && !!document.getElementById('goStart'), null, { timeout: 30000 }); await p.click('#goStart'); await p.waitForTimeout(300); };
+    const play = () => p.evaluate(() => {
+      const C = G.Car, hp = G.W.pitches[0], go = (n, th) => { for (let i = 0; i < n; i++) C.update(1 / 30, { th, st: 0 }, true); };
+      G.UI.close(); G.Me.mode = 'drive'; for (let k = 0; k < 2; k++) { C.place(hp.x, hp.z, hp.yaw); for (let i = 0; i < 300 && Math.hypot(C.x - hp.x, C.z - hp.z) <= 6.5; i++) go(1, 1); C.x = hp.x; C.z = hp.z; C.yaw = hp.yaw; C.v = 0; go(60, 0); G.S.pending = 40; G.collect(); }
+    });
+    // 事件要绕一圈才回到测试这边，机器忙时 400 ms 不够：先等到该有的那几条（最多 8 秒），再多等 400 ms 看有没有多发
+    const names = async (want = 1) => { for (let i = 0; i < 80 && got.length < want; i++) await p.waitForTimeout(100); await p.waitForTimeout(400); return got.map(x => JSON.parse(x.body).ev); }, n = (a, e) => a.filter(x => x === e).length;
+    await open(); await play(); let a = await names(3);
+    expect(n(a, 'vl_session_start') === 1 && n(a, 'vl_first_park') === 1 && n(a, 'vl_first_collect') === 1, '新档 ' + JSON.stringify(a));
+    for (const x of got) { const o = JSON.parse(x.body); expect(Object.keys(o).sort().join() === 'aid,ev,v' && x.to.endsWith('api/ev'), '请求体多了东西 ' + JSON.stringify(x)); }
+    await open(); await play(); a = await names();
+    expect(n(a, 'vl_session_start') === 1 && !a.some(e => e.startsWith('vl_first_')), '刷新后 ' + JSON.stringify(a));
+    await p.evaluate(() => { G.save(); G.save = () => {}; const K = 'manmankai.save.v1', s = JSON.parse(localStorage.getItem(K)); delete s.first; localStorage.setItem(K, JSON.stringify(s)); });
+    await open(); await play(); a = await names();
+    expect(n(a, 'vl_session_start') === 1 && !a.some(e => e.startsWith('vl_first_')), '老存档 ' + JSON.stringify(a));
+    await p.evaluate(() => { G.save = () => {}; localStorage.removeItem('manmankai.save.v1'); localStorage.setItem('ce.analytics.optout', '1'); });
+    await open(); await play(); a = await names(0);
+    expect(a.length === 0 && await p.evaluate(() => G.Away.sent.includes('vl_first_collect')), '关掉统计还在发 ' + JSON.stringify(a));
+  } finally { await ctx.close(); }
+});
+
 // —— #208：你不在的时候自己出门（独立的浏览器上下文：正式存档里把 lastSeen 往前拨，再重载，模拟离开一段时间）——
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' }), p = await ctx.newPage(), KEY = 'manmankai.save.v1', AID = 'ce.analytics.aid';

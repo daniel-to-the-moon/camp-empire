@@ -77,10 +77,11 @@
 
   /* ---------- 本机存储 ---------- */
   const hex = (n) => { const b = crypto.getRandomValues(new Uint8Array(n)); let s = ''; for (const x of b) s += x.toString(16).padStart(2, '0'); return s; };
-  const blank = () => ({ secret: '', recovery: '', name: Math.floor(Math.random() * 10000), allow: false, since: 0, receipts: [] });
+  const blank = () => ({ secret: '', recovery: '', name: Math.floor(Math.random() * 10000), allow: false, since: 0, receipts: [], statV: 1 });   // statV：这份记录从 #252 起按收据记「看过」
+  const stat = (ev) => { try { if (G.Away) G.Away.send(ev); } catch (e) { /* 统计失败不影响好友功能 */ } };   // 只有事件名，不带玩家 ID
   let pid = '', st = blank();
   function loadLocal() {
-    try { pid = localStorage.getItem(PID_KEY) || ''; const raw = localStorage.getItem(KEY); if (raw) st = Object.assign(blank(), JSON.parse(raw)); } catch (e) { /* 存不了就当没有 */ }
+    try { pid = localStorage.getItem(PID_KEY) || ''; const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); st = Object.assign(blank(), o); if (!o.statV) for (const r of st.receipts) r.viewed = 1; /* 以前的收据不补发 */ } } catch (e) { /* 存不了就当没有 */ }
     if (!/^[0-9a-f]{32}$/.test(pid) || !/^[0-9a-f]{64}$/.test(st.secret)) { pid = ''; }
   }
   function saveLocal() { try { if (pid) localStorage.setItem(PID_KEY, pid); localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 存不了就算了 */ } }
@@ -200,11 +201,12 @@
       else { G.UI.toast(errText(r)); if (r.status === 404 && r.body && r.body.error === 'off') this.setOn(false); }
       return r;
     },
-    async makeInvite() { const r = await this.act('POST', 'invite', {}); if (r && r.status === 200) { this.lastCode = r.body.code; this.open('main'); } },
+    async makeInvite() { const r = await this.act('POST', 'invite', {}); if (r && r.status === 200) { stat('vl_mp_invite'); this.lastCode = r.body.code; this.open('main'); } },
     linkOf(code) { const c = myCard(); let base = location.origin + location.pathname; return base + '?invite=' + code + '&c=' + c.name + '.' + c.model + '.' + c.paint; },
     async accept() {
       const inv = this.invite; if (!inv) return; this.invite = null;
       const r = await this.act('POST', 'accept', { code: inv.code });
+      if (r && r.status === 200 && !r.body.already) stat('vl_mp_accept');
       if (r && r.status === 200) G.UI.toast(r.body.already ? tt('你们已经是好友了。', 'You are already friends.') : tt('加好友了。可以在「好友」里请对方来坐坐。', 'Friends now. Use “Friends” to invite them over.'), 'good');
       this.open('main');
     },
@@ -220,7 +222,7 @@
       if (r.status !== 200) { G.UI.toast(errText(r)); return r; }
       pid = r.body.pid; st = Object.assign(blank(), { secret, recovery: String(code).toUpperCase().replace(/[\s-]/g, ''), name: r.body.card.name, receipts: st.receipts, allow: st.allow });
       const ri = $('mpRecIn'); if (ri) ri.value = '';   // 找回了：输入框清空，下面重画面板时不再放回去
-      saveLocal(); G.UI.toast(tt('找回来了。好友和收据都还在。', 'Recovered. Your friends and receipts are back.'), 'good'); await this.pull(); this.open('main'); return r;
+      saveLocal(); G.UI.toast(tt('找回来了。好友和收据都还在。', 'Recovered. Your friends and receipts are back.'), 'good'); await this.pull(); for (const x of st.receipts) x.viewed = 1; saveLocal(); /* 换设备找回的旧收据不再算一次 */ this.open('main'); return r;
     },
     async deleteMe() {
       const r = await call('DELETE', 'me', {}); this.reqs++;
@@ -308,6 +310,14 @@
           '<br><span class="note">' + tt('来访号 ', 'Visit no. ') + esc(String(r.vid).slice(0, 8)) + '</span></p>' + (r.postcard ? '<div class="act"><div class="mppc" title="' + tt('明信片', 'Postcard') + '"><span>' + esc(postcardText(r.postcard)) + '</span><i>' + esc(flagChar((host ? r.guestCard : r.hostCard).name)) + '</i></div></div>' : '') + '</div>';
       }
       return h + '</div>';
+    },
+    // #252：收据真的露在屏幕里才算看过（一张只记一次）；清单可以滚动，下面没翻到的先不算
+    watchBook() {
+      const box = $('bookBody'); if (!box) return;
+      const seen = () => { const b = box.getBoundingClientRect(); let n = 0;
+        box.querySelectorAll('[data-vid]').forEach(el => { const r = st.receipts.find(x => String(x.vid) === el.dataset.vid); if (!r || r.viewed) return; const q = el.getBoundingClientRect(), mid = (q.top + q.bottom) / 2; if (q.height > 0 && mid > b.top && mid < b.bottom) { r.viewed = 1; n++; stat('vl_mp_receipt_view'); } });
+        if (n) saveLocal(); };
+      seen(); box.onscroll = seen;
     },
 
     /* —— 世界里的三角旗与名字牌（占位：正式造型另开 gpt-design） —— */

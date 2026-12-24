@@ -20,7 +20,7 @@
     awning: 0, awningOpen: false, atHome: false, bumpCool: 0, dustAcc: 0, hornT: 0, headYaw: 0, blinkEye: 0, eyeT: 2, charm: { x: 0, vx: 0, z: 0, vz: 0 }, bob: { x: 0, vx: 0, z: 0, vz: 0 }, toastCool: 0, surf: 'dirt', moved: 0, wasAcross: false, sigHold: 0,
     door: [0, 0], doorTgt: [0, 0],   // 驾驶舱门开合 0..1：[驾驶侧(+x), 副驾侧(-x)]
     slide: 0, slideTgt: 0,           // 中门（右侧滑门）开合 0..1（#186）
-    place(x, z, yaw) { this.x = x; this.z = z; this.yaw = yaw; this.v = 0; this.steer = 0; this.s.init = false; this.wasAcross = !!G.W.across(x, z) && G.W.riverDist(x, z) > 8; /* v0.12.2：读档或被放到河对岸，不算开过浅滩 */ this.door = [0, 0]; this.doorTgt = [0, 0]; this.slide = this.slideTgt = 0; if (G.Cam && G.Cam.inside) G.rvLeave(); if (G.Me) { G.Me.tr = null; G.Me.hopPose = null; } },
+    place(x, z, yaw) { this.leftHome = false; this.homeT = 0; this.x = x; this.z = z; this.yaw = yaw; this.v = 0; this.steer = 0; this.s.init = false; this.wasAcross = !!G.W.across(x, z) && G.W.riverDist(x, z) > 8; /* v0.12.2：读档或被放到河对岸，不算开过浅滩 */ this.door = [0, 0]; this.doorTgt = [0, 0]; this.slide = this.slideTgt = 0; if (G.Cam && G.Cam.inside) G.rvLeave(); if (G.Me) { G.Me.tr = null; G.Me.hopPose = null; } },
     // 中门滑开约 0.45 s、关上约 0.4 s
     openSlide() { if (this.slideTgt !== 1) { this.slideTgt = 1; G.A.play('doorOpen'); } },
     closeSlide() { this.slideTgt = 0; },
@@ -152,6 +152,9 @@
       if (wantL || wantR) { this.sigHold += dt; if (this.sigHold > 0.5) G.ev(wantL ? 'l' : 'r'); const was = this.blinkOn; this.blinkT += dt; this.blinkOn = (this.blinkT * 1.5) % 1 < 0.5; if (this.blinkOn !== was) G.A.play('tick'); } else { this.blinkOn = false; this.sigHold = 0; }
       // —— 家位、侧边帐 ——
       const hp = W.pitches[0]; this.atHome = Math.abs(this.x - hp.x) < 2.4 && Math.abs(this.z - hp.z) < 1.5 && Math.abs(Math.cos(this.yaw)) < 0.45;
+      // 首访统计（#252）：自己开出去过、再开回家位停稳 1 秒，才算第一次停好。新档本来就停在家位，被「回营地」或拖车送回来（place）也不算
+      if (active && Math.abs(v) > 0.5 && Math.hypot(this.x - hp.x, this.z - hp.z) > 6) this.leftHome = true;
+      this.homeT = this.leftHome && this.atHome && Math.abs(v) < 0.2 ? (this.homeT || 0) + dt : 0; if (this.homeT > 1) { this.leftHome = false; G.firstTime('park'); }
       if (this.awningOpen && Math.abs(v) > 0.6) { this.awningOpen = false; G.UI.toast(tt('帐子自动收起来了。', 'The awning folded itself away.')); }
       this.awning = clamp(this.awning + (this.awningOpen ? dt : -dt * 1.6) / 1.1, 0, 1);
       // —— 扬尘、水花 ——
