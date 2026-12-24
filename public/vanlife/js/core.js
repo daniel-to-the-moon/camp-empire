@@ -24,7 +24,7 @@ G.setLang = (l) => {
 };
 document.documentElement.lang = G.EN ? 'en' : 'zh-CN';
 if (G.EN) {   // 页面里写死的字：data-en 换正文，data-en-title / data-en-aria-label 换属性
-  document.title = 'Vanilo · Camper Valley';
+  document.title = 'campEmpire · Camper Valley';
   document.querySelectorAll('[data-en]').forEach(el => { el.textContent = el.getAttribute('data-en'); });
   for (const a of ['title', 'aria-label']) document.querySelectorAll('[data-en-' + a + ']').forEach(el => el.setAttribute(a, el.getAttribute('data-en-' + a)));
 }

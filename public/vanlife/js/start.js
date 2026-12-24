@@ -48,7 +48,7 @@
         tt('<p class="note gpre">车长和轴距只在这里看看，不存档；上路仍按标准车长 5.6 m。车高松手会落到最近的一档车型。</p>', '<p class="note gpre">Length and wheelbase are a preview only and are not saved; on the road the van stays the standard 5.6 m. Height settles on the nearest model when you let go.</p>') +
         '<button class="txt" id="gReset">' + tt('恢复默认', 'Reset to default') + '</button>';
       const html = '<button class="gfold" id="gFold" aria-expanded="' + !g.fold + '" aria-label="' + tt('收起或展开面板', 'Collapse or expand the panel') + '"><i></i></button>' +
-        tt('<h1>Vanilo</h1><p class="lead">开一辆自己的小房车，在暮色山谷里安一个家。有人来停车就招招手，出门多远都有地方回来。</p>', '<h1>Vanilo</h1><p class="lead">Drive a little camper of your own and make a home in Dusk Valley. Wave when someone parks; however far you go, there is a place to come back to.</p>') +
+        tt('<h1>' + this.logo() + '</h1><p class="lead">开一辆自己的小房车，在暮色山谷里安一个家。有人来停车就招招手，出门多远都有地方回来。</p>', '<h1>' + this.logo() + '</h1><p class="lead">Drive a little camper of your own and make a home in Dusk Valley. Wave when someone parks; however far you go, there is a place to come back to.</p>') +
         '<div class="gtabs" role="tablist" aria-label="' + tt('选车页签', 'Van setup tabs') + '">' + tabs + '<i class="gmark" aria-hidden="true"></i></div>' +
         '<div class="gbody">' +
         '<section role="tabpanel" id="gp-car" aria-labelledby="gt-car"' + (g.tab === 'car' ? '' : ' hidden') + '>' + car + '</section>' +
