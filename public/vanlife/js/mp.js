@@ -300,7 +300,6 @@
     /* —— 路书「好友来访」页 —— */
     hasBook() { return this.on || st.receipts.length > 0; },
     bookPage() {
-      { let n = 0; for (const r of st.receipts) if (!r.viewed) { r.viewed = 1; n++; stat('vl_mp_receipt_view'); } if (n) saveLocal(); }
       let h = tt('<p>好友的车来坐过、你的车去坐过，双方各留一张收据，来访号相同。不收钱，也不排名。</p><div class="list" id="mpReceipts">', '<p>When a friend’s van stays at yours or yours at theirs, both of you get a receipt with the same visit number. No fees, no rankings.</p><div class="list" id="mpReceipts">');
       if (!st.receipts.length) h += tt('<p class="note">还没有好友来访。在「好友」里请朋友来坐坐。</p>', '<p class="note">No friend visits yet. Invite a friend over from “Friends”.</p>');
       for (const r of st.receipts) {
@@ -311,6 +310,14 @@
           '<br><span class="note">' + tt('来访号 ', 'Visit no. ') + esc(String(r.vid).slice(0, 8)) + '</span></p>' + (r.postcard ? '<div class="act"><div class="mppc" title="' + tt('明信片', 'Postcard') + '"><span>' + esc(postcardText(r.postcard)) + '</span><i>' + esc(flagChar((host ? r.guestCard : r.hostCard).name)) + '</i></div></div>' : '') + '</div>';
       }
       return h + '</div>';
+    },
+    // #252：收据真的露在屏幕里才算看过（一张只记一次）；清单可以滚动，下面没翻到的先不算
+    watchBook() {
+      const box = $('bookBody'); if (!box) return;
+      const seen = () => { const b = box.getBoundingClientRect(); let n = 0;
+        box.querySelectorAll('[data-vid]').forEach(el => { const r = st.receipts.find(x => String(x.vid) === el.dataset.vid); if (!r || r.viewed) return; const q = el.getBoundingClientRect(), mid = (q.top + q.bottom) / 2; if (q.height > 0 && mid > b.top && mid < b.bottom) { r.viewed = 1; n++; stat('vl_mp_receipt_view'); } });
+        if (n) saveLocal(); };
+      seen(); box.onscroll = seen;
     },
 
     /* —— 世界里的三角旗与名字牌（占位：正式造型另开 gpt-design） —— */

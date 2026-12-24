@@ -447,7 +447,7 @@
           tt('<h3>还没做的</h3><p>真人好友代客停靠还在内测（拿到邀请链接的人才看得到「好友」）；天气与「雨天搭帐」、更远的山路。你不在的时候房车自己出门已经有了第一步（一趟去一两处，带回一样纪念品和一张明信片，见路书「画册」页最上面）；出门时自己遇到更多事、带回更长的见闻还没做。</p><p class="note">所有数值都是提案值，等试玩后再定。山谷里 1 小时等于现实 20 秒；打开面板时时间会停。</p>', '<h3>Not built yet</h3><p>Real friends parking as guests is in closed testing (only people with an invite link see “Friends”); weather and the “Rain shelter” card, and mountain roads farther out. The van going out by itself while you are away has its first step (one or two stops per trip, one keepsake and one postcard brought back; see the top of the logbook’s Album page); meeting more along the way and bringing back longer stories is not built yet.</p><p class="note">All numbers are proposals, to be settled after playtests. One hour in the valley is 20 real seconds; time stops while a panel is open.</p>') + this.verLine();
       }
       h += '</div>';
-      this.open('book', h); $('xClose').onclick = () => this.close(); if (top) $('bookBody').scrollTop = top;
+      this.open('book', h); $('xClose').onclick = () => this.close(); if (top) $('bookBody').scrollTop = top; if (T === 7) G.MP.watchBook();
       const on = document.querySelector('#sheet .tabs .on'); if (on) on.parentNode.scrollLeft = Math.max(0, on.offsetLeft - on.parentNode.offsetLeft - 24);   // 手机上标签栏横向滚动，当前页签要露出来
       document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.openBook(+b.dataset.tab));
       document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const el = $('ph' + b.dataset.ph), box = $('bookBody'); if (el && box) { box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; G.A.play('tick'); } });   // #187：照片在日记下面，点一下翻过去
