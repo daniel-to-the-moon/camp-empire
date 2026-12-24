@@ -2582,7 +2582,9 @@ await step('右上角只有「?」：移上去展开、移开收起、点「?」
 await step('点一点：移到吉他上有半透明白边和「弹琴」，移开就没有；拖动不算点；点一下直接弹；点猫会回应', async () => {
   await ev(() => { G.UI.close(); G.S.guideDone = true; const Me = G.Me, c = G.Guitar.crate(); if (G.Guitar.on) G.Guitar.stop(); G.setClock ? G.setClock(11) : (G.S.clock = 11); Me.tr = null; Me.mode = 'walk'; Me.sitAt = null; Me.x = c.x - 3.4; Me.z = c.z - 3; Me.vel = 0; Me.yaw = 0.8; G.Cam.mode = 0; G.Cam.reset(); G.Cam.yaw = 0.8; G.Cam.dist = 8; G.Cam.snap = true; });
   await page.mouse.move(640, 60); await page.waitForTimeout(900);
-  const where = (id) => ev((i) => { const t = G.Poke.targets().find(q => q.id === i), y = G.W.h(t.x, t.z) + t.y, p = G.R.project(t.x, y, t.z); return [p[0], p[1]]; }, id);
+  const spot = (id) => ev((i) => { const t = G.Poke.targets().find(q => q.id === i), y = G.W.h(t.x, t.z) + t.y, p = G.R.project(t.x, y, t.z); return [p[0], p[1]]; }, id);
+  // 慢机器上镜头要好几帧才到位：连着两次量到同一处才算
+  const where = async (id) => { let a = await spot(id); for (let k = 0; k < 20; k++) { await page.waitForTimeout(150); const b = await spot(id); if (k > 1 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 3) return b; a = b; } return a; };
   // 剪影外一圈的白：读描边用的离屏图（全黑 = 剪影没画出来）
   const st = () => ev(() => ({ o: !!G.R.outline, a: G.R.outline ? G.R.outline.a : 0, cur: document.getElementById('stage').style.cursor, tag: document.getElementById('pokeTag').classList.contains('on') ? document.getElementById('pokeTag').textContent : '', err: G.R.gl.getError(), sil: (() => { const g = G.R.gl, S = G.R.sil; if (!S) return -1; const b = new Uint8Array(S.w * S.h * 4); g.bindFramebuffer(g.FRAMEBUFFER, S.fb); g.readPixels(0, 0, S.w, S.h, g.RGBA, g.UNSIGNED_BYTE, b); g.bindFramebuffer(g.FRAMEBUFFER, null); let n = 0; for (let i = 0; i < b.length; i += 4) if (b[i] > 127) n++; return n / (S.w * S.h); })() }));
   const a = await st(); let p = await where('guitar'); await page.mouse.move(p[0], p[1]); await page.waitForTimeout(600); const b = await st(); await shot('160-poke-guitar');
