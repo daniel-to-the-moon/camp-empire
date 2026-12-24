@@ -51,7 +51,7 @@
     if (ui.viewTip === 1) { if (Math.abs(C.v) > 2) ui.viewTip = 2; return; }
     if (Math.abs(C.v) > 0.3) return;
     delete ui.viewTip;
-    if (G.touchUI()) G.UI.toast(tt('拖动画面可以绕着车看；右上角的「视角」（窄屏在「⋯」里）换到座舱视角。', 'Drag to look around the van; “View” at the top right (under “⋯” on narrow screens) switches to the cockpit view.'));
+    if (G.touchUI()) G.UI.toast(tt('拖动画面可以绕着车看；点右上角的「?」，用「视角」换到座舱视角。', 'Drag to look around the van; tap “?” at the top right and use “View” to switch to the cockpit view.'));
   };
   G.goHome = function () {
     if (!G.playing) return;
