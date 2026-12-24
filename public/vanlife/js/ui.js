@@ -48,6 +48,7 @@
     // 放一次动效：重复触发时从头来
     fx(el, c) { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); el.addEventListener('animationend', () => el.classList.remove(c), { once: true }); },
     init() {
+      if (typeof Image === 'function') { this.lgIm = new Image(); this.lgIm.src = 'img/logo.webp'; }   // 露营卡片画 logo 用；加载画面已经下过，走缓存
       document.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest('#hud button,.go,.gtabs button,.tabs button'); if (b && !b.disabled) this.fx(b, 'rip'); });
       $('bBook').onclick = () => this.openBook(); $('bView').onclick = () => G.Cam.cycle(); $('bHelp').onclick = () => this.openHelp(); $('bNav').onclick = () => G.cycleNav(); $('mini').onclick = () => { G.A.init(); if (G.playing) G.cycleNav(); };
       $('bMute').onclick = () => { G.A.init(); G.A.setMute(!G.S.mute); this.toast(G.S.mute ? tt('声音已关', 'Sound off') : tt('声音已开', 'Sound on')); };
@@ -390,8 +391,8 @@
       document.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => G.rvDo(b.dataset.rv));
       const sb = $('rvSit'); if (sb) sb.onclick = () => G.Sit.start();
     },
-    // logo：图形和字标都在 index.html 开头的 <symbol> 里，纸底上用深色一套
-    logo() { return '<span class="lg ink" role="img" aria-label="campEmpire"><svg class="lgc" aria-hidden="true"><use href="#lgCrown"/></svg><svg class="lgw" aria-hidden="true"><use href="#lgWord"/></svg></span>'; },
+    // logo：用户给的立体字图（img/logo.webp）
+    logo() { return '<span class="lg" role="img" aria-label="campEmpire"><img class="lgw" src="img/logo.webp" alt="" width="1040" height="241"></span>'; },
     verLine() { return '<p class="note ver" id="verLine">campEmpire ' + G.VERSION + tt(' · 暮色山谷体验版', ' · Dusk Valley preview') + '</p>'; },   // #187：版本原文
     openHelp() {
       const h = tt('<div class="head"><h2>怎么玩</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>', '<div class="head"><h2>How to play</h2><button class="x" id="xClose" aria-label="Close">×</button></div>') +
@@ -457,21 +458,8 @@
       if (T === 0 && G.Away) G.Away.bindBook();
       const mk = $('mkCard'); if (mk) mk.onclick = () => { mk.disabled = true; G.snapReq = (cv) => { this.makeCard(cv); mk.disabled = false; }; };
     },
-    // 把 logo 画到画布上（露营卡片用）：直接读 <symbol> 里的路径，和页面上是同一份图形；h 是王冠高度
-    logoOn(x, left, top, h) {
-      const ink = { a: '#2c4537', c: '#d9622b', e: '#2c4537', g: '#f2a93c', b: '#e5713a' }, col = (v) => { const m = /--lg-(\w)/.exec(v || ''); return m ? ink[m[1]] : null; };
-      let at = left;
-      for (const [id, k, dy] of [['lgCrown', h / 54, 0], ['lgWord', h * 0.85 / 116, h * 0.14]]) {
-        const sym = $(id), vb = sym && sym.getAttribute('viewBox').split(' ').map(Number); if (!vb) return;
-        x.save(); x.translate(at, top + dy); x.scale(k, k); x.translate(-vb[0], -vb[1]); x.lineCap = x.lineJoin = 'round';
-        for (const el of sym.querySelectorAll('path,circle')) {
-          const at2 = (n) => el.getAttribute(n) || (el.parentNode.tagName === 'g' ? el.parentNode.getAttribute(n) : null), p = new Path2D(el.getAttribute('d') || undefined);
-          if (el.tagName === 'circle') p.arc(+at2('cx'), +at2('cy'), +at2('r'), 0, Math.PI * 2);
-          const f = col(at2('fill')), s = col(at2('stroke')); if (f) { x.fillStyle = f; x.fill(p); } if (s) { x.strokeStyle = s; x.lineWidth = +at2('stroke-width'); x.stroke(p); }
-        }
-        x.restore(); at += vb[2] * k + h * 0.2;
-      }
-    },
+    // 把 logo 画到画布上（露营卡片用）：加载画面用的就是这张图，这时早已读好；h 是高度
+    logoOn(x, left, top, h) { const im = document.querySelector('.brand .lgw'), b = this.lgIm || im; if (b && b.complete && b.naturalWidth) x.drawImage(b, left, top, h * b.naturalWidth / b.naturalHeight, h); },
     makeCard(src) {
       const S = G.S, c = document.createElement('canvas'); c.width = 720; c.height = 960; const x = c.getContext('2d');
       x.fillStyle = '#fbf2e0'; x.fillRect(0, 0, 720, 960);
@@ -479,7 +467,7 @@
       x.drawImage(src, (sw - cw) / 2, (sh - chh) / 2, cw, chh, 20, 20, 680, 520);
       x.strokeStyle = '#2a2530'; x.lineWidth = 4; x.strokeRect(20, 20, 680, 520); x.strokeRect(8, 8, 704, 944);
       const css = getComputedStyle(document.documentElement), disp = css.getPropertyValue('--display').trim() || 'serif', body = css.getPropertyValue('--body').trim() || 'sans-serif';
-      this.logoOn(x, 34, 556, 62); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.textAlign = 'right'; x.fillText(tt('露营卡片', 'Camping Card'), 684, 606); x.textAlign = 'left';
+      this.logoOn(x, 30, 548, 78); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.textAlign = 'right'; x.fillText(tt('露营卡片', 'Camping Card'), 684, 606); x.textAlign = 'left';
       const d = new Date(); x.font = '20px ' + body; x.fillStyle = '#5b5262';
       x.fillText(tt(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日　山谷第 ' + S.day + ' 天　', d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '  ·  Valley day ' + S.day + '  ·  ') + G.Env.label(S.clock), 36, 650);
       x.fillStyle = '#3f8f8b'; x.font = 'bold 22px ' + body; x.fillText(G.vanName({ paint: S.paint, variant: S.variant }) + tt('　已装 ', '  ·  ') + Object.keys(S.up).length + tt(' 件装备', ' upgrades fitted'), 36, 700);
