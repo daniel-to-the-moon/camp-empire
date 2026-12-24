@@ -45,6 +45,7 @@
     first: {},   // 第一次停好车 / 第一次收罐子上报过没有（#252）：每份存档各一次
     guideDone: false, photos: [], diary: [], stickers: {}, today: {}, did: {}, wish: { day: 0, list: [], done: {} },
     rv: { fresh: 100, grey: 0, batt: 100, plug: false, lampDay: 0, lampK: 1, log: [] },   // 房车水电（#177，B 邀请版）
+    pack: '', xmas: null,   // 地图包（xmas.js）：'' 平日，'xmas' 圣诞雪谷；xmas = { suit, art, gifts, rode }
     away: null   // 你不在的时候自己出门（#208）：种子、行程、纪念盒；默认值由 away.js 补，老存档也一样
   });
   G.S = fresh();
@@ -126,11 +127,11 @@
       for (const p of G.W.pitches) {
         if (p.id === 'home') continue;
         const sv = S.pitches[p.id], e = { p, st: 'empty', t: expRand(waitMean()), g: null, x: p.x, z: p.z, yaw: p.yaw, v: 0, spin: 0, wave: 0, greeted: false, met: false, pop: 1, tw: rnd() * 9 };
-        if (sv && sv.st === 'parked' && sv.g) { e.st = 'parked'; e.t = sv.t; e.g = sv.g; e.greeted = !!sv.greeted; e.met = !!sv.met; e.teaed = !!sv.teaed; e.story = sv.story || ''; } else if (sv) e.t = sv.t || e.t;
+        if (sv && sv.st === 'parked' && sv.g) { e.st = 'parked'; e.t = sv.t; e.g = sv.g; e.greeted = !!sv.greeted; e.met = !!sv.met; e.teaed = !!sv.teaed; if (sv.xg) e.xg = e.g; /* 圣诞礼物这次来访已经送过 */ e.story = sv.story || ''; } else if (sv) e.t = sv.t || e.t;
         this.list.push(e);
       }
     },
-    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = e.friend ? { st: 'empty', t: expRand(waitMean()) } : (e.st === 'parked' || e.st === 'arriving' || TOURING[e.st]) ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met, teaed: !!e.teaed, story: e.story || '' } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
+    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = e.friend ? { st: 'empty', t: expRand(waitMean()) } : (e.st === 'parked' || e.st === 'arriving' || TOURING[e.st]) ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met, teaed: !!e.teaed, xg: e.xg && e.xg === e.g ? 1 : 0, story: e.story || '' } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
     hours(e) { return Math.round(Math.min(e.g.stay, G.STAY_CAP_H * 60) / 6) / 10; },
     fee(e) { return Math.round(this.hours(e) * (G.FEE + (G.S.up.solar ? 2 : 0))); },
     settle(e, sum) {

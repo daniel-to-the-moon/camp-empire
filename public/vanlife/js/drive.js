@@ -7,6 +7,7 @@
   const BOOST = 1.3;   // 加速挡：按住 Shift，最高速 ×1.3（路面约 89 km/h）
   const BUMP = { road: 0.022, dirt: 0.034, grass: 0.075, sand: 0.05, wheat: 0.085, water: 0.05, asphalt: 0.01, gravel: 0.045 };
   const DUST = { road: [0.86, 0.74, 0.58], dirt: [0.88, 0.77, 0.6], sand: [0.93, 0.86, 0.68], grass: [0.72, 0.78, 0.5], wheat: [0.95, 0.8, 0.42], water: [0.88, 0.97, 0.98], asphalt: [0.74, 0.73, 0.72], gravel: [0.8, 0.76, 0.7] };
+  const DUSTC = (t) => G.Xmas ? G.Xmas.dust(DUST[t], t) : DUST[t];   // 圣诞地图包激活时轮后扬的是雪
   const DUSTK = { road: 1, dirt: 1.15, sand: 1.6, grass: 0.3, wheat: 0.7, water: 1.4, asphalt: 0.2, gravel: 1.35 };
   // 不同路况（#204）：开进去时司机说一句（同一种 60 秒内不重复）；沙地方向发肉、车头会漂；碎石路搓板抖
   const ZONE_LINE = { avenue: () => tt('林荫道。开窗吹吹风。', 'A tree-lined avenue. Roll the window down.'), mtn: () => tt('盘山路，慢点开。', 'Mountain switchbacks. Take it easy.'), cliff: () => tt('临崖了，别往下看。', 'Cliff edge. Don’t look down.'), dunes: () => tt('沙地，油门稳住，别急打方向。', 'Sand. Keep the throttle steady and don’t yank the wheel.') };
@@ -163,7 +164,7 @@
       if (surf.zone === 'avenue' && sp > 3 && rnd() < dt * 2.5) { let bt = null, bd = 1e9; for (const t of G.Roads.avenue) { const d = Math.hypot(t.x - this.x, t.z - this.z); if (d < bd) { bd = d; bt = t; } } if (bt && bd < 12) W.leaf(bt, bt.y + bt.h * 0.75, 0.25); }
       if (sp > 0.8) {
         const k = DUSTK[surf.type] * (clamp(sp / 5, 0, 1.4) + Math.abs(this.aLong) * 0.12 + Math.abs(this.aLat) * 0.1);
-        this.dustAcc += k * 30 * dt; const col = DUST[surf.type], dir = Math.sign(v);
+        this.dustAcc += k * 30 * dt; const col = DUSTC(surf.type), dir = Math.sign(v);
         while (this.dustAcc >= 1) {
           this.dustAcc -= 1; const wi = (rnd() < 0.5 ? 2 : 3) - (dir < 0 ? 2 : 0), wpos = ww[wi], gy = hs[wi];
           if (surf.type === 'water') G.P.spawn({ x: wpos[0] + (rnd() - 0.5) * 0.5, y: W.WATER + 0.05, z: wpos[1] + (rnd() - 0.5) * 0.5, vx: (rnd() - 0.5) * 3 - sn * v * 0.2, vy: 1.8 + rnd() * 2.4, vz: (rnd() - 0.5) * 3 - cs * v * 0.2, grav: 8, life: 0.7 + rnd() * 0.3, s0: 0.14, s1: 0.3, col, a: 0.8 });
@@ -171,7 +172,7 @@
           else G.P.spawn({ x: wpos[0] + (rnd() - 0.5) * 0.4, y: gy + 0.12, z: wpos[1] + (rnd() - 0.5) * 0.4, vx: -sn * v * 0.12 + (rnd() - 0.5) * 1.1, vy: 0.5 + rnd() * 0.9, vz: -cs * v * 0.12 + (rnd() - 0.5) * 1.1, life: 1.1 + rnd() * 1.1, s0: 0.3 + rnd() * 0.15, s1: 1.4 + rnd() * 0.9, col: G.mul3(col, 0.92 + rnd() * 0.12), a: 0.36, drag: 0.9 });
         }
       }
-      if (this.braking && sp > 4 && surf.type !== 'water' && rnd() < dt * 30) { const wi = rnd() * 4 | 0; G.P.spawn({ x: ww[wi][0], y: hs[wi] + 0.1, z: ww[wi][1], vx: sn * v * 0.25 + (rnd() - 0.5), vy: 0.4 + rnd() * 0.5, vz: cs * v * 0.25 + (rnd() - 0.5), life: 0.9, s0: 0.3, s1: 1.2, col: DUST[surf.type], a: 0.4, drag: 1.4 }); }
+      if (this.braking && sp > 4 && surf.type !== 'water' && rnd() < dt * 30) { const wi = rnd() * 4 | 0; G.P.spawn({ x: ww[wi][0], y: hs[wi] + 0.1, z: ww[wi][1], vx: sn * v * 0.25 + (rnd() - 0.5), vy: 0.4 + rnd() * 0.5, vz: cs * v * 0.25 + (rnd() - 0.5), life: 0.9, s0: 0.3, s1: 1.2, col: DUSTC(surf.type), a: 0.4, drag: 1.4 }); }
       // 排气小白烟（刚起步时）
       if (active && th > 0.3 && sp < 2.2 && rnd() < dt * 14) { const ex = this.x - sn * 2.9 - cs * 0.6, ez = this.z - cs * 2.9 + sn * 0.6; G.P.spawn({ x: ex, y: rootY + 0.45, z: ez, vx: -sn * 0.8, vy: 0.5, vz: -cs * 0.8, life: 0.8, s0: 0.12, s1: 0.5, col: [0.95, 0.95, 0.95], a: 0.35, drag: 1 }); }
       // 司机小动作
@@ -344,6 +345,7 @@
       if (this.tr && this.trTick(dt, inp)) { this.t += dt; this.wave = Math.max(0, this.wave - dt); return; }
       if (this.mode === 'drive') return;
       if (this.mode === 'ride') { this.t += dt; this.sp = 0; this.wave = 0; this.eyeT -= dt; if (this.eyeT < 0) { this.blink = 0.13; this.eyeT = 2 + rnd() * 3; } this.blink -= dt; return; }   // 坐在别人的副驾上：位置由 ride.js 每帧同步
+      if (this.mode === 'deer') { G.Xmas.ride(dt, inp); return; }   // 圣诞地图包：骑驯鹿
       this.t += dt; if (this.emo) { const e = this.emo; e.t -= dt; if (e.rit) { this.ritFx(e, dt); if (e.t <= 0) G.A.play(e.k === 'drain' ? 'pop' : 'chime'); } if (e.t <= 0 || Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.emo = null; } this.wave = Math.max(0, this.wave - dt); this.hop = Math.max(0, (this.hop || 0) - dt);
       this.eyeT -= dt; if (this.eyeT < 0) { this.blink = 0.13; this.eyeT = 2 + rnd() * 3; } this.blink -= dt;
       if (this.mode === 'sit') { this.sp = 0; this.y = this.groundY(this.x, this.z); if (Math.abs(inp.th) > 0.3 || Math.abs(inp.st) > 0.3) this.stand(); return; }
@@ -367,14 +369,14 @@
         const gy = this.groundY(nx, nz); if (G.W.WATER - gy > 0.28 || (G.W.inMtn(nx, nz) && Math.abs(gy - this.groundY(this.x, this.z)) > Math.hypot(nx - this.x, nz - this.z) * 1.4 + 0.02) || Math.abs(nx) > G.W.LIMIT || Math.abs(nz) > G.W.LIMIT) { nx = this.x; nz = this.z; sp = 0; }
         this.x = nx; this.z = nz; this.walkT += dt * (5 + sp * 1.25);
         // 起跑与急停：脚下扬一小团土
-        if (this.acc > 6 && rnd() < dt * 20 && G.W.surface(this.x, this.z).type !== 'water') G.P.spawn({ x: this.x - mx * 0.4, y: this.y + 0.08, z: this.z - mz * 0.4, vx: -mx * 1.5 + (rnd() - 0.5), vy: 0.6, vz: -mz * 1.5 + (rnd() - 0.5), life: 0.8, s0: 0.15, s1: 0.6, col: [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
-        if (this.acc < -8 && rnd() < dt * 25) G.P.spawn({ x: this.x + mx * 0.3, y: this.y + 0.08, z: this.z + mz * 0.3, vx: mx * 1.8 + (rnd() - 0.5), vy: 0.5, vz: mz * 1.8 + (rnd() - 0.5), life: 0.7, s0: 0.15, s1: 0.55, col: [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
+        if (this.acc > 6 && rnd() < dt * 20 && G.W.surface(this.x, this.z).type !== 'water') G.P.spawn({ x: this.x - mx * 0.4, y: this.y + 0.08, z: this.z - mz * 0.4, vx: -mx * 1.5 + (rnd() - 0.5), vy: 0.6, vz: -mz * 1.5 + (rnd() - 0.5), life: 0.8, s0: 0.15, s1: 0.6, col: G.Xmas ? G.Xmas.dust([0.88, 0.78, 0.62]) : [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
+        if (this.acc < -8 && rnd() < dt * 25) G.P.spawn({ x: this.x + mx * 0.3, y: this.y + 0.08, z: this.z + mz * 0.3, vx: mx * 1.8 + (rnd() - 0.5), vy: 0.5, vz: mz * 1.8 + (rnd() - 0.5), life: 0.7, s0: 0.15, s1: 0.55, col: G.Xmas ? G.Xmas.dust([0.88, 0.78, 0.62]) : [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
         this.stepAcc += dt * sp; if (this.stepAcc > (sp > 5 ? 1.5 : 1.1)) { this.stepAcc = 0; const st = G.W.surface(this.x, this.z).type; if (sp > 5 && (st === 'grass' || st === 'wheat')) for (let i = 0; i < 3; i++) G.P.spawn({ x: this.x, y: this.y + 0.1, z: this.z, vx: (rnd() - 0.5) * 2 - mx * 2, vy: 1.2 + rnd(), vz: (rnd() - 0.5) * 2 - mz * 2, grav: 6, life: 0.5, s0: 0.07, s1: 0.04, col: st === 'grass' ? [0.62, 0.74, 0.42] : [0.93, 0.78, 0.4], a: 0.9 }); if (st === 'water') G.P.spawn({ x: this.x, y: G.W.WATER + 0.05, z: this.z, vy: 1.5, grav: 6, life: 0.5, s0: 0.1, s1: 0.3, col: [0.9, 0.97, 1], a: 0.8 }); else if (st !== 'grass') G.P.spawn({ x: this.x, y: this.y + 0.08, z: this.z, vy: 0.4, life: 0.6, s0: 0.12, s1: 0.4, col: [0.86, 0.76, 0.6], a: 0.3 }); G.A.play('step'); }
       }
       this.sp = sp; this.y = this.groundY(this.x, this.z);
     },
     draw(env) {
-      if (this.mode === 'drive' || G.Cam.inside) return;   // 进了车厢（中门里）就不画站在门外的自己
+      if (this.mode === 'drive' || this.mode === 'deer' || G.Cam.inside) return;   // 骑驯鹿时由 xmas.js 画；进了车厢（中门里）就不画站在门外的自己
       const ch = G.MD.chars[0], night = env.night; let pose, y = this.y, base;
       if (this.hopPose) {   // 上下车时跨进跨出：坐姿 ↔ 站姿之间过渡
         const h = this.hopPose; pose = { legL: h.legs, legR: h.legs, blink: this.blink > 0, handL: [0.22, 0.62, 0.3], handR: [-0.22, 0.62, 0.3], headYaw: 0, headPitch: -0.05 };
@@ -466,6 +468,7 @@
         const iso = this.mode === 2, riding = Me.mode === 'ride' && !!G.Ride.on;
         if (riding && !iso) this.yaw += G.angDiff(this.yaw, G.Ride.on.yaw + this.off) * (this.snap ? 1 : 1 - Math.exp(-2.8 * dt));   // 搭车时镜头跟在那辆车后面
         if (driving) { const want = iso ? 0.8 + this.off : C.yaw + this.off; this.yaw += G.angDiff(this.yaw, want) * (this.snap ? 1 : 1 - Math.exp(-(iso ? 6 : 2.8) * dt)); }
+        if (Me.mode === 'deer' && !iso) this.yaw += G.angDiff(this.yaw, Me.yaw + this.off) * (this.snap ? 1 : 1 - Math.exp(-3 * dt));   // 骑驯鹿：镜头跟在后面
         const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
         const la = iso ? 0 : 1.0 + Math.max(0, C.v) * 0.16; const P = driving ? [C.x + Math.sin(C.yaw) * la, C.rootY + 1.5, C.z + Math.cos(C.yaw) * la] : [Me.x, Me.y + 1.0, Me.z];
         const pitch = iso ? Math.max(this.pitch, 0.78) : this.pitch;
