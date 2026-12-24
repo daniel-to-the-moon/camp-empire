@@ -2610,6 +2610,23 @@ await step('点一点：移到吉他上有半透明白边和「弹琴」，移�
   const off = await ev(() => { for (let y = 160; y < 700; y += 45) for (let x = 340; x < 1200; x += 60) if (document.elementFromPoint(x, y) === G.Poke.cv && [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(d => !G.Poke.pick(x + d[0], y + d[1]))) return [x, y]; return null; }); expect(off, '画面上找不到空地');
   await page.mouse.move(off[0], off[1]); await page.waitForFunction(() => !G.R.outline, null, { timeout: 8000 }).catch(async () => { throw new Error('移开后描边没有消失 ' + JSON.stringify(await ev(() => ({ hot: G.Poke.hot && G.Poke.hot.id, go: !!G.Poke.go, k: G.Poke.k, flash: G.Poke.flash, at: G.Poke.at })))); });
 });
+await step('天空和湖面：四个时辰各一张，云有明有暗，湖面映着天，昼夜分明', async () => {
+  // 镜头钉住、时辰钉住再截；读像素看画面真有内容，不是一片纯色
+  const look = async (name, hour, pos, to) => {
+    const r = await ev(async ([hour, pos, to]) => { const R = G.R, gl = R.gl, f0 = R.flush, S = G.S, Y = (p) => [p[0], p[1] + Math.max(G.W.h(p[0], p[2]), G.W.WATER), p[2]]; G.UI.close(); let got = null, n = 0;
+      if (window.__sky) R.flush = window.__sky; const base = window.__sky = R.flush; const eye = Y(pos), aim = [eye[0] + to[0], eye[1] + to[1], eye[2] + to[2]];
+      R.flush = function (cam, env, parts, time) { S.clock = hour; const e = G.Env.compute(hour); for (const k of ['zen', 'hor', 'sun', 'sky', 'gnd', 'fog', 'cloud', 'sunDir', 'moonDir', 'lightDir', 'sunGlow', 'night', 'fogDen']) if (e[k] !== undefined) env[k] = e[k];
+        base.call(this, Object.assign({}, cam, { pos: eye, target: aim, fov: 1, cut: null }), env, parts, 40);
+        if (++n === 6) { const W = R.canvas.width, H = R.canvas.height, d = new Uint8Array(W * 4), g = (y) => { gl.readPixels(0, Math.round(H * y), W, 1, gl.RGBA, gl.UNSIGNED_BYTE, d); const L = []; for (let i = 0; i < d.length; i += 4) L.push(d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11); const m = L.reduce((p, q) => p + q, 0) / L.length; return [m, Math.max(...L) - Math.min(...L)]; }; got = { top: g(0.86), low: g(0.2), err: gl.getError() }; } };
+      for (let i = 0; i < 200 && !got; i++) await new Promise(r => setTimeout(r, 50)); return got; }, [hour, pos, to]);
+    await shot(name); return r;
+  };
+  try {
+    const noon = await look('195-sky-noon', 11, [8, 3, 10], [-10, 3.4, 6]), dusk = await look('196-sky-dusk', 18.4, [8, 3, 10], [-10, 2.2, -4]), lake = await look('197-lake-late', 17.6, [-50, 3.2, 30], [-10, -0.4, 2]), night = await look('198-lake-night', 22.5, [-50, 3.2, 30], [-10, 0.6, 2]), dawn = await look('199-camp-dawn', 6.6, [-14, 5, 20], [10, 0.2, -9]);
+    for (const [k, r] of Object.entries({ noon, dusk, lake, night, dawn })) expect(r && !r.err, k + ' 没画出来 ' + JSON.stringify(r));
+    expect(noon.top[1] > 25 && dusk.top[1] > 18, '天上看不出云 ' + JSON.stringify({ noon, dusk })); expect(noon.top[0] > night.top[0] + 60, '昼夜没差别 ' + JSON.stringify({ noon, night }));
+  } finally { await ev(() => { if (window.__sky) { delete G.R.flush; if (G.R.flush !== window.__sky) G.R.flush = window.__sky; delete window.__sky; } }); }
+});
 await step('好友（#236）：普通打开（不带 ?mp=1、没有邀请链接）不连好友接口，页面上没有「好友」入口，路书还是 7 页', async () => {
   const r = await ev(() => { G.UI.openBook(0); const tabs = document.querySelectorAll('#sheet .tabs button').length; G.UI.close(); return { btn: !!document.getElementById('bFriends'), on: G.MP.on, tabs }; });
   expect(!mpCalls.length && !r.btn && !r.on && r.tabs === 7, '没开好友也连了接口或出了入口 ' + JSON.stringify({ calls: mpCalls.slice(0, 3), ...r }));

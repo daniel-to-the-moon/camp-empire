@@ -280,8 +280,7 @@
     const R = G.R, W = G.W, D = W.dyn, S = G.S, night = env.night, P = G.Me.mode === 'drive' ? G.Car : G.Me;
     const glow = G.smooth(0.2, 0.7, night);
     R.draw(W.mesh, null, { emitMul: glow, snow: G.Xmas ? G.Xmas.snowK() : 0 });
-    R.draw(W.waterMesh, M.trans(0, Math.sin(time * 0.8) * 0.025, 0), { pass: 'a', alpha: 0.7, shadow: false, order: -1e9 });
-    R.draw(D.clouds, M.trans(Math.sin(time * 0.012) * 70, 0, Math.cos(time * 0.009) * 40), { tint: env.cloud, emitAdd: 0.5, fog: 0.22, shadow: false });
+    R.draw(W.waterMesh, M.trans(0, Math.sin(time * 0.8) * 0.025, 0), { pass: 'a', water: true, shadow: false, order: -1e9 });
     // 风车：转子在塔身外、挂在帽子伸出来的风轴上；轴口朝 −z 并往上仰一点，叶片下端离塔身有余量；面对转子看是逆时针转，帆布在桨杆的后缘
     const WM = W.WINDMILL; R.draw(D.blades, M.chain(M.trans(WM.hub[0], WM.hub[1], WM.hub[2]), M.rotY(Math.PI), M.rotX(-WM.tilt), M.rotZ(time * 0.55 + Math.sin(time * 0.13) * 0.6)));
     W.updateTrees(dt); W.drawTrees();

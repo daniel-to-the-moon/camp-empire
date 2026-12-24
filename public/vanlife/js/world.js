@@ -608,10 +608,6 @@
     g = new Geo(); for (let k = 0; k < 3; k++) g.cyl(0, 0.16, 0, 0.11, 0.11, 1.1, 6, C.wood, { axis: 'x', cap: C.woodL, phase: k }), g.m = M.chain(M.rotY((k + 1) * 1.05), M.trans(0, 0.06 * (k + 1), 0)); g.m = null; D.fireLogs = g.build();
     // 柴火捆
     g = new Geo(); for (let k = 0; k < 3; k++) g.cyl((k - 1) * 0.2, 0.14 + (k === 1 ? 0.17 : 0), 0, 0.11, 0.11, 0.7, 6, k === 1 ? C.woodL : C.wood, { axis: 'z', cap: hex('#e8c08a') }); g.box(0, 0.2, 0, 0.66, 0.44, 0.07, C.red); D.wood = g.build();
-    // 云
-    g = new Geo(); const cr = G.rng(7);
-    for (let k = 0; k < 16; k++) { const x = (cr() - 0.5) * 520, z = (cr() - 0.5) * 520, y = 62 + cr() * 30, w = 22 + cr() * 26; g.box(x, y, z, w, 4.5, w * 0.55, [1, 1, 1], { tx: 0.7, tz: 0.6 }); g.box(x + w * 0.2, y + 3.2, z, w * 0.5, 4, w * 0.36, [1, 1, 1], { tx: 0.6, tz: 0.6 }); g.box(x - w * 0.3, y + 1.4, z + 2, w * 0.4, 3, w * 0.3, [0.96, 0.96, 0.98], { tx: 0.6, tz: 0.6 }); }
-    D.clouds = g.build();
     // 任务光柱 + 印章光点
     g = new Geo(); g.cyl(0, 6, 0, 0.5, 0.9, 12, 8, [1, 1, 1], { noCap: true }); for (let i = 0; i < g.d.length; i += 10) { g.d[i + 9] = clamp(1 - g.d[i + 1] / 12, 0, 1) * 0.55; } D.beacon = g.build();
     // 鸟
