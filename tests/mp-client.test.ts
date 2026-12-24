@@ -81,3 +81,25 @@ describe('#236 名片 → 好友车', () => {
     expect(MP.slotHold('g3')).toBe(false);
   });
 });
+
+describe('v0.12.2 离开营地也要报到', () => {
+  it('在营地里每 60 秒拉一次；开出营地后每 5 分钟一次，短于服务端判「离开」的 10 分钟；后台页面不拉', () => {
+    const G: Any = { EN: false, SANDBOX: false, VAN: { VARIANTS: [] }, PAINTS: [], S: {}, UI: {}, playing: true, Me: { mode: 'drive' }, Car: { x: 0, z: 0 }, W: { inCamp: () => false } };
+    const document: Any = { hidden: false };
+    vm.runInContext(SRC, vm.createContext({ G, document, tt: (zh: string) => zh, crypto: globalThis.crypto, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, location: { search: '' } }));
+    const MP = G.MP;
+    let n = 0;
+    MP.pull = () => { n++; MP.pollT = 0; };
+    MP.on = true;
+    const run = (sec: number) => { n = 0; MP.pollT = 0; for (let i = 0; i < sec; i++) MP.tick(1); return n; };
+    expect(run(599)).toBe(1);
+    G.W.inCamp = () => true;
+    expect(run(599)).toBe(9);
+    // 人走出营地、车还停在营地里：照样每 60 秒
+    G.Me = { mode: 'walk', x: 500, z: 0 };
+    G.W.inCamp = (x: number) => x < 100;
+    expect(run(599)).toBe(9);
+    document.hidden = true;
+    expect(run(900)).toBe(0);
+  });
+});

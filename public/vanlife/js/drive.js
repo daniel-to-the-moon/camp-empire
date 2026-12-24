@@ -20,7 +20,7 @@
     awning: 0, awningOpen: false, atHome: false, bumpCool: 0, dustAcc: 0, hornT: 0, headYaw: 0, blinkEye: 0, eyeT: 2, charm: { x: 0, vx: 0, z: 0, vz: 0 }, bob: { x: 0, vx: 0, z: 0, vz: 0 }, toastCool: 0, surf: 'dirt', moved: 0, wasAcross: false, sigHold: 0,
     door: [0, 0], doorTgt: [0, 0],   // 驾驶舱门开合 0..1：[驾驶侧(+x), 副驾侧(-x)]
     slide: 0, slideTgt: 0,           // 中门（右侧滑门）开合 0..1（#186）
-    place(x, z, yaw) { this.x = x; this.z = z; this.yaw = yaw; this.v = 0; this.steer = 0; this.s.init = false; this.door = [0, 0]; this.doorTgt = [0, 0]; this.slide = this.slideTgt = 0; if (G.Cam && G.Cam.inside) G.rvLeave(); if (G.Me) { G.Me.tr = null; G.Me.hopPose = null; } },
+    place(x, z, yaw) { this.x = x; this.z = z; this.yaw = yaw; this.v = 0; this.steer = 0; this.s.init = false; this.wasAcross = !!G.W.across(x, z) && G.W.riverDist(x, z) > 8; /* v0.12.2：读档或被放到河对岸，不算开过浅滩 */ this.door = [0, 0]; this.doorTgt = [0, 0]; this.slide = this.slideTgt = 0; if (G.Cam && G.Cam.inside) G.rvLeave(); if (G.Me) { G.Me.tr = null; G.Me.hopPose = null; } },
     // 中门滑开约 0.45 s、关上约 0.4 s
     openSlide() { if (this.slideTgt !== 1) { this.slideTgt = 1; G.A.play('doorOpen'); } },
     closeSlide() { this.slideTgt = 0; },
@@ -301,7 +301,7 @@
       this.tr = null; this.hopPose = null; this.mode = 'drive'; C.closeDoor(T.i); return false;
     },
     sit(spot) { this.mode = 'sit'; this.sitAt = spot; this.x = spot.x; this.z = spot.z; this.yaw = spot.yaw; },
-    stand() { const was = this.sitAt; this.mode = 'walk'; this.sitAt = null; if (was && was.act && G.actOnStand) G.actOnStand(); },
+    stand() { const was = this.sitAt; if (this.mode !== 'drive' && this.mode !== 'ride') this.mode = 'walk'; this.sitAt = null; if (was && was.act && G.actOnStand) G.actOnStand(); },
     // 水电桩前的三个仪式（#177）：数值在调用前已结算，这里只演：姿势、粒子、声音
     ritual(k) {
       const W = G.W, at = k === 'drain' ? W.DRAIN : W.HOOK, dur = { plug: 1.2, fill: 2.5, drain: 2 }[k];

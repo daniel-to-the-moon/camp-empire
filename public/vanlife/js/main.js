@@ -51,7 +51,11 @@
     if (G.touchUI()) G.UI.toast(tt('拖动画面可以绕着车看；右上角的「视角」（窄屏在「⋯」里）换到座舱视角。', 'Drag to look around the van; “View” at the top right (under “⋯” on narrow screens) switches to the cockpit view.'));
   };
   G.goHome = function () {
-    if (!G.playing) return; const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Car.tele = 8; G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast(tt('回到家位了。', 'Back at the home pitch.')); G.A.play('pop');
+    if (!G.playing) return;
+    // v0.12.2：拖车在路上时不能回家位（以前车先回家，十几秒后又被拽回路边拖走）
+    if (G.Gar.busy()) { G.UI.toast(tt('拖车已经在路上了，等它把车送到修车厂。', 'The tow truck is on its way. Let it take the van to the garage first.')); return; }
+    if (G.Me.sitAt) G.Me.stand();   // v0.12.2：正坐着喝茶 / 一起做事时先起身收尾，否则那一场演完会把你从驾驶座上拽下来
+    const hp = G.W.pitches[0]; G.Car.place(hp.x, hp.z, hp.yaw); G.Car.tele = 8; G.Me.mode = 'drive'; G.Cam.off = 0; G.Cam.snap = true; G.Car.awningOpen = false; G.UI.toast(tt('回到家位了。', 'Back at the home pitch.')); G.A.play('pop');
     { const q = G.quest(); if (q && q.id === 'home') G.S.qp.home = true; }   // #187：引导正好在「回家位停好」这一步，被送回来也算
   };
 
@@ -112,17 +116,20 @@
   }
   /* ---------- 输入 ---------- */
   function bindInput(cv) {
+    // v0.12.2：面板里焦点在按钮、勾选框、输入框上时，空格和方向键归它们自己用（以前被全局拦下，空格按不动按钮、恢复码框里光标移不了）
+    const awning = () => { if (G.Me.mode === 'drive') G.Car.toggleAwning(); else G.UI.toast(tt('回车上再支帐子。', 'Get back in the van to open the awning.')); };   // 键盘 T 和触屏「帐子」同一条规则
+    const uiKey = (e, k) => { const t = e.target; if (!G.UI.modal || !t || !t.closest || !t.closest('#sheet')) return false; return t.tagName === 'INPUT' || (k === ' ' && t.tagName === 'BUTTON'); };
     window.addEventListener('keydown', (e) => {
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (e.repeat && k !== 'Shift') { keys[k] = true; if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); return; }
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; const onUI = uiKey(e, k); if (e.repeat && k !== 'Shift') { keys[k] = true; if (!onUI && [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); return; }
       keys[k] = true; G.A.init(); G.UI.keyVis(k, true);
-      if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
+      if (!onUI && [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
       const UI = G.UI;
       if (UI.wheel && ['Shift', 'Control', 'Alt', 'Meta'].includes(k)) return;   // 只按修饰键不关轮盘（Shift+Tab 反向选，Codex）
       if (UI.wheel && !UI.modal && (k === 'Tab' || k === 'Enter' || k === ' ')) { e.preventDefault(); UI.wheelKey(k, e.shiftKey); return; }
       if (UI.wheel) { const n = +k; if (n >= 1 && n <= G.EMOTES.length) G.Me.emote(G.EMOTES[n - 1].k); UI.closeWheel(); if (n >= 1 || k === 'Escape' || k === 'f') return; }
       if (keys.f && /^[1-9]$/.test(k) && +k <= G.EMOTES.length && !UI.modal && G.playing && G.Me.mode !== 'drive') { fHeld = false; clearTimeout(fTimer); G.Me.emote(G.EMOTES[+k - 1].k); UI.closeWheel(); return; }   // F+数字：直接做表情，松开 F 不再招手
       // #213：出发页焦点在页签、色块、滑杆上时，回车是按那个按钮，不是出发
-      if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start' && !(document.activeElement && document.activeElement.closest('#sheet') && document.activeElement.closest('button:not(#goStart),input'))) G.begin(); else if (k === 'Enter' && UI.modal === 'return') UI.close(); else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
+      if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start' && !(document.activeElement && document.activeElement.closest('#sheet') && document.activeElement.closest('button:not(#goStart),input'))) G.begin(); else if (k === 'Enter' && UI.modal === 'return') { const f = document.activeElement; if (!(f && f.closest('#sheet') && f.closest('button:not(#goBack)'))) UI.close(); } else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
       if (G.Guitar && G.Guitar.key(k)) return;   // #154：抱着吉他时 1–4 是和弦，不换视角
@@ -133,7 +140,7 @@
       else if (k === 'h') { if (driving) G.Car.horn(); }
       else if (k === 'f') { if (driving) G.Car.horn(); else { fHeld = true; clearTimeout(fTimer); fTimer = setTimeout(() => { if (fHeld) { fHeld = false; UI.openWheel(); } }, 380); } }   // 短按招手，长按表情轮（#158）
       else if (k === 'l') G.Car.cycleLights();
-      else if (k === 't') { if (driving) G.Car.toggleAwning(); else UI.toast(tt('回车上再支帐子。', 'Get back in the van to open the awning.')); }
+      else if (k === 't') awning();
       else if (k === 'v') G.Cam.cycle();
       else if (k === 'r') { const p = UI.prompts.find(x => x.k === 'R'); if (p) p.fn(); else if (driving) G.Dash.togglePip(); }   // 步行：R 搭便车回到车边（#178）
       else if (k === 'c') { G.Cam.reset(); G.Cam.yaw = G.Car.yaw; }
@@ -168,12 +175,19 @@
     $('tE').onclick = () => { G.A.init(); const p = G.UI.prompts[0]; if (p && !p.tf) p.fn(); };
     { const tf = $('tF'); let lp = 0, long = false; tf.addEventListener('pointerdown', () => { long = false; lp = setTimeout(() => { if (G.Me.mode !== 'drive') { long = true; G.UI.openWheel(); } }, 420); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tf.addEventListener(ev, () => clearTimeout(lp));
       tf.onclick = () => { G.A.init(); if (long) { long = false; return; } if (G.Me.mode === 'drive') G.Car.horn(); else G.Me.doWave(); }; }
-    $('tT').onclick = () => G.Car.toggleAwning(); const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
+    $('tT').onclick = awning; const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
     // 切到后台：浏览器会停掉动画帧，营地时间也跟着停。回来时把这段时间补回放（Codex：否则切后台的停车费会丢）
     let hiddenAt = 0;
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { G.save(); hiddenAt = Date.now(); hiddenSim = 0; return; }
-      last = 0; if (!hiddenAt || !G.playing) return;
+      last = 0; if (!hiddenAt) return;
+      // v0.12.2：有存档、还停在开始页时切走再回来，这段时间也补上，并进「你不在的时候」那一页（以前被 G.save 更新的 lastSeen 吞掉）
+      if (!G.playing) {
+        const sec = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; const a = comeBackSum; if (!a) return;
+        if (G.Away) G.Away.resume(Date.now()); const b = G.catchUp(sec); for (const k of ['arrivals', 'gold', 'love', 'lost', 'minutes', 'realMin']) b[k] = (b[k] || 0) + (a[k] || 0);
+        b.events = (a.events || []).concat(b.events || []); b.recent = (b.recent || []).concat((a.recent || []).filter(v => !(b.recent || []).some(w => w.pitch === v.pitch)));
+        b.prevDay = a.prevDay; b.fireOut = a.fireOut || b.fireOut; comeBackSum = b; G.UI.dirty = true; G.save(); return;
+      }
       const sec = (Date.now() - hiddenAt) / 1000 - hiddenSim; hiddenAt = 0;
       const sum = G.catchUp(sec); if (sum.arrivals > 0 || sum.gold > 0) G.UI.toast(tt('你离开的这 ', 'In the ') + Math.max(1, sum.realMin) + tt(' 分钟：来了 ', ' min you were away, ') + sum.arrivals + tt(' 位露营者，铁皮罐多了 ', ' campers came and the tin jar gained ') + sum.gold + tt(' 金。', ' gold.'), 'good');
       G.UI.dirty = true; G.save();
@@ -328,7 +342,7 @@
     // 水电（#177）：只有充电随时间走；接着电时车一动就自动拔线，不罚
     if (live) { G.rvTick(dt / G.GAME_HOUR); G.rvAutoLamp(); }
     if (G.playing) G.rvInsideTick(dt);   // 车厢里（#186）：开门后打开面板、洗澡做饭的几秒演出
-    if (G.playing && S.rv.plug && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
+    if (G.playing && S.rv.plug && !(G.Away && G.Away.shooting) && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
     if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); G.encounters(dt); G.actTick(dt); if (G.Guitar) G.Guitar.tick(dt); if (G.Pets) G.Pets.tick(dt); G.questTick(dt); G.viewTipTick(); interactions(dt); } else G.UI.setPrompts([]);
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);

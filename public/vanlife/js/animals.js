@@ -396,7 +396,7 @@
     }
   }
   // 狗被吓跑（车开过来、喇叭）时嘴里叼着树枝：放在原地，按掉在地上的树枝照常过一会儿消失
-  function dropStick(a) { const S = A.stick; if (a.st === 'fetch' && S && S.ph === 'mouth') { S.ph = 'ground'; S.x = a.x; S.z = a.z; S.y = G.W.h(a.x, a.z) + 0.03; S.drop = 1; S.left = 8; } }
+  function dropStick(a) { const S = A.stick; if (a.st === 'fetch' && S && S.ph === 'mouth') { S.ph = 'ground'; S.x = a.x; S.z = a.z; S.y = G.W.h(a.x, a.z) + 0.03; S.drop = 1; S.left = 8; } else if (a.st === 'fetch' && S) { S.drop = 1; S.left = 8; } }   // v0.12.2：还没捡到就被吓跑，地上那根也照常消失
   function stickTick(dt) {
     const S = A.stick; if (!S) return;
     S.t += dt;

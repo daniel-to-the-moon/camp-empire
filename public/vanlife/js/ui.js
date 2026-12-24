@@ -276,7 +276,7 @@
       }
     },
     /* —— 面板 —— */
-    open(name, html, clear, bare) { this.closeWheel(); this.modal = name; const sh = $('sheet'); sh.innerHTML = html; sh.classList.remove('garage', 'fold'); sh.onkeydown = null; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('rvin', name === 'rv'); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = 0; G.inp.th = G.inp.st = 0; },
+    open(name, html, clear, bare) { this.closeWheel(); const sh = $('sheet'), top = this.modal === name && name !== 'start' ? sh.scrollTop : 0;   /* v0.12.2：同一个面板重画时留在原来的位置，换车漆不再跳回顶上 */ this.modal = name; sh.innerHTML = html; sh.classList.remove('garage', 'fold'); sh.onkeydown = null; sh.classList.toggle('bare', !!bare); sh.classList.toggle('pinned', name === 'book'); const m = $('modal'); m.hidden = false; m.classList.toggle('clear', !!clear); m.classList.toggle('rvin', name === 'rv'); m.classList.toggle('mem', !!bare); document.body.classList.toggle('memory', !!bare); sh.scrollTop = top; G.inp.th = G.inp.st = 0; },
     close(keep) { const was = this.modal; this.modal = null; $('modal').hidden = true; document.body.classList.remove('memory'); $('stage').focus(); if (was === 'rv' && !keep) G.rvLeave(); },   // 关车厢面板 = 下车关中门（#186）
     pickers() {
       const S = G.S, v = G.VAN.VARIANTS[S.variant];
@@ -330,7 +330,7 @@
     setMemoryPhoto(url) { const im = $('memPhoto'); if (im) im.src = url; },
     openShop() {
       const S = G.S; G.ev('shop');
-      if (S.fuel == null) S.fuel = 100; const need = Math.ceil(100 - S.fuel);
+      if (S.fuel == null) S.fuel = 100; const need = G.fuelNeed();
       let h = tt('<div class="head"><h2>旧镇补给站</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><p>老板说：慢慢挑，不着急。装上的东西都看得见，也都有用。你有 <b>', '<div class="head"><h2>Old Town Supply</h2><button class="x" id="xClose" aria-label="Close">×</button></div><p>The owner says: take your time, no rush. Everything you fit can be seen on the van, and everything does something. You have <b>') + S.gold + tt(' 金</b>。</p>', ' gold</b>. </p>') +
         tt('<div class="item"><h4>加油<span class="tagline">油量 ', '<div class="item"><h4>Fuel<span class="tagline">Fuel ') + Math.round(S.fuel) + tt('%</span></h4><p>每 1% 油 0.5 金。钱不够，老板也会先给你加到 30%（一次就够，不用再点）。</p><div class="act"><button class="sub" id="fuelBtn"', '%</span></h4><p>0.5 gold per 1% of fuel. If you are short, the owner will still fill you to 30% (once is enough, no need to tap again).</p><div class="act"><button class="sub" id="fuelBtn"') + (need < 1 ? ' disabled' : '') + '>' + (need < 1 ? tt('已加满', 'Tank full') : S.gold >= Math.ceil(need * 0.5) ? tt('加满 ', 'Fill up · ') + Math.ceil(need * 0.5) + tt(' 金', ' gold') : tt('钱不够：', 'Short on gold: fuel for ') + S.gold + tt(' 金加油', ' gold')) + '</button></div></div>' +
         tt('<div class="item" style="margin-top:8px"><h4>添清水（免费）<span class="tagline">清水 ', '<div class="item" style="margin-top:8px"><h4>Fresh water (free)<span class="tagline">Fresh ') + Math.round(S.rv.fresh) + tt(' L</span></h4><p>墙边有个水龙头，老板说随便接。</p><div class="act"><button class="sub" id="waterBtn"', ' L</span></h4><p>There is a tap by the wall; the owner says help yourself.</p><div class="act"><button class="sub" id="waterBtn"') + (S.rv.fresh >= G.RV.FRESH ? ' disabled>' + tt('水箱满着', 'Tank full') : '>' + tt('添满', 'Fill up')) + '</button></div></div><div class="list" style="margin-top:8px">';
@@ -373,7 +373,7 @@
     },
     /* —— 路书：一本画册。日记是手写的，照片是到一处盖章时自动拍的 —— */
     openBook(tab) {
-      const S = G.S, mpBook = !!(G.MP && G.MP.hasBook()); if (tab != null) this.bookTab = tab; if (this.bookTab === 7 && !mpBook) this.bookTab = 0; const T = this.bookTab, names = [tt('画册', 'Album'), tt('来访', 'Visitors'), tt('贴纸与印章', 'Stickers & stamps'), tt('技能卡', 'Skill cards'), tt('车型', 'Models'), tt('卡片', 'Card'), tt('说明', 'About')];
+      const S = G.S, mpBook = !!(G.MP && G.MP.hasBook()); if (tab != null) this.bookTab = tab; if (this.bookTab === 7 && !mpBook) this.bookTab = 0; const T = this.bookTab, old = this.modal === 'book' && this.bookShown === T ? $('bookBody') : null, top = old ? old.scrollTop : 0; this.bookShown = T; const names = [tt('画册', 'Album'), tt('来访', 'Visitors'), tt('贴纸与印章', 'Stickers & stamps'), tt('技能卡', 'Skill cards'), tt('车型', 'Models'), tt('卡片', 'Card'), tt('说明', 'About')];
       if (mpBook) names.push(tt('好友来访', 'Friend visits'));   // #236：好友入口开着、或本机有好友来访收据时才有这一页
       let h = tt('<div class="head"><h2>路书</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><div class="tabs">', '<div class="head"><h2>Logbook</h2><button class="x" id="xClose" aria-label="Close">×</button></div><div class="tabs">') + names.map((n, i) => '<button data-tab="' + i + '" class="' + (i === T ? 'on' : '') + '">' + n + '</button>').join('') + '</div><div class="scroll" id="bookBody">';
       if (T === 0) {
@@ -422,7 +422,7 @@
           tt('<h3>还没做的</h3><p>真人好友代客停靠还在内测（拿到邀请链接的人才看得到「好友」）；天气与「雨天搭帐」、更远的山路。你不在的时候房车自己出门已经有了第一步（一趟去一两处，带回一样纪念品和一张明信片，见路书「画册」页最上面）；出门时自己遇到更多事、带回更长的见闻还没做。</p><p class="note">所有数值都是提案值，等试玩后再定。山谷里 1 小时等于现实 20 秒；打开面板时时间会停。</p>', '<h3>Not built yet</h3><p>Real friends parking as guests is in closed testing (only people with an invite link see “Friends”); weather and the “Rain shelter” card, and mountain roads farther out. The van going out by itself while you are away has its first step (one or two stops per trip, one keepsake and one postcard brought back; see the top of the logbook’s Album page); meeting more along the way and bringing back longer stories is not built yet.</p><p class="note">All numbers are proposals, to be settled after playtests. One hour in the valley is 20 real seconds; time stops while a panel is open.</p>') + this.verLine();
       }
       h += '</div>';
-      this.open('book', h); $('xClose').onclick = () => this.close();
+      this.open('book', h); $('xClose').onclick = () => this.close(); if (top) $('bookBody').scrollTop = top;
       const on = document.querySelector('#sheet .tabs .on'); if (on) on.parentNode.scrollLeft = Math.max(0, on.offsetLeft - on.parentNode.offsetLeft - 24);   // 手机上标签栏横向滚动，当前页签要露出来
       document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.openBook(+b.dataset.tab));
       document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const el = $('ph' + b.dataset.ph), box = $('bookBody'); if (el && box) { box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; G.A.play('tick'); } });   // #187：照片在日记下面，点一下翻过去

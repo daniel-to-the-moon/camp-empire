@@ -89,6 +89,11 @@
   const claims = new Map();   // 地点 → 谁在用（水电桩、火塘座位、钓位）
   const claim = (id, e) => { const o = claims.get(id); if (o && o !== e && o.rt && o.st === 'parked') return false; claims.set(id, e); return true; };
   const free = (id, e) => { const o = claims.get(id); return !o || o === e || !o.rt || o.st !== 'parked'; };
+  // v0.12.2：火塘座位三处共用（日常、听吉他、技能卡火边）：别人正坐着或正走过去的，0.8 m 内都算有人
+  G.fireSeatTaken = (x, z, me) => G.Guests.list.some(o => { if (o === me || o.st !== 'parked') return false; const near = (p) => !!p && Math.hypot(p.x - x, p.z - z) < 0.8;
+    if (o.act) return (!!o.act.listen || o.act.kind === 'fire') && o.act.ph !== 'home' && near(o.act.gm);
+    return !!o.rt && o.rt.g === o.g && o.rt.q.slice(o.rt.i).some(s => s.k === 'do' && s.what === 'fire' && near(s)); });
+  const seatFree = (s, e) => free('seat-' + s.id, e) && !G.fireSeatTaken(s.x, s.z, e);
   const unclaim = (e) => { for (const [k, v] of claims) if (v === e) claims.delete(k); };
 
   // 每件事：在哪、待多久、什么姿势；van：在自家车边（不能连着两件）；idle：「空闲类」，吉他响时可以过来听
@@ -134,7 +139,7 @@
       const w = SPOT.wood(), f = SPOT.feed();
       q.push({ k: 'go', to: { x: w.x, z: w.z } }, { k: 'do', what: 'wood', pose: 'pick', x: w.x, z: w.z, yaw: w.yaw, dur: 2.6 }, { k: 'go', to: { x: f.x, z: f.z }, carry: 'log' }, { k: 'do', what: 'wood', pose: 'feed', x: f.x, z: f.z, yaw: f.yaw, dur: 3.2, hold: 'log' });
     } else if (k === 'fire') {
-      const st = SPOT.seats().find(s => free('seat-' + s.id, e));
+      const st = SPOT.seats().find(s => seatFree(s, e)) || SPOT.seats()[0];
       q.push({ k: 'go', to: { x: st.x, z: st.z }, claim: 'seat-' + st.id }, { k: 'do', what: 'fire', pose: 'sit', h: st.h, x: st.x, z: st.z, yaw: st.yaw, dur: dur(KIND.fire.dur), hold: G.isNight() || rr() < 0.5 ? 'cup' : null });
     } else if (k === 'inside') {
       const cp = charPos(e); q.push({ k: 'go', to: { x: cp[0], z: cp[1] } }, { k: 'hide', what: 'inside', dur: 1e9 });
@@ -156,7 +161,7 @@
       const K = KIND[k]; let w = K.w[pt] || 0; if (!w) continue;
       if (k === r.last || (K.van && lastVan) || (K.once && r.did[k])) continue;
       if (k === 'inside' && !late) continue; if (late && k !== 'inside' && k !== 'fire') continue;
-      if (k === 'fire') { if (!SPOT.seats().some(s => free('seat-' + s.id, e))) continue; if (night && !G.fireLit()) w *= 0.25; }
+      if (k === 'fire') { if (!SPOT.seats().some(s => seatFree(s, e))) continue; if (night && !G.fireLit()) w *= 0.25; }
       if (k === 'water' && !free('hook', e)) continue;
       if (k === 'fish') { const L = lake(); if (!L || !L.spots.some((s, i) => free('fish' + i, e))) continue; }
       for (const c of cards) if (LIKES[c] && LIKES[c][k]) w *= LIKES[c][k];
