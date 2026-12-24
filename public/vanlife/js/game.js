@@ -12,13 +12,15 @@
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
   const KEY = G.SANDBOX ? 'manmankai.sandbox.v1' : 'manmankai.save.v1';
+  G.SEARCH_DRAIN = 12;   // 车顶探照灯每山谷小时耗电（%）：满电约够照一整夜
   G.UPGRADES = [
     { id: 'awning', name: tt('侧边帐', 'Side awning'), cost: 800, at: tt('侧围', 'side panel'), desc: tt('营地停稳后按 T 支开，帐下多一套桌椅。露营者来得更勤：空位等待时间减半。', 'Park at camp and press T to open it; a table and chairs appear underneath. Campers come more often: the wait for an empty pitch is halved.') },
     { id: 'susp', name: tt('升高悬挂', 'Lifted suspension'), cost: 600, at: tt('底盘', 'chassis'), desc: () => tt('离地更高，弹簧更软。草地限速 ', 'More ground clearance and softer springs. Grass speed limit ') + Math.round(G.VMAX.grass * 3.6) + ' → ' + Math.round(G.SUSP_GRASS * 3.6) + tt(' km/h（普通挡，平地实测略低），过坑更柔。', ' km/h (normal gear; slightly lower measured on the flat), and bumps feel gentler.') },
     { id: 'snorkel', name: tt('涉水喉', 'Snorkel'), cost: 700, at: tt('右前翼子板', 'front right fender'), desc: tt('进气口抬到车顶。能开过浅滩，去河对岸的麦田。', 'The air intake moves up to the roof. You can cross the ford to the wheat fields over the river.') },
     { id: 'solar', name: tt('太阳能板', 'Solar panel'), cost: 900, at: tt('车顶', 'roof'), desc: tt('白天给生活电慢慢充。夜里营地有电有灯，露营者愿意多付一点：停靠费 +2 金/小时。', 'Slowly charges the living battery during the day. The camp has power and light at night, and campers are glad to pay a little more: parking fee +2 gold/hour.') },
     { id: 'rack', name: tt('车顶架', 'Roof rack'), cost: 500, at: tt('车顶', 'roof'), desc: tt('多带行李。柴火携带上限 6 → 12 捆。', 'Carry more luggage. Firewood capacity 6 → 12 bundles.') },
-    { id: 'bullbar', name: tt('牛栏杠', 'Bull bar'), cost: 400, at: tt('车头', 'front'), desc: tt('护杠加两盏雾灯。夜里照得更宽，蹭到东西掉速更少。', 'Two fog lamps on the bar. A wider beam at night, and less speed lost when you bump something.') }
+    { id: 'bullbar', name: tt('牛栏杠', 'Bull bar'), cost: 400, at: tt('车头', 'front'), desc: tt('护杠加两盏雾灯。夜里照得更宽，蹭到东西掉速更少。', 'Two fog lamps on the bar. A wider beam at night, and less speed lost when you bump something.') },
+    { id: 'search', name: tt('车顶探照灯', 'Roof searchlight'), cost: 750, at: tt('车顶前沿', 'roof front'), desc: () => tt('开车时按 U 打开，比大灯亮得多、照得远，还跟着方向转。很费电：每小时用掉生活电 ', 'Press U while driving. Much brighter and longer than the headlights, and it turns with the wheel. Power hungry: uses ') + G.SEARCH_DRAIN + tt('%，没电就自己熄，大灯不受影响。', '% of the living battery per hour. It goes out when the battery is flat; the headlights keep working.') }
   ];
   G.EMOTES = [
     { k: 'wave', name: tt('招手', 'Wave'), say: tt('嗨～', 'Hi~'), back: tt('你好呀', 'Hello!'), dur: 1.6 }, { k: 'like', name: tt('点赞', 'Thumbs up'), say: tt('真不错', 'Nice one'), back: tt('嘿嘿', 'Hehe'), dur: 1.6 }, { k: 'laugh', name: tt('大笑', 'Laugh'), say: tt('哈哈哈', 'Hahaha'), back: tt('哈哈', 'Haha'), dur: 1.8 },
@@ -559,8 +561,8 @@
   G.rvNight = () => G.S.clock < 5 ? G.S.day : G.S.day + 1;   // 一夜记作它天亮那天：5 点到次日 5 点算同一夜，不会撞上默认值 0
   G.rvLampOn = () => G.S.rv.lampDay === G.rvNight();
   G.rvSolar = () => !!G.S.up.solar && G.S.clock >= 5 && G.S.clock < 20;
-  // 在线充电：h 为山谷小时
-  G.rvTick = function (h) { const r = G.S.rv; let add = 0; if (r.plug) add += 20 * h; if (G.rvSolar()) add += 2 * h; if (add > 0 && r.batt < 100) r.batt = Math.min(100, r.batt + add); };
+  // 在线充电：h 为山谷小时。唯一持续耗电的是玩家自己打开的车顶探照灯，没电只是它熄掉
+  G.rvTick = function (h) { const r = G.S.rv; let add = 0; G.Car.searchTick(h); if (r.plug) add += 20 * h; if (G.rvSolar()) add += 2 * h; if (add > 0 && r.batt < 100) r.batt = Math.min(100, r.batt + add); };
   // 离线：接着岸电直接满；太阳能按白天小时折算，只加不减
   G.rvAway = function (c0, h) {
     const r = G.S.rv; if (r.plug) { r.batt = 100; return; } if (!G.S.up.solar) return;

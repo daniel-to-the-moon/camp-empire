@@ -97,6 +97,11 @@
       k.tube(U(1.02, 1.12, 0), 0.075, STEEL, 12); k.tube(U(0.5, 1.4, 0.05), 0.065, STEEL, 12); k.tube([[-1.02, 0.42, 0], [1.02, 0.42, 0]], 0.07, STEEL, 12); k.box(0, 0.2, 0.02, 1.5, 0.22, 0.09, DARK, 0.04); for (let i = -3; i <= 3; i++) k.box(i * 0.2, 0.2, 0.07, 0.09, 0.12, 0.02, mul(DARK, 0.6), 0.01);
       for (const s of [-1, 1]) k.at(M.chain(M.trans(s * 0.56, 0.72, 0.12), M.rotX(Math.PI / 2)), q => { q.lathe(0, 0, [[0, -0.12], [0.16, -0.12], [0.25, 0.04], [0.25, 0.12, BRASS], [0.21, 0.13]], DARK, 20); q.lathe(0, 0, [[0.21, 0.12], [0.13, 0.17], [0, 0.18]], hex('#ffe6a0'), 20, 1); });
     },
+    // 车顶探照灯：一根横杆架三盏圆灯，亮着
+    search(k) {
+      for (const s of [-1, 1]) { k.box(s * 0.78, 0.06, 0, 0.34, 0.1, 0.42, DARK, 0.03); k.tube([[s * 0.78, 0.08, 0], [s * 0.78, 0.46, 0]], 0.06, STEEL, 10); } k.tube([[-1.02, 0.46, 0], [1.02, 0.46, 0]], 0.075, STEEL, 12);
+      for (const x of [-0.68, 0, 0.68]) { k.box(x, 0.56, 0, 0.12, 0.2, 0.12, DARK, 0.02); k.at(M.chain(M.trans(x, 0.92, 0.02), M.rotX(Math.PI / 2)), q => { q.lathe(0, 0, [[0, -0.26], [0.17, -0.24], [0.32, 0.02], [0.32, 0.14, BRASS], [0.27, 0.16]], DARK, 22); q.lathe(0, 0, [[0.27, 0.14], [0.16, 0.2], [0, 0.22]], hex('#f1f6ff'), 22, 1); }); }
+    },
     // 下一版的货：封着胶带的纸箱，贴着问号
     soon(k) {
       const C = hex('#c99b62'); k.box(0, 0.62, 0, 1.3, 1.2, 1.1, C, 0.03); k.box(0, 1.225, 0, 1.31, 0.02, 0.2, CREAM, 0.004); for (const s of [-1, 1]) k.box(0, 1.08, s * 0.553, 0.2, 0.3, 0.012, CREAM, 0.004);
@@ -112,7 +117,7 @@
       k.box(0, 0.86, 0, 0.95, 0.12, 0.28, mul(c, 1.06).map(v => Math.min(1, v)), 0.05); k.ball(0.24, 0.2, 0.02, 0.07, c, 0, 1.5); k.ball(-0.12, 0.76, 0.13, 0.06, c, 0, 1.8); k.ball(0.3, 0.72, 0.13, 0.05, c, 0, 2);
     }
   };
-  const VIEW = { awning: { yaw: -0.45, pitch: 0.2 }, solar: { yaw: -0.4 }, rack: { yaw: -0.45, pitch: 0.34 }, bullbar: { yaw: -0.38 }, susp: { yaw: -0.3 }, brush: { yaw: -0.3, pitch: 0.04 }, water: { yaw: -0.3 }, soon: { yaw: -0.5, pitch: 0.3 } };
+  const VIEW = { awning: { yaw: -0.45, pitch: 0.2 }, solar: { yaw: -0.4 }, rack: { yaw: -0.45, pitch: 0.34 }, bullbar: { yaw: -0.38 }, search: { yaw: -0.38, pitch: 0.12 }, susp: { yaw: -0.3 }, brush: { yaw: -0.3, pitch: 0.04 }, water: { yaw: -0.3 }, soon: { yaw: -0.5, pitch: 0.3 } };
 
   /* ---------- 渲染：正交投影 + 深度缓冲，一盏暖顶灯、一点冷补光、一点高光 ---------- */
   const mesh = {}, still = {};
@@ -172,6 +177,7 @@
         case 'solar': [1047, 1319, 1568].forEach((f, i) => T(f, 0.24, 'sine', 0.03, i * 0.06)); break;                                                                             // 一闪
         case 'rack': [0, 0.09].forEach((w, i) => { T(240 - i * 50, 0.09, 'triangle', 0.1, w, 120); hush({ dur: 0.05, f: 900, q: 0.8, vol: 0.05, when: w }); }); break;              // 木箱磕两下
         case 'bullbar': [880, 1427, 2093].forEach((f, i) => T(f, 0.4 - i * 0.08, 'sine', 0.035 - i * 0.008)); hush({ dur: 0.04, f: 3000, q: 0.8, vol: 0.05 }); break;               // 钢管叮一声
+        case 'search': T(120, 0.3, 'sine', 0.05, 0.05, 240); hush({ dur: 0.03, f: 2400, q: 1, vol: 0.08 }); break;                                                                 // 咔哒，嗡一下亮起
         case 'soon': [0, 0.08, 0.16].forEach(w => hush({ dur: 0.06, f: 520, q: 1, vol: 0.08, when: w })); break;                                                                  // 摇摇纸箱
         case 'brush': hush({ dur: 0.2, f: 1900, f1: 900, q: 0.8, vol: 0.05, att: 0.05 }); hush({ dur: 0.18, f: 1100, f1: 2100, q: 0.8, vol: 0.04, when: 0.17, att: 0.05 }); break;   // 唰唰两笔
       }
