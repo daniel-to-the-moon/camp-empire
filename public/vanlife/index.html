@@ -67,6 +67,7 @@ button.chip:hover{filter:brightness(1.12)}
 #bHome{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 4L3 20h18zM12 4l-1.500-2M12 4l1.500-2M12 12l-4 8h8z'/%3E%3C/svg%3E")}
 #bMute{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 9.500v5h3.500L12 19V5L7.500 9.500z' fill='%23000'/%3E%3Cpath d='M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11'/%3E%3C/svg%3E")}
 #bFriends{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='9' cy='8' r='3.500'/%3E%3Cpath d='M2.500 20c0-4 2.800-6.500 6.500-6.500s6.500 2.500 6.500 6.500M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14c2.200 1 3.500 3 3.500 6'/%3E%3C/svg%3E")}
+#bFb{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 5h16v11h-9l-5 4v-4H4zM8 9.500h8M8 12.500h5'/%3E%3C/svg%3E")}
 .tb kbd{font:600 10px/1 var(--body);color:#e3c386;margin-left:6px;opacity:.85}
 .tb:hover{background:rgba(255,240,205,.13)}
 .tb:active{background:rgba(0,0,0,.22)}
@@ -304,6 +305,19 @@ body.afoot #dash{display:none}#dash{animation:dashin .28s ease-out}@keyframes da
 .stampc{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:50%;background:rgba(185,133,86,.09);box-shadow:inset 0 1px 4px rgba(96,64,32,.2);font-family:var(--display);font-weight:700;font-size:15px;color:#77633f;padding:6px;text-align:center}
 .stampc.on{background:none;box-shadow:inset 0 0 0 2.5px #c9502a,inset 0 0 0 5px transparent,inset 0 0 0 6px rgba(201,80,42,.7);color:#c04a24;transform:rotate(-7deg);opacity:.9}
 .stampc small{font-family:var(--body);font-size:10.5px}
+/* 反馈：边上的小卡片（不挡操作、不抢焦点）和面板里的选项 */
+#fbAsk{position:absolute;right:14px;top:64px;width:236px;padding:13px 14px 14px;border-radius:10px;background:linear-gradient(180deg,#fdf5e3,#f3e4c4);color:var(--ink);box-shadow:var(--card),0 8px 20px rgba(22,18,14,.34);pointer-events:auto;z-index:3;animation:fbin .35s ease-out}
+#fbAsk[hidden]{display:none}
+#fbAsk p{margin:0 0 10px;font:600 15px/1.45 var(--body)}#fbAsk div{display:flex;gap:9px;align-items:center}#fbAsk .go{height:38px;padding:0 18px;font-size:15px;letter-spacing:1px}
+@keyframes fbin{from{transform:translateX(30px);opacity:0}}
+.fbq{display:flex;flex-wrap:wrap;gap:8px}
+.fbo{min-height:38px;padding:0 13px;border-radius:19px;background:linear-gradient(180deg,#fffaf0,#efdfbd);color:#43321f;font-size:14px;box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(122,86,48,.42),0 2px 0 rgba(150,112,64,.4)}
+.fbo[aria-pressed=true]{background:linear-gradient(180deg,#3d5b4a,#2a4335);color:var(--cream);font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 4px rgba(30,40,30,.35)}.fbo[aria-pressed=true]::before{content:"✓ "}
+#fbNote{display:block;box-sizing:border-box;width:100%;min-height:76px;resize:vertical;border:0;border-radius:9px;padding:9px 11px;font:16px/1.5 var(--body);background:#fffdf6;color:var(--ink);box-shadow:inset 0 1px 3px rgba(96,64,32,.28),0 0 0 1px rgba(122,86,48,.36)}
+#fbNote:focus-visible,.fbo:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+#fbLen.over{color:#a3301c;font-weight:700}#fbSend[disabled],#fbDel[disabled]{opacity:.5;cursor:default}
+@media (max-width:760px){#fbAsk{top:auto;right:12px;left:12px;bottom:calc(288px + env(safe-area-inset-bottom));width:auto}}
+@media (prefers-reduced-motion:reduce){#fbAsk{animation:none}}
 .note{font-size:12px;color:var(--ink-soft);line-height:1.6}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px;line-height:1.5}
 .kv dt{color:#2f5a49;font-weight:700;white-space:nowrap}
@@ -606,10 +620,12 @@ html[lang=en] #tbtns button{font-size:12.5px}
       <button class="tb x2" id="bHome" title="把车送回营地家位" data-en-title="Send the van back to the home pitch" data-en="Camp">回营地</button>
       <button class="tb x2" id="bMute" title="声音开关" data-en-title="Sound on / off"><span data-en="Sound">声音</span><kbd>M</kbd></button>
       <button class="tb x2" id="bLang" title="Switch to English" data-en-title="切换到中文" data-en="中文">EN</button>
+      <button class="tb x2" id="bFb" title="说说你的感受" data-en-title="Tell us what you think"><span data-en="Feedback">反馈</span></button>
       <button class="tb x2" id="bHelp" title="操作说明" data-en-title="How to play">?<i class="mt" data-en="Help">帮助</i></button>
     </div>
   </div>
   <section id="note" aria-live="polite"></section>
+  <section id="fbAsk" role="status" hidden><p data-en="You have been here a while. How is it going?">玩了一会儿了，感觉怎么样？</p><div><button class="go" id="fbYes" data-en="Tell us">说两句</button><button class="sub" id="fbNo" data-en="No thanks">不用了</button></div></section>
   <div id="toasts" aria-live="polite"><div class="plist" id="plist"></div></div>
   <div id="bubbles"></div>
   <div id="prompt"></div>
@@ -657,6 +673,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <script src="js/sit.js"></script>
 <script src="js/animals.js"></script>
 <script src="js/xmas.js"></script>
+<script src="js/fb.js"></script>
 <script src="js/mp.js"></script>
 </body>
 </html>
