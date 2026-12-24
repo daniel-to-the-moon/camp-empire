@@ -121,6 +121,7 @@
     for (let i = 0; i < d.length; i += 10) { y0 = Math.min(y0, d[i + 1]); y1 = Math.max(y1, d[i + 1]); r = Math.max(r, Math.hypot(d[i], d[i + 2])); }
     return (mesh[id] = { d, y0, y1, r, v: Object.assign({ yaw: -0.5, pitch: 0.24 }, VIEW[name]) });
   }
+  const KEY = [0.78, 0.72, 0.6], FIL = [0.1, 0.14, 0.2];
   let zb = new Float32Array(0), P = new Float32Array(0);
   function render(id, w, h, yaw, img) {
     const g = get(id), d = g.d, n = d.length / 10, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(g.v.pitch), sp = Math.sin(g.v.pitch), H = (g.y1 - g.y0) * cp + 2 * g.r * sp, s = Math.min(w * 0.94 / (2 * g.r), h * 0.95 / H), ox = w / 2, oy = h * 0.975 - g.r * sp * s, px = img.data;
@@ -130,14 +131,22 @@
       if (nz < 0) { ax = -ax; ny = -ny; nz = -nz; }
       const key = Math.max(0, -0.42 * ax + 0.7 * ny + 0.58 * nz), fill = Math.max(0, 0.8 * ax + 0.1 * ny + 0.55 * nz), spec = Math.pow(Math.max(0, -0.24 * ax + 0.4 * ny + 0.885 * nz), 26) * 0.26, ao = 0.8 + 0.2 * Math.min(1, y / 0.5), e = d[a + 9], o = i * 7;
       P[o] = ox + x * s; P[o + 1] = oy - (y * cp - z * sp) * s; P[o + 2] = y * sp + z * cp;
-      for (let k = 0; k < 3; k++) { const L = (0.46 + key * [0.78, 0.72, 0.6][k] + fill * [0.1, 0.14, 0.2][k]) * ao; P[o + 3 + k] = 255 * (e ? d[a + 6 + k] * 1.08 : d[a + 6 + k] * L + spec); }
+      for (let k = 0; k < 3; k++) { const L = (0.46 + key * KEY[k] + fill * FIL[k]) * ao; P[o + 3 + k] = 255 * (e ? d[a + 6 + k] * 1.08 : d[a + 6 + k] * L + spec); }
     }
     for (let t = 0; t < n; t += 3) {
       const a = t * 7, b = a + 7, c = a + 14, x0 = P[a], y0 = P[a + 1], x1 = P[b], y1 = P[b + 1], x2 = P[c], y2 = P[c + 1], ar = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0); if (Math.abs(ar) < 1e-6) continue;
       const X0 = Math.max(0, Math.floor(Math.min(x0, x1, x2))), X1 = Math.min(w - 1, Math.ceil(Math.max(x0, x1, x2))), Y0 = Math.max(0, Math.floor(Math.min(y0, y1, y2))), Y1 = Math.min(h - 1, Math.ceil(Math.max(y0, y1, y2))), q = 1 / ar;
-      for (let y = Y0; y <= Y1; y++) { const fy = y + 0.5; for (let x = X0; x <= X1; x++) {
+      const za = P[a + 2], zb2 = P[b + 2], zc = P[c + 2], du = -(y2 - y1) * q, dv = -(y0 - y2) * q, dr = -du - dv;
+      for (let y = Y0; y <= Y1; y++) { const fy = y + 0.5;
+        // 先算出这一行落在三角形里的一段（两头各放宽一格），不用把整个外框都试一遍
+        const u0 = ((x2 - x1) * (fy - y1) + (y2 - y1) * x1) * q, v0 = ((x0 - x2) * (fy - y2) + (y0 - y2) * x2) * q, r0 = 1 - u0 - v0; let lo = X0, hi = X1, k;
+        if (du > 1e-9) { k = -u0 / du - 1.6; if (k > lo) lo = Math.floor(k); } else if (du < -1e-9) { k = -u0 / du + 1.6; if (k < hi) hi = Math.ceil(k); }
+        if (dv > 1e-9) { k = -v0 / dv - 1.6; if (k > lo) lo = Math.floor(k); } else if (dv < -1e-9) { k = -v0 / dv + 1.6; if (k < hi) hi = Math.ceil(k); }
+        if (dr > 1e-9) { k = -r0 / dr - 1.6; if (k > lo) lo = Math.floor(k); } else if (dr < -1e-9) { k = -r0 / dr + 1.6; if (k < hi) hi = Math.ceil(k); }
+        if (lo < X0) lo = X0; if (hi > X1) hi = X1;
+        for (let x = lo; x <= hi; x++) {
         const fx = x + 0.5, u = ((x2 - x1) * (fy - y1) - (y2 - y1) * (fx - x1)) * q, v = ((x0 - x2) * (fy - y2) - (y0 - y2) * (fx - x2)) * q, r = 1 - u - v; if (u < -1e-4 || v < -1e-4 || r < -1e-4) continue;
-        const z = u * P[a + 2] + v * P[b + 2] + r * P[c + 2], i = y * w + x; if (z <= zb[i]) continue; zb[i] = z; const o = i * 4; px[o] = u * P[a + 3] + v * P[b + 3] + r * P[c + 3]; px[o + 1] = u * P[a + 4] + v * P[b + 4] + r * P[c + 4]; px[o + 2] = u * P[a + 5] + v * P[b + 5] + r * P[c + 5]; px[o + 3] = 255;
+        const z = u * za + v * zb2 + r * zc, i = y * w + x; if (z <= zb[i]) continue; zb[i] = z; const o = i * 4; px[o] = u * P[a + 3] + v * P[b + 3] + r * P[c + 3]; px[o + 1] = u * P[a + 4] + v * P[b + 4] + r * P[c + 4]; px[o + 2] = u * P[a + 5] + v * P[b + 5] + r * P[c + 5]; px[o + 3] = 255;
       } }
     }
   }

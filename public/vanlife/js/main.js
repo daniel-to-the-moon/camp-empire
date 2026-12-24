@@ -349,6 +349,15 @@
     if (G.playing && S.rv.plug && !(G.Away && G.Away.shooting) && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
     if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); if (G.Xmas) G.Xmas.collide(); G.encounters(dt); G.actTick(dt); if (G.Guitar) G.Guitar.tick(dt); if (G.Pets) G.Pets.tick(dt); G.questTick(dt); G.viewTipTick(); interactions(dt); } else G.UI.setPrompts([]);
     if (G.Xmas) G.Xmas.tick(dt, live);
+    // 开着补给站、路书、说明时，山谷停住、压暗在后面：背景四帧重画一次，把时间留给面板（拍照那一帧照常画）
+    const back = G.playing && !G.snapReq && !G.Cam.snap && (G.UI.modal === 'shop' || G.UI.modal === 'book' || G.UI.modal === 'help');
+    if (back && ++backN % 4) { backT += dt; tail(raw, dt, env, driving); return; }
+    const fdt = dt; { const d = Math.min(0.2, dt + backT); backT = 0; if (!back) backN = 0; draw3d(d, env, driving); }
+    tail(raw, fdt, env, driving);
+  }
+  let backN = 0, backT = 0;
+  function draw3d(dt, env, driving) {
+    const C = G.Car, Me = G.Me;
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
     drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); if (G.Pets) G.Pets.draw(env); if (G.Guitar) G.Guitar.draw(env); G.Birds.draw(dt, env); if (G.Xmas) G.Xmas.draw(env);
@@ -368,6 +377,9 @@
     }
     G.R.flush(cam, env, G.P, time);
     if (G.snapReq) { const cb = G.snapReq; G.snapReq = null; try { cb(G.R.canvas); } catch (e) { console.error(e); } }
+  }
+  function tail(raw, dt, env, driving) {
+    const C = G.Car, Me = G.Me;
     G.UI.update(dt, env);
     const nf = G.fireLit() ? clamp(1 - Math.hypot((driving ? C.x : Me.x) - G.W.FIRE.x, (driving ? C.z : Me.z) - G.W.FIRE.z) / 14, 0, 1) : 0;
     G.A.update(dt, C, driving && G.playing, env, nf);
