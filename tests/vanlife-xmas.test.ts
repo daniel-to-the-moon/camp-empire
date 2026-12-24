@@ -81,4 +81,18 @@ describe('圣诞地图包', () => {
     G.Guests.store(); G.Guests.init(); const back = G.Guests.list.find((x: Any) => x.p.id === 'g2'); expect(back.xg === back.g).toBe(true);   // 送完刷新页面，同一位客人不再送第二份
     e.g = { ...e.g }; G.Guests.list = G.Guests.list.map((x: Any) => x === back ? e : x); X.tick(DT, true); expect(G.S.xmas.gifts).toBe(2);
   });
+
+  it('圣诞老人弹《Jingle Bells》：旋律、节拍对得上，默认地图和脱掉装扮后弹原来的', () => {
+    const G = loadVanlife(), X = G.Xmas, Gt = G.Guitar, mel = Gt.SONG.ev.filter((e: Any) => e.k === 'm');
+    // 副歌开头「Jingle bells, jingle bells, jingle all the way」：3 3 3 | 3 3 3 | 3 5 1 2 | 3
+    expect(mel.slice(0, 11).map((e: Any) => e.n).join(' ')).toBe('B B B B B B B D G A B');
+    expect(mel.slice(0, 11).map((e: Any) => e.at).join(' ')).toBe('0 1 2 4 5 6 8 9 10 11.5 12');
+    expect(Gt.SONG.len).toBe(128);
+    expect(Gt.SONG.ev.every((e: Any) => e.at < 128 && (e.f || [1]).every((x: number) => x > 0))).toBe(true);
+    const play = () => { const got: Any[] = [], c = Gt.crate(), pl = Gt.snd.pluck; G.Me.mode = 'walk'; G.Me.x = c.x + 0.7; G.Me.z = c.z - 0.7; Gt.snd.pluck = (f: number) => { got.push(f); };
+      expect(Gt.start()).toBe(true); for (let i = 0; i < 1000; i++) Gt.music(0.05); const song = !!Gt.song; G.Me.stand(); Gt.stop(); Gt.snd.pluck = pl; return { song, got }; };
+    const a = play(); expect(a.song).toBe(false); expect(a.got.includes(440)).toBe(false);
+    X.set(true); const b = play(); expect(b.song).toBe(true); expect(b.got.includes(440)).toBe(true); expect(b.got.length).toBeGreaterThan(200);
+    G.S.xmas.suit = 0; X.apply(); expect(play().song).toBe(false);
+  });
 });
