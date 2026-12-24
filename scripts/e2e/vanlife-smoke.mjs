@@ -428,15 +428,15 @@ await step('补给站说明与限速参数一致（#139）', async () => {
   const t = await ev(() => G.UPGRADES.find(u => u.id === 'susp').desc());
   expect(t.includes(Math.round(10.5 * 3.6) + ' → ' + Math.round(13 * 3.6)), t);
 });
-await step('界面润色：圆表指针跟着车速走；下车收起转向灯和报警灯；补给站每件都有图；手机上仪表不压小地图', async () => {
+await step('界面润色：圆表指针跟着车速走；下车、坐下时整块仪表收起；补给站每件都有图；手机上仪表不压小地图', async () => {
   const r = await ev(async () => {
     const C = G.Car, sp = () => +document.getElementById('speed').style.getPropertyValue('--sp'), vis = (id) => document.getElementById(id).offsetParent !== null, o = {}, keep = [G.Me.mode, G.Cam.mode, C.v];
     G.UI.close(); G.Cam.mode = 0; G.Me.mode = 'drive'; C.v = 0; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.s0 = sp(); C.v = 12.5; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.s1 = sp(); o.driveLamp = vis('iLamp') && vis('sigL');
-    C.v = 0; G.Me.mode = 'walk'; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.footLamp = vis('iLamp') || vis('sigL'); o.speed = vis('vSpeed');
+    C.v = 0; G.Me.mode = 'walk'; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.footLamp = vis('iLamp') || vis('sigL'); o.speed = vis('vSpeed'); G.Me.mode = 'sit'; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.sitDash = vis('vSpeed');
     G.UI.openShop(); o.pics = document.querySelectorAll('#sheet .item.pic canvas.m3').length; o.want = G.UPGRADES.length + 3; G.UI.close(); [G.Me.mode, G.Cam.mode, C.v] = keep; G.UI.hudT = 0; return o; });
-  expect(r.s0 === 0 && Math.abs(r.s1 - 0.45) < 0.02 && r.driveLamp && !r.footLamp && r.speed && r.pics === r.want, JSON.stringify(r));
+  expect(r.s0 === 0 && Math.abs(r.s1 - 0.45) < 0.02 && r.driveLamp && !r.footLamp && !r.speed && !r.sitDash && r.pics === r.want, JSON.stringify(r));
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
-  const m = await ev(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), a = b('mini'), d = b('dash'), s = b('stats'), t = b('btns'); return { gap: d.left - a.right, right: d.right, top: t.left - s.right }; });
+  const m = await ev(() => { document.body.classList.remove('afoot'); const b = (id) => document.getElementById(id).getBoundingClientRect(), a = b('mini'), d = b('dash'), s = b('stats'), t = b('btns'); return { gap: d.left - a.right, right: d.right, top: t.left - s.right }; });
   await page.setViewportSize({ width: 1280, height: 800 }); expect(m.gap >= 0 && m.right <= 390 && m.top >= 0, '手机上 HUD 叠在一起 ' + JSON.stringify(m));
 });
 await step('手机竖屏：单条半透明通知、喇叭/招手键名、座舱数字车速不被按钮盖住（#136 #138 #147）', async () => {
@@ -601,17 +601,28 @@ await step('下车后 V 进人物第一人称，再按 V 回跟随并恢复拖�
   expect(after.mode === 0 && Math.abs(after.pitch - before.pitch) < 1e-6 && Math.abs(after.dist - before.dist) < 1e-6 && Math.abs(G_ang(after.yaw - before.yaw)) < 1e-6, '回跟随后没恢复拖好的角度 ' + JSON.stringify({ before, after }));
   await ev(() => { G.Me.enterVan(); G.Cam.reset(); });
 });
+await step('下车步行：没有仪表盘；空格跳（走、跑、坐着起身），落地后停住；手机上「跳」键可用', async () => {
+  await ev(() => { G.UI.close(); G.Cam.mode = 0; const M = G.Me; window.__m0 = [M.mode, M.x, M.z, G.Car.v]; G.Car.v = 0; M.tr = null; M.hopPose = null; M.mode = 'walk'; M.x = 4; M.z = 12; M.vel = 0; M.emo = null; G.UI.hudT = 0; }); await page.waitForTimeout(400);
+  expect(await ev(() => document.getElementById('dash').offsetParent === null), '走路时还有仪表盘');
+  const peak = () => ev(() => new Promise(r => { let p = 0, n = 0; const t0 = performance.now(), f = () => { p = Math.max(p, G.Me.j || 0); if (G.Me.j > 0) n++; if ((n && !(G.Me.j > 0)) || performance.now() - t0 > 6000) r({ p, end: G.Me.j || 0 }); else requestAnimationFrame(f); }; f(); }));
+  const w = peak(); await page.keyboard.press('Space'); const a = await w; expect(a.p > 0.3 && a.p < 0.8 && a.end === 0, '站着跳 ' + JSON.stringify(a));
+  await ev(() => { G.Me.running = 1; G.Me.jump(); G.Me.vj = 3; G.Me.j = 0.6; }); await shot('121-foot-jump'); await page.waitForFunction(() => !(G.Me.j > 0), null, { timeout: 8000 });
+  await ev(() => { G.Me.mode = 'sit'; G.Me.sitAt = { h: 0.3 }; }); await page.keyboard.press('Space'); expect(await ev(() => G.Me.mode === 'walk' && !(G.Me.j > 0)), '坐着按空格没起身');
+  const t = await ev(() => { G.UI.hudT = 0; G.UI.update(0.016, G.env); const b = document.getElementById('tT'); b.click(); return { t: b.textContent, up: G.Me.j > 0 }; }); expect(t.t === '跳' && t.up, '手机「跳」 ' + JSON.stringify(t));
+  await ev(() => { const M = G.Me, k = window.__m0; M.j = M.vj = 0; M.mode = k[0]; M.x = k[1]; M.z = k[2]; G.Car.v = k[3]; G.UI.hudT = 0; });
+});
 await step('太阳东升西落（#161）', async () => {
   const r = await ev(() => ({ rise: G.Env.compute(6.2).sunDir[0], set: G.Env.compute(18.6).sunDir[0], noonZ: G.Env.compute(12.4).sunDir[2] }));
   expect(r.rise > 0.5 && r.set < -0.5 && r.noonZ < -0.2, JSON.stringify(r));
 });
 await step('便签和按键提示可以收起再打开；收起的便签第二天自己翻出来', async () => {
   await ev(() => { G.endGuide(true); G.S.ui = { note: 1, keys: 1 }; G.UI.renderNote(); G.UI.keyMode = ''; G.UI.renderKeys(); });
+  const d0 = await ev(() => ({ k: document.getElementById('keys').className, on: document.getElementById('keysOn').getBoundingClientRect().width })); expect(d0.k === 'off' && d0.on > 40, '按键提示默认没收成悬浮按钮 ' + JSON.stringify(d0)); await page.keyboard.press('/'); await page.waitForTimeout(300); expect(await ev(() => !!document.getElementById('keysX')), '按 / 没展开'); await shot('120-keys-open');
   await page.click('#noteX'); await page.keyboard.press('/'); await page.waitForTimeout(200);
   const a = await ev(() => ({ n: document.getElementById('note').className, k: document.getElementById('keys').className, tab: !!document.getElementById('noteOpen'), on: !!document.getElementById('keysOn') }));
   expect(a.n === 'min' && a.k === 'off' && a.tab && a.on, '没收起 ' + JSON.stringify(a)); await shot('24-closed');
   await page.click('#keysOn'); const b = await ev(() => { G.rollWishes(); G.UI.renderNote(); return { ui: G.S.ui, x: !!document.getElementById('noteX'), kx: !!document.getElementById('keysX') }; });
-  expect(b.ui.note === 1 && b.ui.keys === 1 && b.x && b.kx, '没再打开 ' + JSON.stringify(b));
+  expect(b.ui.note === 1 && b.ui.hints === 1 && b.x && b.kx, '没再打开 ' + JSON.stringify(b)); await page.click('#keysX'); expect(await ev(() => document.getElementById('keys').className === 'off'), '点 × 没收起');
 });
 await step('直达入口（#159 提案）：正式存档只标导航，不传送、不改时间', async () => {
   const r = await ev(() => { const V = window.Vanilo, c0 = G.S.clock, x0 = G.Car.x, z0 = G.Car.z, g = V.goto('lake'), t = V.time(6), k = V.skipGuide(); const st = V.state(); G.setNav(null); return { sb: V.sandbox, g, t, k, nav: st.nav, moved: Math.hypot(G.Car.x - x0, G.Car.z - z0), dc: Math.abs(G.S.clock - c0), n: V.places().length, bad: V.goto('nowhere') }; });
@@ -1372,7 +1383,7 @@ await step('搭车与拼车：英文版的提示、气泡、通知、路书、�
     e.offered = true; e.hold = null; T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2);
     let p = T.loc(e, -4, 9); Me.x = p[0]; Me.z = p[1];
     for (const st of ['leaving', 'arriving']) { e.st = st; R.hail([]); } e.st = 'touring'; Me.wave = 0; Me.doWave(); T.tick(8, () => e.hold && e.hold.ph === 'wait');
-    p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; let c = [], l = []; R.walkPrompts(c, l); P(c.map(x => x[1])); R.board(e); T.tick(1.5); G.Cam.cycle(); G.Cam.cycle(); G.UI.keyMode = ''; G.UI.renderKeys(); out.push(document.getElementById('keys').innerText);
+    p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; let c = [], l = []; R.walkPrompts(c, l); P(c.map(x => x[1])); R.board(e); T.tick(1.5); G.Cam.cycle(); G.Cam.cycle(); G.UI.keyMode = ''; const hk = (G.S.ui = G.S.ui || {}).hints; G.S.ui.hints = 1; G.UI.renderKeys(); out.push(document.getElementById('keys').innerText); G.S.ui.hints = hk; G.UI.keyMode = ''; G.UI.renderKeys();
     R.still = 9; l = []; R.ridePrompts(l); P(l); R.still = 0; R.exit();
     T.tick(300, () => e.st === 'sight'); T.tick(0.3); l = []; R.ridePrompts(l); P(l); R.exit(); T.tick(20); c = []; l = []; R.walkPrompts(c, l); P(c.map(x => x[1])); P(l);
     T.tick(200, () => e.st === 'returning', 0.1); T.tick(0.3); c = []; l = []; R.walkPrompts(c, l); P(l);

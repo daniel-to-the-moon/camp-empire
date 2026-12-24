@@ -133,7 +133,8 @@
       if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start' && !(document.activeElement && document.activeElement.closest('#sheet') && document.activeElement.closest('button:not(#goStart),input'))) G.begin(); else if (k === 'Enter' && UI.modal === 'return') { const f = document.activeElement; if (!(f && f.closest('#sheet') && f.closest('button:not(#goBack)'))) UI.close(); } else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
-      if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
+      if (k === ' ' && !driving) G.Me.jump();
+      else if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
       else if (k === 'b') { const p = UI.prompts.find(x => x.k === 'B'); if (p) p.fn(); else G.navShop(); }
       else if (k === 'n') G.cycleNav();
       else if (k === '/' || k === '?') UI.toggleKeys();
@@ -175,7 +176,7 @@
     $('tE').onclick = () => { G.A.init(); const p = G.UI.prompts[0]; if (p && !p.tf) p.fn(); };
     { const tf = $('tF'); let lp = 0, long = false; tf.addEventListener('pointerdown', () => { long = false; lp = setTimeout(() => { if (G.Me.mode !== 'drive') { long = true; G.UI.openWheel(); } }, 420); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tf.addEventListener(ev, () => clearTimeout(lp));
       tf.onclick = () => { G.A.init(); if (long) { long = false; return; } if (G.Me.mode === 'drive') G.Car.horn(); else if (G.Me.mode === 'deer') G.Xmas.hoho(); else G.Me.doWave(); }; }
-    $('tT').onclick = () => { if (G.Me.mode !== 'deer') awning(); }; $('tT').addEventListener('pointerdown', () => { if (G.Me.mode === 'deer') stick.up = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('tT').addEventListener(ev, () => { stick.up = false; });   // 骑着驯鹿时这颗键是「升空」
+    $('tT').onclick = () => { const m = G.Me.mode; if (m === 'walk' || m === 'sit') { G.A.init(); G.Me.jump(); } else if (m !== 'deer') awning(); }; $('tT').addEventListener('pointerdown', () => { if (G.Me.mode === 'deer') stick.up = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('tT').addEventListener(ev, () => { stick.up = false; });   // 骑着驯鹿时这颗键是「升空」；下车后是「跳」
     const tb = $('tB'); tb.addEventListener('pointerdown', () => { stick.boost = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => { stick.boost = false; });
     // 切到后台：浏览器会停掉动画帧，营地时间也跟着停。回来时把这段时间补回放（Codex：否则切后台的停车费会丢）
     let hiddenAt = 0;
