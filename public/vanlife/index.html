@@ -95,9 +95,13 @@ button.chip:hover{filter:brightness(1.12)}
 #note.min{width:auto;padding:0;transform:rotate(-2deg)}
 #note.min::before{width:38px;margin-left:-19px;height:13px;top:-6px}
 #note.min .tab{display:block;padding:11px 14px 7px;font:500 15px/1.2 var(--hand);color:#3a2c1f;max-width:calc(100vw - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#keys .kx{position:absolute;top:-9px;right:-7px;width:24px;height:24px;border-radius:50%;background:#2c4537;box-shadow:0 0 0 1.5px var(--brass);color:var(--cream);font:400 15px/1 var(--body);opacity:0;transition:opacity .15s}
-#keys:hover .kx,#keys .kx:focus-visible{opacity:1}
-#keys.off{padding:7px 10px 6px}
+#keys .kx{position:absolute;top:-9px;right:-7px;width:24px;height:24px;border-radius:50%;background:#2c4537;box-shadow:0 0 0 1.5px var(--brass);color:var(--cream);font:400 15px/1 var(--body)}
+#keys.off{padding:0;border-radius:50%;background:none;box-shadow:none;z-index:2}
+#keysOn{position:relative;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--enamel);color:var(--cream);box-shadow:var(--enamel-in),0 0 0 2px #a98549,var(--drop);transition:transform .16s cubic-bezier(.3,1.7,.5,1)}
+#keysOn:hover,#keysOn:focus-visible{transform:translateY(-3px) scale(1.05)}#keysOn:active{transform:translateY(1px) scale(.96)}
+#keysOn svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#keysOn .kc{position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:6px;font:700 12px/19px var(--body)}
+#keys:not(.off){animation:keysin .2s ease-out;transform-origin:100% 100%}@keyframes keysin{from{opacity:0;transform:scale(.8)}}
 #stats .chip.sand{background:rgba(63,143,139,.9);color:#fff;font-size:12px}
 #note{z-index:2}
 #way{position:absolute;left:16px;bottom:190px;display:none;align-items:center;gap:8px;height:32px;padding:0 14px 0 10px;border-radius:8px;background:var(--sheet);box-shadow:var(--card),var(--drop);font-size:12.5px;font-weight:600;max-width:230px;white-space:nowrap}
@@ -164,6 +168,8 @@ button.chip:hover{filter:brightness(1.12)}
 .ind span.red.on{background:linear-gradient(#ff8a70,#e2412c);color:#fff;box-shadow:0 0 9px rgba(255,93,74,.6)}
 #gear{font-family:var(--display);font-weight:900;font-size:22px;width:38px;height:42px;line-height:41px;text-align:center;border-radius:9px;color:#ffd27a;text-shadow:0 0 9px rgba(255,190,90,.5);background:rgba(8,14,11,.5);box-shadow:inset 0 1px 4px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.12)}
 body.onfoot #dash .sig,body.onfoot #dash .ind{display:none}
+body.afoot #dash{display:none}#dash{animation:dashin .28s ease-out}@keyframes dashin{from{opacity:0;translate:0 26px}}
+@media (min-width:761px) and (pointer:fine){body.afoot:not(.hints) #prompt{bottom:34px}}
 #mini{position:absolute;left:14px;bottom:16px;width:160px;height:160px;border-radius:50%;border:7px solid transparent;background:linear-gradient(#cfd9a0,#cfd9a0) padding-box,conic-gradient(from 20deg,#f3dca6,#a57c3e,#e9cc8c,#8a642c,#d9b670,#a57c3e,#f3dca6) border-box;box-shadow:0 0 0 1px #6d5228,0 0 0 3px #22352b,0 8px 20px rgba(22,18,14,.42);cursor:pointer}
 
 /* 触屏与窄窗 */
@@ -176,7 +182,7 @@ body.onfoot #dash .sig,body.onfoot #dash .ind{display:none}
 #tbtns button:active{transform:translateY(2px) scale(.97);filter:brightness(.94)}
 /* 面板 */
 @media (min-width:761px) and (pointer:fine){
-  body.cock #dash{left:auto;right:16px;transform:none;bottom:188px;height:58px}
+  body.cock #dash{left:auto;right:16px;transform:none;bottom:92px;height:58px}body.hints.cock #dash{bottom:188px}
   body.cock #speed{width:78px;height:78px;margin:-12px 0 -8px}body.cock #speed b{font-size:25px}
 }
 @media (max-width:1240px){.tb::before{display:none}}
@@ -491,7 +497,7 @@ button.txt.sure{color:#b6461c;font-weight:700}
   .sheet.garage .lead{line-height:1.5;margin-bottom:6px}
   .gcar:not(.on) small{display:none}.gcar:not(.on) svg{height:26px;width:auto;justify-self:center}
 }
-@media (prefers-reduced-motion:reduce){.toast,.pr,.album,.gtabs button.pop svg{animation:none}.gtabs .gmark,.gtabs button{transition:none}.cover{animation:none;display:none}#stage,.go,button.chip,.kc{transition:none}#modal.mem::before,#modal.mem::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.toast,.pr,.album,.gtabs button.pop svg{animation:none}.gtabs .gmark,.gtabs button{transition:none}.cover{animation:none;display:none}#dash,#keys:not(.off){animation:none}#keysOn{transition:none}#stage,.go,button.chip,.kc{transition:none}#modal.mem::before,#modal.mem::after{animation:none}}
 
 /* —— English：同一套衬线标题；手写处用斜体衬线；字母比汉字窄，按钮和键帽略收字距 —— */
 /* 中文字体里的弯引号和省略号是全角的，英文里会多出一个空位：这几个符号改用本机的西文字体 */

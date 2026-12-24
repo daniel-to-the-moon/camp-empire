@@ -305,6 +305,18 @@
       this.tr = null; this.hopPose = null; this.mode = 'drive'; C.closeDoor(T.i); return false;
     },
     sit(spot) { this.mode = 'sit'; this.sitAt = spot; this.x = spot.x; this.z = spot.z; this.yaw = spot.yaw; },
+    // 空格跳（2026-12-24 用户点名）：走路约 0.6 米，跑起来约 0.95 米；空中照样能走能转，落地前一点点再按也算数；坐着按就是起身
+    jump() {
+      if (this.tr || G.Cam.inside) return false; if (this.mode === 'sit') { this.stand(); return false; } if (this.mode !== 'walk') return false;
+      if (this.j > 0 || this.vj) { this.jb = 0.14; return false; }
+      this.vj = 4.6 + (this.running || 0) * 1.2; this.j = 0.001; this.jb = 0; this.emo = null; G.A.play('paw'); this.puff(4, 1.1); return true;
+    },
+    puff(n, v) { if (G.W.surface(this.x, this.z).type === 'water') return; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd(); G.P.spawn({ x: this.x + Math.sin(a) * 0.2, y: this.y + 0.08, z: this.z + Math.cos(a) * 0.2, vx: Math.sin(a) * v, vy: 0.4, vz: Math.cos(a) * v, life: 0.6, s0: 0.12, s1: 0.45, col: G.Xmas ? G.Xmas.dust([0.88, 0.78, 0.62]) : [0.88, 0.78, 0.62], a: 0.4, drag: 2 }); } },
+    airTick(dt) {
+      this.land = Math.max(0, (this.land || 0) - dt); this.jb = Math.max(0, (this.jb || 0) - dt); if (!(this.j > 0) && !this.vj) return;
+      this.j += this.vj * dt; this.vj -= 17 * dt;
+      if (this.j <= 0) { this.j = 0; this.vj = 0; this.land = 0.16; G.A.play('step'); this.puff(6, 1.6); if (this.jb > 0) this.jump(); }
+    },
     stand() { const was = this.sitAt; if (this.mode !== 'drive' && this.mode !== 'ride') this.mode = 'walk'; this.sitAt = null; if (was && was.act && G.actOnStand) G.actOnStand(); },
     // 水电桩前的三个仪式（#177）：数值在调用前已结算，这里只演：姿势、粒子、声音
     ritual(k) {
@@ -342,6 +354,7 @@
       if (k === 'heart') for (let i = 0; i < 6; i++) G.P.spawn({ x: this.x + (rnd() - 0.5) * 0.6, y: this.y + 1.6, z: this.z + (rnd() - 0.5) * 0.6, vy: 0.8 + rnd() * 0.5, life: 1.4, s0: 0.13, s1: 0.04, col: [1, 0.5, 0.58], a: 0.95, add: true, wob: 0.6 });
     },
     update(dt, inp) {
+      if (this.mode !== 'walk' || this.tr) { this.j = this.vj = this.jb = this.land = 0; }
       if (this.tr && this.trTick(dt, inp)) { this.t += dt; this.wave = Math.max(0, this.wave - dt); return; }
       if (this.mode === 'drive') return;
       if (this.mode === 'ride') { this.t += dt; this.sp = 0; this.wave = 0; this.eyeT -= dt; if (this.eyeT < 0) { this.blink = 0.13; this.eyeT = 2 + rnd() * 3; } this.blink -= dt; return; }   // 坐在别人的副驾上：位置由 ride.js 每帧同步
@@ -368,12 +381,13 @@
         for (const d of circ) { const dx = nx - d.x, dz = nz - d.z, dd = Math.hypot(dx, dz), m = 0.36 + d.r; if (dd < m && dd > 1e-4) { nx += dx / dd * (m - dd); nz += dz / dd * (m - dd); } }
         const gy = this.groundY(nx, nz); if (G.W.WATER - gy > 0.28 || (G.W.inMtn(nx, nz) && Math.abs(gy - this.groundY(this.x, this.z)) > Math.hypot(nx - this.x, nz - this.z) * 1.4 + 0.02) || Math.abs(nx) > G.W.LIMIT || Math.abs(nz) > G.W.LIMIT) { nx = this.x; nz = this.z; sp = 0; }
         this.x = nx; this.z = nz; this.walkT += dt * (5 + sp * 1.25);
+        const air = this.j > 0;   // 腾空时脚下不扬土、没有脚步声
         // 起跑与急停：脚下扬一小团土
-        if (this.acc > 6 && rnd() < dt * 20 && G.W.surface(this.x, this.z).type !== 'water') G.P.spawn({ x: this.x - mx * 0.4, y: this.y + 0.08, z: this.z - mz * 0.4, vx: -mx * 1.5 + (rnd() - 0.5), vy: 0.6, vz: -mz * 1.5 + (rnd() - 0.5), life: 0.8, s0: 0.15, s1: 0.6, col: G.Xmas ? G.Xmas.dust([0.88, 0.78, 0.62]) : [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
-        if (this.acc < -8 && rnd() < dt * 25) G.P.spawn({ x: this.x + mx * 0.3, y: this.y + 0.08, z: this.z + mz * 0.3, vx: mx * 1.8 + (rnd() - 0.5), vy: 0.5, vz: mz * 1.8 + (rnd() - 0.5), life: 0.7, s0: 0.15, s1: 0.55, col: G.Xmas ? G.Xmas.dust([0.88, 0.78, 0.62]) : [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
-        this.stepAcc += dt * sp; if (this.stepAcc > (sp > 5 ? 1.5 : 1.1)) { this.stepAcc = 0; const st = G.W.surface(this.x, this.z).type; if (sp > 5 && (st === 'grass' || st === 'wheat')) for (let i = 0; i < 3; i++) G.P.spawn({ x: this.x, y: this.y + 0.1, z: this.z, vx: (rnd() - 0.5) * 2 - mx * 2, vy: 1.2 + rnd(), vz: (rnd() - 0.5) * 2 - mz * 2, grav: 6, life: 0.5, s0: 0.07, s1: 0.04, col: st === 'grass' ? [0.62, 0.74, 0.42] : [0.93, 0.78, 0.4], a: 0.9 }); if (st === 'water') G.P.spawn({ x: this.x, y: G.W.WATER + 0.05, z: this.z, vy: 1.5, grav: 6, life: 0.5, s0: 0.1, s1: 0.3, col: [0.9, 0.97, 1], a: 0.8 }); else if (st !== 'grass') G.P.spawn({ x: this.x, y: this.y + 0.08, z: this.z, vy: 0.4, life: 0.6, s0: 0.12, s1: 0.4, col: [0.86, 0.76, 0.6], a: 0.3 }); G.A.play('step'); }
+        if (!air && this.acc > 6 && rnd() < dt * 20 && G.W.surface(this.x, this.z).type !== 'water') G.P.spawn({ x: this.x - mx * 0.4, y: this.y + 0.08, z: this.z - mz * 0.4, vx: -mx * 1.5 + (rnd() - 0.5), vy: 0.6, vz: -mz * 1.5 + (rnd() - 0.5), life: 0.8, s0: 0.15, s1: 0.6, col: G.Xmas ? G.Xmas.dust([0.88, 0.78, 0.62]) : [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
+        if (!air && this.acc < -8 && rnd() < dt * 25) G.P.spawn({ x: this.x + mx * 0.3, y: this.y + 0.08, z: this.z + mz * 0.3, vx: mx * 1.8 + (rnd() - 0.5), vy: 0.5, vz: mz * 1.8 + (rnd() - 0.5), life: 0.7, s0: 0.15, s1: 0.55, col: G.Xmas ? G.Xmas.dust([0.88, 0.78, 0.62]) : [0.88, 0.78, 0.62], a: 0.4, drag: 1.5 });
+        if (!air) this.stepAcc += dt * sp; if (!air && this.stepAcc > (sp > 5 ? 1.5 : 1.1)) { this.stepAcc = 0; const st = G.W.surface(this.x, this.z).type; if (sp > 5 && (st === 'grass' || st === 'wheat')) for (let i = 0; i < 3; i++) G.P.spawn({ x: this.x, y: this.y + 0.1, z: this.z, vx: (rnd() - 0.5) * 2 - mx * 2, vy: 1.2 + rnd(), vz: (rnd() - 0.5) * 2 - mz * 2, grav: 6, life: 0.5, s0: 0.07, s1: 0.04, col: st === 'grass' ? [0.62, 0.74, 0.42] : [0.93, 0.78, 0.4], a: 0.9 }); if (st === 'water') G.P.spawn({ x: this.x, y: G.W.WATER + 0.05, z: this.z, vy: 1.5, grav: 6, life: 0.5, s0: 0.1, s1: 0.3, col: [0.9, 0.97, 1], a: 0.8 }); else if (st !== 'grass') G.P.spawn({ x: this.x, y: this.y + 0.08, z: this.z, vy: 0.4, life: 0.6, s0: 0.12, s1: 0.4, col: [0.86, 0.76, 0.6], a: 0.3 }); G.A.play('step'); }
       }
-      this.sp = sp; this.y = this.groundY(this.x, this.z);
+      this.sp = sp; this.y = this.groundY(this.x, this.z); this.airTick(dt);
     },
     draw(env) {
       if (this.mode === 'drive' || this.mode === 'deer' || G.Cam.inside) return;   // 骑驯鹿时由 xmas.js 画；进了车厢（中门里）就不画站在门外的自己
@@ -395,6 +409,11 @@
         pose = { legL: w * swing, legR: -w * swing, bob, twist: -w * (0.1 + run * 0.24) * Math.min(kk, 1), lean: c2 * run * 0.07, headYaw: w * run * 0.1, headPitch: -lean * 0.78, blink: this.blink > 0, pitch: lean,
           handL: hand(1, w * arm), handR: hand(-1, -w * arm) };
         y += Math.abs(w) * run * 0.07 * Math.min(kk, 1);
+        if (this.j > 0) {   // 腾空：收腿、张开手；上升时抬头，下落时腿往下伸
+          const up = clamp(this.vj / 4.6, -1, 1), t = Math.min(1, this.j / 0.25), s = 1 - t; y += this.j; pose.bob *= s; pose.twist *= s;
+          pose.legL = pose.legL * s - (0.75 + up * 0.25) * t; pose.legR = pose.legR * s + (0.35 + up * 0.35) * t; pose.pitch = lean * (1 - 0.4 * t) + up * 0.06 * t; pose.headPitch -= up * 0.12 * t;
+          pose.handL = [lerp(pose.handL[0], 0.52, t), lerp(pose.handL[1], 0.88 + up * 0.12, t), lerp(pose.handL[2], 0.1, t)]; pose.handR = [lerp(pose.handR[0], -0.52, t), lerp(pose.handR[1], 0.88 + up * 0.12, t), lerp(pose.handR[2], 0.1, t)];
+        } else if (this.land > 0) { const q = Math.sin(this.land / 0.16 * Math.PI); y -= 0.09 * q; pose.pitch += 0.16 * q; }   // 落地屈一下膝
         if (this.wave > 0) pose.handR = [-0.46 + Math.sin(this.t * 15) * 0.12, 1.22, 0.06];
         if (this.emo) {
           const e = this.emo, ph = 1 - e.t / e.dur, sw = Math.sin(ph * Math.PI);
@@ -459,7 +478,7 @@
       } else if (this.mode === 1 && !driving) {
         // 人物第一人称：眼睛在后脑勺稍后一点，朝脸的方向看；坐着时拖动只转头，起身后回正
         if (Me.mode !== 'sit') this.look = damp(this.look || 0, 0, 3, dt);
-        const yaw = Me.yaw + (this.look || 0), lift = Me.mode === 'sit' && Me.sitAt ? (Me.sitAt.h || 0.3) : 0, ey = Me.y + 1.2 + lift, sn = Math.sin(yaw), cs = Math.cos(yaw);
+        const yaw = Me.yaw + (this.look || 0), lift = Me.mode === 'sit' && Me.sitAt ? (Me.sitAt.h || 0.3) : 0, ey = Me.y + 1.2 + lift + (Me.j || 0) - (Me.land > 0 ? Math.sin(Me.land / 0.16 * Math.PI) * 0.05 : 0), sn = Math.sin(yaw), cs = Math.cos(yaw);
         this.yaw = yaw; const lp = this.lookP || 0;
         pos = [Me.x - sn * 0.42, ey, Me.z - cs * 0.42]; tgt = [Me.x + sn * 9, ey - 0.9 + lp * 9, Me.z + cs * 9];
         fov = 1.08 + Me.sp * 0.01 + (Me.running || 0) * 0.06; near = 0.05;
