@@ -2554,6 +2554,20 @@ await step('右上角只有「?」：移上去展开、移开收起、点「?」
   await page.click('#bView'); const cam = await ev(() => G.Cam.mode); await page.click('#bView'); expect(cam === 1, '展开后点「视角」没反应 ' + cam);
   await page.click('#bMore'); await page.waitForTimeout(200); const h = await ev(() => G.UI.modal); await ev(() => G.UI.close()); await page.mouse.move(640, 500); await page.waitForTimeout(900); const c = await st(); expect(h && c.w < 60, '点「?」没打开说明，或移开后没收起 ' + JSON.stringify([h, c]));
 });
+await step('点一点：移到吉他上有半透明白边和「弹琴」，移开就没有；拖动不算点；点一下直接弹；点猫会回应', async () => {
+  await ev(() => { G.UI.close(); G.S.guideDone = true; const Me = G.Me, c = G.Guitar.crate(); if (G.Guitar.on) G.Guitar.stop(); G.setClock ? G.setClock(11) : (G.S.clock = 11); Me.tr = null; Me.mode = 'walk'; Me.sitAt = null; Me.x = c.x - 3.4; Me.z = c.z - 3; Me.vel = 0; Me.yaw = 0.8; G.Cam.mode = 0; G.Cam.reset(); G.Cam.yaw = 0.8; G.Cam.dist = 8; G.Cam.snap = true; });
+  await page.mouse.move(640, 60); await page.waitForTimeout(900);
+  const where = (id) => ev((i) => { const t = G.Poke.targets().find(q => q.id === i), y = G.W.h(t.x, t.z) + t.y, p = G.R.project(t.x, y, t.z); return [p[0], p[1]]; }, id);
+  // 剪影外一圈的白：读描边用的离屏图（全黑 = 剪影没画出来）
+  const st = () => ev(() => ({ o: !!G.R.outline, a: G.R.outline ? G.R.outline.a : 0, cur: document.getElementById('stage').style.cursor, tag: document.getElementById('pokeTag').classList.contains('on') ? document.getElementById('pokeTag').textContent : '', err: G.R.gl.getError(), sil: (() => { const g = G.R.gl, S = G.R.sil; if (!S) return -1; const b = new Uint8Array(S.w * S.h * 4); g.bindFramebuffer(g.FRAMEBUFFER, S.fb); g.readPixels(0, 0, S.w, S.h, g.RGBA, g.UNSIGNED_BYTE, b); g.bindFramebuffer(g.FRAMEBUFFER, null); let n = 0; for (let i = 0; i < b.length; i += 4) if (b[i] > 127) n++; return n / (S.w * S.h); })() }));
+  const a = await st(); let p = await where('guitar'); await page.mouse.move(p[0], p[1]); await page.waitForTimeout(600); const b = await st(); await shot('160-poke-guitar');
+  expect(!a.o && !a.tag, '没指着东西也在描边 ' + JSON.stringify(a)); expect(b.o && b.a > 0.6 && b.cur === 'pointer' && b.tag && b.err === 0 && b.sil > 0.0004 && b.sil < 0.12, '指着吉他没有描边 / 提示，或描了一大片 ' + JSON.stringify(b));
+  await page.mouse.down(); await page.mouse.move(p[0] + 60, p[1], { steps: 4 }); await page.mouse.up(); const drag = await ev(() => ({ on: G.Guitar.on, go: !!G.Poke.go })); expect(!drag.on && !drag.go, '拖动视角被当成点击 ' + JSON.stringify(drag));
+  await page.waitForTimeout(500); p = await where('guitar'); await page.mouse.click(p[0], p[1]); await page.waitForFunction(() => G.Guitar.on, null, { timeout: 15000 }); await ev(() => { G.Guitar.stop(); G.Me.stand(); });
+  await ev(() => { const c = G.Pets.LIST.find(q => q.id === 'cat'); c.st = 'sit'; c.t = 0; c.dur = 99; c.path = null; G.Me.tr = null; G.Me.mode = 'walk'; G.Me.x = c.x - 2.5; G.Me.z = c.z - 2.5; G.Cam.snap = true; }); await page.waitForTimeout(500);
+  p = await where('cat'); await page.mouse.move(p[0], p[1]); await page.waitForTimeout(400); await shot('161-poke-cat'); const n0 = await ev(() => G.Pets.count.cat); p = await where('cat'); await page.mouse.click(p[0], p[1]); await page.waitForFunction((n) => G.Pets.count.cat > n, n0, { timeout: 12000 }).catch(() => { throw new Error('点了猫没有摸到'); });
+  await page.mouse.move(640, 60); await page.waitForTimeout(700); expect(!(await ev(() => !!G.R.outline)), '移开后描边没有消失');
+});
 await step('好友（#236）：普通打开（不带 ?mp=1、没有邀请链接）不连好友接口，页面上没有「好友」入口，路书还是 7 页', async () => {
   const r = await ev(() => { G.UI.openBook(0); const tabs = document.querySelectorAll('#sheet .tabs button').length; G.UI.close(); return { btn: !!document.getElementById('bFriends'), on: G.MP.on, tabs }; });
   expect(!mpCalls.length && !r.btn && !r.on && r.tabs === 7, '没开好友也连了接口或出了入口 ' + JSON.stringify({ calls: mpCalls.slice(0, 3), ...r }));
