@@ -39,7 +39,7 @@
         k.s.style.transform = 'rotateY(' + (prev - a).toFixed(2) + 'deg)'; prev = a;
         if (k.on !== front) { k.on = front; k.F.style.visibility = front ? 'visible' : 'hidden'; k.B.style.visibility = front ? 'hidden' : 'visible'; }
         // 明暗在条与条之间接得上，看不出是拼的
-        const a0 = hard ? a : this.angle(p, i / n), a1 = hard ? a : this.angle(p, (i + 1) / n), q = front ? 0.34 : 0.44, col = (v) => 'rgba(42,26,16,' + dark(v, q).toFixed(3) + ')';
+        const a0 = hard ? a : this.angle(p, i / n), a1 = hard ? a : this.angle(p, (i + 1) / n), q = front ? 0.3 : 0.34, col = (v) => 'rgba(122,76,34,' + dark(v, q).toFixed(3) + ')';
         (front ? k.f : k.b).style.background = 'linear-gradient(' + (front ? 90 : 270) + 'deg,' + col(a0) + ',' + col(a1) + ')';
       });
       L.box.style.transform = 'translateZ(' + z.toFixed(2) + 'px) rotateZ(' + (n === 1 ? 0 : -0.7 * Math.sin(Math.PI * p)).toFixed(2) + 'deg)'; L.edge = x; L.lift = Math.sin(Math.PI * clamp(p, 0, 1)); return x;
