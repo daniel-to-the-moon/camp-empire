@@ -77,11 +77,20 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
     const r = await pe(() => ({ v: G.S.variant, h: G.UI.gar.d.H, gv: document.getElementById('gvH').textContent }));
     expect(r.v === 0 && r.h === 2.5 && r.gv === '2.5 m', '车高没吸附到低顶 ' + JSON.stringify(r));
   });
+  await step('出发页：3D 车跟着三根滑杆实时变，后轮跟轴距走；尺寸页挡在镜头前的东西淡出，离开就恢复', async () => {
+    await p.click('#gt-dims'); await p.waitForTimeout(1200);
+    const seen = (fn) => pe(fn), rear = () => pe(() => { const R = G.R, o = R.draw, z = []; const C = G.Car; R.draw = (m, M, q) => { if (m === G.MD.wheel) z.push(+((M[12] - C.x) * Math.sin(C.yaw) + (M[14] - C.z) * Math.cos(C.yaw)).toFixed(2)); }; C.draw(G.env || { night: 0 }, false); R.draw = o; return z.slice(0, 4); });
+    const set = async (L, H, WB) => { await pe(([L, H, WB]) => { const g = G.UI.gar, D = G.Dims; g.d = D.defaults(G.S.variant); g.d = D.set(g.d, L >= 5.6 ? 'L' : 'WB', L >= 5.6 ? L : WB); g.d = D.set(g.d, L >= 5.6 ? 'WB' : 'L', L >= 5.6 ? WB : L); g.d = D.set(g.d, 'H', H); G.UI.drawDims(); }, [L, H, WB]); await p.waitForTimeout(500); };
+    await set(6.4, 3.05, 3.8); let z = await rear(); expect(z.length === 4 && Math.abs(z[0] - 1.75) < 0.03 && Math.abs(z[2] + 2.05) < 0.03, '3D 后轮没跟着轴距走 ' + JSON.stringify(z)); await p.screenshot({ path: join(out, '120-dims-long.png') });
+    await set(5, 2.5, 3); z = await rear(); expect(Math.abs(z[2] + 1.25) < 0.03, '3D 后轮没跟着轴距走（短）' + JSON.stringify(z)); await p.screenshot({ path: join(out, '121-dims-short.png') });
+    const cut = await seen(() => new Promise(res => { const o = G.R.flush; G.R.flush = function (cam) { G.R.flush = o; o.apply(this, arguments); res(cam.cut ? cam.cut.k : 0); }; })); expect(cut > 0.9, '尺寸页没有淡出遮挡 ' + cut);
+    await p.click('#gt-car'); await p.waitForTimeout(1500); const off = await seen(() => new Promise(res => { const o = G.R.flush; G.R.flush = function (cam) { G.R.flush = o; o.apply(this, arguments); res(cam.cut ? cam.cut.k : 0); }; })); expect(off < 0.05, '离开尺寸页没有恢复 ' + off);
+  });
   await step('出发页（#213）：尺寸只预览——G.S 没有新字段，存档里没有车长 / 轴距；「恢复默认」回到 5.6 / 当前档 / 3.4；刷新后也回到默认', async () => {
     const r = await pe(() => { G.save(); const raw = localStorage.getItem('manmankai.save.v1') || ''; return { keys: Object.keys(G.S).sort().join(), raw: /"(L|WB|gar|dims)"/.test(raw), vanL: G.VAN.L, vanWB: G.VAN.WB }; });
     expect(r.keys === k0, 'G.S 字段变了 ' + r.keys);
     expect(!r.raw && r.vanL === 5.6 && r.vanWB === 3.4, '尺寸写进了存档或改了车 ' + JSON.stringify(r));
-    await p.click('#gReset'); const d = await pe(() => G.UI.gar.d); expect(d.L === 5.6 && d.H === 2.5 && d.WB === 3.4, '恢复默认不对 ' + JSON.stringify(d));
+    await p.click('#gt-dims'); await p.click('#gReset'); const d = await pe(() => G.UI.gar.d); expect(d.L === 5.6 && d.H === 2.5 && d.WB === 3.4, '恢复默认不对 ' + JSON.stringify(d));
     await pe(() => { const g = G.UI.gar; g.d = G.Dims.set(G.Dims.set(g.d, 'L', 6.2), 'WB', 3.8); });
     await p.reload(); await p.waitForFunction(() => typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 });
     const e = await pe(() => ({ d: G.UI.gar.d, tab: G.UI.gar.tab, v: G.S.variant, paint: G.S.paint }));
@@ -143,8 +152,15 @@ const G_fmt = (v) => (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');  
     expect(b.on && b.pack === 'xmas' && b.opts && b.santa && b.mount === 'sleigh' && b.pressed === 'true', '激活没生效 ' + JSON.stringify(b)); expect(!b.over, '四个页签的字放不下 ' + JSON.stringify(b));
     await ps('90-xmas-start');
     await p.click('#gXmas [data-k="suit"]'); expect(await pe(() => G.MD.chars[0] === G.Xmas.plain && G.S.xmas.suit === 0), '装扮关不掉'); await p.click('#gXmas [data-k="suit"]');
+    await p.click('#gXmas [value="deer"]'); await p.waitForTimeout(1200); await ps('122-xmas-pick-deer'); await p.click('#gt-dims'); await p.waitForTimeout(1200); await ps('123-xmas-dims-clear'); await p.click('#gt-map');
   });
-  await step('圣诞地图包：出发后走到驯鹿雪橇旁按 E 坐上去（默认坐骑），W + Shift 奔驰，空格跳，再按 E 下来', async () => {
+  await step('圣诞地图包：选单骑驯鹿，点「出发」就骑在驯鹿上；默认是雪橇', async () => {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' });
+    try { for (const k of ['deer', 'sleigh']) { const v = await c.newPage(); await v.route('**/fonts.googleapis.com/**', (r) => r.abort()); await v.goto(url); await ready(v); await v.evaluate(() => { localStorage.clear(); }); await v.click('#gt-map'); await v.click('#rowPack [data-id="xmas"]'); if (k === 'deer') await v.click('#gXmas [value="deer"]'); else await v.click('#gXmas [value="sleigh"]'); await v.click('#goStart'); await v.waitForTimeout(700);
+      const r = await v.evaluate(() => ({ mode: G.Me.mode, mount: G.S.xmas.mount, p: G.UI.prompts.map(x => x.t).join() })); expect(r.mode === 'deer' && r.mount === k && (k === 'deer' ? /从驯鹿上下来/ : /从雪橇上下来/).test(r.p), '出发后没骑在选的坐骑上 ' + JSON.stringify(r)); expect(await v.evaluate(() => getComputedStyle(document.getElementById('dash')).display === 'none'), '骑着坐骑还有仪表盘'); await v.screenshot({ path: join(out, `124-xmas-begin-${k}.png`) }); await v.close(); } } finally { await c.close(); }
+    await p.click('#gXmas [value="sleigh"]');
+  });
+  await step('圣诞地图包：下来以后走到驯鹿雪橇旁按 E 再坐上去（默认坐骑），W + Shift 奔驰，空格跳，再按 E 下来', async () => {
     await p.click('#gFold').catch(() => {}); await pe(() => G.begin()); await p.waitForTimeout(400);
     await pe(() => { const Me = G.Me, D = G.Xmas.deer; G.S.guideDone = true; G.S.clock = 14; G.UI.close(); Me.tr = null; Me.mode = 'walk'; Me.x = D.x + 1.6; Me.z = D.z + 1.7; Me.y = G.W.h(Me.x, Me.z); Me.yaw = 0.8; G.Cam.mode = 0; G.Cam.yaw = 0.6; G.Cam.dist = 9; G.Cam.snap = true; });
     await p.waitForTimeout(500); expect(await pe(() => G.UI.prompts.some(x => x.k === 'E' && /驯鹿雪橇/.test(x.t))), '走到驯鹿雪橇旁没有提示 ' + JSON.stringify(await pe(() => G.UI.prompts.map(x => x.t)))); await ps('91-xmas-camp');

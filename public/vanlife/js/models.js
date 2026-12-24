@@ -64,7 +64,17 @@
   }
   function buildSlide() { const P = new Geo(), F = new Geo(), GL = new Geo(); slideParts(P, F, GL); return { paint: P.build(), fixed: F.build(), glass: GL.build() }; }
 
-  function buildVan(H, doors, slide) {
+  // 出发页「尺寸」的预览车：车头、驾驶舱、中门不动，中门以后那一段按车长伸缩，后轮和轮拱跟轴距走。dL = 车长 − 5.6
+  const ZS = SLIDE.z0, tailZ = (z, dL) => z >= ZS ? z : z <= -2.8 ? z - dL : ZS + (z - ZS) * (2.8 + ZS + dL) / (2.8 + ZS);
+  VAN.tail = (d, dL) => { const o = new Float32Array(d); for (let i = 2; i < o.length; i += 10) o[i] = tailZ(o[i], dL); return o; };
+  G.previewVan = function (d, old) {
+    const R = G.R, dL = d.L - VAN.L; if (old) for (const k of ['paint', 'fixed', 'glass', 'tl', 'tr']) R.free(old[k]);
+    const m = buildVan(d.H, true, true, { dL, ra: VAN.FA - d.WB }), t = (s) => { const q = new Geo(); for (const b of TURN(s)) q.box(...b, hex('#ffb13d')); return R.mesh(VAN.tail(q.d, dL)); };
+    return Object.assign(m, { dL, ra: VAN.FA - d.WB, L: d.L, WB: d.WB, tl: t(1), tr: t(-1) });
+  };
+  const TURN = (s) => [[s * 0.98, 0.98, 2.77, 0.12, 0.2, 0.08], [s * 1.06, 1.08, 1.5, 0.03, 0.08, 0.18], [s * 0.9, 1.24, -2.81, 0.2, 0.14, 0.05]];
+
+  function buildVan(H, doors, slide, pv) {
     const P = new Geo(), F = new Geo(), GL = new Geo();
     const S = VAN.SILL, T = H - 0.08, hw = 1.05, pd = [0.84, 0.84, 0.84];
     /* —— 车漆件（顶点为浅灰，靠 uTint 上色）—— */
@@ -89,7 +99,7 @@
     for (const s of [-1, 1]) {
       side(s, (a, b) => F.box(s * hw, S - 0.05, (a + b) / 2, 0.03, 0.09, b - a, orange)); // 腰线（舱门、中门那段在门上）
       F.box(s * (hw + 0.002), 0.64, VAN.FA, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 }); // 轮拱
-      F.box(s * (hw + 0.002), 0.64, VAN.RA, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 });
+      if (!pv) F.box(s * (hw + 0.002), 0.64, VAN.RA, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 });
       // 后视镜：镜臂接 A 柱底端，镜壳竖长、镜面朝后（玩家车上镜面会换成实时后视画面）
       const MR = VAN.MIR; F.box(s * (hw + 0.1), S + 0.12, 1.88, 0.2, 0.05, 0.05, dark); F.box(s * MR.x, MR.y, MR.z + 0.045, MR.w + 0.04, MR.h + 0.05, 0.08, dark); F.box(s * MR.x, MR.y, MR.z, MR.w, MR.h, 0.01, hex('#9fb9c0'));
       // 上车身：窗上梁 + 立柱
@@ -147,6 +157,10 @@
     }
     GL.quad([-0.69, S + 0.08, -2.8], [0.69, S + 0.08, -2.8], [0.69, 2.22, -2.8], [-0.69, 2.22, -2.8], gc);                 // 后窗
     GL.quad([-0.73, T + 0.03, -1.35], [0.73, T + 0.03, -1.35], [0.73, T + 0.03, 1.3], [-0.73, T + 0.03, 1.3], gc);         // 全景天窗
+    if (pv) {
+      for (const g of [P, F, GL]) g.d = Array.from(VAN.tail(g.d, pv.dL));
+      for (const s of [-1, 1]) F.box(s * (hw + 0.002), 0.64, pv.ra, 0.02, 0.62, 1.04, dark, { tx: 1, tz: 0.7 });
+    }
     return { H, paint: P.build(), fixed: F.build(), glass: GL.build() };
   }
 
@@ -177,8 +191,8 @@
     // 灯具（各自独立，好切亮灭）
     const lampBox = (list, c) => { const q = new Geo(); for (const b of list) q.box(b[0], b[1], b[2], b[3], b[4], b[5], c); return q.build(); };
     MD.lHead = lampBox([[0.7, 0.98, 2.79, 0.44, 0.2, 0.06], [-0.7, 0.98, 2.79, 0.44, 0.2, 0.06]], hex('#fff3cf'));
-    MD.lTurnL = lampBox([[0.98, 0.98, 2.77, 0.12, 0.2, 0.08], [1.06, 1.08, 1.5, 0.03, 0.08, 0.18], [0.9, 1.24, -2.81, 0.2, 0.14, 0.05]], hex('#ffb13d'));
-    MD.lTurnR = lampBox([[-0.98, 0.98, 2.77, 0.12, 0.2, 0.08], [-1.06, 1.08, 1.5, 0.03, 0.08, 0.18], [-0.9, 1.24, -2.81, 0.2, 0.14, 0.05]], hex('#ffb13d'));
+    MD.lTurnL = lampBox(TURN(1), hex('#ffb13d'));
+    MD.lTurnR = lampBox(TURN(-1), hex('#ffb13d'));
     MD.lTail = lampBox([[0.9, 1.04, -2.81, 0.2, 0.22, 0.05], [-0.9, 1.04, -2.81, 0.2, 0.22, 0.05]], hex('#e8483c'));
     MD.lBrake = lampBox([[0.9, 0.84, -2.81, 0.2, 0.14, 0.05], [-0.9, 0.84, -2.81, 0.2, 0.14, 0.05], [0, 2.3, -2.82, 0.6, 0.07, 0.04]], hex('#ff5140'));
     MD.lRev = lampBox([[0.62, 0.84, -2.81, 0.16, 0.12, 0.05], [-0.62, 0.84, -2.81, 0.16, 0.12, 0.05]], hex('#ffffff'));
@@ -286,13 +300,13 @@
   /* ---------- 画一辆房车 ----------
      v：{x,y,z,yaw, bodyY,pitch,roll, wheelY[4], steer, spin, variant, paint[3], up{}, awning(0..1), door[2](0..1，驾驶侧/副驾侧), lights{head,tail,brake,rev,tl,tr,dome}, glow} */
   G.drawVan = function (v) {
-    const R = G.R, MD = G.MD, mdl = MD.vans[v.variant], H = mdl.H, dH = H - 2.5;
+    const R = G.R, MD = G.MD, pv = v.pv || null, mdl = pv || MD.vans[v.variant], H = mdl.H, dH = H - 2.5, RA = pv ? pv.ra : VAN.RA;   // pv：出发页的预览车，门都关着
     const root = M.chain(M.trans(v.x, v.y, v.z), M.rotY(v.yaw));
     const body = M.chain(root, M.trans(0, v.bodyY || 0, 0), M.rotX(-(v.pitch || 0)), M.rotZ(v.roll || 0));
     v.bodyM = body; v.rootM = root;
     const L = v.lights || {}, night = v.night || 0;
     // 舱门：关着就画整车一份网格；任一扇开着才换成“挖掉门”的车身 + 单独的门，门绕前沿铰链往外转
-    const dr = v.door, opened = dr && (dr[0] > 0.001 || dr[1] > 0.001), sk = v.slide || 0, shell = sk > 0.001 ? (opened ? mdl.cutAll : mdl.cutS) : opened ? mdl.cut : mdl, emit = 0.25 + 0.75 * (L.dome || 0), ga = 0.26 + 0.1 * night;
+    const dr = v.door, opened = dr && (dr[0] > 0.001 || dr[1] > 0.001), sk = v.slide || 0, shell = pv ? pv : sk > 0.001 ? (opened ? mdl.cutAll : mdl.cutS) : opened ? mdl.cut : mdl, emit = 0.25 + 0.75 * (L.dome || 0), ga = 0.26 + 0.1 * night;
     R.draw(shell.paint, body, { tint: v.paint });
     R.draw(shell.fixed, body, { emitMul: emit });
     R.draw(shell.glass, body, { pass: 'a', alpha: ga, shadow: false });
@@ -325,16 +339,17 @@
         R.draw(MD.unit, M.chain(body, M.trans(g.x + 0.024, g.y + 0.045 - i * 0.045, g.z + g.l / 2 - 0.055), M.scale(0.006, 0.03, 0.03)), { tint: cols[i], emitAdd: 0.5, shadow: false }); }
     }
     // 车轮：贴地，不跟车身摇
-    const wp = [[VAN.TRACK, VAN.FA, 1], [-VAN.TRACK, VAN.FA, 1], [VAN.TRACK, VAN.RA, 0], [-VAN.TRACK, VAN.RA, 0]];
+    const wp = [[VAN.TRACK, VAN.FA, 1], [-VAN.TRACK, VAN.FA, 1], [VAN.TRACK, RA, 0], [-VAN.TRACK, RA, 0]];
     for (let i = 0; i < 4; i++) {
       const w = wp[i], wy = (v.wheelY ? v.wheelY[i] : VAN.R);
       R.draw(MD.wheel, M.chain(root, M.trans(w[0], wy, w[1]), M.rotY(w[2] ? (v.steer || 0) : 0), M.rotX(v.spin || 0)));
     }
     // 灯
-    const lamp = (mesh, on, dim) => R.draw(mesh, body, { tint: on ? [1, 1, 1] : [dim, dim, dim], emitAdd: on ? 1 : 0, shadow: false });
-    lamp(MD.lHead, L.head, 0.78); lamp(MD.lTurnL, L.tl, 0.55); lamp(MD.lTurnR, L.tr, 0.55);
-    R.draw(MD.lTail, body, { tint: L.tail ? [1, 1, 1] : [0.6, 0.6, 0.6], emitAdd: L.tail ? 0.75 : 0, shadow: false });
-    lamp(MD.lBrake, L.brake, 0.45); lamp(MD.lRev, L.rev, 0.6);
+    const back = pv ? M.chain(body, M.trans(0, 0, -pv.dL)) : body;   // 车尾的灯跟着车尾走
+    const lamp = (mesh, on, dim, at) => R.draw(mesh, at || body, { tint: on ? [1, 1, 1] : [dim, dim, dim], emitAdd: on ? 1 : 0, shadow: false });
+    lamp(MD.lHead, L.head, 0.78); lamp(pv ? pv.tl : MD.lTurnL, L.tl, 0.55); lamp(pv ? pv.tr : MD.lTurnR, L.tr, 0.55);
+    R.draw(MD.lTail, back, { tint: L.tail ? [1, 1, 1] : [0.6, 0.6, 0.6], emitAdd: L.tail ? 0.75 : 0, shadow: false });
+    lamp(MD.lBrake, L.brake, 0.45, back); lamp(MD.lRev, L.rev, 0.6, back);
     if (L.dome) R.draw(MD.lDome, M.chain(body, M.trans(0, H, 0)), { emitAdd: 1, shadow: false });
     if (L.head && night > 0.15) R.draw(MD.cone, body, { pass: 'add', alpha: Math.min(1, night * 1.4) * (v.up && v.up.bullbar ? 1.25 : 1) });
     // 升级件
@@ -352,10 +367,11 @@
       }
     }
     if (up.snorkel) R.draw(U.snorkel, roof);
-    if (up.solar) R.draw(U.solar, roof);
-    if (up.rack) R.draw(U.rack, roof);
+    const roofB = pv ? M.chain(roof, M.trans(0, 0, -pv.dL)) : roof;
+    if (up.solar) R.draw(U.solar, roofB);
+    if (up.rack) R.draw(U.rack, roofB);
     if (up.bullbar) { R.draw(U.bullbar, body); lamp(U.fog, L.head, 0.7); }
-    if (up.susp) R.draw(U.shocks, root);
+    if (up.susp && !pv) R.draw(U.shocks, root);
     return body;
   };
 })();
