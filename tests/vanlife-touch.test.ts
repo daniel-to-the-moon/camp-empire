@@ -1,7 +1,7 @@
 // 触屏按键（core.js 的 G.press）和倒车加速。真正的两指操作在冒烟里用 CDP 模拟。
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { loadVanlife } from './helpers/vanlife';
+import page from '../public/vanlife/index.html?raw';
 
 type Any = any;
 const button = () => { const on: Any = {}; return { on, classList: { add() {}, remove() {} }, setPointerCapture() {}, addEventListener(t: string, f: Any) { on[t] = f; } } as Any; };
@@ -33,7 +33,7 @@ describe('倒退也能加速', () => {
 });
 describe('加载进度', () => {
   it('脚本总数和页面里的一致，否则进度会卡在半路或冲过头', () => {
-    const h = readFileSync('public/vanlife/index.html', 'utf8'), n = (h.match(/<script src="js\//g) || []).length;
-    expect(h).toContain('Math.max(all, ' + n + ')');
+    const n = (page.match(/<script src="js\//g) || []).length;
+    expect(page).toContain('Math.max(all, ' + n + ')');
   });
 });
