@@ -433,7 +433,7 @@ await step('界面润色：圆表指针跟着车速走；下车收起转向灯�
     const C = G.Car, sp = () => +document.getElementById('speed').style.getPropertyValue('--sp'), vis = (id) => document.getElementById(id).offsetParent !== null, o = {}, keep = [G.Me.mode, G.Cam.mode, C.v];
     G.UI.close(); G.Cam.mode = 0; G.Me.mode = 'drive'; C.v = 0; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.s0 = sp(); C.v = 12.5; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.s1 = sp(); o.driveLamp = vis('iLamp') && vis('sigL');
     C.v = 0; G.Me.mode = 'walk'; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.footLamp = vis('iLamp') || vis('sigL'); o.speed = vis('vSpeed');
-    G.UI.openShop(); o.pics = document.querySelectorAll('#sheet .item.pic .pic svg').length; o.want = G.UPGRADES.length + 2; G.UI.close(); [G.Me.mode, G.Cam.mode, C.v] = keep; G.UI.hudT = 0; return o; });
+    G.UI.openShop(); o.pics = document.querySelectorAll('#sheet .item.pic canvas.m3').length; o.want = G.UPGRADES.length + 3; G.UI.close(); [G.Me.mode, G.Cam.mode, C.v] = keep; G.UI.hudT = 0; return o; });
   expect(r.s0 === 0 && Math.abs(r.s1 - 0.45) < 0.02 && r.driveLamp && !r.footLamp && r.speed && r.pics === r.want, JSON.stringify(r));
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
   const m = await ev(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), a = b('mini'), d = b('dash'), s = b('stats'), t = b('btns'); return { gap: d.left - a.right, right: d.right, top: t.left - s.right }; });
@@ -707,6 +707,16 @@ await step('水电 8：中门按 E：门滑开、镜头进车厢、面板在车�
 await step('水电 9：补给动机日志按低量区记 low / want，上限 60 条（#177）', async () => {
   const r = await ev(() => { const r = G.S.rv; r.log = []; r.plug = false; r.batt = 20; G.rvPlug(); r.fresh = 90; G.rvFill(); r.grey = 70; G.rvDrain(); const s = G.rvStats(); r.plug = false; for (let i = 0; i < 70; i++) G.rvLog('fill'); const n = r.log.length; r.log = []; return { s: { visits: s.visits, want: s.want, low: s.low, ks: s.rows.map(x => x.k + ':' + x.why).join(',') }, n }; });
   expect(r.s.visits === 3 && r.s.low === 2 && r.s.want === 1 && r.s.ks === 'plug:low,fill:want,drain:low' && r.n === 60, JSON.stringify(r));
+});
+await step('补给站陈列柜：商品和油漆刷都是 3D 小模型，悬停会转、移开转回来；点刷子换车漆；手机一行两格不溢出', async () => {
+  const ink = (sel) => ev((sel) => [...document.querySelectorAll(sel)].map(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, h = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) { n++; h = (h * 31 + d[i - 3] + d[i - 2] * 3 + d[i - 1] * 7) | 0; } return [n, h]; }), sel);
+  await ev(() => { window.__g0 = G.S.gold; G.S.gold = 1500; G.UI.openShop(); }); await page.waitForTimeout(1500); await shot('110-shop-shelves');
+  const a = await ink('#sheet .item canvas.m3'), b = await ink('#rowPaint canvas.m3'); expect(a.length === 9 && a.every(x => x[0] > 3000), '有商品没画出来 ' + JSON.stringify(a.map(x => x[0]))); expect(b.length === 8 && b.every(x => x[0] > 1500) && new Set(b.map(x => x[1])).size === 8, '刷子没画出来或颜色一样 ' + JSON.stringify(b));
+  await page.hover('#sheet .item:nth-child(3) .stage'); await page.waitForTimeout(600); const c = await ink('#sheet .item:nth-child(3) canvas.m3'); expect(c[0][1] !== a[2][1], '悬停没有转'); await shot('111-shop-hover');
+  await page.mouse.move(2, 2); await page.waitForFunction(() => G.Shelf.live.size === 0, null, { timeout: 15000 }); const d = await ink('#sheet .item:nth-child(3) canvas.m3'); expect(d[0][1] === a[2][1], '移开后没转回正面');
+  await ev(() => { document.getElementById('sheet').scrollTop = 1e6; window.__p0 = G.S.paint; }); await page.click('#rowPaint [data-id="berry"]'); expect(await ev(() => G.S.paint === 'berry' && document.querySelector('#rowPaint [data-id="berry"]').getAttribute('aria-pressed') === 'true'), '点刷子没换车漆'); await page.waitForTimeout(600); await shot('112-shop-brushes');
+  await page.setViewportSize({ width: 390, height: 844 }); await ev(() => { document.getElementById('sheet').scrollTop = 0; }); await page.waitForTimeout(300); const m = await ev(() => { const s = document.getElementById('sheet'); return { over: s.scrollWidth - s.clientWidth, cols: getComputedStyle(document.querySelector('.shelves')).gridTemplateColumns.split(' ').length }; }); await shot('113-shop-mobile'); await page.setViewportSize({ width: 1280, height: 800 });
+  expect(m.over <= 0 && m.cols === 2, '手机货架溢出 ' + JSON.stringify(m)); await ev(() => { G.S.paint = window.__p0; G.S.gold = window.__g0; G.UI.close(); });
 });
 await step('水电 10：补给站添清水免费，不改金币（#177）', async () => {
   await rvSet({ fresh: 20 });
