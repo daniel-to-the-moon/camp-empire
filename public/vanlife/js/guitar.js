@@ -286,8 +286,8 @@
     const st = document.createElement('style');
     st.textContent = '#gtBar{display:none;position:absolute;left:50%;bottom:172px;transform:translateX(-50%);gap:10px;z-index:3}' +
       'body.guitar #gtBar{display:flex}' +
-      '#gtBar button{width:74px;height:62px;border-radius:16px;background:rgba(36,30,46,.78);color:#fff3da;border:2px solid rgba(255,243,218,.45);font:900 22px/1 var(--display,serif);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;touch-action:none;cursor:pointer}' +
-      '#gtBar button kbd{font:600 11px/1 var(--body,sans-serif);opacity:.7}#gtBar button.hit{background:var(--persimmon,#e07a4f);border-color:#fff3da}' +
+      '#gtBar button{width:74px;height:62px;border-radius:13px;background:var(--enamel);color:var(--cream);border:0;box-shadow:var(--enamel-in),0 0 0 2px #a98549,var(--drop);font:900 22px/1 var(--display,serif);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;touch-action:none;cursor:pointer}' +
+      '#gtBar button kbd{font:600 11px/1 var(--body,sans-serif);opacity:.7}#gtBar button.hit{background:var(--glaze);transform:translateY(2px)}' +
       '@media (pointer:coarse),(max-width:760px){body.guitar #stick{display:none}#gtBar{left:10px;bottom:112px;transform:none;display:none;grid-template-columns:repeat(2,84px);gap:8px}body.guitar #gtBar{display:grid}#gtBar button{width:84px;height:70px;font-size:24px}#gtBar button kbd{display:none}}';
     document.head.appendChild(st);
     barEl = document.createElement('div'); barEl.id = 'gtBar'; barEl.setAttribute('role', 'group'); barEl.setAttribute('aria-label', tt('吉他和弦', 'Guitar chords'));
