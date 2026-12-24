@@ -92,15 +92,15 @@ SELECT f.d0, COUNT(*) AS new_ids,
 FROM first f GROUP BY f.d0 ORDER BY f.d0;
 ```
 
-vanlife 的激活（#252，目标 ≥ 60%）。新编号 = 最早一条 `vl_` 记录就是 `vl_session_start`，并且那一分钟里没有「离开半小时以上才回来」的记录（有就说明是老存档）；清过数据的老玩家仍会算成新编号：
+vanlife 的激活（#252，目标 ≥ 60%）。新编号 = 最早一条 `vl_` 记录就是 `vl_session_start`，并且打开那一刻（5 秒内）没有任何「回来了」的记录（有就说明是老存档；这条和 `vl_session_start` 在同一次打开里发，5 秒足够，新玩家马上刷新也不会被误排）；清过数据的老玩家仍会算成新编号：
 
 ```sql
 WITH first AS (SELECT aid, MIN(ts) AS t0 FROM events WHERE ev LIKE 'vl\_%' ESCAPE '\' GROUP BY aid),
 fresh AS (
   SELECT f.aid, f.t0 FROM first f
   WHERE EXISTS (SELECT 1 FROM events e WHERE e.aid = f.aid AND e.ev = 'vl_session_start' AND e.ts <= f.t0 + 60000)
-    AND NOT EXISTS (SELECT 1 FROM events e WHERE e.aid = f.aid AND e.ts <= f.t0 + 60000
-                    AND e.ev IN ('vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h')))
+    AND NOT EXISTS (SELECT 1 FROM events e WHERE e.aid = f.aid AND e.ts <= f.t0 + 5000
+                    AND e.ev IN ('vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h')))
 SELECT COUNT(*) AS new_ids,
        SUM(EXISTS (SELECT 1 FROM events e WHERE e.aid = n.aid AND e.ev = 'vl_first_park' AND e.ts <= n.t0 + 1800000)) AS parked_30m,
        SUM(EXISTS (SELECT 1 FROM events e WHERE e.aid = n.aid AND e.ev = 'vl_first_collect' AND e.ts <= n.t0 + 1800000)) AS collected_30m

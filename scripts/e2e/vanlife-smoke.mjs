@@ -1544,8 +1544,9 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
       const C = G.Car, hp = G.W.pitches[0], go = (n, th) => { for (let i = 0; i < n; i++) C.update(1 / 30, { th, st: 0 }, true); };
       G.UI.close(); G.Me.mode = 'drive'; for (let k = 0; k < 2; k++) { C.place(hp.x, hp.z, hp.yaw); for (let i = 0; i < 300 && Math.hypot(C.x - hp.x, C.z - hp.z) <= 6.5; i++) go(1, 1); C.x = hp.x; C.z = hp.z; C.yaw = hp.yaw; C.v = 0; go(60, 0); G.S.pending = 40; G.collect(); }
     });
-    const names = async () => { await p.waitForTimeout(400); return got.map(x => JSON.parse(x.body).ev); }, n = (a, e) => a.filter(x => x === e).length;
-    await open(); await play(); let a = await names();
+    // 事件要绕一圈才回到测试这边，机器忙时 400 ms 不够：先等到该有的那几条（最多 8 秒），再多等 400 ms 看有没有多发
+    const names = async (want = 1) => { for (let i = 0; i < 80 && got.length < want; i++) await p.waitForTimeout(100); await p.waitForTimeout(400); return got.map(x => JSON.parse(x.body).ev); }, n = (a, e) => a.filter(x => x === e).length;
+    await open(); await play(); let a = await names(3);
     expect(n(a, 'vl_session_start') === 1 && n(a, 'vl_first_park') === 1 && n(a, 'vl_first_collect') === 1, '新档 ' + JSON.stringify(a));
     for (const x of got) { const o = JSON.parse(x.body); expect(Object.keys(o).sort().join() === 'aid,ev,v' && x.to.endsWith('api/ev'), '请求体多了东西 ' + JSON.stringify(x)); }
     await open(); await play(); a = await names();
@@ -1554,7 +1555,7 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
     await open(); await play(); a = await names();
     expect(n(a, 'vl_session_start') === 1 && !a.some(e => e.startsWith('vl_first_')), '老存档 ' + JSON.stringify(a));
     await p.evaluate(() => { G.save = () => {}; localStorage.removeItem('manmankai.save.v1'); localStorage.setItem('ce.analytics.optout', '1'); });
-    await open(); await play(); a = await names();
+    await open(); await play(); a = await names(0);
     expect(a.length === 0 && await p.evaluate(() => G.Away.sent.includes('vl_first_collect')), '关掉统计还在发 ' + JSON.stringify(a));
   } finally { await ctx.close(); }
 });
