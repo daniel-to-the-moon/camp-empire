@@ -425,9 +425,8 @@ body.pre #stats{background:none;box-shadow:none}body.pre .brand{display:none}
 #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;background:#2a2530;color:#fff3da;text-align:center;line-height:1.8;z-index:9}
 /* 出发页「营地车库」（#213）：暖米色路书纸 + 深松绿页签；橙色只给「出发」。电脑在左侧约 36%（最大 460 px），手机竖屏是下面的抽屉 */
 .sheet.garage{--pine:#2c4537;--pine-2:#3d5b4a;width:clamp(320px,36vw,460px)!important;max-height:calc(100% - 8px);display:flex;flex-direction:column;overflow:hidden;padding:20px 20px 14px}
-.sheet.garage h1{display:flex;align-items:center;gap:12px;font-size:33px;line-height:1.25;margin:0 0 4px}
-.sheet.garage h1::after{content:"";flex:1;height:5px;border-radius:1px;background:linear-gradient(180deg,#e5713a 0 1.6px,transparent 1.6px 3.4px,#2c4537 3.4px)}
-.sheet.garage h1 .lg{--lh:84px}
+.sheet.garage h1{font-size:0;line-height:0;margin:0 0 10px;letter-spacing:0}
+.sheet.garage h1 .lg{--lh:28px}
 .sheet.garage .lead{font-size:14px;line-height:1.6;margin:0 0 10px;flex:none}
 @media (max-height:520px){.sheet.garage .lead{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}   /* 横屏手机太矮，介绍只留两行 */
 .gfold{display:none}
@@ -492,7 +491,7 @@ button.txt.sure{color:#b6461c;font-weight:700}
   #modal.clear .sheet.garage{width:100%!important;margin:0;max-height:55%;border-radius:18px 18px 0 0;padding:6px 14px 12px;box-shadow:inset 0 1px 0 #fffdf5,0 0 0 1px rgba(92,62,32,.3),0 -10px 30px rgba(18,14,10,.35)}
   .gfold{display:flex;justify-content:center;align-items:center;width:100%;height:18px;flex:none}
   .gfold i{width:44px;height:5px;border-radius:3px;background:#c9a468;box-shadow:inset 0 1px 1px rgba(96,64,32,.35)}
-  .sheet.garage h1{font-size:23px;margin:0 0 2px}.sheet.garage h1 .lg{--lh:min(54px,6.2vh)}
+  .sheet.garage h1{margin:0 0 6px}.sheet.garage h1 .lg{--lh:24px}
   .sheet.garage .lead{font-size:12.5px;margin-bottom:8px}
   .sheet.garage.fold .gbody,.sheet.garage.fold .lead{display:none}
   .sheet.garage.fold .gtabs{border-radius:12px}
@@ -632,8 +631,8 @@ html[lang=en] #tbtns button{font-size:12.5px}
 #boot .bbar{position:relative;height:12px;border-radius:7px;background:#1d2a20;box-shadow:inset 0 2px 4px rgba(0,0,0,.5),0 0 0 2px #c9a468;overflow:hidden}
 #boot .bbar i{position:absolute;inset:0;border-radius:7px;background:linear-gradient(180deg,#ffc266,#e5713a);transform:translateX(-100%);transition:transform .35s ease-out}
 #boot .bcap button{margin-top:12px;height:44px;padding:0 20px;border-radius:12px;background:#e5713a;color:#fff;font:700 15px var(--body);border:0}
-#boot .blogo{left:50%;top:max(20px,9%);width:min(400px,80vw);transform:translateX(-50%)}#boot .blogo img{display:block;width:100%;height:auto}
-@media (max-height:520px){#boot .blogo{width:230px;top:10px}}
+#boot .blogo{left:50%;top:max(20px,9%);width:min(200px,50vw);transform:translateX(-50%)}#boot .blogo img{display:block;width:100%;height:auto}
+@media (max-height:520px){#boot .blogo{width:150px;top:12px}}
 @media (prefers-reduced-motion:reduce){#boot,#boot *{animation:none!important;transition:none!important}#boot .bpuff{display:none}}
 </style>
 </head>
