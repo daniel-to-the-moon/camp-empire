@@ -169,6 +169,7 @@
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => { e.preventDefault(); G.Cam.zoom(e.deltaY > 0 ? 1.1 : 0.91); }, { passive: false });
     cv.addEventListener('dblclick', () => { G.Cam.reset(); });
+    if (G.Poke) G.Poke.bind(cv);   // 点小动物、点东西
     // 触屏摇杆
     const st = $('stick'), knob = st.firstElementChild;
     const mv = (e) => { const r = st.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.transform = 'translate(' + x * 34 + 'px,' + y * 34 + 'px)'; };
@@ -205,7 +206,8 @@
     if (G.UI.modal || !G.playing || G.Cam.inside) { inp.th = inp.st = 0; inp.brake = false; inp.run = false; return; }
     let th = (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0), st = (keys.a || keys.ArrowLeft ? 1 : 0) - (keys.d || keys.ArrowRight ? 1 : 0);
     if (stick.on) { const dz = (v) => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82; th = -dz(stick.y); st = -dz(stick.x); }
-    inp.th = th; inp.st = st; inp.brake = !!keys[' '] || !!stick.up; inp.run = !!keys.Shift || !!stick.boost;
+    const pk = G.Poke && G.Poke.steer(1 / 60, th, st); if (pk) { th = pk.th; st = pk.st; }   // 点了远处的东西：自己走过去
+    inp.th = th; inp.st = st; inp.brake = !!keys[' '] || !!stick.up; inp.run = !!keys.Shift || !!stick.boost || !!(pk && pk.run);
   }
 
   /* ---------- 互动 ---------- */
@@ -386,6 +388,7 @@
       // 尺寸页：镜头和车之间的树、别人的车、雪橇、水电桩淡出，只留地面。d 是留给车自己的边（半宽加后视镜）
       if (showSide > 0.01) cam.cut = { k: clamp(showSide * 1.4 - 0.4, 0, 1), y: C.rootY + 0.3, d: r * Math.cos(Math.atan2(2.2, r)) - 1.9 };
     }
+    if (G.Poke) G.Poke.tick(dt);
     G.R.flush(cam, env, G.P, time);
     if (G.snapReq) { const cb = G.snapReq; G.snapReq = null; try { cb(G.R.canvas); } catch (e) { console.error(e); } }
   }

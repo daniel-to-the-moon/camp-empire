@@ -290,7 +290,7 @@
       if (night > 0.2 && rnd() < 0.12) { const a = rnd() * 6.28, h = rnd() * 5, r = 2 - h * 0.3; G.P.spawn({ x: TREE.x + Math.cos(a) * r, y: G.W.h(TREE.x, TREE.z) + 1 + h, z: TREE.z + Math.sin(a) * r, life: 1.1, s0: 0.2, s1: 0.4, col: [1, 0.8, 0.45], a: 0.3, add: true }); }
       for (const q of this.drops) R.draw(ms[q.k], M.chain(M.trans(q.x, q.y, q.z), M.rotY(q.r * 0.6), M.rotX(q.done ? 0 : q.r)), q.done > 20 ? { emitMul: 1, tint: [1, 1, 1] } : { emitMul: 1 });
       const P = G.Me.mode === 'drive' ? G.Car : G.Me;
-      HERD.forEach((h, i) => { if (Math.hypot(h.x - P.x, h.z - P.z) < 90) this.drawDeer({ x: h.x, y: G.W.h(h.x, h.z), z: h.z, yaw: h.yaw, v: 0, ph: 0, j: 0, run: 0, lean: 0, eat: 0.5 + 0.5 * Math.sin(time * 0.35 + i * 2.6), i: i + 1 }, env); });
+      HERD.forEach((h, i) => { h.hi = Math.max(0, (h.hi || 0) - Math.min(0.05, time - (h.at || time))); h.at = time; if (Math.hypot(h.x - P.x, h.z - P.z) < 90) this.drawDeer({ x: h.x, y: G.W.h(h.x, h.z), z: h.z, yaw: h.yaw, v: 0, ph: 0, j: h.hi > 0.9 ? Math.sin((1.4 - h.hi) * 6.28) * 0.12 : 0, run: 0, lean: 0, eat: h.hi > 0 ? 0 : 0.5 + 0.5 * Math.sin(time * 0.35 + i * 2.6), i: i + 1 }, env); });
       const D = this.deer, c = Math.cos(D.yaw), s = Math.sin(D.yaw);
       if (this.sleigh()) {   // 两头并排：红鼻子的铃铛在左，另一头步子错开一点
         const A = this.drawDeer({ ...D, x: D.x + c * 0.4, z: D.z - s * 0.4 }, env), B = this.drawDeer({ ...D, x: D.x - c * 0.4, z: D.z + s * 0.4, ph: D.ph + 0.7, i: 1 }, env), S = this.sleighM(), one = { tint: RD, shadow: false };
