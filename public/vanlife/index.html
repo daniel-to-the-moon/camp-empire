@@ -596,6 +596,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 }
 @media (max-width:640px){.shopx .bench .seg{display:flex}.shopx .bench .seg button{flex:auto;min-width:0;padding:0 3px}}
 @media (max-width:380px){.chip{padding:0 6px;gap:5px}.chip b{font-size:14.5px}}
+#pokeTag{position:absolute;left:0;top:0;pointer-events:none!important;padding:5px 11px;border-radius:10px;background:var(--enamel);color:#fff;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;transition:opacity .14s}#pokeTag.on{opacity:1}
 /* 操作反馈：按下荡开一圈（ui.js 给最近的按钮加 .rip）；数字变了跳一下（.bump） */
 .rip{animation:rip .42s ease-out}@keyframes rip{0%{outline:2px solid rgba(255,255,255,.75);outline-offset:0}100%{outline:2px solid rgba(255,255,255,0);outline-offset:11px}}
 .bump{animation:bump .36s cubic-bezier(.2,.9,.3,1.4)}@keyframes bump{35%{transform:scale(1.28);color:#ffd27a}}
@@ -672,7 +673,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
   var zh = l === 'zh' || (l !== 'en' && /^zh\b/i.test(navigator.language || '')), $ = function (i) { return document.getElementById(i); }, n = 0, all = 0, now = 0, over = false;
   var T = [[0, '正在上路', 'On the road'], [35, '翻过山头', 'Over the hill'], [80, '搭营地、点营火', 'Setting up camp'], [90, '到了，停车', 'Here we are, parking']];
   function set(p) { if (over || p < now) return; now = p; var t = T[0]; for (var i = 0; i < T.length; i++) if (p >= T[i][0]) t = T[i]; $('bootT').textContent = zh ? t[1] : t[2]; $('bootN').textContent = Math.round(p) + '%'; $('bootB').firstChild.style.transform = 'translateX(' + (p - 100) + '%)'; el.setAttribute('aria-valuenow', Math.round(p)); }
-  function onload(e) { var s = e.target; if (s && s.tagName === 'SCRIPT' && s.src) { all = Math.max(all, 26); set(Math.min(80, ++n / all * 80)); } }
+  function onload(e) { var s = e.target; if (s && s.tagName === 'SCRIPT' && s.src) { all = Math.max(all, 27); set(Math.min(80, ++n / all * 80)); } }
   function stuck(slow) { if (over || $('bootR')) return; var b = document.createElement('button'); b.id = 'bootR'; b.textContent = slow ? (zh ? '网有点慢，再等等，或点这里重来' : 'Slow connection. Wait, or tap to retry') : (zh ? '没加载成，点这里再试一次' : 'Could not load. Tap to try again'); b.onclick = function () { location.reload(); }; el.querySelector('.bcap').appendChild(b); }
   function onerr(e) { if (!e.target || e.target === window || e.target.tagName === 'SCRIPT') stuck(false); }
   document.addEventListener('load', onload, true); window.addEventListener('error', onerr, true); var tm = setTimeout(function () { stuck(true); }, 20000);
@@ -705,7 +706,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
   <section id="note" aria-live="polite"></section>
   <section id="fbAsk" role="status" hidden><p data-en="You have been here a while. How is it going?">玩了一会儿了，感觉怎么样？</p><div><button class="go" id="fbYes" data-en="Tell us">说两句</button><button class="sub" id="fbNo" data-en="No thanks">不用了</button></div></section>
   <div id="toasts" aria-live="polite"><div class="plist" id="plist"></div></div>
-  <div id="bubbles"></div>
+  <div id="pokeTag" aria-hidden="true"></div><div id="bubbles"></div>
   <div id="prompt"></div>
   <div id="way"><i class="arrow"></i><span id="wayT"></span></div>
   <canvas id="mini" width="300" height="300" aria-label="小地图，点一下换导航目的地" data-en-aria-label="Minimap: tap to change the nav destination"></canvas>
@@ -752,6 +753,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <script src="js/animals.js"></script>
 <script src="js/xmas.js"></script>
 <script src="js/fb.js"></script>
+<script src="js/poke.js"></script>
 <script src="js/mp.js"></script>
 </body>
 </html>
