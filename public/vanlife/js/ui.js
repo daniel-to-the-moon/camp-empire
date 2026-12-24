@@ -45,7 +45,10 @@
         '<circle cx="36" cy="64" r="9.500" fill="#2e2b32"/><circle cx="36" cy="64" r="4" fill="#c5c8cc"/><circle cx="92" cy="64" r="9.500" fill="#2e2b32"/><circle cx="92" cy="64" r="4" fill="#c5c8cc"/></g></svg>';
     },
     myVan(w) { const S = G.S; return this.vanSvg(G.PAINTS.find(p => p.id === S.paint).c, S.variant, w); },
+    // 放一次动效：重复触发时从头来
+    fx(el, c) { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); el.addEventListener('animationend', () => el.classList.remove(c), { once: true }); },
     init() {
+      document.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest('#hud button,.go,.gtabs button,.tabs button'); if (b && !b.disabled) this.fx(b, 'rip'); });
       $('bBook').onclick = () => this.openBook(); $('bView').onclick = () => G.Cam.cycle(); $('bHelp').onclick = () => this.openHelp(); $('bNav').onclick = () => G.cycleNav(); $('mini').onclick = () => { G.A.init(); if (G.playing) G.cycleNav(); };
       $('bMute').onclick = () => { G.A.init(); G.A.setMute(!G.S.mute); this.toast(G.S.mute ? tt('声音已关', 'Sound off') : tt('声音已开', 'Sound on')); };
       $('bHome').onclick = () => G.goHome();
@@ -192,26 +195,18 @@
       x.save(); x.clearRect(0, 0, 300, 300); x.beginPath(); x.arc(150, 150, 150, 0, 6.3); x.clip();
       x.fillStyle = '#9fb38a'; x.fillRect(0, 0, 300, 300);
       x.translate(150, 150); x.scale(Z, Z); x.translate(-px, -py); x.drawImage(this.miniBase, 0, 0);
-      const dot = (wx, wz, c, r) => { x.fillStyle = c; x.strokeStyle = '#2a2530'; x.lineWidth = 1.2; x.beginPath(); x.arc(150 - wx * S, 150 - wz * S, r, 0, 6.3); x.fill(); x.stroke(); };
-      for (const s of W.STAMPS) dot(s.x, s.z, G.S.stamps[s.id] ? '#e5713a' : '#fbf2e0', 3.2);
+      const dot = (wx, wz, c, r) => { x.fillStyle = c; x.strokeStyle = '#fff'; x.lineWidth = 1.4; x.beginPath(); x.arc(150 - wx * S, 150 - wz * S, r, 0, 6.3); x.fill(); x.stroke(); };
+      for (const s of W.STAMPS) dot(s.x, s.z, G.S.stamps[s.id] ? '#ee6a30' : '#8b968e', 3.2);
       dot(W.SHOP.x, W.SHOP.z, '#3f8f8b', 4); dot(W.GAR.x, W.GAR.z, '#f0b43c', 4); dot(W.pitches[0].x, W.pitches[0].z, '#f2a93c', 4.4);
-      for (const e of G.Guests.list) if (e.st !== 'empty') dot(e.x, e.z, '#fff', 2.4);
+      for (const e of G.Guests.list) if (e.st !== 'empty') dot(e.x, e.z, '#1b241f', 2.4);
       if (G.Me.mode !== 'drive') dot(G.Car.x, G.Car.z, G.PAINTS.find(p => p.id === G.S.paint).c, 3.6);
       const t = G.navTarget();
       if (t) { const tx = 150 - t.x * S, ty = 150 - t.z * S, k = 4 + Math.sin(Date.now() / 220) * 1.5; x.strokeStyle = '#e5713a'; x.lineWidth = 2.4; x.beginPath(); x.arc(tx, ty, k + 2, 0, 6.3); x.stroke(); }
       x.restore();
-      if (t) { const dx = -(t.x - P.x) * S * Z, dy = -(t.z - P.z) * S * Z, d = Math.hypot(dx, dy); if (d > 138) { x.fillStyle = '#e5713a'; x.strokeStyle = '#2a2530'; x.lineWidth = 2; x.beginPath(); x.arc(150 + dx / d * 138, 150 + dy / d * 138, 8, 0, 6.3); x.fill(); x.stroke(); } }
+      if (t) { const dx = -(t.x - P.x) * S * Z, dy = -(t.z - P.z) * S * Z, d = Math.hypot(dx, dy); if (d > 138) { x.fillStyle = '#e5713a'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(150 + dx / d * 138, 150 + dy / d * 138, 8, 0, 6.3); x.fill(); x.stroke(); } }
       const yaw = G.Me.mode === 'drive' ? G.Car.yaw : G.Me.yaw; x.save(); x.translate(150, 150); x.rotate(Math.atan2(-Math.sin(yaw), Math.cos(yaw)));
-      x.fillStyle = '#2a2530'; x.beginPath(); x.moveTo(0, -15); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.fill(); x.strokeStyle = '#fbf2e0'; x.lineWidth = 2.4; x.stroke(); x.restore();
-      if (!this.miniGl) this.miniGl = this.miniGlass(); x.drawImage(this.miniGl, 0, 0);
-    },
-    // 小地图的玻璃：四周压暗、上沿一道反光、外圈刻度，北在上
-    miniGlass() {
-      const c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'); x.beginPath(); x.arc(150, 150, 150, 0, 6.3); x.clip();
-      let g = x.createRadialGradient(150, 158, 96, 150, 150, 150); g.addColorStop(0, 'rgba(38,30,16,0)'); g.addColorStop(0.72, 'rgba(38,30,16,.14)'); g.addColorStop(1, 'rgba(24,20,12,.62)'); x.fillStyle = g; x.fillRect(0, 0, 300, 300);
-      x.strokeStyle = 'rgba(255,246,222,.85)'; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, m = i % 6 === 0; x.lineWidth = m ? 4 : 2; x.beginPath(); x.moveTo(150 + Math.cos(a) * 148, 150 + Math.sin(a) * 148); x.lineTo(150 + Math.cos(a) * (m ? 134 : 141), 150 + Math.sin(a) * (m ? 134 : 141)); x.stroke(); }
-      g = x.createLinearGradient(0, 6, 0, 120); g.addColorStop(0, 'rgba(255,255,255,.42)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(150, 62, 104, 52, 0, 0, 6.3); x.fill();
-      return c;
+      x.fillStyle = 'rgba(238,106,48,.22)'; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 62, -2.05, -1.09); x.closePath(); x.fill(); x.fillStyle = '#ee6a30'; x.strokeStyle = '#fff'; x.lineWidth = 5; x.lineJoin = 'round'; x.beginPath(); x.moveTo(0, -17); x.lineTo(12, 12); x.lineTo(0, 5); x.lineTo(-12, 12); x.closePath(); x.stroke(); x.fill(); x.restore();   // 你和你看的方向
+      x.fillStyle = '#1b241f'; x.beginPath(); x.arc(150, 24, 15, 0, 6.3); x.fill(); x.fillStyle = '#fff'; x.font = '700 18px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('N', 150, 25);   // 北在上
     },
     /* —— 便签：第一天是引导，之后是今天想做的事 —— */
     renderNote() {
@@ -282,7 +277,7 @@
         const tf = $('tF'), tfl = driving ? tt('喇叭', 'Horn') : G.Me.mode === 'deer' ? 'HO HO' : tt('招手', 'Wave'); if (tf.textContent !== tfl) { tf.textContent = tfl; tf.setAttribute('aria-label', tfl); }
         const tb = $('tB'), tbl = driving ? tt('加速', 'Boost') : G.Me.mode === 'deer' ? tt('奔驰', 'Gallop') : tt('奔跑', 'Run'); if (tb.textContent !== tbl) tb.textContent = tbl;
         const tT = $('tT'), ttl = G.Me.mode === 'deer' ? (G.Xmas.flying() ? tt('升高', 'Climb') : tt('跳·飞', 'Hop·Fly')) : G.Me.mode === 'walk' || G.Me.mode === 'sit' ? tt('跳', 'Jump') : tt('帐子', 'Awning'); if (tT.textContent !== ttl) tT.textContent = ttl;
-        $('vGold').textContent = S.gold; $('vJar').textContent = S.pending; $('vWood').textContent = S.wood;
+        for (const [id, v] of [['vGold', S.gold], ['vJar', S.pending], ['vWood', S.wood]]) { const e = $(id), t = String(v); if (e.textContent !== t) { const up = this.hudOn && +t > +e.textContent; e.textContent = t; if (up) this.fx(e, 'bump'); } } this.hudOn = true;
         const jar = $('cJar'); jar.classList.toggle('has', S.pending > 0); jar.classList.toggle('full', S.pending >= G.PENDING_CAP);
         const h = S.clock | 0, m = Math.floor((S.clock - h) * 6) * 10; $('vPart').textContent = G.Env.label(S.clock); $('vClock').textContent = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
         if (this.dirty) { this.dirty = false; this.renderNote(); if (this.modal === 'book') this.openBook(this.bookTab); if (this.modal === 'shop') this.openShop(); if (this.modal === 'rv') this.openRV(); }
