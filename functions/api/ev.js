@@ -7,8 +7,10 @@
  *  所以 vl_return 的离开时长分档写进事件名（<30 分钟 / 30 分钟～6 小时 / 6～24 小时 / >24 小时）。
  *  vl_guitar_ 是篝火弹吉他（#154，public/vanlife/js/guitar.js）：来听的人数分档同样写进事件名（0 / 1 / 2 / 3 及以上）。
  *  vl_sit_ 是生活区「坐一会儿」（#219，public/vanlife/js/sit.js）：坐了多久同样写进事件名（<1 分钟 / 1～5 分钟 / >5 分钟）。
- *  vl_pet_ 是营地小动物（#162，public/vanlife/js/animals.js）：摸猫、给狗扔树枝、松鼠叼走松果，各一个事件名。 */
-export const EVENTS = ['session_start', 'collect', 'buy_awning', 'card_export', 'dex_open', 'drive_out', 'vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find', 'vl_guitar_start', 'vl_guitar_listeners_0', 'vl_guitar_listeners_1', 'vl_guitar_listeners_2', 'vl_guitar_listeners_3plus', 'vl_sit_start', 'vl_sit_lt1m', 'vl_sit_1to5m', 'vl_sit_gt5m', 'vl_sit_tea', 'vl_pet_cat', 'vl_pet_dog', 'vl_pet_squirrel'];
+ *  vl_pet_ 是营地小动物（#162，public/vanlife/js/animals.js）：摸猫、给狗扔树枝、松鼠叼走松果，各一个事件名。
+ *  vl_session_start / vl_first_ 是首访（#252，game.js、drive.js、main.js），vl_mp_ 是好友互访（mp.js）；好友事件也只有事件名，不带玩家 ID。
+ *  vl_fb_show 是自动出现过一次反馈卡片（fb.js）；反馈内容不走这里，走 functions/api/fb.js，那边不带匿名 ID。 */
+export const EVENTS = ['session_start', 'collect', 'buy_awning', 'card_export', 'dex_open', 'drive_out', 'vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find', 'vl_guitar_start', 'vl_guitar_listeners_0', 'vl_guitar_listeners_1', 'vl_guitar_listeners_2', 'vl_guitar_listeners_3plus', 'vl_sit_start', 'vl_sit_lt1m', 'vl_sit_1to5m', 'vl_sit_gt5m', 'vl_sit_tea', 'vl_pet_cat', 'vl_pet_dog', 'vl_pet_squirrel', 'vl_session_start', 'vl_first_park', 'vl_first_collect', 'vl_mp_invite', 'vl_mp_accept', 'vl_mp_receipt_view', 'vl_fb_show'];
 const AID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const VER = /^[0-9a-z.-]{1,40}$/;
 const MAX_BODY = 512;

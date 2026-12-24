@@ -78,9 +78,11 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(r.btn === '好友', '没有「好友」按钮'); nameA = r.name;
   });
   await step('好友（#236）：甲生成邀请链接（截图：好友面板 电脑 / 手机竖屏）', async () => {
-    await A.page.click('#bFriends'); await A.page.click('#mpInvite');
+    await A.page.hover('#bMore'); await A.page.waitForTimeout(500); await A.page.click('#bFriends');   // 「好友」收在右上角「?」里，移上去才展开
+    await A.page.click('#mpInvite');
     await A.page.waitForFunction(() => !!document.querySelector('.mplink input'), null, { timeout: 10000 });
     link = await A.page.evaluate(() => document.querySelector('.mplink input').value);
+    expect(await A.page.evaluate(() => G.Away.sent.filter(e => e === 'vl_mp_invite').length) === 1, '生成邀请没记一次 vl_mp_invite（#252）');
     expect(/\?invite=[0-9A-HJKMNP-TV-Z]{10}&c=\d+\.[a-z]+\.\d+$/.test(link), '邀请链接格式不对 ' + link);
     await A.page.waitForTimeout(200); await shot(A.page, '90-mp-panel');
     await A.page.setViewportSize({ width: 390, height: 844 }); await A.page.evaluate(() => G.MP.open()); await A.page.waitForTimeout(300); await shot(A.page, '91-mp-panel-mobile');
@@ -117,6 +119,7 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     await shot(B.page, '95-mp-friends-small');
     await pull(A.page); await friends(A.page);
     expect(await A.page.locator('[data-visit]').isDisabled() && (await A.page.locator('#mpFriends').textContent()).includes('还没允许'), '甲没有看到不能请车的原因');
+    expect(await B.page.evaluate(() => G.Away.sent.filter(e => e === 'vl_mp_accept').length) === 1, '接受邀请没记一次 vl_mp_accept（#252）');
     expect(!(await B.page.evaluate(() => document.getElementById('mpAllow').checked)), '「允许我的车去好友营地」默认不是关的');
     await B.page.check('#mpAllow'); await B.page.waitForFunction(() => G.MP.data.me.allowVisit === true, null, { timeout: 10000 });
     nameB = await B.page.evaluate(() => G.MP.campName(G.MP.local().name));
@@ -183,6 +186,8 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(!(await A.page.evaluate(() => G.MP.local().unread)), '读后未清除提示');
     const t = await A.page.evaluate(() => document.getElementById('mpReceipts').textContent);
     expect(t.includes('「' + nameB + '」来坐了坐') && t.includes('停了 4 小时') && t.includes('你准备了：留一壶茶') && t.includes(vid1.slice(0, 8)), '甲的「好友来访」页不对 ' + t);
+    const seen = await A.page.evaluate(() => { G.UI.openBook(7); return { n: G.Away.sent.filter(e => e === 'vl_mp_receipt_view').length, kept: JSON.parse(localStorage.getItem('vanilo.mp')).receipts.every(r => r.viewed) }; });
+    expect(seen.n === 1 && seen.kept, '一张收据翻两次应只记一次 vl_mp_receipt_view（#252） ' + JSON.stringify(seen));
     await shot(A.page, '93-mp-book');
     // 有离线画册时先读画册里的入口，不能穿过画册点击右上角。
     await B.page.click('#mpRead');
@@ -212,7 +217,8 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     await B.page.close(); clock.now += 24 * HOUR;   // 同一对好友每天最多 2 次：换到第二天
     await A.page.evaluate(() => G.MP.visit(G.MP.data.friends[0].pid, 'fire'));
     clock.now += 41 * MIN; await pull(A.page);
-    const r0 = await A.page.evaluate(() => { const e = G.Guests.list.find(e => e.p.id === 'g3'); for (let i = 0; i < 1200 && e.st !== 'parked'; i++) G.Guests.update(0.05); return { st: e.st, friend: !!e.friend }; });
+    // 两次来访之间 3 号位可能先停了一辆本地车：它会先开走，好友车再进来，所以要等到「停着的是好友」
+    const r0 = await A.page.evaluate(() => { const e = G.Guests.list.find(e => e.p.id === 'g3'); for (let i = 0; i < 4800 && !(e.st === 'parked' && e.friend); i++) G.Guests.update(0.05); return { st: e.st, friend: !!e.friend }; });
     expect(r0.st === 'parked' && r0.friend, '第三次来访没停上 ' + JSON.stringify(r0));
     await A.page.evaluate(() => G.MP.act('POST', 'block', { target: G.MP.data.friends[0].pid }));
     const r = await A.page.evaluate(() => { const e = G.Guests.list.find(e => e.p.id === 'g3'); for (let i = 0; i < 2400 && e.st !== 'empty'; i++) G.Guests.update(0.05);
@@ -245,7 +251,12 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     // 原设备的密钥随之失效：接口 401 → 入口收起
     await A.page.evaluate(() => G.MP.pull()); expect(!(await A.page.evaluate(() => G.MP.on)), '恢复码找回后旧设备还能用旧密钥');
     // 删除我的在线数据：本机的玩家 ID 删掉、入口收起，本机收据留着
-    await C.page.evaluate(() => G.MP.open()); await C.page.click('#mpDelete'); await C.page.click('#mpDelete');
+    // #216：确认只有 6 秒，软件渲染下两次 page.click 能隔 10 秒以上，第二次就成了重新确认。先验证过期后按钮的字变回去，再在页面里连点两下
+    const lab = () => C.page.evaluate(() => document.getElementById('mpDelete').textContent);
+    await C.page.evaluate(() => { G.MP.open(); document.getElementById('mpDelete').click(); }); await C.page.waitForFunction(() => !G.MP.sureDel, null, { timeout: 15000 });
+    expect(await lab() === '删除我的在线数据' && await C.page.evaluate(() => G.MP.on), '确认过期后按钮还写着「再点一次」，或数据已经删了 ' + await lab());
+    const sure = await C.page.evaluate(() => { document.getElementById('mpDelete').click(); const t = document.getElementById('mpDelete').textContent; document.getElementById('mpDelete').click(); return t; });
+    expect(/再点一次/.test(sure), '第一次点删除没有要求确认 ' + sure);
     await C.page.waitForFunction(() => !G.MP.on, null, { timeout: 10000 });
     const d = await C.page.evaluate(() => ({ pid: localStorage.getItem('vanilo.pid'), btn: !!document.getElementById('bFriends') }));
     expect(!d.pid && !d.btn, '删除在线数据后本机还留着玩家 ID 或入口 ' + JSON.stringify(d));

@@ -57,6 +57,7 @@ const server = createServer((req, res) => {
       }
       if (req.method === 'POST' && d[2]) {
         if (state.d1.queryFails) return send(400, { success: false, errors: [{ message: 'bad sql' }] });
+        if (state.d1.failOn && JSON.parse(body).sql.includes(state.d1.failOn.table)) return send(400, { success: false, errors: [{ code: 7500, message: state.d1.failOn.message }] });
         state.d1.queries.push({ db: d[2], ...JSON.parse(body) });
         return send(200, { success: true, result: [{ success: true }] });
       }
@@ -366,8 +367,10 @@ test('匿名统计（ANALYTICS=on）：没有库就创建，逐条建表、清�
   const creates = (readFileSync(join(HERE, '../../functions/schema.sql'), 'utf8').match(/CREATE (TABLE|INDEX) IF NOT EXISTS/g) || []).length;
   assert.ok(creates > 3);
   assert.equal(sqls.filter((x) => /^(-- .*\n)?CREATE (TABLE|INDEX) IF NOT EXISTS/.test(x)).length, creates, sqls.join('\n---\n'));
-  const del = state.d1.queries.at(-1);
+  const [del, delFb] = state.d1.queries.slice(-2);
   assert.equal(del.sql, 'DELETE FROM events WHERE ts < ?1');
+  assert.equal(delFb.sql, 'DELETE FROM feedback WHERE ts < ?1');
+  assert.deepEqual(delFb.params, del.params, '反馈与统计用同一个保留期');
   const cutoff = del.params[0];
   const expect = Date.now() - 180 * 86400000;
   assert.ok(Math.abs(cutoff - expect) < 120000, `cutoff ${cutoff} vs ${expect}`);
@@ -461,8 +464,9 @@ test('保留期清理（d1-retention.sh，与发布解耦）：有库就删过�
   const t = setup({ d1: { dbs: [{ name: 'camp-empire-analytics-x', uuid: '9999' }, { name: 'camp-empire-analytics', uuid: id }] } });
   const r = await t.run({ RETENTION_DAYS: '30' }, 'd1-retention.sh');
   assert.equal(r.code, 0, r.err);
-  assert.equal(state.d1.queries.length, 1);
-  assert.equal(state.d1.queries[0].db, id);
+  assert.deepEqual(state.d1.queries.map((q) => q.sql), ['DELETE FROM events WHERE ts < ?1', 'DELETE FROM feedback WHERE ts < ?1']);
+  assert.ok(state.d1.queries.every((q) => q.db === id));
+  assert.deepEqual(state.d1.queries[1].params, state.d1.queries[0].params);
   assert.equal(state.d1.queries[0].sql, 'DELETE FROM events WHERE ts < ?1');
   assert.ok(Math.abs(state.d1.queries[0].params[0] - (Date.now() - 30 * 86400000)) < 120000);
   assert.ok(!state.calls.some((c) => c.includes('/pages/')), '清理不碰 Pages');
@@ -495,6 +499,14 @@ test('保留期清理（d1-retention.sh，与发布解耦）：有库就删过�
   assert.match(r3.err, /180/);
   assert.equal(state.d1.queries.length, 0);
   assert.equal((await long.run({ RETENTION_DAYS: '180' }, 'd1-retention.sh')).code, 0);
+});
+
+test('保留期清理：反馈表还没建时跳过；反馈表的其他错误、统计表缺失都要失败', async () => {
+  const dbs = [{ name: 'camp-empire-analytics', uuid: '1111aaaa-bbbb-4ccc-8ddd-eeeeffff0002' }];
+  const go = (table, message) => setup({ d1: { dbs, failOn: { table, message } } }).run({}, 'd1-retention.sh');
+  assert.equal((await go('feedback', 'no such table: feedback: SQLITE_ERROR')).code, 0);
+  assert.notEqual((await go('feedback', 'database is locked')).code, 0);
+  assert.notEqual((await go('events', 'no such table: events: SQLITE_ERROR')).code, 0);
 });
 
 // 隐私说明里的天数与脚本上限必须是同一个数（GPT 审核 #66）

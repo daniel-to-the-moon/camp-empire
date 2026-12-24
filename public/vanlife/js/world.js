@@ -319,7 +319,7 @@
     }
   };
   W.drawTrees = () => {
-    for (const t of shaking) G.R.draw(t.dyn, M.chain(M.trans(t.x, t.y, t.z), M.rotY(t.sh.dir), M.rotX(t.ang), M.rotY(-t.sh.dir)));
+    for (const t of shaking) G.R.draw(t.dyn, M.chain(M.trans(t.x, t.y, t.z), M.rotY(t.sh.dir), M.rotX(t.ang), M.rotY(-t.sh.dir)), { snow: G.Xmas ? G.Xmas.snowK() : 0 });
   };
 
   /* ---------- 调色 ---------- */
@@ -381,7 +381,7 @@
         const na = [-ta[1] / la, ta[0] / la], nbn = [-tb[1] / lb, tb[0] / lb];
         const P = (p, n, s) => { const x = p[0] + n[0] * s, z = p[1] + n[1] * s; return [x, Math.max(W.h(x, z), W.WATER - 0.5) + off, z]; };
         const cols = [jc(C.roadE, 0.03), jc(C.road, 0.03), jc(C.road, 0.03), jc(C.roadE, 0.03)], cuts = [-hw, -hw * 0.5, 0, hw * 0.5, hw];
-        for (let k = 0; k < 4; k++) g.quad(P(a, na, cuts[k]), P(a, na, cuts[k + 1]), P(b, nbn, cuts[k + 1]), P(b, nbn, cuts[k]), cols[k]);
+        for (let k = 0; k < 4; k++) g.quad(P(a, na, cuts[k]), P(a, na, cuts[k + 1]), P(b, nbn, cuts[k + 1]), P(b, nbn, cuts[k]), cols[k], -0.02);   // e −0.02：发光按 0 算，只用来告诉着色器「这是路面」（积雪薄一点）
       }
     });
     /* 水面 */

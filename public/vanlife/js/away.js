@@ -111,7 +111,7 @@
     Me.tr = null; Me.hopPose = null; Me.mode = 'walk'; Me.sitAt = null; Me.emo = null; Me.vel = 0; Me.x = x; Me.z = z; Me.y = Me.groundY(x, z); Me.yaw = Math.atan2(hp.x - x, hp.z - z);
     G.Cam.mode = 0; G.Cam.yaw = Me.yaw; G.Cam.snap = true;
   }
-  function driveAt() { const Me = G.Me; Me.tr = null; Me.hopPose = null; Me.mode = 'drive'; Me.sitAt = null; G.Cam.off = 0; G.Cam.yaw = G.Car.yaw; G.Cam.snap = true; }
+  function driveAt() { const Me = G.Me; if (Me.sitAt) Me.stand(); Me.tr = null; Me.hopPose = null; Me.mode = 'drive'; Me.sitAt = null; G.Cam.off = 0; G.Cam.yaw = G.Car.yaw; G.Cam.snap = true; }
 
   /* ---------- 结束一趟：已经发生的照样带回来 ---------- */
   function finish(t, at, how) {
@@ -143,7 +143,7 @@
   /* ---------- 对外 ---------- */
   const Away = G.Away = {
     sent: [], ret: null, found: null, viewed: {}, boxOpened: false,
-    plan, spot, bucket, st, send,   // send：guitar.js（#154）、sit.js（#219 生活区）也走这一个口子发统计
+    plan, spot, bucket, st, send, canSend, ver,   // send：guitar.js（#154）、sit.js（#219 生活区）也走这一个口子发统计
     // A/B：按匿名 ID 哈希（加盐 vl208）分两半，奇数是 B 组（出门）。没有匿名 ID 时按存档种子分。沙盒 ?away=1 / ?away=0 强制
     group() {
       if (G.SANDBOX && (q0.get('away') === '1' || q0.get('away') === '0')) return q0.get('away') === '1' ? 'B' : 'A';
@@ -173,7 +173,7 @@
       }
       if (!this.on() || !S.guideDone || now - from < GO_AFTER) return null;   // A 组、第一天引导没过完、离开不到 30 分钟：照旧
       t = plan(S, from);
-      if (t.stay) { t.st = 'done'; a.last = t; this.ret = { k: 'fuel', t }; return this.ret; }
+      if (t.stay) { t.st = 'done'; if (!a.last || a.last.stay) a.last = t; this.ret = { k: 'fuel', t }; return this.ret; }
       if (now < t.dep) return null;   // 还没来得及出门
       a.trip = t;
       if (now >= t.end) { finish(t, t.end, 'home'); homeVan(); this.ret = { k: 'back', t }; }
@@ -182,6 +182,12 @@
         placeVan(t.stops[stopAt(t, now)]); t.cur = stopAt(t, now); walkAtHome(); this.ret = { k: 'out', t };
       }
       return this.ret;
+    },
+    // v0.12.2：停在开始页时切走又回来：只把已经在外面的那一趟推进到现在，不算一次新的「离开」
+    resume(now) {
+      const t = st().trip; if (!t || t.st !== 'out') return;
+      if (now >= t.end) { finish(t, t.end, 'home'); homeVan(); this.ret = { k: 'back', t }; }
+      else { const i = stopAt(t, now); if (i !== t.cur) { placeVan(t.stops[i]); t.cur = i; } }
     },
     // 去找它：车出现在它这会儿在的地方，人坐进驾驶位，行程提前结束，已经发生的照样带回来
     goFind() {
@@ -203,7 +209,7 @@
     // 「你不在的时候」画册：往右页加几行、加按钮（ui.js openReturn 调用）
     album(L) {
       const R = this.ret; if (!R) return ''; const t = R.t, put = (s) => L.splice(Math.min(1, L.length), 0, s);
-      if (R.k === 'fuel') { put(tt('油不多了，就在营地看了一天云。', 'Fuel was low, so it stayed at camp and watched the clouds all day.')); return ''; }
+      if (R.k === 'fuel') { put(!G.W.inCamp(G.Car.x, G.Car.z) ? tt('油不多了，车就停在原地看了一天云。', 'Fuel was low, so the van stayed where it was and watched the clouds all day.') : tt('油不多了，就在营地看了一天云。', 'Fuel was low, so it stayed at camp and watched the clouds all day.')); return ''; }
       if (R.k === 'out') {
         put(this.backText());
         return tt('<div class="row awrow"><button class="sub" id="awFind">去找它</button><span class="note">不去也行，它会自己回来。</span></div>', '<div class="row awrow"><button class="sub" id="awFind">Go find it</button><span class="note">No need; it will come back by itself.</span></div>');
@@ -258,6 +264,8 @@
     shoot(t) {
       const go = () => {
         if (G.snapReq || !G.playing) { requestAnimationFrame(go); return; }
+        // v0.12.2：坐在车厢里翻到这一页时先不拍（拍照要挪车，会把人甩出车厢）；下车后再翻开就冲洗
+        if (G.Cam.inside) { const row = $('awPcRow'); if (row) row.innerHTML = '<span class="note">' + tt('明信片等你下车后再翻开这页时冲洗。', 'The postcard will be developed when you open this page outside the van.') + '</span>'; return; }
         const sp = spot(t.pcAt); if (!sp) return; const C = G.Car, Me = G.Me, S = G.S, keep = { x: C.x, z: C.z, yaw: C.yaw, mode: Me.mode, sitAt: Me.sitAt, x0: Me.x, z0: Me.z, yaw0: Me.yaw, clock: S.clock, aw: C.awningOpen };
         this.shooting = true; C.place(sp.x, sp.z, sp.yaw); Me.mode = 'drive'; S.clock = t.pcH; G.snapHint = t.pcAt === 'shop' ? 'town' : t.pcAt;
         G.snapReq = (cv) => {
@@ -321,7 +329,7 @@
 
   // 本模块自己的几行样式（其余沿用画册、清单的样式）
   const css = document.createElement('style');
-  css.textContent = '.awrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 0}.awstrip{border:1.5px dashed var(--line);border-radius:10px;padding:8px 12px 10px;margin:0 0 12px;background:#fffaf0}.awstrip .awrow{margin:4px 0}' +
+  css.textContent = '.awrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 0}.awstrip{border-radius:10px;padding:10px 14px 12px;margin:2px 2px 16px;background:linear-gradient(180deg,#fffdf7,#fff7e6);box-shadow:var(--card)}.awstrip .awrow{margin:4px 0}' +
     '.awmap{display:flex;flex-direction:column;align-items:center;gap:4px;width:min(230px,80%)}.awmap img{width:100%;border-radius:50%;border:3px solid #fffdf6;box-shadow:0 4px 10px rgba(42,37,48,.28)}.awgifts{margin-top:10px;padding-top:8px;border-top:1.5px dashed var(--line)}.album .pg.r p.hand.awgift{margin:0 0 2px 6px}' +
     '.awcards{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}.awcards .polaroid{width:190px}';
   document.head.appendChild(css);

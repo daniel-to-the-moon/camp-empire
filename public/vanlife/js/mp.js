@@ -2,7 +2,7 @@
    - 身份：本机生成玩家 ID（vanilo.pid，32 位十六进制）和密钥；首次 hello 拿 12 位恢复码，存本机（vanilo.mp），好友面板里可查看、可凭它找回。
      玩家 ID 与匿名统计 ID（ce.analytics.aid）不同格式、不同键，任何请求都不带统计 ID。
    - 入口：内测期只有带 ?mp=1 或邀请链接 ?invite=<码> 打开过的人才会去连接口；首次连接失败时隐藏入口，临时故障保留上次同步状态，关闭服务或身份失效时收起，现有玩法不受影响。沙盒（?goto 等）一律不连。
-   - 拉取：打开游戏一次；在营地里每 60 秒一次；页面切回前台一次；做完一个动作一次。不做 10 秒轮询。429 时安静地等下一轮。
+   - 拉取：打开游戏一次；在营地里每 60 秒一次，开出营地后每 5 分钟一次；页面切回前台一次；做完一个动作一次。不做 10 秒轮询。429 时安静地等下一轮。
    - 好友来访：营主这边，来访停着时 3 号位（g3）停好友的车（game.js 的 G.Guests 按 slotHold / friendFor 处理），车尾挂三角旗，走近才出名字牌「托管中」。
      来客这边，拉取时服务端把途中的车当场叫回，收据按实际时长写；这里播一句很短的归来提示。
    - 收据：双方各一张、来访号相同，存本机 vanilo.mp.receipts（最多 50 张），路书「好友来访」页显示。 */
@@ -12,6 +12,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const API = '../api/mp/';   // 与 away.js 的 ../api/ev 同一写法：/vanlife/ → /api/mp/
   const PID_KEY = 'vanilo.pid', KEY = 'vanilo.mp';
+  const FAR_POLL_S = 300;   // v0.12.2：开车离开营地时也要报到（间隔要短于服务端的 10 分钟），否则人还在玩，车就被当成「离开了」派去好友营地
   const POLL_S = 60;   // 规格：在营地里每 60 秒拉一次
   const MAX_RECEIPTS = 50;
   const PENDING = 'vanilo.pendingInvite'; // 仅当前标签页，刷新、切换语言可继续。名片以服务器为准。
@@ -79,10 +80,11 @@
 
   /* ---------- 本机存储 ---------- */
   const hex = (n) => { const b = crypto.getRandomValues(new Uint8Array(n)); let s = ''; for (const x of b) s += x.toString(16).padStart(2, '0'); return s; };
-  const blank = () => ({ secret: '', recovery: '', name: Math.floor(Math.random() * 10000), allow: false, since: 0, receipts: [] });
+  const blank = () => ({ secret: '', recovery: '', name: Math.floor(Math.random() * 10000), allow: false, since: 0, receipts: [], statV: 1 });   // statV：这份记录从 #252 起按收据记「看过」
+  const stat = (ev) => { try { if (G.Away) G.Away.send(ev); } catch (e) { /* 统计失败不影响好友功能 */ } };   // 只有事件名，不带玩家 ID
   let pid = '', st = blank();
   function loadLocal() {
-    try { pid = localStorage.getItem(PID_KEY) || ''; const raw = localStorage.getItem(KEY); if (raw) st = Object.assign(blank(), JSON.parse(raw)); } catch (e) { /* 存不了就当没有 */ }
+    try { pid = localStorage.getItem(PID_KEY) || ''; const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); st = Object.assign(blank(), o); if (!o.statV) for (const r of st.receipts) r.viewed = 1; /* 以前的收据不补发 */ } } catch (e) { /* 存不了就当没有 */ }
     if (!/^[0-9a-f]{32}$/.test(pid) || !/^[0-9a-f]{64}$/.test(st.secret)) { pid = ''; }
   }
   function saveLocal() { try { if (pid) localStorage.setItem(PID_KEY, pid); localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 存不了就算了 */ } }
@@ -217,8 +219,8 @@
       if (!this.prompted && (this.invite || this.inviteError) && G.playing && !G.UI.modal) {
         this.prompted = true; this.open();
       }
-      const P = G.Me && G.Me.mode !== 'drive' ? G.Me : G.Car, inCamp = P && G.W.inCamp(P.x, P.z);
-      if (this.pollT >= POLL_S && (inCamp || this.offline)) this.pull();
+      const at = (o) => !!o && G.W.inCamp(o.x, o.z), inCamp = at(G.Car) || (G.Me && G.Me.mode !== 'drive' && at(G.Me));   // 人或车有一个在营地就算在
+      if (this.pollT >= (inCamp || this.offline ? POLL_S : FAR_POLL_S)) this.pull();
     },
     // 一个同步在途时，操作后的刷新必须等它结束再读，不能被旧响应覆盖或直接跳过。
     async pull() {
@@ -328,7 +330,7 @@
     },
     async makeInvite() {
       const r = await this.act('POST', 'invite', {});
-      if (r && r.status === 200) this.showLinks = true;
+      if (r && r.status === 200) { stat('vl_mp_invite'); this.showLinks = true; }
     },
     linkOf(code) { const c = myCard(); let base = location.origin + location.pathname; return base + '?invite=' + code + '&c=' + c.name + '.' + c.model + '.' + c.paint; },
     async accept() {
@@ -337,6 +339,7 @@
       if (!r) return;
       if (r.status === 200 || ['invite_gone', 'self'].includes(r.body && r.body.error)) this.clearInvite();
       if (r.status === 200) {
+        if (!r.body.already) stat('vl_mp_accept');
         const name = campName(inv.card.name);
         this.welcome = tt('已和「' + name + '」成为好友。', 'You and ' + name + ' are now friends.');
         G.UI.toast(this.welcome, 'good');
@@ -363,7 +366,7 @@
       this.data = null; this.showCode = false; this.sureDel = false; this.sentCard = r.body.card;
       if (this.invite) this.invite = { code: this.invite.code };
       const ri = $('mpRecIn'); if (ri) ri.value = '';   // 找回了：输入框清空，下面重画面板时不再放回去
-      saveLocal(); G.UI.toast(tt('找回来了。好友和收据都还在。', 'Recovered. Your friends and receipts are back.'), 'good'); await this.pull(); return r;
+      saveLocal(); G.UI.toast(tt('找回来了。好友和收据都还在。', 'Recovered. Your friends and receipts are back.'), 'good'); await this.pull(); for (const x of st.receipts) x.viewed = 1; saveLocal(); /* 换设备找回的旧收据不再算一次 */ return r;
     },
     async deleteMe() {
       const r = await call('DELETE', 'me', {}); this.reqs++;
@@ -500,6 +503,14 @@
           '<br><span class="note">' + tt('来访号 ', 'Visit no. ') + esc(String(r.vid).slice(0, 8)) + '</span></p>' + (r.postcard ? '<div class="act"><div class="mppc" title="' + tt('明信片', 'Postcard') + '"><span>' + esc(postcardText(r.postcard)) + '</span><i>' + esc(flagChar((host ? r.guestCard : r.hostCard).name)) + '</i></div></div>' : '') + '</div>';
       }
       return h + '</div>';
+    },
+    // #252：收据真的露在屏幕里才算看过（一张只记一次）；清单可以滚动，下面没翻到的先不算
+    watchBook() {
+      const box = $('bookBody'); if (!box) return;
+      const seen = () => { const b = box.getBoundingClientRect(); let n = 0;
+        box.querySelectorAll('[data-vid]').forEach(el => { const r = st.receipts.find(x => String(x.vid) === el.dataset.vid); if (!r || r.viewed) return; const q = el.getBoundingClientRect(), mid = (q.top + q.bottom) / 2; if (q.height > 0 && mid > b.top && mid < b.bottom) { r.viewed = 1; n++; stat('vl_mp_receipt_view'); } });
+        if (n) saveLocal(); };
+      seen(); box.onscroll = seen;
     },
 
     /* —— 世界里的三角旗与名字牌（占位：正式造型另开 gpt-design） —— */

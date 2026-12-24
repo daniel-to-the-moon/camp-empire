@@ -29,4 +29,8 @@ CREATE TABLE IF NOT EXISTS mp_receipts (vid TEXT NOT NULL, pid TEXT NOT NULL, ro
 CREATE INDEX IF NOT EXISTS mp_receipts_pid ON mp_receipts (pid, ts);
 CREATE TABLE IF NOT EXISTS mp_reports (id INTEGER PRIMARY KEY, reporter TEXT NOT NULL, target TEXT NOT NULL, reason TEXT NOT NULL, ts INTEGER NOT NULL);
 -- 限流计数：每个玩家 ID 每分钟一行，每分钟第一个请求时删掉自己的旧行
-CREATE TABLE IF NOT EXISTS mp_rate (pid TEXT NOT NULL, minute INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (pid, minute))
+CREATE TABLE IF NOT EXISTS mp_rate (pid TEXT NOT NULL, minute INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (pid, minute));
+
+-- 玩家反馈（functions/api/fb.js）：三道点选题和一句留言。id 是这一条的随机删除码，不是玩家编号。不存 IP、设备、统计 ID、好友 ID
+CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, v TEXT NOT NULL, src TEXT NOT NULL, best TEXT NOT NULL, quit TEXT NOT NULL, miss TEXT NOT NULL, note TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS feedback_ts ON feedback (ts);

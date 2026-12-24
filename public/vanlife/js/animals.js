@@ -396,7 +396,7 @@
     }
   }
   // 狗被吓跑（车开过来、喇叭）时嘴里叼着树枝：放在原地，按掉在地上的树枝照常过一会儿消失
-  function dropStick(a) { const S = A.stick; if (a.st === 'fetch' && S && S.ph === 'mouth') { S.ph = 'ground'; S.x = a.x; S.z = a.z; S.y = G.W.h(a.x, a.z) + 0.03; S.drop = 1; S.left = 8; } }
+  function dropStick(a) { const S = A.stick; if (a.st === 'fetch' && S && S.ph === 'mouth') { S.ph = 'ground'; S.x = a.x; S.z = a.z; S.y = G.W.h(a.x, a.z) + 0.03; S.drop = 1; S.left = 8; } else if (a.st === 'fetch' && S) { S.drop = 1; S.left = 8; } }   // v0.12.2：还没捡到就被吓跑，地上那根也照常消失
   function stickTick(dt) {
     const S = A.stick; if (!S) return;
     S.t += dt;
@@ -480,7 +480,7 @@
   /* ---------- 对外 ---------- */
   const R = G.Pets = {
     K, GAIT, RUSH_LAT, SFX, stride, A, LIST, off: false, holding: false, count: { cat: 0, dog: 0, fetched: 0, squirrel: 0 }, minCar: 1e9,
-    ready: () => ready,
+    ready: () => ready, pet, throwStick,
     reset(seed) { rng = G.rng(seed == null ? 16201 : seed); rcg = G.rng((seed == null ? 16201 : seed) + 1); rsg = G.rng((seed == null ? 16201 : seed) + 2); setup(); this.holding = false; this.minCar = 1e9; },
     sq: () => SQ,
     tick(dt) {
@@ -544,7 +544,11 @@
       const g = A.dog, dd = g ? Math.hypot(g.x - Me.x, g.z - Me.z) : 99;
       if (dd < K.stickR && g.st !== 'fetch' && g.st !== 'flee') {
         if (g.st === 'tired') cand.push([dd + 0.5, { k: 'E', t: tt('它累了，趴着喘气', 'It’s worn out, lying there panting'), s: tt('累了', 'Tired'), hint: 1, pet: 'dog', fn: () => G.UI.toast(tt('营地狗玩累了，歇一会儿再来。', 'The camp dog is tired. Give it a rest and try later.')) }]);
-        else cand.push([dd - 1.2, { k: 'E', t: tt('扔根树枝', 'Throw a stick'), s: tt('扔树枝', 'Throw'), pet: 'dog', fn: () => throwStick() }]);
+        else {
+          // #241：旁边有露营者正在邀请你、你又没面对着狗时，邀请排在前面，免得狗趴在脚边、露营者就一直不开口；转向狗还是先扔树枝
+          const inv = cand.filter(c => c[1].inv).reduce((m, c) => Math.min(m, c[0]), 99), facing = Math.abs(G.angDiff(Me.yaw, Math.atan2(g.x - Me.x, g.z - Me.z))) < 0.9;
+          cand.push([inv < 99 && !facing ? Math.max(dd - 1.2, inv + 0.01) : dd - 1.2, { k: 'E', t: tt('扔根树枝', 'Throw a stick'), s: tt('扔树枝', 'Throw'), pet: 'dog', fn: () => throwStick() }]);
+        }
       }
       if (!SQ) return;
       if (this.holding) { const s = A.squirrel, ds = Math.min(...SQ.trees.map(t => Math.hypot(t.x - Me.x, t.z - Me.z)));

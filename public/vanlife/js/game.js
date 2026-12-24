@@ -7,7 +7,7 @@
 (function () {
   const W = () => G.W;
   G.GAME_HOUR = 20;
-  G.VERSION = 'v0.12';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
+  G.VERSION = 'v0.12.2';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
   /* 带 goto / time / skip / auto / view / sandbox 参数打开的是沙盒（#159 三方意见一致的部分）：
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
@@ -42,14 +42,16 @@
     v: 1, started: false, gold: 1000, pending: 0, lastSeen: Date.now(), clock: 16.4, day: 1, variant: 1, paint: 'mist',
     up: {}, wood: 0, fireUntil: 0, quest: 0, qp: {}, stamps: {}, cards: { coffee: true }, equip: ['coffee'], dex: {}, receipts: [], love: 0,
     gift: { last: '', streak: 0 }, fuel: 100, stats: { dist: 0, guests: 0, earned: 0, greets: 0, waves: 0 }, pitches: {}, pos: null, mute: false, woodGone: {}, total: 0, assist: true, ui: { note: 1, keys: 1 },
+    first: {},   // 第一次停好车 / 第一次收罐子上报过没有（#252）：每份存档各一次
     guideDone: false, photos: [], diary: [], stickers: {}, today: {}, did: {}, wish: { day: 0, list: [], done: {} },
     rv: { fresh: 100, grey: 0, batt: 100, plug: false, lampDay: 0, lampK: 1, log: [] },   // 房车水电（#177，B 邀请版）
+    pack: '', xmas: null,   // 地图包（xmas.js）：'' 平日，'xmas' 圣诞雪谷；xmas = { suit, art, gifts, rode }
     away: null   // 你不在的时候自己出门（#208）：种子、行程、纪念盒；默认值由 away.js 补，老存档也一样
   });
   G.S = fresh();
   G.load = function () {
     if (G.SANDBOX) return false;
-    try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s && s.v === 1) { G.S = Object.assign(fresh(), s); G.S.rv = Object.assign(fresh().rv, G.S.rv); if (G.S.quest >= 9) G.S.guideDone = true; for (const k in G.S.pitches) { const g = G.S.pitches[k].g; if (g) g.name = G.nm(g.name); } return true; } } } catch (e) { /* 没有存档也能玩 */ }
+    try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s && s.v === 1) { G.S = Object.assign(fresh(), s); if (s.started && !s.first) G.S.first = { park: 1, collect: 1 }; /* #252：老存档不补发「第一次」，免得把老玩家算成新玩家 */ G.S.rv = Object.assign(fresh().rv, G.S.rv); if (G.S.quest >= 9) G.S.guideDone = true; for (const k in G.S.pitches) { const g = G.S.pitches[k].g; if (g) g.name = G.nm(g.name); } return true; } } } catch (e) { /* 没有存档也能玩 */ }
     return false;
   };
   let wiping = false;   // 清空存档后到页面重载之间不再写：否则 pagehide 的 G.save() 会把旧档写回去
@@ -125,11 +127,11 @@
       for (const p of G.W.pitches) {
         if (p.id === 'home') continue;
         const sv = S.pitches[p.id], e = { p, st: 'empty', t: expRand(waitMean()), g: null, x: p.x, z: p.z, yaw: p.yaw, v: 0, spin: 0, wave: 0, greeted: false, met: false, pop: 1, tw: rnd() * 9 };
-        if (sv && sv.st === 'parked' && sv.g) { e.st = 'parked'; e.t = sv.t; e.g = sv.g; e.greeted = !!sv.greeted; e.met = !!sv.met; e.teaed = !!sv.teaed; } else if (sv) e.t = sv.t || e.t;
+        if (sv && sv.st === 'parked' && sv.g) { e.st = 'parked'; e.t = sv.t; e.g = sv.g; e.greeted = !!sv.greeted; e.met = !!sv.met; e.teaed = !!sv.teaed; if (sv.xg) e.xg = e.g; /* 圣诞礼物这次来访已经送过 */ e.story = sv.story || ''; } else if (sv) e.t = sv.t || e.t;
         this.list.push(e);
       }
     },
-    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = e.friend ? { st: 'empty', t: expRand(waitMean()) } : (e.st === 'parked' || e.st === 'arriving' || TOURING[e.st]) ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met, teaed: !!e.teaed } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
+    store() { const S = G.S; S.pitches = {}; for (const e of this.list) S.pitches[e.p.id] = e.friend ? { st: 'empty', t: expRand(waitMean()) } : (e.st === 'parked' || e.st === 'arriving' || TOURING[e.st]) ? { st: 'parked', t: e.t, g: e.g, greeted: e.greeted, met: e.met, teaed: !!e.teaed, xg: e.xg && e.xg === e.g ? 1 : 0, story: e.story || '' } : { st: 'empty', t: Math.max(1, e.st === 'leaving' ? expRand(waitMean()) : e.t) }; },
     hours(e) { return Math.round(Math.min(e.g.stay, G.STAY_CAP_H * 60) / 6) / 10; },
     fee(e) { return Math.round(this.hours(e) * (G.FEE + (G.S.up.solar ? 2 : 0))); },
     settle(e, sum) {
@@ -188,7 +190,7 @@
       const C = G.Car, M = G.Me;
       if (Math.hypot(C.x - nx, C.z - nz) < 4.6 && Math.hypot(C.x - e.x, C.z - e.z) > Math.hypot(C.x - nx, C.z - nz) - 0.01) return true;
       // 坐在副驾上的你不会拦住载你的车（#178）。v0.9（#203）：按车身三个圆判断，车头不再顶着人往前拱；「我先走啦」之后（goT）慢慢开走，不再被站在旁边的人一直拦着
-      if (M.mode !== 'drive' && M.mode !== 'ride' && !(e.goT > 0)) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) if (Math.hypot(M.x - nx - s * o, M.z - nz - c * o) < 1.75) { e.meBlk = true; return true; } }
+      if (M.mode !== 'drive' && M.mode !== 'ride' && !(e.goT > 0) && !(G.Xmas && G.Xmas.flying())) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) if (Math.hypot(M.x - nx - s * o, M.z - nz - c * o) < 1.75) { e.meBlk = true; return true; } }
       // #200：走路的露营者在车头前：停车等人过去；等了 12 秒还没让开（人站在路上做事），就像对你一样说一声慢慢开过去
       if (!(e.goT > 0) && G.Routines.blocks(e, nx, nz)) { e.pedBlk = true; return true; }
       if (!(e.goT > 0) && G.Pets && G.Pets.blocks(e, nx, nz)) { e.pedBlk = true; return true; }   // #162：车头前有小动物也停下等；等久了慢慢开过去，动物自己跑开
@@ -391,6 +393,8 @@
     fire: tt('把火生起来了，柴是路上捡的。', 'Got the fire going with wood I picked up along the road.'), greet: tt('有人来停车，我招了招手，对方也招了招手。', 'Someone came to park. I waved, and they waved back.'), sitfire: tt('在火边坐了一会儿，什么也没想。', 'Sat by the fire for a while, thinking of nothing.'),
     sitpier: tt('栈桥的木板被太阳晒得发暖，坐了一会儿。', 'The pier boards were warm from the sun. Sat there a while.'), dawnhill: tt('赶在太阳出来之前到了坡顶，朝东看它从山谷那头升起来。', 'Reached the hilltop before the sun did, and faced east to watch it rise from the far end of the valley.'), duskpier: tt('在栈桥上朝西坐着，看太阳掉进镜湖后面的山里。', 'Sat on the pier facing west and watched the sun drop behind the hills past Mirror Lake.'), ford: tt('车头推着水花过了浅滩。', 'Pushed a bow wave across the ford.'), awn: tt('侧边帐支起来了，帐下多了一小块阴凉。', 'The side awning is up: a small patch of shade underneath.'), settle: tt('回到家位，接上电，添满水。今晚哪儿也不去。', 'Back at the home pitch: plugged in, tank filled. Not going anywhere tonight.'), card: tt('给车和营地拍了一张。', 'Took a picture of the van and the camp.')
   };
+  // 首访统计（#252）：每份存档各发一次，发完马上存档，刷新不重发。走 away.js 的 send（关了统计、本机、沙盒都不发）
+  G.firstTime = function (k) { const f = G.S.first || (G.S.first = {}); if (f[k]) return; f[k] = 1; try { if (G.Away) G.Away.send('vl_first_' + k); } catch (e) { /* 统计失败不影响游戏 */ } G.save(); };
   G.ev = function (type, n) {
     const q = G.S.qp, d = G.S.today || (G.S.today = {});
     if (type === 'dist') { q.d = (q.d || 0) + n; d.d = (d.d || 0) + n; }
@@ -503,7 +507,7 @@
   /* ---------- 动作 ---------- */
   G.collect = function () {
     const S = G.S; if (S.pending <= 0) { G.UI.toast(tt('罐子还是空的。露营者离开时才会留下停车费。', 'The jar is still empty. Campers leave the parking fee only when they go.')); return; }
-    const n = S.pending; S.pending = 0; G.addGold(n); G.ev('collect'); G.A.play('coin'); G.UI.toast(tt('收取 ', 'Collected ') + n + tt(' 金', ' gold'), 'good'); G.UI.dirty = true;
+    const n = S.pending; S.pending = 0; G.addGold(n); G.ev('collect'); G.firstTime('collect'); G.A.play('coin'); G.UI.toast(tt('收取 ', 'Collected ') + n + tt(' 金', ' gold'), 'good'); G.UI.dirty = true;
     const J = G.W.JAR, y = G.W.h(J.x, J.z) + 1.7; for (let k = 0; k < 14; k++) G.P.spawn({ x: J.x, y, z: J.z, vx: (rnd() - 0.5) * 2, vy: 2 + rnd() * 2, vz: (rnd() - 0.5) * 2, grav: 6, life: 0.9, s0: 0.12, s1: 0.06, col: [1, 0.82, 0.3], a: 1, add: true });
     G.save();
   };
@@ -532,6 +536,7 @@
   // 日出卡：在清晨到日出坡就给，不论以前有没有盖过章（Codex：先在白天盖章会让这张卡永远拿不到）
   G.dawnCheck = function (st) { if (st.id === 'hill' && G.isDawn() && !G.S.cards.sunrise) G.grantCard('sunrise'); };
   // 加油（#137）：钱够就加满；钱不够先把钱全换成油，再由老板补到至少 30%，一次完成，不会降低原有油量
+  G.fuelNeed = () => { const n = 100 - G.S.fuel; return n < 0.5 ? 0 : Math.ceil(n); };   // 面板上的「加满」和 refuel 同一条线
   G.refuel = function () {
     const S = G.S; if (S.fuel == null) S.fuel = 100;
     const need = 100 - S.fuel; if (need < 0.5) return { paid: 0, fuel: S.fuel, gift: 0 };

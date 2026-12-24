@@ -77,10 +77,10 @@
     let el = document.getElementById('sceneBar');
     if (!el) {
       el = document.createElement('div'); el.id = 'sceneBar';
-      el.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9;display:flex;gap:10px;align-items:center;max-width:94vw;padding:6px 8px 6px 14px;border-radius:999px;background:rgba(40,34,52,.86);color:#fff6e2;font-size:14px;line-height:1.3;box-shadow:0 2px 10px rgba(0,0,0,.25);pointer-events:auto';
+      el.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9;display:flex;gap:10px;align-items:center;max-width:94vw;padding:6px 8px 6px 14px;border-radius:11px;background:var(--enamel);color:var(--cream);font-size:14px;line-height:1.3;box-shadow:var(--enamel-in),var(--rim),var(--drop);pointer-events:auto';
       const t = document.createElement('span'); t.id = 'sceneMsg'; t.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0';
       const b = document.createElement('button'); b.id = 'sceneHome'; b.type = 'button'; b.textContent = tt('回到我的营地', 'Back to my camp');
-      b.style.cssText = 'flex:none;border:0;border-radius:999px;padding:5px 12px;background:#f2a65a;color:#2b2330;font:inherit;font-weight:600;cursor:pointer';
+      b.style.cssText = 'flex:none;border:0;border-radius:8px;padding:6px 12px;background:var(--glaze);box-shadow:var(--glaze-in);color:#fff;font:inherit;font-weight:600;cursor:pointer';
       b.onclick = () => { location.href = location.pathname; };   // 去掉所有参数重载：回到正式存档
       el.append(t, b); document.body.appendChild(el);
       // v0.11 打磨（#228）：窄屏上这一条自己占一行，顶栏、便签和通知整体往下让 44px，不再盖住金币和铁皮罐

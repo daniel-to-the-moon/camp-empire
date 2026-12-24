@@ -1,7 +1,7 @@
 /* Vanilo · 篝火弹吉他（#154 第 0 步，用户 2026-12-07 同意）
    火塘西边木箱上靠着一把营地公用的吉他。走过去按 E「弹一会儿」：坐到西边那根原木上抱起吉他。
-   不做节奏游戏、不判对错：四个和弦（PC 1–4，手机四个大按钮），按哪个扫哪个；不按就自己慢慢拨分解和弦。
-   声音全部用 WebAudio 现场合成（Karplus-Strong 拨弦），不用录音、不用曲谱；走 G.A.master，所以 M 静音同样生效。
+   不做节奏游戏、不判对错，也没有和弦按键：坐下就自己弹。平时慢慢拨分解和弦；穿着圣诞老人装扮时弹《Jingle Bells》。
+   声音全部用 WebAudio 现场合成（Karplus-Strong 拨弦），不用录音；走 G.A.master，所以 M 静音同样生效。
    弹着的时候，附近空闲的露营者有机会走过来坐下听（最多 3 人，黄昏和夜里来得多）；停下后待一小会儿再各自回去。
    不给金币、不加经验、不改停车费；路书留一行。统计：vl_guitar_start、vl_guitar_listeners_<0|1|2|3plus>（只走 away.js 的 send）。
    动作打磨（用户 2026-12-12「弹吉他左手把位要移动；眼睛偶尔要看左手把位」）：左手按和弦在琴颈上换把位（滑过去，不是瞬移）；
@@ -22,6 +22,25 @@
   const AUTO = [0, 3, 1, 2];   // 不按的时候自己走的和弦顺序：G → Em → C → D
   const STEP = 0.34;           // 分解和弦一拍的秒数（慢慢拨）
 
+  /* ---------- 《Jingle Bells》（James Pierpont，1857，公有领域）：G 大调，4/4。先弹副歌（最好认），再弹主歌，循环 ----------
+     每小节 = [和弦序号, '音名+拍数 …']；o 是低八度的 D、E、F#，+ 是高八度的 E */
+  const NOTE = { Do: 293.66, Eo: 329.63, Fo: 369.99, G: 392.0, A: 440.0, B: 493.88, C: 523.25, D: 587.33, 'E+': 659.26 };
+  const CHORUS_A = [[0, 'B1 B1 B2'], [0, 'B1 B1 B2'], [0, 'B1 D1 G1.5 A.5'], [0, 'B4'], [1, 'C1 C1 C1.5 C.5'], [0, 'C1 B1 B1 B.5 B.5']];
+  const JINGLE = CHORUS_A.concat([[2, 'B1 A1 A1 B1'], [2, 'A2 D2']], CHORUS_A, [[2, 'D1 D1 C1 A1'], [0, 'G4']],
+    [[0, 'Do1 B1 A1 G1'], [0, 'Do3 Do.5 Do.5'], [0, 'Do1 B1 A1 G1'], [1, 'Eo4'], [1, 'Eo1 C1 B1 A1'], [2, 'Fo4'], [2, 'D1 D1 C1 A1'], [0, 'B4'],
+      [0, 'Do1 B1 A1 G1'], [0, 'Do4'], [0, 'Do1 B1 A1 G1'], [1, 'Eo3 Eo1'], [1, 'Eo1 C1 B1 A1'], [2, 'D1 D1 D1 D1'], [2, 'E+1 D1 C1 A1'], [0, 'G2 D2']]);
+  // 展开成按拍排好的事件：m 旋律，b 低音（第 1 拍），h 和弦内音（第 3 拍，轻轻垫着），s 这一段的落点扫一下和弦
+  const SONG = (() => {
+    const ev = []; JINGLE.forEach(([c, line], bar) => {
+      const f = CHORDS[c].f, end = bar === 15 || bar === 31; let at = bar * 4;
+      if (end) ev.push({ at, k: 's', c, bar }); else ev.push({ at, k: 'b', f: [f[0]], c, bar });
+      ev.push({ at: at + 2, k: 'h', f: [f[1], f[2]], c, bar });
+      for (const w of line.split(' ')) { const [, n, d] = /^(Do|Eo|Fo|E\+|[GABCD])([\d.]+)$/.exec(w); ev.push({ at, k: 'm', n, f: [NOTE[n]], c, bar }); at += +d; }
+    });
+    return { ev: ev.sort((a, b) => a.at - b.at), len: JINGLE.length * 4 };
+  })();
+  const AHEAD = 0.12;   // 提前这么多秒把音排进声卡的时钟，掉帧时节拍也是稳的
+
   /* ---------- 动作（都是提案值） ---------- */
   const GP = [0.02, 0.5, 0.33], GR = 0.22;      // 抱着时吉他在人物本地的位置、琴颈上翘的角度（画琴和算左手位置共用）
   const FRET = [0.33, 0.27, 0.215, 0.3];        // G、C、D、Em 各自的把位：左手在琴颈上的位置（吉他本地 x，没放大前；琴颈从 0.19 到 0.55，琴枕在 0.55 那头）
@@ -32,6 +51,9 @@
     lookYaw: 0.6, lookYawK: 1.2, lookPitch: 0.48, lookSoon: 3,        // 看把位时头往左转、往下低的角度（手越靠琴头转得越多）；3 秒内本来就要看的话，换把位那一下提前看
     sway: 0.028, twist: 0.03, nod: 0.03         // 上身左右晃、转、点头的幅度（弧度）
   };
+  // 右手（#256）：琴面在人物本地 z ≈ 0.413，琴弦 0.43，琴桥 0.432。手（边长 0.12）的中心放到 0.505，整只手都在弦外面；
+  // 手臂从琴的上沿搭过来：肘在琴的左上角外侧，小臂从琴面前面垂到音孔，不再从肩膀直着穿过琴身
+  const PICK = [-0.07, 0.53, 0.505], ELBOW = [-0.39, 0.765, 0.48];
   let ar = G.rng(15401);
   const fretHand = (g, lift) => [GP[0] + GK * g * Math.cos(GR), GP[1] + GK * g * Math.sin(GR) + 0.042 + lift * 0.012, 0.36 + lift * AN.lift];
 
@@ -96,6 +118,7 @@
 
   const SAY_WALK = [['弹得真好，我过去听听', 'Sounds lovely, I’ll come and listen'], ['火塘那边有人弹琴', 'Someone’s playing by the fire'], ['等等我，我也去', 'Wait for me, I’m coming too']];
   const SAY_SIT = [['这段好听', 'I like this bit'], ['再来一首', 'Play another one'], ['好听', 'Lovely'], ['嗯～', 'Mm~'], ['跟着火一起响', 'It goes with the crackle'], ['好久没听人弹琴了', 'Haven’t heard live guitar in ages']];
+  const SAY_JINGLE = [['是 Jingle Bells！', 'It’s Jingle Bells!'], ['叮叮当，叮叮当', 'Jingle all the way'], ['圣诞老人会弹吉他！', 'Santa plays guitar!'], ['圣诞快乐！', 'Merry Christmas!'], ['再来一遍', 'Once more!']];
   const SAY_BYE = [['谢谢你的琴', 'Thanks for the music'], ['我先回去啦', 'I’ll head back now'], ['明天还弹吗？', 'Playing again tomorrow?']];
   const pick = (a) => { const s = a[rnd() * a.length | 0]; return tt(s[0], s[1]); };
   const say = (e, text, sec) => G.UI.sayAt(() => e.act && e.act.listen ? [e.hx, (e.cyy || 0) + (e.act.ph === 'do' ? 2.0 : 1.75), e.hz] : null, text, sec || 2);
@@ -103,15 +126,19 @@
   const send = (ev) => { try { if (G.Away && G.Away.send) G.Away.send(ev); } catch (e) { /* 统计失败不影响游戏 */ } };
 
   const Gt = G.Guitar = {
-    on: false, t: 0, chord: 0, cur: 0, pressT: -99, arpT: 0, arpI: 0, autoN: 0, down: true, strumK: 0, pickK: 0,
-    ls: [], seen: [], rollT: 2, chatT: 8, sessions: 0, CHORDS, snd: Snd, crate, spots,
+    on: false, t: 0, chord: 0, cur: 0, pressT: -99, arpT: 0, arpI: 0, autoN: 0, down: true, strumK: 0, pickK: 0, song: null, songT: 0, songI: 0,
+    ls: [], seen: [], rollT: 2, chatT: 8, sessions: 0, CHORDS, SONG, snd: Snd, crate, spots,
     near() { const c = crate(), Me = G.Me; return Math.hypot(c.x - Me.x, c.z - Me.z); },
+    santa() { return !!(G.S.pack === 'xmas' && G.Xmas && G.Xmas.opt().suit); },   // 圣诞地图包开着、穿着圣诞老人装扮
     canStart() { const Me = G.Me; return G.playing && Me.mode === 'walk' && !Me.tr && !G.Act && !this.on; },
     start() {
       if (!this.canStart()) return false;
       const Me = G.Me; Me.sit(seat()); this.on = true; this.t = 0; this.animStart(); this.chord = 0; this.cur = 0; this.pressT = -99; this.arpT = 0.5; this.arpI = 0; this.autoN = 0; this.seen = []; this.rollT = 2.5; this.chatT = 9;
-      document.body.classList.add('guitar'); bar(); G.A.play('step'); send('vl_guitar_start');
-      if (!this.sessions++) G.UI.toast(kb(tt('按 1–4 换和弦，不按就自己慢慢拨。弹着的时候，附近的露营者可能会过来听。E 起身。', 'Press 1–4 to strum a chord; leave it and it picks slowly by itself. Campers nearby may come over to listen. E to stand up.'), tt('点下面四个和弦，不点就自己慢慢拨。弹着的时候，附近的露营者可能会过来听。', 'Tap the four chords below; leave them and it picks slowly by itself. Campers nearby may come over to listen.')), 'story');
+      this.song = this.santa() ? SONG : null; this.songT = -0.5; this.songI = 0;
+      document.body.classList.add('guitar'); G.A.play('step'); send('vl_guitar_start');
+      const come = tt('附近的露营者可能会过来听。', 'Campers nearby may come over to listen.') + kb(tt('E 起身。', ' E to stand up.'), tt('点「起身」就停。', ' Tap “Up” to stop.'));
+      if (this.song) G.UI.toast(tt('圣诞老人弹起了《Jingle Bells》。', 'Santa starts playing “Jingle Bells”. ') + come, 'story'); else if (!this.sessions) G.UI.toast(tt('坐着就好，吉他自己慢慢弹。', 'Just sit back; the guitar picks slowly by itself. ') + come, 'story');
+      this.sessions++;
       G.UI.dirty = true; return true;
     },
     stop() {
@@ -120,23 +147,37 @@
       const names = this.seen.slice(0, 3), n = this.seen.length;
       if (this.t >= 4) {
         const S = G.S, today = S.diary.filter(x => x.d === S.day && x.k === 'guitar').length;
-        if (today < 2) G.note('guitar', 'guitar', { n: names });   // 一天最多记两行，免得路书被刷屏
+        if (today < 2) G.note('guitar', 'guitar', this.song ? { n: names, j: 1 } : { n: names });   // 一天最多记两行，免得路书被刷屏
         send('vl_guitar_listeners_' + (n >= 3 ? '3plus' : n));
       }
       G.UI.dirty = true;
     },
     standPrompt() { return { k: 'E', t: tt('放下吉他，起身', 'Put the guitar down and stand up'), s: tt('起身', 'Up'), fn: () => { G.Me.stand(); Gt.stop(); } }; },
     prompts(cand) { if (!this.canStart()) return; const d = this.near(); if (d < 2.3) cand.push([d - 1.6, { k: 'E', t: tt('坐下弹一会儿吉他', 'Sit down and play the guitar for a while'), s: tt('弹琴', 'Play'), fn: () => Gt.start() }]); },
-    // 1–4：只在抱着吉他时接管（平时 1–3 还是换视角）
-    key(k) { if (!this.on || !/^[1-4]$/.test(k)) return false; this.strum(+k - 1); return true; },
+    // 扫一下和弦（没有按键入口，2026-12-24 用户点名去掉和弦按键）：《Jingle Bells》每段的落点用
     strum(i) {
       const ch = CHORDS[i]; if (!ch) return; this.chord = this.cur = i; this.pressT = this.t; this.arpT = 1.6; this.arpI = 0; this.autoN = 0; this.strumK = 1; this.an.emb = 0;
       const f = this.down ? ch.f : ch.f.slice().reverse(), gap = this.down ? 0.016 : 0.012;
       f.forEach((x, j) => Snd.pluck(x, j * gap + rnd() * 0.004, (this.down ? 0.2 : 0.14) * (0.85 + rnd() * 0.3)));
-      this.down = !this.down; flash(i);
+      this.down = !this.down;
+    },
+    // 《Jingle Bells》：按谱子走，到点前 AHEAD 秒把音排好；左手跟着和弦和旋律高低挪
+    jingle(dt) {
+      this.songT += dt; if (G.A.noteT < 1) G.A.noteT = 1;
+      for (let guard = 0; guard < 64; guard++) {
+        const S = this.song, lap = Math.floor(this.songI / S.ev.length), e = S.ev[this.songI % S.ev.length], due = (lap * S.len + e.at) * STEP;
+        if (due > this.songT + AHEAD) break; this.songI++;
+        if (due < this.songT - 0.4) continue;   // 切走页面再回来：过去的音跳过，不一下子全响
+        const when = Math.max(0, due - this.songT);
+        if (e.k === 's') { this.strum(e.c); continue; }
+        this.cur = this.chord = e.c;
+        if (e.k === 'm') { this.pickK = 1; this.an.emb = Math.max(-AN.emb, Math.min(AN.emb, (440 - e.f[0]) / 220 * AN.emb)); Snd.pluck(e.f[0], when, 0.3 * (0.92 + rnd() * 0.16)); }
+        else e.f.forEach((x, j) => Snd.pluck(x, when + j * 0.012, e.k === 'b' ? 0.17 : 0.075));
+      }
     },
     music(dt) {
       this.strumK = Math.max(0, this.strumK - dt * 3); this.pickK = Math.max(0, this.pickK - dt * 6);
+      if (this.song) return this.jingle(dt);
       this.arpT -= dt; if (this.arpT > 0) return; this.arpT += STEP; if (this.arpT < 0) this.arpT = STEP;
       const ch = CHORDS[this.cur], n = ch.f.length, pat = [0, n - 3, n - 2, n - 1, n - 2, n - 3], idx = pat[this.arpI % 6];
       Snd.pluck(ch.f[idx], 0, idx === 0 ? 0.24 : 0.17 * (0.85 + rnd() * 0.3)); this.pickK = 1;
@@ -156,7 +197,7 @@
     },
     join(e) {
       const used = this.ls.map(o => o.act && o.act.si), all = spots(), fireAct = G.Act && G.Act.kind === 'fire';
-      const si = all.findIndex((s, i) => !used.includes(i) && !(i === 0 && fireAct)); if (si < 0) return false;
+      const si = all.findIndex((s, i) => !used.includes(i) && !(i === 0 && fireAct) && !(G.fireSeatTaken && G.fireSeatTaken(s.x, s.z, e))); if (si < 0) return false;
       const s = all[si];
       e.act = { listen: 1, si, ph: 'gather', t: 0, path: s.via.concat([[s.x, s.z]]), pi: 0, gm: { x: s.x, z: s.z, yaw: s.yaw, h: s.h }, gArr: false, gpose: null, props: [], stay: 70 + rnd() * 60, leaveT: 0, said: 0 };
       e.hx = e.cx; e.hz = e.cz; e.hyaw = e.cy || 0; e.walkT = 0; e.wBest = null;
@@ -199,7 +240,7 @@
     chat(dt) {
       this.chatT -= dt; if (this.chatT > 0) return; this.chatT = 8 + rnd() * 9;
       const sat = this.ls.filter(e => e.act && e.act.ph === 'do'); if (!sat.length || rnd() < 0.3) return;
-      say(sat[rnd() * sat.length | 0], pick(SAY_SIT), 2.2);
+      say(sat[rnd() * sat.length | 0], pick(this.song ? SAY_JINGLE : SAY_SIT), 2.2);
     },
     tick(dt) {
       const Me = G.Me;
@@ -235,7 +276,7 @@
       const bp = this.t * Math.PI / STEP / 2, beat = Math.max(0, Math.sin(bp)), lk = Math.max(0, Math.min(1, A.lk)), lift = A.sk < 1 ? Math.sin(A.sk * Math.PI) : 0;
       const hl = fretHand(A.g, lift); hl[1] += Math.sin(t * 5.3) * 0.003 * (1 - lift); hl[2] -= this.pickK * 0.004;   // 按着的时候手腕有一点点揉弦
       const lean = Math.sin(bp / 2) * AN.sway, fy = Math.sin(t * 0.37 + A.ph) * 0.2 - 0.04, fp = 0.05 + beat * 0.05 + Math.sin(t * 1.1) * 0.03 - (this.t - this.pressT < 0.4 ? 0.05 : 0);
-      return { handL: hl, handR: [-0.06, 0.5 + sw - this.pickK * 0.015, 0.42 + this.pickK * 0.012],
+      return { handL: hl, handR: [PICK[0], PICK[1] + sw - this.pickK * 0.015, PICK[2] + this.pickK * 0.012], elbowR: [ELBOW[0], ELBOW[1] + sw * 0.25, ELBOW[2]],
         headYaw: fy * (1 - lk) + (AN.lookYaw + (A.g - FRET[2]) * AN.lookYawK) * lk, headPitch: fp * (1 - lk) + (AN.lookPitch + beat * 0.02) * lk, headRoll: -lean * 0.6 - lk * 0.07,
         lean, twist: Math.sin(bp / 2 + 0.9) * AN.twist, pitch: 0.04 + beat * AN.nod + k * 0.02, bob: beat * 0.008 };
     },
@@ -276,30 +317,13 @@
     e.hyaw += G.angDiff(e.hyaw, Math.atan2(dx, dz)) * Math.min(1, dt * 10); e.hx = nx; e.hz = nz; e.walkT += dt * 8; return false;
   }
 
-  /* ---------- 四个和弦按钮（PC 和手机都有；PC 上还能按 1–4） ---------- */
-  let barEl = null;
-  function bar() {
-    if (barEl) return; const hud = document.getElementById('hud'); if (!hud) return;
-    const st = document.createElement('style');
-    st.textContent = '#gtBar{display:none;position:absolute;left:50%;bottom:172px;transform:translateX(-50%);gap:10px;z-index:3}' +
-      'body.guitar #gtBar{display:flex}' +
-      '#gtBar button{width:74px;height:62px;border-radius:16px;background:rgba(36,30,46,.78);color:#fff3da;border:2px solid rgba(255,243,218,.45);font:900 22px/1 var(--display,serif);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;touch-action:none;cursor:pointer}' +
-      '#gtBar button kbd{font:600 11px/1 var(--body,sans-serif);opacity:.7}#gtBar button.hit{background:var(--persimmon,#e07a4f);border-color:#fff3da}' +
-      '@media (pointer:coarse),(max-width:760px){body.guitar #stick{display:none}#gtBar{left:10px;bottom:112px;transform:none;display:none;grid-template-columns:repeat(2,84px);gap:8px}body.guitar #gtBar{display:grid}#gtBar button{width:84px;height:70px;font-size:24px}#gtBar button kbd{display:none}}';
-    document.head.appendChild(st);
-    barEl = document.createElement('div'); barEl.id = 'gtBar'; barEl.setAttribute('role', 'group'); barEl.setAttribute('aria-label', tt('吉他和弦', 'Guitar chords'));
-    barEl.innerHTML = CHORDS.map((c, i) => '<button data-c="' + i + '" aria-label="' + tt('扫 ', 'Strum ') + c.n + '"><span>' + c.n + '</span><kbd>' + (i + 1) + '</kbd></button>').join('');
-    barEl.querySelectorAll('button').forEach(b => b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); G.A.init(); if (Gt.on) Gt.strum(+b.dataset.c); }));
-    hud.appendChild(barEl);
-  }
-  function flash(i) { if (!barEl) return; const b = barEl.children[i]; if (!b) return; b.classList.add('hit'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('hit'), 160); }
-
   /* ---------- 路书一行 ---------- */
   G.MSG.guitar = (p) => {
     const ns = (p.n || []).map(G.nm); let who = '';
     if (ns.length === 1) who = tt('，' + ns[0] + '来听了', ', and ' + ns[0] + ' came to listen');
     else if (ns.length === 2) who = tt('，' + ns[0] + '和' + ns[1] + '来听了', ', and ' + ns[0] + ' and ' + ns[1] + ' came to listen');
     else if (ns.length > 2) who = tt('，' + ns.slice(0, -1).join('、') + '和' + ns[ns.length - 1] + '来听了', ', and ' + ns.slice(0, -1).join(', ') + ' and ' + ns[ns.length - 1] + ' came to listen');
+    if (p.j) return tt('扮成圣诞老人，在火塘边弹了《Jingle Bells》' + who + '。', 'Dressed as Santa and played “Jingle Bells” by the fire pit' + who + '.');
     return tt('在火塘边弹了一会儿吉他' + who + '。', 'Played the guitar by the fire pit for a while' + who + '.');
   };
 
