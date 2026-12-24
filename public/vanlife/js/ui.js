@@ -27,6 +27,18 @@
     pin: '<path d="M12 21s6-6.500 6-11a6 6 0 0 0-12 0c0 4.500 6 11 6 11z" fill="#e5713a" stroke="#2a2530" stroke-width="1"/><circle cx="12" cy="10" r="2.200" fill="#fbf2e0"/>',
     van: '<rect x="3" y="7" width="18" height="10" rx="3" fill="#6a98b8" stroke="#2a2530" stroke-width="1"/><rect x="5.500" y="9" width="5" height="3.500" rx="1" fill="#cfeef2"/><rect x="12.500" y="9" width="5" height="3.500" rx="1" fill="#cfeef2"/><circle cx="8" cy="17.500" r="2.200" fill="#2e2b32"/><circle cx="16.500" cy="17.500" r="2.200" fill="#2e2b32"/>'
   };
+  // 补给站货架上的配件图（48×48）：一眼看出买的是什么
+  const SHOPIC = {
+    fuel: '<path d="M12 14h17l6 6v20a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V17a3 3 0 0 1 3-3z" fill="#d8542c"/><path d="M12 14h17l3 3H9.200A3 3 0 0 1 12 14z" fill="#f08a56"/><path d="M15 14V8h11v6" fill="none" stroke="#8c3216" stroke-width="3"/><path d="M31 15l6-5 3 3-5 6z" fill="#c9a468"/><path d="M14 22l16 16M30 22L14 38" stroke="#a33c1a" stroke-width="3"/>',
+    water: '<path d="M24 6c7 9 13 16 13 23a13 13 0 0 1-26 0C11 22 17 15 24 6z" fill="#6fbcc9"/><path d="M24 6c7 9 13 16 13 23a13 13 0 0 1-13 13z" fill="#4f9fb0"/><path d="M16.500 29a7.500 7.500 0 0 0 5 7" fill="none" stroke="#e6f8fa" stroke-width="3" stroke-linecap="round"/>',
+    awning: '<path d="M8 12h32l4 13H4z" fill="#fbf2e0"/><path d="M8 12h5.300l-2.600 13H4zM18.700 12H24v13h-6.700zM29.300 12h5.400l2.600 13h-6.600z" fill="#e5713a"/><path d="M4 25q3.300 5 6.700 0 3.300 5 6.600 0 3.400 5 6.700 0 3.300 5 6.700 0 3.300 5 6.600 0 3.400 5 6.700 0z" fill="#cf5a26"/><path d="M8 29v14M40 29v14" stroke="#d9c7a3" stroke-width="2.500"/>',
+    susp: '<path d="M15 7h18v5H15zM15 37h18v5H15z" fill="#d9c7a3"/><path d="M16 15l16 4M16 21l16 4M16 27l16 4M16 33l16 3" stroke="#f2a93c" stroke-width="4" stroke-linecap="round"/><path d="M24 12v25" stroke="#8f9b95" stroke-width="4" opacity=".55"/>',
+    snorkel: '<path d="M14 43V18q0-6 6-6h4" fill="none" stroke="#1c2420" stroke-width="7"/><path d="M14 43V18q0-6 6-6h4" fill="none" stroke="#5a6660" stroke-width="3"/><rect x="22" y="5" width="14" height="14" rx="3" fill="#d9c7a3"/><path d="M25 9h8M25 12h8M25 15h8" stroke="#6d5b3c" stroke-width="1.600"/><path d="M22 38c3-3 5 3 8 0s5 3 8 0" fill="none" stroke="#6fbcc9" stroke-width="3" stroke-linecap="round"/>',
+    solar: '<path d="M13 14h27l-5 24H6z" fill="#d9c7a3"/><path d="M14.500 16h23l-4 20h-25z" fill="#2c5278"/><path d="M22.200 16l-5.400 20M29.900 16l-4.800 20M13 22.700h23.300M11.200 29.300h23.700" stroke="#8fb8d8" stroke-width="1.400"/><path d="M14.500 16h9L10 33z" fill="#fff" opacity=".2"/>',
+    rack: '<rect x="9" y="13" width="17" height="14" rx="2" fill="#a8693c"/><path d="M13 13v14M22 13v14" stroke="#e2b877" stroke-width="2"/><rect x="27" y="18" width="13" height="9" rx="4.500" fill="#e5713a"/><path d="M5 29h38" stroke="#d9c7a3" stroke-width="4" stroke-linecap="round"/><path d="M10 30v7M24 30v7M38 30v7" stroke="#d9c7a3" stroke-width="3"/>',
+    bullbar: '<path d="M6 36V22q0-6 6-6h24q6 0 6 6v14" fill="none" stroke="#d9dcd6" stroke-width="4"/><path d="M6 30h36" stroke="#aeb4ae" stroke-width="4"/><circle cx="16" cy="23" r="5.500" fill="#ffd98c" stroke="#6d5228" stroke-width="2"/><circle cx="32" cy="23" r="5.500" fill="#ffd98c" stroke="#6d5228" stroke-width="2"/>'
+  };
+  const shopPic = (k) => SHOPIC[k] ? '<span class="pic" aria-hidden="true"><svg viewBox="0 0 48 48" width="72%" height="72%">' + SHOPIC[k] + '</svg></span>' : '';
   const STK = { day1: 'key', fire: 'fire', greet: 'hand', sit: 'star', pier: 'water', wood: 'log', drive: 'wheel', dawn: 'sun', dusk: 'sun', s_lake: 'pin', s_hill: 'pin', s_woods: 'pin', s_mill: 'pin', awning: 'tent', ford: 'water', card: 'cam', dex6: 'van', settle: 'key' };
   const UI = G.UI = {
     dirty: true, modal: null, hudT: 0, miniT: 0, bubbles: [], tags: [], promptKey: '', prompts: [], bookTab: 0, keyMode: '',
@@ -172,8 +184,10 @@
     /* —— 小地图底图 —— */
     buildMini() {
       const W = G.W, c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'), S = 300 / 264; this.miniS = S;
-      const col = { road: '#c9a071', dirt: '#e2c58c', grass: '#b3c96d', sand: '#ecdcae', wheat: '#e2b85a', water: '#6fb7c4', asphalt: '#8d8a90', gravel: '#c4b6a0' };
-      for (let j = 0; j < 100; j++) for (let i = 0; i < 100; i++) { const wx = (150 - (i * 3 + 1.5)) / S, wz = (150 - (j * 3 + 1.5)) / S; x.fillStyle = col[W.surface(wx, wz).type]; x.fillRect(i * 3, j * 3, 3, 3); }
+      const col = { road: '#c9a071', dirt: '#e4cb98', grass: '#b9c77e', sand: '#eddfb6', wheat: '#e0bb66', water: '#79b3b8', asphalt: '#9a958f', gravel: '#c9bca6' };
+      const lo = document.createElement('canvas'); lo.width = lo.height = 100; const lx = lo.getContext('2d');   // 先画 100×100 的小图，再平滑放大：岸线、田界是圆润的，不是一格一格的
+      for (let j = 0; j < 100; j++) for (let i = 0; i < 100; i++) { const wx = (150 - (i * 3 + 1.5)) / S, wz = (150 - (j * 3 + 1.5)) / S; lx.fillStyle = col[W.surface(wx, wz).type]; lx.fillRect(i, j, 1, 1); }
+      x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(lo, 0, 0, 300, 300);
       x.strokeStyle = '#a97f55'; x.lineWidth = 4; x.lineCap = 'round'; x.lineJoin = 'round';
       // #204：盘山沥青画灰色、临崖碎石画浅灰、沙地车辙画沙色
       const RC = { dirt: ['#a97f55', '#f0dcb4'], mtn: ['#5f5c64', '#9d9aa2'], cliff: ['#8f8373', '#d6cbb8'], sand: ['#c9ad78', '#f3e6c4'] };
@@ -196,7 +210,16 @@
       x.restore();
       if (t) { const dx = -(t.x - P.x) * S * Z, dy = -(t.z - P.z) * S * Z, d = Math.hypot(dx, dy); if (d > 138) { x.fillStyle = '#e5713a'; x.strokeStyle = '#2a2530'; x.lineWidth = 2; x.beginPath(); x.arc(150 + dx / d * 138, 150 + dy / d * 138, 8, 0, 6.3); x.fill(); x.stroke(); } }
       const yaw = G.Me.mode === 'drive' ? G.Car.yaw : G.Me.yaw; x.save(); x.translate(150, 150); x.rotate(Math.atan2(-Math.sin(yaw), Math.cos(yaw)));
-      x.fillStyle = '#2a2530'; x.beginPath(); x.moveTo(0, -15); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.fill(); x.strokeStyle = '#fbf2e0'; x.lineWidth = 2; x.stroke(); x.restore();
+      x.fillStyle = '#2a2530'; x.beginPath(); x.moveTo(0, -15); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.fill(); x.strokeStyle = '#fbf2e0'; x.lineWidth = 2.4; x.stroke(); x.restore();
+      if (!this.miniGl) this.miniGl = this.miniGlass(); x.drawImage(this.miniGl, 0, 0);
+    },
+    // 小地图的玻璃：四周压暗、上沿一道反光、外圈刻度，北在上
+    miniGlass() {
+      const c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'); x.beginPath(); x.arc(150, 150, 150, 0, 6.3); x.clip();
+      let g = x.createRadialGradient(150, 158, 96, 150, 150, 150); g.addColorStop(0, 'rgba(38,30,16,0)'); g.addColorStop(0.72, 'rgba(38,30,16,.14)'); g.addColorStop(1, 'rgba(24,20,12,.62)'); x.fillStyle = g; x.fillRect(0, 0, 300, 300);
+      x.strokeStyle = 'rgba(255,246,222,.85)'; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, m = i % 6 === 0; x.lineWidth = m ? 4 : 2; x.beginPath(); x.moveTo(150 + Math.cos(a) * 148, 150 + Math.sin(a) * 148); x.lineTo(150 + Math.cos(a) * (m ? 134 : 141), 150 + Math.sin(a) * (m ? 134 : 141)); x.stroke(); }
+      g = x.createLinearGradient(0, 6, 0, 120); g.addColorStop(0, 'rgba(255,255,255,.42)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(150, 62, 104, 52, 0, 0, 6.3); x.fill();
+      return c;
     },
     /* —— 便签：第一天是引导，之后是今天想做的事 —— */
     renderNote() {
@@ -260,7 +283,8 @@
         this.hudT = 0.15; this.renderKeys();
         const rv = G.Me.mode === 'ride' && G.Ride.on ? G.Ride.on.v || 0 : null, dv = driving ? C.v : rv;   // v0.9（#203）：坐在别人副驾上时，仪表显示那辆车的车速和挡位
         $('vSpeed').textContent = dv != null ? Math.round(Math.abs(dv) * 3.6) : Math.round(G.Me.sp * 3.6);
-        document.body.classList.toggle('cock', driving && G.Cam.mode === 1);
+        $('speed').style.setProperty('--sp', Math.min(1, Math.abs(dv != null ? dv : G.Me.sp) * 3.6 / 100).toFixed(3));   // 圆表的指针弧：满格 100 km/h
+        document.body.classList.toggle('cock', driving && G.Cam.mode === 1); document.body.classList.toggle('onfoot', dv == null);
         $('gear').textContent = dv == null ? tt('步', '–') : dv < -0.05 ? 'R' : Math.abs(dv) < 0.05 ? 'P' : 'D';
         $('iLamp').textContent = tt('大灯 ', 'Lights ') + ({ auto: tt('自动', 'auto'), on: tt('常开', 'on'), off: tt('关', 'off') })[C.lightMode];
         const tf = $('tF'), tfl = driving ? tt('喇叭', 'Horn') : tt('招手', 'Wave'); if (tf.textContent !== tfl) { tf.textContent = tfl; tf.setAttribute('aria-label', tfl); }
@@ -333,9 +357,9 @@
       const S = G.S; G.ev('shop');
       if (S.fuel == null) S.fuel = 100; const need = G.fuelNeed();
       let h = tt('<div class="head"><h2>旧镇补给站</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><p>老板说：慢慢挑，不着急。装上的东西都看得见，也都有用。你有 <b>', '<div class="head"><h2>Old Town Supply</h2><button class="x" id="xClose" aria-label="Close">×</button></div><p>The owner says: take your time, no rush. Everything you fit can be seen on the van, and everything does something. You have <b>') + S.gold + tt(' 金</b>。</p>', ' gold</b>. </p>') +
-        tt('<div class="item"><h4>加油<span class="tagline">油量 ', '<div class="item"><h4>Fuel<span class="tagline">Fuel ') + Math.round(S.fuel) + tt('%</span></h4><p>每 1% 油 0.5 金。钱不够，老板也会先给你加到 30%（一次就够，不用再点）。</p><div class="act"><button class="sub" id="fuelBtn"', '%</span></h4><p>0.5 gold per 1% of fuel. If you are short, the owner will still fill you to 30% (once is enough, no need to tap again).</p><div class="act"><button class="sub" id="fuelBtn"') + (need < 1 ? ' disabled' : '') + '>' + (need < 1 ? tt('已加满', 'Tank full') : S.gold >= Math.ceil(need * 0.5) ? tt('加满 ', 'Fill up · ') + Math.ceil(need * 0.5) + tt(' 金', ' gold') : tt('钱不够：', 'Short on gold: fuel for ') + S.gold + tt(' 金加油', ' gold')) + '</button></div></div>' +
-        tt('<div class="item" style="margin-top:8px"><h4>添清水（免费）<span class="tagline">清水 ', '<div class="item" style="margin-top:8px"><h4>Fresh water (free)<span class="tagline">Fresh ') + Math.round(S.rv.fresh) + tt(' L</span></h4><p>墙边有个水龙头，老板说随便接。</p><div class="act"><button class="sub" id="waterBtn"', ' L</span></h4><p>There is a tap by the wall; the owner says help yourself.</p><div class="act"><button class="sub" id="waterBtn"') + (S.rv.fresh >= G.RV.FRESH ? ' disabled>' + tt('水箱满着', 'Tank full') : '>' + tt('添满', 'Fill up')) + '</button></div></div><div class="list" style="margin-top:8px">';
-      for (const u of G.UPGRADES) { const own = S.up[u.id]; h += '<div class="item ' + (own ? 'owned' : '') + '"><h4>' + u.name + tt('<span class="tagline">装在', '<span class="tagline">fits: ') + u.at + '</span></h4><p>' + (typeof u.desc === 'function' ? u.desc() : u.desc) + '</p><div class="act">' + (own ? tt('<span class="note">已装上</span>', '<span class="note">Fitted</span>') : '<button class="sub" data-buy="' + u.id + '"' + (S.gold < u.cost ? ' disabled' : '') + '>' + u.cost + tt(' 金</button>', ' gold</button>')) + '</div></div>'; }
+        '<div class="item pic">' + shopPic('fuel') + tt('<h4>加油<span class="tagline">油量 ', '<h4>Fuel<span class="tagline">Fuel ') + Math.round(S.fuel) + tt('%</span></h4><p>每 1% 油 0.5 金。钱不够，老板也会先给你加到 30%（一次就够，不用再点）。</p><div class="act"><button class="sub" id="fuelBtn"', '%</span></h4><p>0.5 gold per 1% of fuel. If you are short, the owner will still fill you to 30% (once is enough, no need to tap again).</p><div class="act"><button class="sub" id="fuelBtn"') + (need < 1 ? ' disabled' : '') + '>' + (need < 1 ? tt('已加满', 'Tank full') : S.gold >= Math.ceil(need * 0.5) ? tt('加满 ', 'Fill up · ') + Math.ceil(need * 0.5) + tt(' 金', ' gold') : tt('钱不够：', 'Short on gold: fuel for ') + S.gold + tt(' 金加油', ' gold')) + '</button></div></div>' +
+        '<div class="item pic" style="margin-top:10px">' + shopPic('water') + tt('<h4>添清水（免费）<span class="tagline">清水 ', '<h4>Fresh water (free)<span class="tagline">Fresh ') + Math.round(S.rv.fresh) + tt(' L</span></h4><p>墙边有个水龙头，老板说随便接。</p><div class="act"><button class="sub" id="waterBtn"', ' L</span></h4><p>There is a tap by the wall; the owner says help yourself.</p><div class="act"><button class="sub" id="waterBtn"') + (S.rv.fresh >= G.RV.FRESH ? ' disabled>' + tt('水箱满着', 'Tank full') : '>' + tt('添满', 'Fill up')) + '</button></div></div><div class="list" style="margin-top:10px">';
+      for (const u of G.UPGRADES) { const own = S.up[u.id]; h += '<div class="item' + (SHOPIC[u.id] ? ' pic' : '') + (own ? ' owned' : '') + '">' + shopPic(u.id) + '<h4>' + u.name + tt('<span class="tagline">装在', '<span class="tagline">fits: ') + u.at + '</span></h4><p>' + (typeof u.desc === 'function' ? u.desc() : u.desc) + '</p><div class="act">' + (own ? tt('<span class="note">已装上</span>', '<span class="note">Fitted</span>') : '<button class="sub" data-buy="' + u.id + '"' + (S.gold < u.cost ? ' disabled' : '') + '>' + u.cost + tt(' 金</button>', ' gold</button>')) + '</div></div>'; }
       h += tt('</div><p class="note" style="margin-top:8px">下一版货架：升顶帐篷、背包箱、摩托车架。</p><h2 style="margin-top:14px">改装铺（免费）</h2><p>换顶高、换车漆不花钱。朋友是靠这些认出你的车的。</p>', '</div><p class="note" style="margin-top:8px">Next on the shelf: pop-top tent, backpack box, motorbike rack.</p><h2 style="margin-top:14px">Custom shop (free)</h2><p>Changing roof height or paint costs nothing. It is how friends recognise your van.</p>') + this.pickers();
       this.open('shop', h); $('xClose').onclick = () => this.close(); this.bindPickers(() => this.openShop());
       const fb = $('fuelBtn'); if (fb) fb.onclick = () => { const r = G.refuel(); if (r.gift > 0) this.toast(tt('老板说：先拿去开，下回再给。油加到 ', 'The owner says: take it for now, pay next time. Fuel topped up to ') + Math.round(r.fuel) + tt('%。', '%. ')); G.A.play('coin'); this.openShop(); };

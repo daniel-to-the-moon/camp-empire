@@ -412,6 +412,17 @@ await step('补给站说明与限速参数一致（#139）', async () => {
   const t = await ev(() => G.UPGRADES.find(u => u.id === 'susp').desc());
   expect(t.includes(Math.round(10.5 * 3.6) + ' → ' + Math.round(13 * 3.6)), t);
 });
+await step('界面润色：圆表指针跟着车速走；下车收起转向灯和报警灯；补给站每件都有图；手机上仪表不压小地图', async () => {
+  const r = await ev(async () => {
+    const C = G.Car, sp = () => +document.getElementById('speed').style.getPropertyValue('--sp'), vis = (id) => document.getElementById(id).offsetParent !== null, o = {}, keep = [G.Me.mode, G.Cam.mode, C.v];
+    G.UI.close(); G.Cam.mode = 0; G.Me.mode = 'drive'; C.v = 0; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.s0 = sp(); C.v = 12.5; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.s1 = sp(); o.driveLamp = vis('iLamp') && vis('sigL');
+    C.v = 0; G.Me.mode = 'walk'; G.UI.hudT = 0; G.UI.update(0.016, G.env); o.footLamp = vis('iLamp') || vis('sigL'); o.speed = vis('vSpeed');
+    G.UI.openShop(); o.pics = document.querySelectorAll('#sheet .item.pic .pic svg').length; o.want = G.UPGRADES.length + 2; G.UI.close(); [G.Me.mode, G.Cam.mode, C.v] = keep; G.UI.hudT = 0; return o; });
+  expect(r.s0 === 0 && Math.abs(r.s1 - 0.45) < 0.02 && r.driveLamp && !r.footLamp && r.speed && r.pics === r.want, JSON.stringify(r));
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+  const m = await ev(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), a = b('mini'), d = b('dash'), s = b('stats'), t = b('btns'); return { gap: d.left - a.right, right: d.right, top: t.left - s.right }; });
+  await page.setViewportSize({ width: 1280, height: 800 }); expect(m.gap >= 0 && m.right <= 390 && m.top >= 0, '手机上 HUD 叠在一起 ' + JSON.stringify(m));
+});
 await step('手机竖屏：单条半透明通知、喇叭/招手键名、座舱数字车速不被按钮盖住（#136 #138 #147）', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'zh-CN' });
   const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push(`pageerror(mobile): ${e.message}`));

@@ -329,7 +329,7 @@
 
   // 本模块自己的几行样式（其余沿用画册、清单的样式）
   const css = document.createElement('style');
-  css.textContent = '.awrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 0}.awstrip{border:1.5px dashed var(--line);border-radius:10px;padding:8px 12px 10px;margin:0 0 12px;background:#fffaf0}.awstrip .awrow{margin:4px 0}' +
+  css.textContent = '.awrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 0}.awstrip{border-radius:10px;padding:10px 14px 12px;margin:2px 2px 16px;background:linear-gradient(180deg,#fffdf7,#fff7e6);box-shadow:var(--card)}.awstrip .awrow{margin:4px 0}' +
     '.awmap{display:flex;flex-direction:column;align-items:center;gap:4px;width:min(230px,80%)}.awmap img{width:100%;border-radius:50%;border:3px solid #fffdf6;box-shadow:0 4px 10px rgba(42,37,48,.28)}.awgifts{margin-top:10px;padding-top:8px;border-top:1.5px dashed var(--line)}.album .pg.r p.hand.awgift{margin:0 0 2px 6px}' +
     '.awcards{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}.awcards .polaroid{width:190px}';
   document.head.appendChild(css);
