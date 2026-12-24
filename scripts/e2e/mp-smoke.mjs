@@ -65,7 +65,9 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     return sheet.scrollWidth <= sheet.clientWidth + 1;
   });
   const friends = async p => {
-    if (!(await p.locator('#bFriends').isVisible())) await p.click('#bMore');
+    // 手机点「?」展开；电脑点「?」是操作说明，要移上去才展开（先移开，保证触发一次进入）
+    if (p.viewportSize().width <= 760) { if (!(await p.locator('#bFriends').isVisible())) await p.click('#bMore'); }
+    else { await p.mouse.move(5, 400); await p.hover('#bMore'); await p.waitForTimeout(500); }
     await p.click('#bFriends');
   };
   let link = '', nameA = '', nameB = '', vid1 = '';

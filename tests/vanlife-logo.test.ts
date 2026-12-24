@@ -8,10 +8,13 @@ const files = Object.keys(import.meta.glob('../public/vanlife/img/*')).map((p) =
 describe('logo', () => {
   it('用到的图都在', () => {
     const used = [...(html + ui).matchAll(/img\/([\w-]+\.(?:webp|png))/g)].map((m) => m[1]);
-    expect(new Set(used)).toEqual(new Set(['logo.webp', 'logo-s.webp', 'head.webp', 'icon.png']));
+    expect(new Set(used)).toEqual(new Set(['logo.webp', 'icon.png']));
     for (const f of used) expect(files).toContain(f);
   });
   it('没有留下旧图形的引用', () => {
     expect(html + ui).not.toMatch(/lgCrown|lgWord|--lg-/);
+  });
+  it('游玩画面的顶栏里没有 logo（#288）', () => {
+    const hud = html.slice(html.indexOf('<div id="hud">'), html.indexOf('<div id="modal"')); expect(hud).not.toMatch(/logo|brand/);
   });
 });
