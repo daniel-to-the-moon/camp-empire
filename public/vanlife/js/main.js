@@ -11,7 +11,7 @@
   function boot() {
     const cv = $('stage');
     let ok = false; try { ok = G.R.init(cv); } catch (e) { ok = false; console.error(e); }
-    if (!ok) { const el = $('err'); el.style.display = 'flex'; el.textContent = tt('这台设备的浏览器不支持 WebGL2，画面开不起来。换一个新一点的浏览器再试试。', 'This device’s browser does not support WebGL2, so the game cannot draw. Please try a newer browser.'); return; }
+    if (!ok) { if (window.BOOT) window.BOOT.done(); const el = $('err'); el.style.display = 'flex'; el.textContent = tt('这台设备的浏览器不支持 WebGL2，画面开不起来。换一个新一点的浏览器再试试。', 'This device’s browser does not support WebGL2, so the game cannot draw. Please try a newer browser.'); return; }
     G.W.build(); G.W.buildDynamic(); G.buildModels(); G.Gar.build();
     const had = G.load() && G.S.started;
     if (!G.SANDBOX && G.Away) G.Away.send('vl_session_start');   // #252：每次打开页面一次
@@ -24,6 +24,7 @@
     G.UI.init(); G.Dash.init(); bindInput(cv);
     document.body.classList.add('pre'); G.UI.openStart(had); urlHooks();
     if (G.MP) G.MP.boot();   // #236 好友（多人在线 M1）：只有带 ?mp=1 / 邀请链接打开过的人才连接口；接口不可用时什么都不显示
+    if (window.BOOT) window.BOOT.set(90);
     requestAnimationFrame(loop);
   }
   G.begin = function () {
@@ -357,8 +358,9 @@
     if (back && ++backN % 4) { backT += dt; tail(raw, dt, env, driving); return; }
     const fdt = dt; { const d = Math.min(0.2, dt + backT); backT = 0; if (!back) backN = 0; draw3d(d, env, driving); }
     tail(raw, fdt, env, driving);
+    if (window.BOOT && ++booted === 2) window.BOOT.done();   // 画过两帧（第一帧要编译着色器）才收起加载画面
   }
-  let backN = 0, backT = 0;
+  let backN = 0, backT = 0, booted = 0;
   function draw3d(dt, env, driving) {
     const C = G.Car, Me = G.Me;
     G.Dash.update(dt, driving && G.playing);
