@@ -133,7 +133,6 @@
       if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start' && !(document.activeElement && document.activeElement.closest('#sheet') && document.activeElement.closest('button:not(#goStart),input'))) G.begin(); else if (k === 'Enter' && UI.modal === 'return') { const f = document.activeElement; if (!(f && f.closest('#sheet') && f.closest('button:not(#goBack)'))) UI.close(); } else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
       if (!G.playing) return;
       const driving = G.Me.mode === 'drive';
-      if (G.Guitar && G.Guitar.key(k)) return;   // #154：抱着吉他时 1–4 是和弦，不换视角
       if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
       else if (k === 'b') { const p = UI.prompts.find(x => x.k === 'B'); if (p) p.fn(); else G.navShop(); }
       else if (k === 'n') G.cycleNav();
