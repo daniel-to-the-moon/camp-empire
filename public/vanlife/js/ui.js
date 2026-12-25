@@ -80,7 +80,7 @@
       mk(tt('火塘', 'Fire pit'), () => [W.FIRE.x, W.FIRE.y + 1.9, W.FIRE.z], 30);
       mk(tt('你的家位', 'Your home pitch'), () => G.Away && G.Away.out() ? G.Away.pitchPos() : [W.pitches[0].x + 4.3, W.h(9, 6) + 2.2, W.pitches[0].z + 1.6], 34); this.homeTag = this.tags[this.tags.length - 1];   // v0.10 打磨（#218）：房车出门时，标签挪到空车位正上方（away.js 改字）
       for (let i = 0; i < 4; i++) { mk(tt('想一起做点什么', 'Fancy doing something together?'), () => { const e = G.Guests.list[i]; return e && e.st === 'parked' && e.invite && !e.act && !(e.inviteCool > 0) && e.cx != null ? [e.cx, (e.cyy || 0) + 2.2, e.cz] : null; }, 12);   // v0.11 打磨（#228）：走到 12 m 内才挂标签，远看先看到 TA 手上在做的事
-        const t = this.tags[this.tags.length - 1]; t.edge = 1; t.base = t.el.textContent; }   // #187：邀请的人不在画面里（背后、被镜头切掉）时，标签钉在屏幕边上指过去
+        const t = this.tags[this.tags.length - 1]; t.edge = 1; t.base = t.el.textContent; t.who = () => G.Guests.list[i]; }   // #187：邀请的人不在画面里（背后、被镜头切掉）时，标签钉在屏幕边上指过去
       // v0.9（#203）：接了邀请后要站过去的发光处也挂一枚标签；光点在镜头外时同样钉在屏幕边上、带箭头
       { mk(tt('走到这儿', 'Walk here'), () => { const A = G.Act; return A && A.ph === 'gather' && !A.placed && A.pm && G.Me.mode === 'walk' ? [A.pm.x, G.W.h(A.pm.x, A.pm.z) + 1.2, A.pm.z] : null; }, 60);
         const t = this.tags[this.tags.length - 1]; t.edge = 1; t.spot = 1; t.base = t.el.textContent; t.el.classList.add('spot'); }
@@ -157,10 +157,11 @@
     closeWheel() { if (this.wheel) { const f = this.wheel.contains(document.activeElement); this.wheel.remove(); this.wheel = null; clearTimeout(this.wheelT); if (f) $('stage').focus(); } },
     flash() { const el = document.createElement('div'); el.className = 'flash'; $('hud').appendChild(el); setTimeout(() => el.remove(), 700); },
     leaf(day) { this.toast(tt('第 ', 'Day ') + day + tt(' 天', ''), 'leaf'); },
-    sayAt(fn, text, sec) { const el = document.createElement('div'); el.className = 'bubble'; el.textContent = text; $('bubbles').appendChild(el); this.bubbles.push({ el, fn, t: sec || 1.5 }); },
+    /* now：玩家自己说的、或刚点了 TA 得到的回应，手机上也直接显示；其余在手机上先是头顶一个小符号（marks.js） */
+    sayAt(fn, text, sec, now) { const el = document.createElement('div'); el.className = 'bubble'; el.textContent = text; $('bubbles').appendChild(el); const b = { el, fn, t: sec || 1.5 }; if (!now && G.Marks && G.Marks.quiet()) { b.quiet = 1; b.t = Math.max(8, b.t); } this.bubbles.push(b); },
     say(who, text, sec) {
       this.bubbles = this.bubbles.filter(b => { if (b.who === who) { b.el.remove(); return false; } return true; });
-      this.sayAt(() => { const C = G.Car, Me = G.Me; if (Me.mode === 'drive') return C.driverM ? M.tp(C.driverM, 0, 1.75, 0) : null; return Me.baseM ? M.tp(Me.baseM, 0, 1.75, 0) : null; }, text, sec);
+      this.sayAt(() => { const C = G.Car, Me = G.Me; if (Me.mode === 'drive') return C.driverM ? M.tp(C.driverM, 0, 1.75, 0) : null; return Me.baseM ? M.tp(Me.baseM, 0, 1.75, 0) : null; }, text, sec, true);
       this.bubbles[this.bubbles.length - 1].who = who;
     },
     setPrompts(list) {
@@ -253,7 +254,8 @@
     },
     update(dt, env) {
       const S = G.S, C = G.Car, R = G.R, driving = G.Me.mode === 'drive';
-      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); const s = p && R.project(p[0], p[1], p[2]), vh = innerHeight, m = 60;
+      const K = G.Marks, mk3 = !!K && K.on(); if (K) K.begin();
+      this.bubbles = this.bubbles.filter(b => { b.t -= dt; if (b.t <= 0) { b.el.remove(); return false; } const p = b.fn(); if (b.quiet) { b.on = false; b.el.style.display = 'none'; b.p = this.modal ? null : p; return true; } const s = p && R.project(p[0], p[1], p[2]), vh = innerHeight, m = 60;
         // #200：在镜头外、或离镜头太远的人说的话不显示（以前会被收到屏幕边上）
         if (s && s[2] < 80 && s[0] > -m && s[0] < innerWidth + m && s[1] > -m && s[1] < vh + m) { b.el.style.display = ''; const hw = b.el.offsetWidth / 2 + 6, vw = innerWidth; b.x = hw * 2 < vw ? G.clamp(s[0], hw, vw - hw) : s[0]; b.el.style.left = b.x + 'px';   // 贴边的气泡往里收，别被屏幕边切掉（#188 手机竖屏）
  b.hw = hw; b.y = s[1] - 8; b.on = true; b.el.style.top = b.y + 'px'; } else { b.on = false; b.el.style.display = 'none'; } return true; });
@@ -270,15 +272,17 @@
       for (const t of this.tags) { const p = this.modal ? null : t.fn(); let show = false; if (p && Math.hypot(p[0] - P.x, p[2] - P.z) < t.r) { const s = R.project(p[0], p[1], p[2]);
           if (t.edge) {   // 邀请标签：在画面里就跟着人；在正前方但高出画面（镜头俯得深）就钉在上边；其余钉到左右边上。都带箭头
             const cw = R.canvas.clientWidth, ch = R.canvas.clientHeight, on = !!s && s[0] > 70 && s[0] < cw - 70 && s[1] > 60 && s[1] < ch - 40; let txt = t.base;
-            if (on) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; show = true; }
+            if (on) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; show = true;
+              if (mk3 && !t.spot) { const e = t.who(); t.openT = Math.max(0, (t.openT || 0) - dt); txt = t.openT ? (G.inviteText && G.inviteText(e)) || t.base : t.base; show = t.openT > 0; if (show) t.el.style.top = s[1] - 40 + 'px'; K.add(t, 'bulb', p, txt, () => { t.openT = t.openT > 0 ? 0 : K.OPEN; }); } }
             else if (s && s[0] > 70 && s[0] < cw - 70) { const up = s[1] <= 60; txt = (up ? '↑ ' : '↓ ') + t.base; t.el.style.left = s[0] + 'px'; t.el.style.top = (up ? 124 : ch - 150) + 'px'; show = true; }
             else if (Math.hypot(p[0] - P.x, p[2] - P.z) < 16) {
               let left; if (s) left = s[0] < cw / 2; else { const m = R.project(2 * P.x - p[0], p[1], 2 * P.z - p[2]); left = m ? m[0] > cw / 2 : false; }   // 在背后：拿它关于玩家的对称点判断左右
               txt = left ? '← ' + t.base : t.base + ' →'; t.el.style.left = (left ? 120 : cw - 120) + 'px'; t.el.style.top = Math.round(ch * 0.44 + 26 * pinN[left ? 0 : 1]++) + 'px'; show = true; }
-            if (t.txt !== txt) { t.txt = txt; t.el.textContent = txt; } t.off = show && !on;
+            if (t.txt !== txt) { t.txt = txt; t.el.textContent = txt; if (mk3 && !t.spot && !on) { t.el.innerHTML = txt.startsWith(t.base) ? K.svg + '→' : txt[0] + K.svg; t.el.setAttribute('aria-label', txt); } } t.off = show && !on;
             if (show) { const x = parseFloat(t.el.style.left), y = parseFloat(t.el.style.top); rects.push([x - 70, y - 24, x + 70, y + 2]); }
           } else if (s && s[0] > 0 && s[1] > 40) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; t.sx = s[0]; t.sy = s[1]; plain.push(t); show = true; } } t.el.style.display = show ? '' : 'none'; }
       for (const t of plain) { const w = (t.w || (t.w = t.el.offsetWidth) || 90) / 2 + 3, r = [t.sx - w, t.sy - 23, t.sx + w, t.sy + 2]; if (hitR(r)) t.el.style.display = 'none'; else rects.push(r); }
+      if (K) { for (const b of this.bubbles) if (b.quiet && b.p && Math.hypot(b.p[0] - P.x, b.p[2] - P.z) < 30) K.add(b, 'talk', b.p, b.el.textContent, () => { b.quiet = 0; b.t = K.OPEN; }); K.place(); }
       const cl = (id, on) => { const e = $(id); if (e._on !== on) { e._on = on; e.classList.toggle('on', on); } };
       cl('sigL', driving && C.sigL && C.blinkOn); cl('sigR', driving && C.sigR && C.blinkOn); cl('iBrake', driving && C.braking); cl('iLamp', C.headOn); cl('iBoost', driving && C.boost > 0.3);
       this.hudT -= dt; this.miniT -= dt;

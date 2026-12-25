@@ -7,7 +7,7 @@
   const FAR = 26, SLOP = 6, HOLD = 380;
   const dist = (t) => Math.hypot(t.x - G.Me.x, t.z - G.Me.z);
   const h = (x, z) => G.W.h(x, z);
-  const say = (x, y, z, s) => G.UI.sayAt(() => [x, y, z], s, 1.6);
+  const say = (x, y, z, s) => G.UI.sayAt(() => [x, y, z], s, 1.6, true);
   const puff = (x, y, z, n, col, r) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, q = Math.random() * r; G.P.spawn({ x: x + Math.cos(a) * q, y: y + (Math.random() - 0.3) * r, z: z + Math.sin(a) * q, vx: Math.cos(a) * 0.5, vy: 0.4, vz: Math.sin(a) * 0.5, grav: 1.6, drag: 1, life: 1.2 + Math.random() * 0.6, s0: 0.09, s1: 0.04, col, a: 0.95, wob: 0.4 }); } };
   // 一个目标：x z 位置；y 离地多高是中心；rw rh 点得中的半宽半高；r top 描边的范围；label 能做什么；hi 点中时立刻的回应；reach + run 走多近、做什么
   function targets() {

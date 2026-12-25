@@ -62,8 +62,8 @@
     fare(len) { return Math.min(FARE.cap, FARE.base + Math.floor(len / FARE.per)); },
     busy(e) { return !!e.rb || this.on === e; },
     after(sec, fn) { this.q.push([sec, fn]); },
-    sayVan(e, text, sec) { G.UI.sayAt(() => [e.x, G.W.h(e.x, e.z) + 2.6, e.z], text, sec || 2.2); },
-    sayNpc(e, text, sec) { G.UI.sayAt(() => e.rb && e.baseM ? M.tp(e.baseM, 0, e.rb.ph === 'in' ? 1.5 : 1.75, 0) : [e.hx, G.W.h(e.hx, e.hz) + 1.75, e.hz], text, sec || 2.2); },
+    sayVan(e, text, sec) { G.UI.sayAt(() => [e.x, G.W.h(e.x, e.z) + 2.6, e.z], text, sec || 2.2, true); },
+    sayNpc(e, text, sec) { G.UI.sayAt(() => e.rb && e.baseM ? M.tp(e.baseM, 0, e.rb.ph === 'in' ? 1.5 : 1.75, 0) : [e.hx, G.W.h(e.hx, e.hz) + 1.75, e.hz], text, sec || 2.2, true); },
 
     /* ---------- 方向 a：我搭露营者的车 ---------- */
     hailTarget() {

@@ -611,6 +611,23 @@ await step('手机画册：竖屏、横屏都不出屏，「合上画册」一�
     expect(q.al[0] >= 0 && q.al[1] >= 0 && q.al[2] <= w && q.al[3] <= h && q.go[3] <= h && q.hit && q.stk === 4 && q.text >= 120 && q.lx <= 1, '手机画册没适配 ' + w + ' ' + JSON.stringify(q));
   }
 });
+await step('手机 NPC：头上是立体灯泡 / 对话泡，点一下才出字，几秒收回；电脑上照旧是文字（用户 2026-12-25）', async () => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true, locale: 'zh-CN', reducedMotion: 'reduce' }), v = await c.newPage(); v.on('pageerror', (e) => errors.push(`pageerror(手机NPC): ${e.message}`));
+  try {
+    await v.goto(url + '?auto=1&skip=1&goto=home'); await v.waitForFunction(() => typeof G !== 'undefined' && G.playing, null, { timeout: 30000 }); await v.waitForTimeout(300);
+    const id = await v.evaluate(() => { G.UI.close(); if (G.endGuide) G.endGuide(true); const L = G.Guests.list, S = G.S; S.clock = 10; if (!S.equip.includes('coffee')) S.equip = ['coffee'].concat(S.equip).slice(0, 3);
+      const e = L.find(q => q.p.id === 'g2') || L[0]; if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; } e.act = null; e.t = 900; e.inviteCool = 0; e.met = false; const cp = G.Guests.charPos(e); e.cx = cp[0]; e.cz = cp[1]; e.cyy = G.W.h(cp[0], cp[1]); e.invite = { r: 0, c: 0 }; window.__e = e;
+      const Me = G.Me; Me.mode = 'walk'; Me.tr = null; Me.x = e.cx - Math.sin(e.yaw) * 5; Me.z = e.cz - Math.cos(e.yaw) * 5; Me.vel = 0; const a = Math.atan2(e.cx - Me.x, e.cz - Me.z); Me.yaw = a; G.Cam.mode = 0; G.Cam.yaw = a; G.Cam.pitch = 0.3; G.Cam.dist = 7; G.Cam.snap = true; return e.p.id; });
+    const vis = () => v.evaluate(() => { const on = (e) => e.style.display !== 'none', b = [...document.querySelectorAll('.mk3')].filter(on), t = G.UI.tags.find(t => t.who && t.who() === window.__e); return { n: b.length, kinds: b.map(e => e.m.kind), w: b[0] ? b[0].offsetWidth : 0, tag: !!t && on(t.el) ? t.el.textContent : '', say: G.UI.bubbles.filter(q => on(q.el)).map(q => q.el.textContent) }; });
+    await v.waitForFunction(() => { window.__e.invite = window.__e.invite || { r: 0, c: 0 }; return [...document.querySelectorAll('.mk3')].some(e => e.style.display !== 'none' && e.m && e.m.kind === 'bulb'); }, null, { timeout: 15000 }); await v.screenshot({ path: join(out, '202-npc-bulb.png') });
+    const a = await vis(); await v.evaluate(() => [...document.querySelectorAll('.mk3')].find(e => e.m && e.m.kind === 'bulb').click()); await v.waitForTimeout(250); const b = await vis(); await v.screenshot({ path: join(out, '203-npc-bulb-open.png') });
+    expect(a.w >= 44 && !a.tag && b.tag.length > 4, id + ' 灯泡或点开的字不对 ' + JSON.stringify({ a, b }));
+    const t = await v.evaluate(async () => { const e = window.__e, G0 = G; e.invite = null; e.inviteCool = 99; for (const b of G0.UI.bubbles) b.el.remove(); G0.UI.bubbles = []; G0.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], '今晚火塘见', 2); const b = G0.UI.bubbles[G0.UI.bubbles.length - 1]; await new Promise(r => setTimeout(r, 300)); const hid = b.el.style.display === 'none', m = [...document.querySelectorAll('.mk3')].find(q => q.style.display !== 'none' && q.m && q.m.text === '今晚火塘见'); return { hid, m: !!m }; });
+    await v.screenshot({ path: join(out, '204-npc-talk.png') }); const o = await v.evaluate(async () => { const m = [...document.querySelectorAll('.mk3')].find(q => q.m && q.m.text === '今晚火塘见'); if (m) m.click(); await new Promise(r => setTimeout(r, 250)); return G.UI.bubbles.some(b => b.el.textContent === '今晚火塘见' && b.el.style.display !== 'none'); });
+    expect(t.hid && t.m && o, '对话泡没有先收着、点开才显示 ' + JSON.stringify({ t, o }));
+  } finally { await c.close(); }
+  expect(await ev(() => !G.Marks.on() && !document.querySelector('.mk3')), '电脑上也出现了小符号');
+});
 await step('回访翻开画册，手写「你不在的时候」', async () => {
   const n = await ev(() => { const sum = G.catchUp(900); G.UI.openReturn(sum, { day: 2, gold: 40, next: 50 }); return { lines: document.querySelectorAll('.album .pg.r p.hand').length, ev: (sum.events || []).length, memory: document.body.classList.contains('memory') }; });
   await page.waitForTimeout(2800); expect(await page.locator('.album #goBack').isVisible(), '画册没打开'); expect(n.lines >= 2 && n.memory, JSON.stringify(n)); await shot('11-album-return');
