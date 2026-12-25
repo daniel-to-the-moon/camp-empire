@@ -349,23 +349,24 @@
       } else L.push(tt('才离开一小会儿，山谷还是你走时的样子。', 'You were only gone a moment. The valley is just as you left it.'));
       const now = { late: tt('现在是深夜，串灯还亮着。', 'It is late at night now, and the string lights are still on.'), dawn: tt('现在是清晨，草上还有露水。', 'It is early morning now, with dew still on the grass.'), am: tt('现在是上午，太阳刚把车顶晒暖。', 'It is morning now; the sun has just warmed the roof.'), noon: tt('现在是中午，影子缩在车底下。', 'It is noon now; the shadows have shrunk under the van.'), pm: tt('现在是午后，风把帐子吹得一鼓一鼓。', 'It is afternoon now, and the wind keeps puffing the awning.'), dusk: tt('现在是黄昏，天边正在变成橘子色。', 'It is dusk now, and the sky is turning the colour of tangerines.'), eve: tt('天刚黑，该生火了。', 'It has just gone dark. Time to light a fire.') }[G.Env.part(S.clock)];
       L.push(now);
-      const aw = G.Away ? G.Away.album(L) : '';   // #208：「这趟出门」/「去找它」
-      const cars = (sum && (sum.recent || sum.events) || []).slice(0, 3).map(e => this.vanSvg(G.PAINTS.find(p => p.id === e.paint).c, e.variant, 62)).join('');
+      const aw = G.Away ? G.Away.album(L) : '';   // #208：「这趟出门」/「去找它」，放在书外的行动栏里
       const stickers = Object.keys(S.stickers).slice(-4).map(id => this.stk(id, (G.WISHES.find(w => w.id === id) || {}).t || tt('第一天', 'Day one'))).join('');
       let g = '';
       if (gift) g = tt('<div class="giftline"><p class="hand">连着第 ', '<div class="giftline"><p class="hand">Back for day ') + gift.day + tt(' 天回来，书页里夹着 ', ' in a row. Tucked between the pages: ') + gift.gold + tt(' 金。</p><div class="ladder">', ' gold.</p><div class="ladder">') + G.LADDER.map((n, i) => '<span class="' + (i + 1 === gift.day ? 'on' : i + 1 < gift.day ? 'past' : '') + '">' + (i + 1) + '<br>' + n + '</span>').join('') + tt('</div><p class="note">断了也没关系，只是从第 1 天重新数，拿到的不会少。</p></div>', '</div><p class="note">Missing a day is fine: the count just restarts from day 1, and nothing you got is taken away.</p></div>');
       const h = tt('<div class="album"><div class="pg l"><div class="daytag">第 ', '<div class="album"><div class="pg l"><div class="daytag">Day ') + S.day + tt(' 天', '') + (sum && sum.prevDay !== S.day ? tt('<small>上次翻到第 ', '<small>last opened on day ') + sum.prevDay + tt(' 天</small>', '</small>') : '') + '</div>' +
         tt('<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="memPhoto" alt=""></span><span>回来时的营地</span></div>', '<div class="polaroid" style="width:min(290px,92%)"><span class="ph"><img id="memPhoto" alt=""></span><span>The camp when you came back</span></div>') +
-        '<div class="stkrow">' + this.myVan(104) + cars + '</div><div class="stkrow">' + stickers + '</div></div>' +
+        (stickers ? '<div class="stkrow">' + stickers + '</div>' : '') + '</div>' +
         tt('<div class="pg r"><h2>你不在的时候</h2>', '<div class="pg r"><h2>While you were away</h2>') +
-        (G.MP && G.MP.optIn ? '<button class="sub mpPrimary" id="mpRead" hidden>' + tt('读好友来访新收据', 'Read new visit receipts') + '</button>' : '') +
-        L.map(t => '<p class="hand">' + esc(t) + '</p>').join('') + aw + g + tt('<div class="row"><button class="go" id="goBack">合上画册，回营地</button></div></div>', '<div class="row"><button class="go" id="goBack">Close the album, back to camp</button></div></div>') +
-        tt('<div class="cover"><div class="label"><b>' + this.logo() + '</b><span>暮色山谷 · 画册</span></div>', '<div class="cover"><div class="label"><b>' + this.logo() + '</b><span>Dusk Valley · Album</span></div>') + this.myVan(150) + '</div></div>';
+        L.map(t => '<p class="hand">' + esc(t) + '</p>').join('') + g + '</div>' +
+        tt('<div class="cover"><div class="label"><b>' + this.logo() + '</b><span>暮色山谷 · 画册</span></div>', '<div class="cover"><div class="label"><b>' + this.logo() + '</b><span>Dusk Valley · Album</span></div>') + this.myVan(150) + '</div></div>' +
+        this.albumBar((G.MP && G.MP.optIn ? '<button class="sub mpPrimary" id="mpRead" hidden>' + tt('读好友来访新收据', 'Read new visit receipts') + '</button>' : '') + aw, 'goBack');
       this.open('return', h, false, true); $('goBack').onclick = () => { G.A.init(); this.close(); };
       const read = $('mpRead');
       if (read) { G.MP.markUnread(); read.onclick = () => { G.A.init(); this.openBook(7); }; }
       if (G.Book) G.Book.openAlbum(); if (G.Away) G.Away.bindAlbum();   // 按钮的显隐先定好，再翻书：翻页用的是这一刻的页面
     },
+    // 画册的按钮不印在纸上：放在书外、屏幕最底下的一条，左边是「先去看看」，右边是合上（用户 2026-12-25）
+    albumBar(more, id) { return '<div class="albar">' + more + '<button class="go" id="' + id + '">' + tt('合上画册，回营地', 'Close the album, back to camp') + '</button></div>'; },
     setMemoryPhoto(url) { const im = $('memPhoto'); if (im) im.src = url; },
     openShop() {
       const S = G.S; G.ev('shop');
