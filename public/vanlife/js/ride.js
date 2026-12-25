@@ -138,7 +138,7 @@
       G.UI.dirty = true; return true;
     },
     sync() { const e = this.on, Me = G.Me, p = loc(e, SEAT[0], SEAT[2]); Me.x = p[0]; Me.z = p[1]; Me.y = G.W.h(e.x, e.z); Me.yaw = e.yaw; Me.sp = 0; },
-    noteA(a, w) { const p = { n: a.e.g.name, s: a.s, d: 'a', w }; G.note('ride', 'ride', p); G.UI.toast(tt('记进路书 · ', 'In the logbook · ') + G.say('ride', p), 'story'); G.A.play('chime'); },
+    noteA(a, w) { const p = { n: a.e.g.name, s: a.s, d: 'a', w }; G.note('ride', 'ride', p); G.UI.toast(tt('记进路书 · ', 'In the logbook · ') + G.say('ride', p), 'story', true); G.A.play('chime'); },
     // 坐在副驾上的我：由 Guests.draw 在画完那辆车之后画，用的是当帧的车身矩阵
     drawRider(body, night) {
       const Me = G.Me, h = this.hop, e = this.on; let base = M.chain(body, M.trans(SEAT[0], SEAT[1], SEAT[2])), legs = -1.42;

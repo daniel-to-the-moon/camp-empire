@@ -176,7 +176,7 @@
        停多久由服务端定：e.t 一直留得很大，来访结束（拉取时不再是 parked）才归零，人走回车边后开走，不写本地收据 */
     friendArrive(e, v) {
       e.g = G.MP.guestOf(v); e.friend = v.vid; e.t = 1e5; e.greeted = false; e.met = false; e.teaed = false; e.story = ''; e.invite = null; e.act = null; e.rb = null; e.hold = null; e.asked = false; e.calledCar = 0; e.goT = 0; e.meT = 0; e.invHold = 0; e.heldT = 0; e.nearT = 0; e.tourAt = -1; e.toured = true;
-      if (G.playing && !document.hidden) { e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast(tt('「' + e.g.name + '」的车到了，往' + (/^\d/.test(G.pitchName(e.p.id)) ? ' ' : '') + G.pitchName(e.p.id) + '去。', e.g.name + ' has arrived, heading to ' + G.pitchName(e.p.id) + '.'), 'good'); }
+      if (G.playing && !document.hidden) { e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast(tt('「' + e.g.name + '」的车到了，往' + (/^\d/.test(G.pitchName(e.p.id)) ? ' ' : '') + G.pitchName(e.p.id) + '去。', e.g.name + ' has arrived, heading to ' + G.pitchName(e.p.id) + '.'), 'good', true); }
       else { e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.v = 0; }
     },
     forceArrive() { let best = null; for (const e of this.list) if (e.st === 'empty' && e.p.id !== 'love' && !(G.MP && G.MP.slotHold(e.p.id)) && (!best || e.t < best.t)) best = e; if (best) best.t = Math.min(best.t, 1.5); },
@@ -253,8 +253,8 @@
           e.nearT = Math.max(0, (e.nearT || 0) - dt); const wait = !e.act && !!e.invite && e.nearT > 0 && (e.heldT || 0) < 120; if (wait) e.heldT = (e.heldT || 0) + dt;
           if (!e.toured && !e.act && !e.rb && !wait && !away && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
           if (!e.act && !wait) e.t -= dm; e.v = 0;   // 一起做事的时候不会开走
-          if (e.t <= 0 && e.friend && !away) { e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; G.UI.toast(tt('「' + e.g.name + '」的车开走了。', e.g.name + ' has driven off.')); G.UI.dirty = true; }
-          else if (e.t <= 0 && !e.act && !wait && !away && !G.Ride.busy(e)) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toastMerge('dep', '', e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar'), tt('；', '; '), ''); G.UI.dirty = true; }
+          if (e.t <= 0 && e.friend && !away) { e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; G.UI.toast(tt('「' + e.g.name + '」的车开走了。', e.g.name + ' has driven off.'), '', true); G.UI.dirty = true; }
+          else if (e.t <= 0 && !e.act && !wait && !away && !G.Ride.busy(e)) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h'), '', true); else G.UI.toastMerge('dep', '', e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar'), tt('；', '; '), ''); G.UI.dirty = true; }
         }
         if (e.st !== 'parked' && e.rt) G.Routines.reset(e);
         if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); this.unstick(e); }
@@ -383,12 +383,31 @@
   G.noteText = (n) => n.m ? G.say(n.m, n.p) : (n.t || '');
   G.storyText = (s) => !s ? '' : typeof s === 'string' ? s : G.say('why', s) + tt('：', ': ') + G.say('meet', s);
   G.note = function (k, m, p) { const S = G.S; S.diary.push({ d: S.day, h: Math.round(S.clock * 10) / 10, k, m, p: p || {} }); if (S.diary.length > 160) S.diary.splice(0, S.diary.length - 160); G.UI.dirty = true; };
+  /* 冲洗成拍立得：从画面中间裁 7:5，亮部偏奶油、暗部带一点青、颜色更饱满，四角微暗，左上漏一点暖光，再撒细颗粒。
+     直接算在照片里，不用 CSS 滤镜，分享出去也是这个样子 */
+  G.tone = function (d, w, h, seed) {
+    let q = seed || 11, m = 0, c = 0; for (let i = 0; i < d.length; i += 44) { m += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; c++; }   // 先测光：暗的画面提亮，亮的不动
+    m = Math.max(0.02, m / c / 255); const gam = Math.max(0.6, Math.min(1, Math.log(0.47) / Math.log(Math.min(0.98, m)))), cx = w / 2, cy = h / 2, R2 = cx * cx + cy * cy, S = (v) => { v = Math.pow(v / 255, gam); return v + (v * v * (3 - 2 * v) - v) * 0.6; };
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+      let r = S(d[i]), g = S(d[i + 1]), b = S(d[i + 2]); const l = r * 0.3 + g * 0.59 + b * 0.11, sat = 1.32;
+      r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
+      r = 0.035 + r * 0.99 + l * 0.02; g = 0.045 + g * 0.955 + l * 0.008; b = 0.075 + b * 0.87;
+      const dx = x - cx, dy = y - cy, v = 1 - 0.26 * Math.pow((dx * dx + dy * dy) / R2, 1.6), lk = Math.max(0, 1 - Math.hypot(x / w, y / h * 0.8) / 0.55), k = lk * lk * 0.2;
+      q = (q * 16807) % 2147483647; const n = (q / 2147483647 - 0.5) * 0.028;
+      d[i] = (r * v + k + n) * 255; d[i + 1] = (g * v + k * 0.5 + n) * 255; d[i + 2] = (b * v + k * 0.14 + n) * 255;
+    }
+    return d;
+  };
+  G.develop = function (cv, w, q) {
+    const h = Math.round(w / 1.4), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); let sw = cv.width, sh = sw / 1.4; if (sh > cv.height) { sh = cv.height; sw = sh * 1.4; }
+    x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, w, h); const im = x.getImageData(0, 0, w, h); G.tone(im.data, w, h, 11); x.putImageData(im, 0, 0); return c.toDataURL('image/jpeg', q);
+  };
   // 拍一张贴进画册：到一处盖章、第一天出发时自动拍，最多留 8 张
   // #162：拍照时营地狗 / 猫在车旁 16 m 内，照片带上 pet，明信片说明多一句（G.Pets.caption）
   G.takePhoto = function (m, p) {
     if (G.snapReq || !G.playing) return;
     G.snapHint = p && p.id;   // 盖章照：拿那一处当背景
-    G.snapReq = (cv) => { try { const c = document.createElement('canvas'); c.width = 336; c.height = 240; const x = c.getContext('2d'), ar = 336 / 240; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 336, 240); const S = G.S; const pet = G.Pets && G.Pets.inShot ? G.Pets.inShot() : null; S.photos.push(Object.assign({ d: S.day, m, p: p || {}, u: c.toDataURL('image/jpeg', 0.72) }, pet ? { pet } : {})); if (S.photos.length > 8) S.photos.shift(); G.UI.flash(); G.A.play('step'); G.UI.dirty = true; } catch (e) { /* 拍不了就算了 */ } };
+    G.snapReq = (cv) => { try { const S = G.S; const pet = G.Pets && G.Pets.inShot ? G.Pets.inShot() : null; S.photos.push(Object.assign({ d: S.day, m, p: p || {}, u: G.develop(cv, 420, 0.74) }, pet ? { pet } : {})); if (S.photos.length > 8) S.photos.shift(); G.UI.flash(); G.A.play('step'); G.UI.dirty = true; } catch (e) { /* 拍不了就算了 */ } };
   };
   G.sticker = function (id) { const S = G.S; if (S.stickers[id]) return false; S.stickers[id] = S.day; return true; };
   const MOMENTS = {
@@ -501,7 +520,7 @@
     for (const id of S.wish.list) {
       if (S.wish.done[id]) continue; const w = G.WISHES.find(x => x.id === id); if (!w || !w.done(S.today)) continue;
       S.wish.done[id] = true; const fresh = G.sticker(id); if (G.navTo && G.navTo.k === 'w_' + id) G.setNav(null);
-      if (fresh) G.UI.toastMerge('stk', tt('路书里多了贴纸：', 'New logbook sticker: '), w.t, tt('、', '; ')); else G.UI.toast(tt('今天做了：', 'Done today: ') + w.t, 'story'); G.A.play('chime'); G.UI.dirty = true;
+      if (fresh) G.UI.toastMerge('stk', tt('路书里多了贴纸：', 'New logbook sticker: '), w.t, tt('、', '; ')); else G.UI.toast(tt('今天做了：', 'Done today: ') + w.t, 'story', true); G.A.play('chime'); G.UI.dirty = true;
     }
   };
   G.nearestWood = function () { let best = null, bd = 1e9; const P = G.Me.mode === 'drive' ? G.Car : G.Me; for (const w of G.W.woodSpots) { if (w.gone) continue; const d = Math.hypot(w.x - P.x, w.z - P.z); if (d < bd) { bd = d; best = w; } } return best; };

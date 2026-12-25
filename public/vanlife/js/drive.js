@@ -562,7 +562,7 @@
     const okPos = (p) => { if (inBox(p[0], p[2], C.x, C.z, C.yaw, 1.65, 3.4)) return false; const q = W.push(p[0], p[2], 0.8); if (q[0] || q[1]) return false; if (treeHit(p[0], p[1], p[2])) return false; return !guests.some(e => inBox(p[0], p[2], e.x, e.z, e.yaw, 1.65, 3.4)); };
     const clear = (p, q, own) => {
       const skip = W.boxes.filter(b => inBox(q[0], q[2], b.x, b.z, b.rot, b.hw, b.hd));   // 目标本身是建筑时，别让它挡自己
-      for (let i = 1; i <= 12; i++) { const t = i / 12 * 0.9, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t, z = p[2] + (q[2] - p[2]) * t;
+      const n = Math.max(12, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / 0.9)); for (let i = 1; i <= n; i++) { const t = i / n * 0.9, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t, z = p[2] + (q[2] - p[2]) * t;
         if (y < W.h(x, z) + 0.25) return false;
         if (y < 5 && W.boxes.some(b => skip.indexOf(b) < 0 && inBox(x, z, b.x, b.z, b.rot, b.hw, b.hd))) return false;
         if (y < 3.1 && guests.some(e => inBox(x, z, e.x, e.z, e.yaw, 1.05, 2.8))) return false;
@@ -574,11 +574,11 @@
     const duo = G.snapDuo; G.snapDuo = null;
     if (duo) {   // 一起做完的合影（#174）：两人中点为目标，机位在连线的垂直方向
       const mx = (duo.ax + duo.bx) / 2, mz = (duo.az + duo.bz) / 2, my = ground(mx, mz), base = Math.atan2(duo.bx - duo.ax, duo.bz - duo.az) + Math.PI / 2, tgt = [mx, my + 0.9, mz], F = { x: mx, z: mz, rootY: my };
-      for (const r of [5.5, 7]) for (const s of [0, Math.PI, 0.5, -0.5, Math.PI + 0.5, Math.PI - 0.5]) { const pos = camAt(mx, mz, base + s, r, 1.8); if (okPos(pos) && clear(pos, tgt, true)) return mk(pos, tgt, 'duo', F); }
+      for (const [r, hc] of [[15, 4.6], [12, 3.6], [7, 1.8]]) for (const s of [0, Math.PI, 0.5, -0.5, Math.PI + 0.5, Math.PI - 0.5]) { const pos = camAt(mx, mz, base + s, r, hc); if (okPos(pos) && clear(pos, tgt, true)) return mk(pos, tgt, 'duo', F); }
     }
     if (!driving && Math.hypot(Me.x - C.x, Me.z - C.z) > 30) {   // 人像退路
       const F = { x: Me.x, z: Me.z, rootY: Me.y - 0.4 }, tgt = [Me.x, Me.y + 0.9, Me.z];
-      for (const th of [0.75, -0.75, 2.4, -2.4, Math.PI]) { const pos = camAt(Me.x, Me.z, Me.yaw + th, 6.5, 2.2); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'portrait', F); }
+      for (const [r, hc] of [[17, 5], [12, 3.6], [6.5, 2.2]]) for (const th of [0.75, -0.75, 2.4, -2.4, Math.PI]) { const pos = camAt(Me.x, Me.z, Me.yaw + th, r, hc); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'portrait', F); }
       return mk([Me.x + 0.5, Me.y + 14, Me.z + 0.5], [Me.x, Me.y, Me.z], 'top', F);
     }
     const V = { x: C.x, z: C.z, yaw: C.yaw, rootY: C.rootY }, all = G.photoAnchors();
@@ -589,6 +589,21 @@
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     // v0.10 打磨（#218）：机位先找和车差不多高的（上下差 2.6 m 以内）。机位站在陡坡上往下拍，脚下那面坡会糊住画面下方三分之一（云岭垭口的明信片）；实在没有再放开
     const tgt = [V.x, V.rootY + 1.3, V.z];
+    /* 先拍远景（用户 2026-12-25：近看建模有瑕疵）：退到 18–30 m、高 6–9 m，车落在画面下半，山谷和天空占大头；
+       车要露出八成以上，机位不比车高出 14 m。找不到这样的位置才用下面的近景。 */
+    if (O) O.y = O.id === 'lake' ? W.WATER : W.h(O.x, O.z);
+    const wide = (a, r, hc, tier) => {
+      const pos = camAt(V.x, V.z, a, r, hc), up = pos[1] - V.rootY; if (up < 3 || up > 14 || !okPos(pos)) return null;
+      const bc = Math.atan2(V.x - pos[0], V.z - pos[2]); let lo = 0, hi = 0;
+      for (const p of corners.concat(tier === 'anchor' ? [[O.x, O.z]] : [])) { const b = wrap(Math.atan2(p[0] - pos[0], p[1] - pos[2]) - bc); lo = Math.min(lo, b); hi = Math.max(hi, b); }
+      if (hi - lo > 0.86 || !clear(pos, tgt, false) || (tier === 'anchor' && !clear(pos, [O.x, O.y + 0.6, O.z], true)) || G.photoVis({ pos }) < 0.8) return null;
+      const aim = bc + (lo + hi) / 2; return Object.assign(mk(pos, [pos[0] + Math.sin(aim) * r, V.rootY + 3, pos[2] + Math.cos(aim) * r], tier, V), { wide: true, shadowExt: 60 });
+    };
+    for (const hc of [6.5, 9]) for (const r of [26, 22, 30, 18]) {
+      if (O) { const phi = Math.atan2(V.x - O.x, V.z - O.z); for (const dl of [0.35, 0.6, 0.15, 0.95]) for (const s of [1, -1]) { const c = wide(phi + s * dl, r, hc, 'anchor'); if (c) return c; } }
+      else for (const th of [-0.75, 0.75, -2.4, 2.4, -1.57, 1.57]) { const c = wide(V.yaw + th, r, hc, 'van'); if (c) return c; }
+    }
+    if (O) for (const hc of [6.5, 9]) for (const r of [26, 22, 18]) for (const th of [-0.75, 0.75, -2.4, 2.4, -1.57, 1.57]) { const c = wide(V.yaw + th, r, hc, 'van'); if (c) return c; }
     for (const lv of [2.6, 1e9]) {
     const lvl = (pos) => Math.abs(pos[1] - V.rootY - 2.2) < lv;
     if (O) {

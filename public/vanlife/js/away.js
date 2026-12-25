@@ -270,7 +270,7 @@
         this.shooting = true; C.place(sp.x, sp.z, sp.yaw); Me.mode = 'drive'; S.clock = t.pcH; G.snapHint = t.pcAt === 'shop' ? 'town' : t.pcAt;
         G.snapReq = (cv) => {
           let u = null;
-          try { const c = document.createElement('canvas'); c.width = 336; c.height = 240; const x = c.getContext('2d'), ar = 336 / 240; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 336, 240); u = c.toDataURL('image/jpeg', 0.78); } catch (e) { /* 拍不了就不放 */ }
+          try { u = G.develop(cv, 420, 0.78); } catch (e) { /* 拍不了就不放 */ }
           C.place(keep.x, keep.z, keep.yaw); C.awningOpen = keep.aw; Me.mode = keep.mode; Me.sitAt = keep.sitAt; Me.x = keep.x0; Me.z = keep.z0; Me.yaw = keep.yaw0; S.clock = keep.clock; G.env = G.Env.compute(S.clock); G.Cam.snap = true; this.shooting = false;
           if (!u || t.keep === 0) return; const a = st(); a.cards = a.cards.filter(c => c.id !== t.from); a.cards.unshift({ id: t.from, at: t.pcAt, no: t.no, d: t.dep, u }); if (a.cards.length > CARDS_MAX) a.cards.length = CARDS_MAX;
           const im = $('awPc'); if (im && G.UI.modal === 'trip') im.src = u; this.pcRow(t); G.save();

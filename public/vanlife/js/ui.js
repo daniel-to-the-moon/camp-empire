@@ -27,11 +27,10 @@
     pin: '<path d="M12 21s6-6.500 6-11a6 6 0 0 0-12 0c0 4.500 6 11 6 11z" fill="#e5713a" stroke="#2a2530" stroke-width="1"/><circle cx="12" cy="10" r="2.200" fill="#fbf2e0"/>',
     van: '<rect x="3" y="7" width="18" height="10" rx="3" fill="#6a98b8" stroke="#2a2530" stroke-width="1"/><rect x="5.500" y="9" width="5" height="3.500" rx="1" fill="#cfeef2"/><rect x="12.500" y="9" width="5" height="3.500" rx="1" fill="#cfeef2"/><circle cx="8" cy="17.500" r="2.200" fill="#2e2b32"/><circle cx="16.500" cy="17.500" r="2.200" fill="#2e2b32"/>'
   };
-  const STK = { day1: 'key', fire: 'fire', greet: 'hand', sit: 'star', pier: 'water', wood: 'log', drive: 'wheel', dawn: 'sun', dusk: 'sun', s_lake: 'pin', s_hill: 'pin', s_woods: 'pin', s_mill: 'pin', awning: 'tent', ford: 'water', card: 'cam', dex6: 'van', settle: 'key' };
   const UI = G.UI = {
     dirty: true, modal: null, hudT: 0, miniT: 0, bubbles: [], tags: [], promptKey: '', prompts: [], bookTab: 0, keyMode: '',
     icon(k, size) { return '<svg viewBox="0 0 24 24" width="' + (size || 26) + '" height="' + (size || 26) + '" aria-hidden="true">' + (ICON[k] || ICON.pin).replace(/(\d)\.(\d)00/g, '$1.$2') + '</svg>'; },
-    stk(k, title, off) { return '<span class="stk' + (off ? ' off' : '') + '" title="' + esc(title || '') + '">' + this.icon(k, 28) + '</span>'; },
+    stk(id, title, off) { return '<span class="stk' + (off ? ' off' : '') + '" role="img" aria-label="' + esc(title || '') + '" title="' + esc(title || '') + '">' + G.Stickers.svg(id, off) + '</span>'; },
     // 车贴纸：侧面的小房车，颜色和顶高跟实车走
     vanSvg(color, variant, w) {
       const t = 28 - variant * 7, body = 'M12 62V' + (t + 8) + 'q0-8 8-8h62q8 0 12 7l9 15 8 4q3 2 3 6v10z';
@@ -98,13 +97,22 @@
       for (const s of W.STAMPS) mk(s.name + tt(' 印章亭', ' stamp hut'), () => G.S.stamps[s.id] ? null : [s.x, W.h(s.x, s.z) + 2.6, s.z], 34);
     },
     // 通知（#155）：桌面和触屏都是一条半透明通知栏，不接收点击。同样的话不重复堆，同时最多留 2 条（v0.9 #203，原来 3 条）
-    toast(text, kind) {
-      const box = $('plist'), wrap = $('toasts');
+    /* 手机屏幕小，消息只留「你刚做的事的结果」和「现在要处理的事」；来往、贴纸、路书这类记录不弹，
+       「?」和「路书」上亮一个小点，想看再看。同一句话 30 秒内不重复说。（用户 2026-12-25：弹幕太打扰） */
+    quiet(text, kind, log) {
+      if (!G.touchUI()) return false;
+      if (log || kind === 'quest' || kind === 'leaf') { if (log) this.dot(true); return true; }
+      const m = this.said || (this.said = {}), now = Date.now(); if (now - (m[text] || -1e9) < 30000) return true;
+      for (const k in m) if (now - m[k] > 30000) delete m[k]; m[text] = now; return false;
+    },
+    dot(on) { for (const k of ['bMore', 'bBook']) { const b = $(k); if (b) b.classList.toggle('dot', on); } },
+    toast(text, kind, log) {
+      const box = $('plist'), wrap = $('toasts'); if (this.quiet(text, kind, log)) return;
       for (const o of [...box.children]) if (o.textContent === text) o.remove();
       const el = document.createElement('div'); el.className = 'toast ' + (kind || ''); el.textContent = text; box.appendChild(el);
       while (box.children.length > 2) box.removeChild(box.firstChild);
       wrap.classList.add('has');
-      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); if (!box.children.length) wrap.classList.remove('has'); }, kind === 'story' ? 7500 : 4200);
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); if (!box.children.length) wrap.classList.remove('has'); }, G.touchUI() ? Math.min(5000, 1800 + text.length * 70) : kind === 'story' ? 7500 : 4200);
     },
     // #187：同一类的通知（路书记了一笔、多了一枚贴纸）在上一条还没消失时并成一条，不再一条条叠起来
     toastMerge(key, head, item, sep, kind) {
@@ -112,7 +120,7 @@
       if (!o || !o.el || !o.el.parentNode || now > o.until) o = g[key] = { items: [] };
       if (o.items.indexOf(item) < 0) o.items.push(item); if (o.items.length > 4) o.items.shift();
       if (o.el && o.el.parentNode) o.el.remove();
-      this.toast(head + o.items.join(sep || ''), kind == null ? 'story' : kind); o.el = $('plist').lastElementChild; o.until = now + 7000;
+      this.toast(head + o.items.join(sep || ''), kind == null ? 'story' : kind, true); o.el = G.touchUI() ? null : $('plist').lastElementChild; o.until = now + 7000;
     },
     /* —— 表情轮（#158）：长按 F 或长按触屏「招手」。六格扇形，点一格或按数字键；不开轮盘时 F+数字 直接触发 —— */
     openWheel() {
@@ -339,7 +347,7 @@
       L.push(now);
       const aw = G.Away ? G.Away.album(L) : '';   // #208：「这趟出门」/「去找它」
       const cars = (sum && (sum.recent || sum.events) || []).slice(0, 3).map(e => this.vanSvg(G.PAINTS.find(p => p.id === e.paint).c, e.variant, 62)).join('');
-      const stickers = Object.keys(S.stickers).slice(-4).map(id => this.stk(STK[id] || 'pin', '')).join('');
+      const stickers = Object.keys(S.stickers).slice(-4).map(id => this.stk(id, (G.WISHES.find(w => w.id === id) || {}).t || tt('第一天', 'Day one'))).join('');
       let g = '';
       if (gift) g = tt('<div class="giftline"><p class="hand">连着第 ', '<div class="giftline"><p class="hand">Back for day ') + gift.day + tt(' 天回来，书页里夹着 ', ' in a row. Tucked between the pages: ') + gift.gold + tt(' 金。</p><div class="ladder">', ' gold.</p><div class="ladder">') + G.LADDER.map((n, i) => '<span class="' + (i + 1 === gift.day ? 'on' : i + 1 < gift.day ? 'past' : '') + '">' + (i + 1) + '<br>' + n + '</span>').join('') + tt('</div><p class="note">断了也没关系，只是从第 1 天重新数，拿到的不会少。</p></div>', '</div><p class="note">Missing a day is fine: the count just restarts from day 1, and nothing you got is taken away.</p></div>');
       const h = tt('<div class="album"><div class="pg l"><div class="daytag">第 ', '<div class="album"><div class="pg l"><div class="daytag">Day ') + S.day + tt(' 天', '') + (sum && sum.prevDay !== S.day ? tt('<small>上次翻到第 ', '<small>last opened on day ') + sum.prevDay + tt(' 天</small>', '</small>') : '') + '</div>' +
@@ -406,7 +414,7 @@
       this.open('help', h); $('xClose').onclick = () => this.close();
     },
     /* —— 路书：一本画册。日记是手写的，照片是到一处盖章时自动拍的 —— */
-    openBook(tab) {
+    openBook(tab) { this.dot(false);
       const was = this.bookShown, old0 = G.Book && G.Book.shot(); const S = G.S, mpBook = !!(G.MP && G.MP.hasBook()); if (tab != null) this.bookTab = tab; if (this.bookTab === 7 && !mpBook) this.bookTab = 0; const T = this.bookTab, old = this.modal === 'book' && this.bookShown === T ? $('bookBody') : null, top = old ? old.scrollTop : 0; this.bookShown = T; const names = [tt('画册', 'Album'), tt('来访', 'Visitors'), tt('贴纸与印章', 'Stickers & stamps'), tt('技能卡', 'Skill cards'), tt('车型', 'Models'), tt('卡片', 'Card'), tt('说明', 'About')];
       if (mpBook) names.push(tt('好友来访', 'Friend visits'));   // #236：好友入口开着、或本机有好友来访收据时才有这一页
       let h = tt('<div class="head"><h2>路书</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><div class="tabs">', '<div class="head"><h2>Logbook</h2><button class="x" id="xClose" aria-label="Close">×</button></div><div class="tabs">') + names.map((n, i) => '<button data-tab="' + i + '" class="' + (i === T ? 'on' : '') + '">' + n + '</button>').join('') + '</div><div class="scroll" id="bookBody">';
@@ -418,7 +426,7 @@
         h += '<div class="diary">';
         for (const d of days.slice(0, 7)) {
           const st = Object.keys(S.stickers).filter(id => S.stickers[id] === d.d), ph = (S.photos || []).filter(p => p.d === d.d);
-          h += tt('<div class="dpage"><div class="dhead"><span class="dnum">第 ', '<div class="dpage"><div class="dhead"><span class="dnum">Day ') + d.d + tt(' 天</span>', '</span>') + (d.d === S.day ? this.myVan(64) : '') + st.map(id => this.stk(STK[id] || 'pin', (G.WISHES.find(w => w.id === id) || {}).t || tt('第一天', 'Day one'))).join('') + (ph.length ? '<button class="phhint" data-ph="' + d.d + '">' + tt('照片 ' + ph.length + ' 张 ↓', ph.length + (ph.length > 1 ? ' photos ↓' : ' photo ↓')) + '</button>' : '') + '</div>';
+          h += tt('<div class="dpage"><div class="dhead"><span class="dnum">第 ', '<div class="dpage"><div class="dhead"><span class="dnum">Day ') + d.d + tt(' 天</span>', '</span>') + (d.d === S.day ? this.myVan(64) : '') + st.map(id => this.stk(id, (G.WISHES.find(w => w.id === id) || {}).t || tt('第一天', 'Day one'))).join('') + (ph.length ? '<button class="phhint" data-ph="' + d.d + '">' + tt('照片 ' + ph.length + ' 张 ↓', ph.length + (ph.length > 1 ? ' photos ↓' : ' photo ↓')) + '</button>' : '') + '</div>';
           if (!d.notes.length) h += tt('<p class="hand away">今天还什么都没写。不写也行。</p>', '<p class="hand away">Nothing written today yet. That is fine too.</p>');
           for (const n of d.notes) h += '<p class="hand ' + n.k + '">' + (n.k === 'stamp' ? tt('【', '[') + esc(n.p && n.p.id ? G.stampName(n.p.id) : n.x) + tt('】', '] ') : '') + esc(G.noteText(n)) + '</p>';
           if (ph.length) h += '<div class="photos" id="ph' + d.d + '">' + ph.map(p => '<div class="polaroid"><span class="ph"><img src="' + p.u + '" alt=""></span><span>' + esc((p.m ? G.say(p.m, p.p) : p.t) + (p.pet && G.Pets ? G.Pets.caption(p.pet) : '')) + '</span></div>').join('') + '</div>';
@@ -431,7 +439,7 @@
         for (const r of S.receipts) h += '<div class="item"><h4>' + esc(G.nm(r.name)) + '<span class="tagline">' + G.pitchName(r.pitch) + tt(' · 第 ', ' · Day ') + r.day + tt(' 天</span></h4><p>停了 ', '</span></h4><p>Stayed ') + r.hours + tt(' 小时，', ' h, ') + (r.pitch === 'love' ? tt('爱心车位不收费，计入公益时长', 'the kindness pitch is free and counts as goodwill hours') : tt('留下 ', 'left ') + r.fee + tt(' 金', ' gold')) + tt('。', '. ') + (r.greeted ? tt('你本人招手迎接。', 'You waved them in yourself.') : tt('营地自己接待。', 'The camp hosted them.')) + (r.story ? '<br>' + esc(G.storyText(r.story)) : '') + '</p></div>';
         h += tt('</div><p class="note" style="margin-top:10px">爱心车位累计公益停靠 ', '</div><p class="note" style="margin-top:10px">Goodwill parking at the kindness pitch so far: ') + (S.love / 60).toFixed(1) + tt(' 小时。满 12 小时营地门口添两个花坛，满 36 小时立一根旗杆。</p>', ' h. At 12 h the camp gate gets two flower beds; at 36 h, a flagpole.</p>');
       } else if (T === 2) {
-        h += tt('<h3>贴纸</h3><p>做过的事会变成一枚贴纸。贴纸没有用处，只是留个念想。</p><div class="row" style="gap:12px">', '<h3>Stickers</h3><p>Things you have done turn into stickers. Stickers do nothing; they are just keepsakes.</p><div class="row" style="gap:12px">') + [{ id: 'day1', t: tt('第一天', 'Day one') }].concat(G.WISHES).map(w => this.stk(STK[w.id] || 'pin', w.t + (S.stickers[w.id] ? tt('（第 ', ' (day ') + S.stickers[w.id] + tt(' 天）', ')') : tt('（还没有）', ' (not yet)')), !S.stickers[w.id])).join('') + '</div>' +
+        h += tt('<h3>贴纸</h3><p>做过的事会变成一枚贴纸。贴纸没有用处，只是留个念想。</p><div class="stkgrid">', '<h3>Stickers</h3><p>Things you have done turn into stickers. Stickers do nothing; they are just keepsakes.</p><div class="stkgrid">') + [{ id: 'day1', t: tt('第一天', 'Day one') }].concat(G.WISHES).map(w => { const d = S.stickers[w.id]; return '<div>' + this.stk(w.id, w.t + (d ? tt('（第 ', ' (day ') + d + tt(' 天）', ')') : tt('（还没有）', ' (not yet)')), !d) + '<small>' + esc(w.t) + '</small></div>'; }).join('') + '</div>' +
           tt('<h3>印章</h3><p>每到一处，印章亭会给路书盖一枚章，再拍一张照片贴进画册。</p><div class="grid">', '<h3>Stamps</h3><p>At each place, the stamp hut stamps your logbook and a photo goes into the album.</p><div class="grid">');
         for (const s of G.W.STAMPS) h += '<div class="stampc ' + (S.stamps[s.id] ? 'on' : '') + '">' + s.name + '<small>' + (S.stamps[s.id] ? tt('第 ', 'Day ') + S.stamps[s.id] + tt(' 天', '') : tt('还没去', 'Not visited')) + '</small></div>';
         h += '</div>';
