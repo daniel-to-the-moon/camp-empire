@@ -9,7 +9,7 @@
   const B = G.Book = {
     now: null,
     // 纸上某处（s：0 书脊，1 外缘）在进度 p 时的朝向，0 平放在右边，180 平放在左边
-    angle(p, s) { return 180 * ease(clamp(p + 0.155 * Math.sin(2 * Math.PI * p) * (2 * s - 1), 0, 1)); },
+    angle(p, s, top) { return (top || 180) * ease(clamp(p + (top ? 0.1 : 0.155) * Math.sin(2 * Math.PI * p) * (2 * s - 1), 0, 1)); },   // top：活页本绕过书脊还要往背后收，转到 270
     calm() { return !window.matchMedia || matchMedia('(prefers-reduced-motion:reduce)').matches; },
     copy(node) {
       const c = node.cloneNode(true); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
@@ -17,11 +17,11 @@
     },
     /* 一张纸：书脊在 x=0，向右宽 w。front / back 是两面的内容（会各复制 n 份，每条只露自己那一截）；n = 1 就是硬封面 */
     leaf(st, o) {
-      const n = o.n, sw = o.w / n, L = { box: el(n === 1 ? 'lf hard' : 'lf'), strips: [], o, w: o.w }; let host = L.box;
+      const n = o.n, sw = o.w / n, ov = o.top ? 1.8 : 0.7, L = { box: el(n === 1 ? 'lf hard' : 'lf'), strips: [], o, w: o.w }; let host = L.box;
       for (let i = 0; i < n; i++) {
         const s = el('lfs', 'left:' + (i ? sw : 0) + 'px;width:' + sw + 'px'), F = [];
         for (const side of ['front', 'back']) {
-          const f = el('lff ' + side, 'width:' + (sw + (i < n - 1 ? 0.7 : 0)) + 'px'), src = o[side], inn = el('lfi ' + (o.cls || ''), 'width:' + o.w + 'px;left:' + (side === 'front' ? -i * sw : -(o.w - (i + 1) * sw) + (i < n - 1 ? 0.7 : 0)) + 'px');
+          const f = el('lff ' + side, 'width:' + (sw + (i < n - 1 ? ov : 0)) + 'px'), src = o[side], inn = el('lfi ' + (o.cls || ''), 'width:' + o.w + 'px;left:' + (side === 'front' ? -i * sw : -(o.w - (i + 1) * sw) + (i < n - 1 ? ov : 0)) + 'px');
           if (src) { inn.appendChild(src.cloneNode(true)); if (o.scroll && side === (o.scrollSide || 'front')) inn.firstChild.style.marginTop = -o.scroll + 'px'; }
           const sh = el('lfsh'); f.appendChild(inn); f.appendChild(sh); s.appendChild(f); F.push(sh, f);
         }
@@ -33,13 +33,13 @@
       const n = L.strips.length, sw = L.w / n, eye = this.now ? innerWidth / 2 - this.now.spine : 0; let prev = 0, x = 0, h = z;
       const dark = (a, k) => k * Math.pow(Math.max(0, Math.sin(a * RAD)), 1.3);
       L.strips.forEach((k, i) => {
-        const hard = n === 1, a = hard ? (L.a = 180 * ease(p)) : this.angle(p, (i + 0.5) / n), c = Math.cos(a * RAD), s = Math.sin(a * RAD);
+        const hard = n === 1, a = hard ? (L.a = 180 * ease(p)) : this.angle(p, (i + 0.5) / n, L.o.top), c = Math.cos(a * RAD), s = Math.sin(a * RAD);
         // 这一条哪面朝着眼睛：自己算，不靠 backface-visibility（各家浏览器在嵌套 3D 里表现不一）
         const front = -s * (eye - x) + c * (PERSP - h) > 0; x += c * sw; h += s * sw;
         k.s.style.transform = 'rotateY(' + (prev - a).toFixed(2) + 'deg)'; prev = a;
         if (k.on !== front) { k.on = front; k.F.style.visibility = front ? 'visible' : 'hidden'; k.B.style.visibility = front ? 'hidden' : 'visible'; }
         // 明暗在条与条之间接得上，看不出是拼的
-        const a0 = hard ? a : this.angle(p, i / n), a1 = hard ? a : this.angle(p, (i + 1) / n), q = front ? 0.3 : 0.34, col = (v) => 'rgba(122,76,34,' + dark(v, q).toFixed(3) + ')';
+        const a0 = hard ? a : this.angle(p, i / n, L.o.top), a1 = hard ? a : this.angle(p, (i + 1) / n, L.o.top), q = front ? 0.3 : 0.34, col = (v) => 'rgba(122,76,34,' + dark(v, q).toFixed(3) + ')';
         (front ? k.f : k.b).style.background = 'linear-gradient(' + (front ? 90 : 270) + 'deg,' + col(a0) + ',' + col(a1) + ')';
       });
       L.box.style.transform = 'translateZ(' + z.toFixed(2) + 'px) rotateZ(' + (n === 1 ? 0 : -0.7 * Math.sin(Math.PI * p)).toFixed(2) + 'deg)'; L.edge = x; L.lift = Math.sin(Math.PI * clamp(p, 0, 1)); return x;
@@ -101,17 +101,37 @@
     },
     // 底下两页上的影子：跟着纸的外缘走
     cast(r, l, x, up, w) { r.style.width = clamp(x * 1.06 + 14 * up, 0, w) + 'px'; r.style.opacity = x > 0 ? (0.5 * up).toFixed(3) : 0; l.style.width = clamp(-x * 1.06 + 14 * up, 0, w) + 'px'; l.style.opacity = x < 0 ? (0.5 * up).toFixed(3) : 0; },
-    /* 路书换页签：前一页掀起来翻过书脊；往回翻时，那一页从书脊那边落回来 */
-    shot() { const b = $('bookBody'); if (G.UI.modal !== 'book' || !b || this.calm()) return null; return { n: this.copy(b), top: b.scrollTop }; },
-    turn(old, fwd) {
-      const b = $('bookBody'); if (!old || !b) return; const r = b.getBoundingClientRect(); if (r.width < 80) return; const now = this.copy(b);
-      const R = this.stage(r, 'log'); R.root.style.clipPath = 'inset(0 0 0 ' + Math.max(0, $('sheet').getBoundingClientRect().left).toFixed(0) + 'px)'; const st = R.st, w = r.width, blank = () => el('lfblank'), shR = el('lfcast r'), shL = el('lfcast l'); let under = null;
-      const dress = (n) => { const d = el('lfpage'); n.style.cssText = 'height:auto;overflow:visible;margin:0;padding:0 22px 22px;max-height:none'; d.appendChild(n); return d; };
-      if (!fwd) { under = el('lfunder sheet pinned'); const d = dress(old.n); d.firstChild.style.marginTop = -old.top + 'px'; under.appendChild(d); st.appendChild(under); }
-      const front = dress(fwd ? old.n : now); if (fwd && old.top) front.firstChild.style.marginTop = -old.top + 'px'; st.appendChild(shR);
-      const L = this.leaf(st, { n: this.strips(), w, cls: 'sheet pinned', front, back: blank() }), ms = 640, FAR = 0.64;   // 过了书脊就出画，后面那段不用等
+    /* 路书换页签：路书是活页本，一次翻一整张纸——连标题带便签，从外缘掀起、绕过书脊、收到本子背后；
+       往回翻就倒过来，从背后绕回来落平。夹在这几张纸上的便签跟着纸走。 */
+    paper() { const sh = $('sheet'), r = sh.getBoundingClientRect(); return { left: r.left + sh.clientLeft, top: r.top + sh.clientTop, width: sh.clientWidth, height: sh.clientHeight, edge: r.left }; },
+    // 眼前这一整页的样子：标题和正文按量到的位置摆，正文停在滚到的地方
+    face() {
+      const P = this.paper(), d = el('lfpage'), b = $('bookBody'), cs = getComputedStyle(b);
+      const at = (n, src, css) => { const r = src.getBoundingClientRect(); n.style.cssText = 'position:absolute;margin:0;box-sizing:border-box;left:' + (r.left - P.left) + 'px;top:' + (r.top - P.top) + 'px;width:' + r.width + 'px;height:' + r.height + 'px;' + (css || ''); d.appendChild(n); };
+      at(this.copy($('sheet').querySelector('.head')), $('sheet').querySelector('.head'));
+      const box = el(''), n = this.copy(b); n.style.cssText = 'box-sizing:border-box;width:' + b.clientWidth + 'px;height:auto;max-height:none;overflow:visible;margin:' + -b.scrollTop + 'px 0 0;padding:' + cs.padding; box.appendChild(n); at(box, b, 'overflow:hidden'); return d;
+    },
+    // 一排便签，只留 keep 挑中的几张
+    notes(row, keep) { const c = row.cloneNode(true); [...c.children].forEach((b, i) => { b.tabIndex = -1; b.className = b.classList.contains('on') ? 'on' : ''; if (!keep(i)) b.style.visibility = 'hidden'; }); c.style.top = '0'; return c; },
+    shot() { if (G.UI.modal !== 'book' || !$('bookBody') || this.calm()) return null; return { page: this.face(), row: document.querySelector('#sheet .tabs').cloneNode(true) }; },
+    turn(old, from, to) {
+      const row = document.querySelector('#sheet .tabs'); if (!old || !row) return; const P = this.paper(); if (P.width < 80) return;
+      const fwd = to > from, tz = P.top - row.getBoundingClientRect().top, fly = (i) => i >= Math.min(from, to) && i < Math.max(from, to), now = this.face(), w = P.width;
+      const x = $('xClose'), xr = x.getBoundingClientRect(), R = this.stage({ left: P.left, top: P.top - tz, width: w, height: P.height + tz }, 'log'), st = R.st; R.root.style.setProperty('--tz', tz + 'px');
+      const sheet = (page, notes) => { const f = document.createDocumentFragment(); f.appendChild(page); if (notes) f.appendChild(notes); const d = el('lfside'); d.appendChild(f); return d; };
+      if (!fwd) { const u = el('lfunder sheet pinned'); u.appendChild(sheet(old.page, this.notes(old.row, i => !fly(i)))); st.appendChild(u); }
+      const back = sheet(el('lfpage lfblank'), this.notes(fwd ? old.row : row, fly)); back.classList.add('rev');
+      const shR = el('lfcast r'), shL = el('lfcast l'); st.appendChild(shR);
+      const L = this.leaf(st, { n: this.strips(), w, cls: 'sheet pinned', top: 270, front: sheet(fwd ? old.page : now, this.notes(fwd ? old.row : row, fly)), back }), n = L.strips.length;
+      const xc = this.copy(x); xc.style.cssText = 'position:absolute;left:' + xr.left + 'px;top:' + xr.top + 'px'; R.root.appendChild(xc);   // 关闭键不是印在纸上的，不跟着翻
+      const gone = [...row.children].filter((b, i) => !fwd || fly(i)); gone.forEach(b => b.classList.add('away'));
       this.flip = (this.flip || 0) + 1; this.page(this.flip);
-      this.run(R, ms, (t) => { const k = clamp(t / ms, 0, 1), p = FAR * (fwd ? k * (0.55 + 0.45 * k) : 1 - k * (1.45 - 0.45 * k)); this.pose(L, p, 1.5); this.cast(shR, shL, L.edge, L.lift, w); });
+      this.run(R, 900, (t) => {
+        const k = clamp(t / 900, 0, 1), p = fwd ? k : 1 - k; this.pose(L, p, 1.5);
+        const a = this.angle(p, 0.5, 270), low = Math.min(this.angle(p, 0.5 / n, 270), this.angle(p, 1 - 0.5 / n, 270)); L.lift = Math.max(0, Math.sin(a * RAD)); this.cast(shR, shL, L.edge, L.lift, w);
+        R.root.style.clipPath = low >= 180 ? 'inset(0 calc(100% - ' + P.edge.toFixed(1) + 'px) 0 0)' : '';   // 过了 180 度就在本子背后了，只看得到书脊左边露出来的
+        xc.style.visibility = low >= 180 ? 'hidden' : '';
+      }, () => gone.forEach(b => { b.classList.remove('away'); if (fwd) b.classList.add('back'); }));
     }
   };
 })();

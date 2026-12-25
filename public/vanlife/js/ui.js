@@ -301,7 +301,7 @@
         for (const [id, v] of [['vGold', S.gold], ['vJar', S.pending], ['vWood', S.wood]]) { const e = $(id), t = String(v); if (e.textContent !== t) { const up = this.hudOn && +t > +e.textContent; e.textContent = t; if (up) this.fx(e, 'bump'); } } this.hudOn = true;
         const jar = $('cJar'); jar.classList.toggle('has', S.pending > 0); jar.classList.toggle('full', S.pending >= G.PENDING_CAP);
         const h = S.clock | 0, m = Math.floor((S.clock - h) * 6) * 10; $('vPart').textContent = G.Env.label(S.clock); $('vClock').textContent = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
-        if (this.dirty) { this.dirty = false; this.renderNote(); if (this.modal === 'book') this.openBook(this.bookTab); if (this.modal === 'shop') this.openShop(); if (this.modal === 'rv') this.openRV(); }
+        if (this.dirty && !(this.modal === 'book' && G.Book && G.Book.now)) { this.dirty = false;   /* 路书正翻着页就等它落定再重画，不然纸停在半空 */ this.renderNote(); if (this.modal === 'book') this.openBook(this.bookTab); if (this.modal === 'shop') this.openShop(); if (this.modal === 'rv') this.openRV(); }
         const q = G.quest(), qp = $('qProg'); if (q && qp && q.prog) qp.textContent = tt('　', '  ') + q.prog(S.qp).join(' / ');
         // 导航条：方向和距离
         const t = G.navTarget(), way = $('way');
@@ -420,9 +420,10 @@
     },
     /* —— 路书：一本画册。日记是手写的，照片是到一处盖章时自动拍的 —— */
     openBook(tab) { this.dot(false);
-      const was = this.bookShown, old0 = G.Book && G.Book.shot(); const S = G.S, mpBook = !!(G.MP && G.MP.hasBook()); if (tab != null) this.bookTab = tab; if (this.bookTab === 7 && !mpBook) this.bookTab = 0; const T = this.bookTab, old = this.modal === 'book' && this.bookShown === T ? $('bookBody') : null, top = old ? old.scrollTop : 0; this.bookShown = T; const names = [tt('画册', 'Album'), tt('来访', 'Visitors'), tt('贴纸与印章', 'Stickers & stamps'), tt('技能卡', 'Skill cards'), tt('车型', 'Models'), tt('卡片', 'Card'), tt('说明', 'About')];
-      if (mpBook) names.push(tt('好友来访', 'Friend visits'));   // #236：好友入口开着、或本机有好友来访收据时才有这一页
-      let h = tt('<div class="head"><h2>路书</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><div class="tabs">', '<div class="head"><h2>Logbook</h2><button class="x" id="xClose" aria-label="Close">×</button></div><div class="tabs">') + names.map((n, i) => '<button data-tab="' + i + '" class="' + (i === T ? 'on' : '') + '">' + n + '</button>').join('') + '</div><div class="scroll" id="bookBody">';
+      const was = this.bookShown, old0 = G.Book && G.Book.shot(); const S = G.S, mpBook = !!(G.MP && G.MP.hasBook()); if (tab != null) this.bookTab = tab; if (this.bookTab === 7 && !mpBook) this.bookTab = 0; const T = this.bookTab, old = this.modal === 'book' && this.bookShown === T ? $('bookBody') : null, top = old ? old.scrollTop : 0; this.bookShown = T; const names = [tt('画册', 'Album'), tt('来访', 'Visitors'), tt('贴纸', 'Stickers'), tt('技能卡', 'Skills'), tt('车型', 'Models'), tt('卡片', 'Card'), tt('说明', 'About')];
+      if (mpBook) names.push(tt('好友', 'Friends'));   // #236：好友入口开着、或本机有好友来访收据时才有这一页
+      const full = { 2: tt('贴纸与印章', 'Stickers & stamps'), 3: tt('技能卡', 'Skill cards'), 7: tt('好友来访', 'Friend visits') }, sec = '<small>' + (full[T] || names[T]) + '</small>';   // 便签上写短的，页眉写全
+      let h = tt('<div class="head"><h2>路书' + sec + '</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><div class="tabs">', '<div class="head"><h2>Logbook' + sec + '</h2><button class="x" id="xClose" aria-label="Close">×</button></div><div class="tabs">') + names.map((n, i) => '<button data-tab="' + i + '"' + (full[i] ? ' aria-label="' + full[i] + '"' : '') + (i === T ? ' class="on" aria-current="page"' : '') + '>' + n + '</button>').join('') + '</div><div class="scroll" id="bookBody">';
       if (T === 0) {
         const days = []; for (const n of S.diary) { let d = days.find(x => x.d === n.d); if (!d) days.push(d = { d: n.d, notes: [] }); d.notes.push(n); }
         if (!days.find(x => x.d === S.day)) days.push({ d: S.day, notes: [] });
@@ -470,9 +471,8 @@
       }
       h += '</div>';
       this.open('book', h); $('xClose').onclick = () => this.close(); if (top) $('bookBody').scrollTop = top; if (T === 7) G.MP.watchBook();
-      const on = document.querySelector('#sheet .tabs .on'); if (on) on.parentNode.scrollLeft = Math.max(0, on.offsetLeft - on.parentNode.offsetLeft - 24);   // 手机上标签栏横向滚动，当前页签要露出来
       document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.openBook(+b.dataset.tab));
-      if (old0 && was !== T) G.Book.turn(old0, T > was);   // 换页签：真的翻一页（只画动作，内容已经在下面）
+      if (old0 && was !== T) G.Book.turn(old0, was, T);   // 换页签：真的翻一整页（只画动作，内容已经在下面）
       document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const el = $('ph' + b.dataset.ph), box = $('bookBody'); if (el && box) { box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; G.A.play('tick'); } });   // #187：照片在日记下面，点一下翻过去
       document.querySelectorAll('[data-eq]').forEach(b => b.onclick = () => { const id = b.dataset.eq, i = S.equip.indexOf(id); if (i >= 0) S.equip.splice(i, 1); else if (S.equip.length < 3) S.equip.push(id); else this.toast(tt('最多带 3 张。先卸下一张。', 'You can carry 3 at most. Unequip one first.')); G.A.play('pop'); this.openBook(3); });
       if (T === 0 && G.Away) G.Away.bindBook();
