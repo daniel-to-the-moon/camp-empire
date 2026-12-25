@@ -41,7 +41,7 @@
     } else if (gift || (comeBackSum && comeBackSum.minutes > 3)) {
       // 回访：先拍一张“回来时的营地”，再翻开日历
       const sum = comeBackSum; comeBackSum = null; G.UI.openReturn(sum, gift, null);
-      G.snapReq = (cv) => { try { const c = document.createElement('canvas'); c.width = 420; c.height = 300; const x = c.getContext('2d'), ar = 420 / 300; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 420, 300); G.UI.setMemoryPhoto(c.toDataURL('image/jpeg', 0.82)); } catch (e) { /* 拍不了就不放照片 */ } };
+      G.snapReq = (cv) => { try { G.UI.setMemoryPhoto(G.develop(cv, 560, 0.84)); } catch (e) { /* 拍不了就不放照片 */ } };
     }
     G.UI.dirty = true; G.save();
   };
@@ -370,7 +370,7 @@
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
     drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); if (G.Pets) G.Pets.draw(env); if (G.Guitar) G.Guitar.draw(env); G.Birds.draw(dt, env); if (G.Xmas) G.Xmas.draw(env);
-    let cam = G.Cam.update(dt);
+    let cam = G.Cam.update(dt); if (G.Marks) G.Marks.draw(dt, cam);
     if (G.Xmas) G.Xmas.treeCut(cam, dt);   // 圣诞树挡在镜头前时淡出
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
     if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）

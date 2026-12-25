@@ -498,9 +498,14 @@ await step('手机竖屏：单条半透明通知、喇叭/招手键名、座舱�
     G.Me.mode = 'drive'; G.Cam.mode = 0; G.Cam.cycle(); G.UI.hudT = 0; await new Promise(r => setTimeout(r, 400));
     const tf = document.getElementById('tF').textContent, sp = document.getElementById('vSpeed').getBoundingClientRect(), g = document.getElementById('gear').getBoundingClientRect();
     const hit = (el, r) => { const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === el || el.contains(h) || h.closest('#dash') != null); };
-    return { vis, bg, tf, speed: hit(document.getElementById('vSpeed'), sp), gear: hit(document.getElementById('gear'), g) };
+    // 手机消息：来往和贴纸不弹，只亮小点；打开路书小点就灭；同一句话不重复
+    const P = document.getElementById('plist'), M = document.getElementById('bMore'); P.innerHTML = ''; G.UI.said = {}; G.UI.dot(false); const quiet = {};
+    G.UI.toast('甲的车到了', 'good', true); G.UI.toastMerge('stk', '贴纸：', '生火', ''); quiet.n = P.children.length; quiet.dot = M.classList.contains('dot'); G.UI.toast('收取 64 金', 'good'); G.UI.toast('收取 64 金', 'good'); quiet.act = P.children.length; P.innerHTML = ''; G.UI.toast('收取 64 金', 'good'); quiet.rep = P.children.length;
+    G.UI.openBook(2); quiet.off = !M.classList.contains('dot'); quiet.stk = document.querySelectorAll('.stkgrid .stk svg').length; quiet.over = document.querySelector('#sheet').scrollWidth > document.querySelector('#sheet').clientWidth + 1; G.UI.close();
+    return { quiet, vis, bg, tf, speed: hit(document.getElementById('vSpeed'), sp), gear: hit(document.getElementById('gear'), g) };
   });
   await m.screenshot({ path: join(out, '09-mobile-cockpit.png') }); await ctx.close();
+  expect(r.quiet.n === 0 && r.quiet.dot && r.quiet.act === 1 && r.quiet.rep === 0 && r.quiet.off && r.quiet.stk === 18 && !r.quiet.over, '手机消息或贴纸页不对 ' + JSON.stringify(r.quiet));
   expect(r.vis === 1, '手机同时显示 ' + r.vis + ' 条'); expect(/rgba\(.*0\.\d+\)/.test(r.bg), '通知不是半透明 ' + r.bg); expect(r.tf === '喇叭', '驾车时按钮写 ' + r.tf); expect(r.speed && r.gear, '车速或挡位被盖住 ' + JSON.stringify(r));
 });
 // —— v0.4：没有主线、路书画册、回访、以及 #149–#161 里这版做了的 ——
@@ -595,6 +600,34 @@ await step('翻书：画册翻开、合上，路书前后翻页，纸有弯度�
   await ev(() => G.UI.openBook(2)); await page.waitForFunction(() => !document.querySelector('.bookfx'), null, { timeout: 8000 }); await ev(() => G.UI.close()); expect((await left()).fx === 0, '关掉路书还留着翻页');
 });
 await step('打开面板时山谷时间停住', async () => { await ev(() => { G.Me.mode = 'drive'; G.UI.openBook(0); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700); const b = await ev(() => G.S.clock); await shot('10-book-album'); await ev(() => G.UI.close()); expect(a === b, '时间还在走'); });
+await step('手机画册：竖屏、横屏都不出屏，「合上画册」一直看得见，贴纸和正文都在', async () => {
+  for (const [w, h, loc] of [[390, 664, 'zh-CN'], [360, 560, 'en-US'], [844, 340, 'zh-CN']]) {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, locale: loc, reducedMotion: 'reduce' }), v = await c.newPage(); v.on('pageerror', (e) => errors.push(`pageerror(手机画册): ${e.message}`));
+    await v.goto(url); await v.waitForTimeout(1200); await v.click('#goStart'); await v.waitForTimeout(400);
+    const q = await v.evaluate(async () => { G.UI.close(); for (const k of ['fire', 'greet', 's_lake', 'drive']) G.S.stickers[k] = 1; G.UI.openReturn(G.catchUp(3600 * 9), { day: 2, gold: 40 }); await new Promise(r => setTimeout(r, 300));
+      const R = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, b = document.getElementById('goBack').getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      const pg = document.querySelector('.album .pg.r'), l = document.querySelector('.album .pg.l'); return { al: R('.album'), go: R('#goBack'), hit: !!hit && hit.id === 'goBack', stk: document.querySelectorAll('.album .stk svg').length, text: pg.clientHeight, lx: l.scrollWidth - l.clientWidth, ly: l.scrollHeight - l.clientHeight }; });
+    await v.screenshot({ path: join(out, `200-album-phone-${w}.png`) }); await v.evaluate(() => { G.UI.close(); G.UI.openBook(2); }); await v.waitForTimeout(200); await v.evaluate(() => document.querySelector('.stkgrid').scrollIntoView()); await v.screenshot({ path: join(out, `201-stickers-phone-${w}.png`) }); await c.close();
+    expect(q.al[0] >= 0 && q.al[1] >= 0 && q.al[2] <= w && q.al[3] <= h && q.go[3] <= h && q.hit && q.stk === 4 && q.text >= 120 && q.lx <= 1, '手机画册没适配 ' + w + ' ' + JSON.stringify(q));
+  }
+});
+await step('手机 NPC：头上是立体灯泡 / 对话泡，点一下才出字，几秒收回；电脑上照旧是文字（用户 2026-12-25）', async () => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true, locale: 'zh-CN', reducedMotion: 'reduce' }), v = await c.newPage(); v.on('pageerror', (e) => errors.push(`pageerror(手机NPC): ${e.message}`));
+  try {
+    await v.goto(url + '?auto=1&skip=1&goto=home'); await v.waitForFunction(() => typeof G !== 'undefined' && G.playing, null, { timeout: 30000 }); await v.waitForTimeout(300);
+    const id = await v.evaluate(() => { G.UI.close(); if (G.endGuide) G.endGuide(true); const L = G.Guests.list, S = G.S; S.clock = 10; if (!S.equip.includes('coffee')) S.equip = ['coffee'].concat(S.equip).slice(0, 3);
+      const e = L.find(q => q.p.id === 'g2') || L[0]; if (e.st !== 'parked') { G.Guests.arrive(e); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; } e.act = null; e.t = 900; e.inviteCool = 0; e.met = false; const cp = G.Guests.charPos(e); e.cx = cp[0]; e.cz = cp[1]; e.cyy = G.W.h(cp[0], cp[1]); e.invite = { r: 0, c: 0 }; window.__e = e;
+      const Me = G.Me; Me.mode = 'walk'; Me.tr = null; Me.x = e.cx - Math.sin(e.yaw) * 5; Me.z = e.cz - Math.cos(e.yaw) * 5; Me.vel = 0; const a = Math.atan2(e.cx - Me.x, e.cz - Me.z); Me.yaw = a; G.Cam.mode = 0; G.Cam.yaw = a; G.Cam.pitch = 0.3; G.Cam.dist = 7; G.Cam.snap = true; return e.p.id; });
+    const vis = () => v.evaluate(() => { const on = (e) => e.style.display !== 'none', b = [...document.querySelectorAll('.mk3')].filter(on), t = G.UI.tags.find(t => t.who && t.who() === window.__e); return { n: b.length, kinds: b.map(e => e.m.kind), w: b[0] ? b[0].offsetWidth : 0, tag: !!t && on(t.el) ? t.el.textContent : '', say: G.UI.bubbles.filter(q => on(q.el)).map(q => q.el.textContent) }; });
+    await v.waitForFunction(() => { window.__e.invite = window.__e.invite || { r: 0, c: 0 }; return [...document.querySelectorAll('.mk3')].some(e => e.style.display !== 'none' && e.m && e.m.kind === 'bulb'); }, null, { timeout: 15000 }); await v.screenshot({ path: join(out, '202-npc-bulb.png') });
+    const a = await vis(); await v.evaluate(() => [...document.querySelectorAll('.mk3')].find(e => e.m && e.m.kind === 'bulb').click()); await v.waitForTimeout(250); const b = await vis(); await v.screenshot({ path: join(out, '203-npc-bulb-open.png') });
+    expect(a.w >= 44 && !a.tag && b.tag.length > 4, id + ' 灯泡或点开的字不对 ' + JSON.stringify({ a, b }));
+    const t = await v.evaluate(async () => { const e = window.__e, G0 = G; e.invite = null; e.inviteCool = 99; for (const b of G0.UI.bubbles) b.el.remove(); G0.UI.bubbles = []; G0.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], '今晚火塘见', 2); const b = G0.UI.bubbles[G0.UI.bubbles.length - 1]; await new Promise(r => setTimeout(r, 300)); const hid = b.el.style.display === 'none', m = [...document.querySelectorAll('.mk3')].find(q => q.style.display !== 'none' && q.m && q.m.text === '今晚火塘见'); return { hid, m: !!m }; });
+    await v.screenshot({ path: join(out, '204-npc-talk.png') }); const o = await v.evaluate(async () => { const m = [...document.querySelectorAll('.mk3')].find(q => q.m && q.m.text === '今晚火塘见'); if (m) m.click(); await new Promise(r => setTimeout(r, 250)); return G.UI.bubbles.some(b => b.el.textContent === '今晚火塘见' && b.el.style.display !== 'none'); });
+    expect(t.hid && t.m && o, '对话泡没有先收着、点开才显示 ' + JSON.stringify({ t, o }));
+  } finally { await c.close(); }
+  expect(await ev(() => !G.Marks.on() && !document.querySelector('.mk3')), '电脑上也出现了小符号');
+});
 await step('回访翻开画册，手写「你不在的时候」', async () => {
   const n = await ev(() => { const sum = G.catchUp(900); G.UI.openReturn(sum, { day: 2, gold: 40, next: 50 }); return { lines: document.querySelectorAll('.album .pg.r p.hand').length, ev: (sum.events || []).length, memory: document.body.classList.contains('memory') }; });
   await page.waitForTimeout(2800); expect(await page.locator('.album #goBack').isVisible(), '画册没打开'); expect(n.lines >= 2 && n.memory, JSON.stringify(n)); await shot('11-album-return');
@@ -1897,7 +1930,7 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
         const sp = G.Away.spot(id), dr = G.R.draw, B = G.W.dyn.beacon; delete G.S.stamps[id]; G.setNav({ x: sp.x + 20, z: sp.z }, 'x', 'p_test'); window.__bc = { snap: 0, live: 0 };
         G.R.draw = function (m) { if (m === B) window.__bc[G.snapReq ? 'snap' : 'live']++; return dr.apply(this, arguments); };
         G.photoCam = function () { const c = pc.apply(this, arguments); if (!G.Away.shooting) return c;   // 开局 1.5 秒那张「第一天」照片可能先拍：只记明信片这一张
-          window.__vis = { tier: c.tier, vis: G.photoVis(c), pos: c.pos.map(n => +n.toFixed(1)), dy: +(c.pos[1] - G.Car.rootY - 2.2).toFixed(1) }; G.photoCam = pc; return c; };
+          window.__vis = { tier: c.tier, wide: !!c.wide, vis: G.photoVis(c), pos: c.pos.map(n => +n.toFixed(1)), dy: +(c.pos[1] - G.Car.rootY - 2.2).toFixed(1) }; G.photoCam = pc; return c; };
         G.Away.shoot({ from: 1e12 + h, pcAt: id, pcH: h, no: 1, dep: Date.now() }); }, [id, h]);
       await p.waitForFunction((id) => window.__vis && G.S.away && G.S.away.cards.some(c => c.at === id), id, { timeout: 15000 });
       // 对照：把车摆回这一处、不拍照，光柱照常画
@@ -1907,7 +1940,7 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
       console.log('  明信片 ' + id + ' ' + JSON.stringify({ ...r, u: undefined }));
       if (!(r.vis >= 7 / 9 && (r.tier === 'anchor' || r.tier === 'van') && r.back < 3)) bad.push(id + ' ' + JSON.stringify({ ...r, u: undefined }));
       if (!(r.bc.snap === 0 && r.bc.live > 0)) bad.push(id + ' 拍照那一帧画了光柱，或对照没画 ' + JSON.stringify(r.bc));
-      if (!(Math.abs(r.dy) <= 2.6)) bad.push(id + ' 机位比车高（低）太多 ' + r.dy);
+      if (!(r.wide ? r.dy >= 0.8 && r.dy <= 11.8 : Math.abs(r.dy) <= 2.6)) bad.push(id + ' 机位比车高（低）太多 ' + r.dy);
     }
     expect(!bad.length, '明信片里的车被挡住了 ' + bad.join(' ｜ '));
   });

@@ -30,6 +30,7 @@
     if (r.one === 'fixer') return A.c === 3 ? tt('看看 ' + n + ' 的轮胎', 'Check ' + n + '’s tires') : tt('让 ' + n + ' 看看你的车', 'Let ' + n + ' look at your van');
     return A.c === 3 ? tt('聊聊 ' + n + ' 这辆车', 'Talk vans with ' + n) : tt('听 ' + n + ' 讲你这辆车', 'Hear ' + n + ' on your van');
   };
+  G.inviteText = (e) => e && e.invite ? verb({ e, r: e.invite.r, c: e.invite.c }) : '';   // 手机上点开头顶灯泡看到的话（marks.js）
 
   const plan = (e, inv) => {
     const r = G.RULES[inv.r], kind = KIND[r.id] || 'sky', C = G.Car, Me = G.Me, W = G.W;

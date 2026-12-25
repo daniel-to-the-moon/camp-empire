@@ -19,7 +19,7 @@
   /* 字体：标题是思源宋体；正文用系统黑体，不额外下载；画册和便签上的字用系统楷体，没有楷体的设备退回宋体 */
   --display:"Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC","Songti SC","STSong","SimSun",Georgia,serif;
   --body:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",system-ui,sans-serif;
-  --hand:"Kaiti SC","STKaiti","KaiTi","Noto Serif SC","Noto Serif CJK SC","Songti SC",serif;
+  --hand:"Camp Hand","Kaiti SC","STKaiti","KaiTi","Noto Serif SC","Noto Serif CJK SC","Songti SC",serif;
   color-scheme:light;
 }
 /* 操作界面（2026-12-24 用户定）：现代、干净。不用渐变、描金、内外阴影去堆质感；层级靠留白、字重、一个强调色（橙）。
@@ -27,6 +27,7 @@
    商店陈列柜、路书皮面、便签这些「世界里的东西」照旧有材质。 */
 :root{--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8 .5' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .24 0 0 0 0 .13 .5 0 0 0 -.19'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");--hide:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='turbulence' baseFrequency='.11' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .04 0 0 0 0 .02 1.1 0 0 0 -.12'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");--brass:#c9a468;--cream:#f8ecd2;--rim:0 0 #0000;--enamel:rgba(27,36,31,.86);--enamel-in:0 0 #0000;--drop:0 2px 10px rgba(16,20,17,.2);--sheet:#fbf7ee;--leather:var(--hide),linear-gradient(180deg,#8d5a35,#6b3f22);--glaze:#ee6a30;--glaze-in:0 0 #0000;--card:0 0 0 1px rgba(58,44,28,.12)}
 *{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}   /* iPhone 横屏会自己把字放大 */
 html,body{height:100%;margin:0;overflow:hidden;background:#2a2530;color:var(--ink);font-family:var(--body);font-size:14px;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;transition:filter 1.4s ease}
 #hud{position:fixed;inset:0;pointer-events:none;transition:opacity .8s}
@@ -132,6 +133,7 @@ button.chip:hover{background:rgba(30,22,14,.22)}button.chip:active{transform:sca
 .bubble{max-width:calc(100vw - 24px);width:max-content;white-space:normal;text-align:center}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#fff9ec;border-bottom:0}
 .tag{position:absolute;transform:translate(-50%,-100%);background:var(--enamel);color:var(--cream);border-radius:8px;padding:3px 9px;font-size:11.5px;white-space:nowrap;box-shadow:var(--drop)}
+.mk3{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;padding:0;border-radius:50%;background:none;pointer-events:auto;touch-action:manipulation}.mk3:active{background:rgba(255,248,225,.35)}.tag svg{vertical-align:-5px}
 .tag.spot{background:#2f5a49;color:#fff;font-size:13px;font-weight:700;padding:3px 11px}
 .pr.hint,.pr.hint:first-child{background:var(--enamel);color:var(--cream);box-shadow:var(--drop)}.pr.hint:first-child .kc{background:#e9dcc0;color:#2c4537}
 #goNew.sure{color:var(--persimmon)}
@@ -328,24 +330,27 @@ body.afoot #dash{display:none}#dash{animation:dashin .28s ease-out}@keyframes da
 .ladder span.past{background:rgba(185,133,86,.14);box-shadow:none;color:#77633f}
 
 /* 贴纸、拍立得、手写 */
-.hand{font-family:var(--hand);font-size:17px;font-weight:500;line-height:1.45;color:var(--ink)}
-.stk{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 38% 24%,#fff,#fbf7ee 60%,#ece3d1);box-shadow:inset 0 0 0 3px #fff,0 0 0 .5px rgba(90,62,34,.35),0 3px 6px rgba(60,40,20,.28);transform:rotate(-8deg);flex:none}
-.stk:nth-child(2n){transform:rotate(7deg)}
-.stk.off{background:rgba(185,133,86,.1);box-shadow:inset 0 1px 4px rgba(96,64,32,.22)}
+.hand{font-family:var(--hand);font-size:15.5px;font-weight:500;line-height:1.45;color:var(--ink)}
+/* 贴纸：画在 js/stickers.js */
+.stk{display:inline-block;width:58px;height:58px;transform:rotate(-6deg);flex:none;transition:transform .2s cubic-bezier(.2,.9,.3,1.4)}.stk svg{display:block;width:100%;height:100%;overflow:visible}
+.stk:nth-child(2n){transform:rotate(5deg)}.stk:nth-child(3n){transform:rotate(-2deg)}
+.stkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:14px 8px}.stkgrid>div{text-align:center}.stkgrid .stk{width:72px;height:72px}.stkgrid>div:nth-child(2n) .stk{transform:rotate(4deg)}.stkgrid small{display:block;margin-top:3px;font-size:11.5px;line-height:1.35;color:var(--ink-soft)}
+@media (hover:hover){.stk:not(.off):hover{transform:rotate(0) scale(1.12)}}
+#bMore.dot,#bBook.dot{position:relative}#btns:not(.open) #bMore.dot::after,#btns.open #bBook.dot::after{content:"";position:absolute;right:7px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--glaze)}
 .stk.off svg{opacity:.28;filter:grayscale(1)}
 .vstk{display:inline-block;transform:rotate(-6deg);filter:drop-shadow(0 3px 3px rgba(42,37,48,.3))}
 .polaroid{display:inline-block;background:var(--grain),#fffdf6;padding:9px 9px 7px;border-radius:2px;box-shadow:0 1px 1px rgba(60,40,20,.25),0 10px 18px -4px rgba(50,34,18,.4);transform:rotate(-3deg);position:relative;max-width:100%}
 .polaroid:nth-of-type(2n){transform:rotate(2.5deg)}
 .polaroid::before{content:"";position:absolute;top:-10px;left:50%;width:70px;height:20px;margin-left:-35px;background:rgba(63,143,139,.45);transform:rotate(-3deg)}
 .polaroid .ph{display:block;width:100%;aspect-ratio:7/5;background:linear-gradient(160deg,#e9d6b6,#c9b79a);position:relative;overflow:hidden}
-.polaroid .ph img{display:block;width:100%;height:100%;object-fit:cover;filter:sepia(.42) saturate(.85) contrast(.94) brightness(1.06)}
-.polaroid .ph::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(255,244,220,0) 45%,rgba(120,84,60,.38) 100%)}
+.polaroid .ph img{display:block;width:100%;height:100%;object-fit:cover}
+.polaroid .ph::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(255,244,220,0) 70%,rgba(70,46,30,.16) 100%)}
 .polaroid span{display:block;font:500 14.5px/1.5 var(--hand);text-align:center;color:var(--ink-soft)}
-.diary .dpage{position:relative;padding:14px 16px 16px 46px;margin-bottom:16px;background:var(--grain),repeating-linear-gradient(#fffcf4 0 33px,rgba(82,134,140,.26) 33px 34px);box-shadow:var(--card),0 8px 14px -8px rgba(96,64,32,.3);border-radius:3px 3px 10px 3px}
+.diary .dpage{position:relative;padding:14px 16px 16px 46px;margin-bottom:16px;background:var(--grain),repeating-linear-gradient(#fffcf4 0 29px,rgba(82,134,140,.26) 29px 30px);box-shadow:var(--card),0 8px 14px -8px rgba(96,64,32,.3);border-radius:3px 3px 10px 3px}
 .diary .dpage::before{content:"";position:absolute;left:34px;top:0;bottom:0;width:1.5px;background:rgba(229,113,58,.4)}
 .diary .dhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-.diary .dnum{font:500 24px/34px var(--hand);color:var(--persimmon)}
-.diary p.hand{margin:0;line-height:34px;font-size:21px;max-width:none;color:var(--ink)}
+.diary .dnum{font:500 20px/30px var(--hand);color:var(--persimmon)}
+.diary p.hand{margin:0;line-height:30px;font-size:16.5px;max-width:none;color:var(--ink)}
 .diary p.hand.away{color:#7b6f86}
 .diary p.hand.stamp{color:#b44d1c}
 .diary .photos{display:flex;gap:18px;flex-wrap:wrap;margin:14px 0 6px}
@@ -355,7 +360,7 @@ body.afoot #dash{display:none}#dash{animation:dashin .28s ease-out}@keyframes da
 .note.ver{margin-top:14px;text-align:right;opacity:.8;letter-spacing:.02em}
 
 /* 回访：朦胧的回忆里翻开画册 */
-body.memory #stage{filter:blur(5px) sepia(.45) saturate(.75) brightness(1.1)}
+body.memory #stage{filter:blur(5px) saturate(1.05)}
 body.memory #hud{opacity:0;pointer-events:none}
 /* 在车厢里（#186）：收起便签、小地图、仪表条和按键提示，只留顶栏和通知，画面让给车厢 */
 body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #touch,body.invan #way,body.invan #prompt{display:none}
@@ -381,10 +386,10 @@ body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #
 .album .pg{background:var(--sheet);padding:24px 24px 20px;min-height:440px;overflow:auto;max-height:calc(100vh - 58px);position:relative}
 .album .pg.l{border-radius:6px 0 0 6px;box-shadow:inset -18px 0 22px -18px rgba(42,37,48,.35),-1px 0 #d8c39a,-2px 0 #fbf3df,-3px 0 #d8c39a,-4px 0 #f3e6cb;display:flex;flex-direction:column;align-items:center;gap:16px}
 .album .pg.r{border-radius:0 6px 6px 0;box-shadow:inset 18px 0 22px -18px rgba(42,37,48,.35),1px 0 #d8c39a,2px 0 #fbf3df,3px 0 #d8c39a,4px 0 #f3e6cb}
-.album .daytag{font:500 27px/1 var(--hand);color:var(--persimmon);align-self:flex-start}
-.album .daytag small{font-size:19px;color:var(--ink-soft);margin-left:8px}
+.album .daytag{font:500 23px/1 var(--hand);color:var(--persimmon);align-self:flex-start}
+.album .daytag small{font-size:14px;color:var(--ink-soft);margin-left:8px}
 .album .stkrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center}
-.album .pg.r h2{font:500 24px/1.2 var(--hand);margin:0 0 8px}
+.album .pg.r h2{font:500 20px/1.2 var(--hand);margin:0 0 8px}
 .album .pg.r p.hand{margin:0 0 4px}
 .album .pg.r .giftline{margin-top:12px;padding-top:10px;border-top:1.5px dashed var(--line)}
 .album .pg.r .go{margin-top:14px}
@@ -524,11 +529,12 @@ button.txt.sure{color:#b6461c;font-weight:700}
 
 /* —— English：同一套衬线标题；手写处用斜体衬线；字母比汉字窄，按钮和键帽略收字距 —— */
 /* 中文字体里的弯引号和省略号是全角的，英文里会多出一个空位：这几个符号改用本机的西文字体 */
+@font-face{font-family:"Camp Hand";src:url(fonts/hand-zh.woff2) format("woff2");font-display:swap}   /* 手写体：小赖 + Patrick Hand，都是 SIL OFL 1.1，只裁了游戏用到的字（scripts/fonts/subset.py） */
+@font-face{font-family:"Camp Hand EN";src:url(fonts/hand-en.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"Latin Marks";src:local("Georgia"),local("Times New Roman"),local("Noto Serif"),local("Liberation Serif"),local("DejaVu Serif");unicode-range:U+2018-201F,U+2026,U+2013-2014}
 html[lang=en]{--display:"Latin Marks","Noto Serif SC","Noto Serif CJK SC","Iowan Old Style",Georgia,serif;
   --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","Liberation Sans",sans-serif;
-  --hand:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua","Crimson Text",Georgia,serif}
-html[lang=en] .hand,html[lang=en] #note,html[lang=en] .toast.story,html[lang=en] .toast.leaf,html[lang=en] .polaroid span,html[lang=en] .cover .label span{font-style:italic}
+  --hand:"Camp Hand EN","Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua","Crimson Text",Georgia,serif}
 html[lang=en] #note h2,html[lang=en] .album .pg.r h2,html[lang=en] .diary .dnum,html[lang=en] .album .daytag{font-style:normal;font-family:var(--display);font-weight:700}
 html[lang=en] .go{letter-spacing:.5px}
 html[lang=en] .sheet h1{letter-spacing:.5px}
@@ -635,6 +641,37 @@ html[lang=en] #tbtns button{font-size:12.5px}
   #stick{left:22px;bottom:20px}#mini{left:164px}#way{left:164px}#tbtns{right:22px;bottom:18px}#dash{left:50%;transform:translateX(-50%)}
 }
 @media (max-width:640px){.shopx .bench .seg{display:flex}.shopx .bench .seg button{flex:auto;min-width:0;padding:0 3px}}
+/* 手机字号（用户 2026-12-25：整体偏大）：标题 22 / 18，正文 13，手写 13.5–14，按钮 15，最小 11；输入框留 16，不然 iPhone 会放大页面 */
+@media (max-width:760px),(pointer:coarse) and (max-height:520px){
+  .sheet h1{font-size:22px;letter-spacing:.5px}.sheet h2{font-size:18px;margin-bottom:7px}.sheet h3{font-size:14px;margin:14px 0 6px}
+  .sheet p{font-size:13px;line-height:1.6;margin-bottom:8px}.sheet .lead{font-size:13.5px}.sub{height:36px;font-size:13px}
+  .go{height:44px;padding:0 22px;font-size:15px;letter-spacing:.5px}.item h4{font-size:14.5px}.shopx .head h2{font-size:18px}.shopx .item h4{font-size:14.5px}
+  .hand{font-size:14px}.diary .dnum{font-size:17px;line-height:26px}.diary p.hand{font-size:14px;line-height:26px}
+  .diary .dpage{background:var(--grain),repeating-linear-gradient(#fffcf4 0 25px,rgba(82,134,140,.26) 25px 26px)}.diary .photos .polaroid{width:138px}
+  .chip b{font-size:15px}#note h2,html[lang=en] #note h2{font-size:15.5px}#note .wish{font-size:14.5px}.pr{font-size:13.5px}#tbtns button.big{font-size:14px}
+  #btns.open .tb:not(#bMore){font-size:14px;height:44px}#fbAsk p{font-size:13.5px}#fbAsk .go{font-size:14px}
+  .stk{width:50px;height:50px}.stkgrid{grid-template-columns:repeat(4,1fr);gap:12px 4px}.stkgrid .stk{width:64px;height:64px}.stkgrid small{font-size:11px}
+  /* 消息：一枚居中的小纸条，教操作的长句最多三行 */
+  #toasts{top:136px;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:min(300px,76vw);min-width:0}body.notemin #toasts{top:136px}
+  .toast{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding:5px 12px;border-radius:14px;font-size:12.5px;line-height:1.45;text-align:center}
+  .toast:not(:last-child){display:none}
+  /* 画册：高度跟着屏幕走。照片和贴纸并排在上面，正文在中间滚，按钮一直在底下 */
+  #modal.mem{padding:10px}
+  .album{padding:10px;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);outline-offset:-5px}
+  .album .pg{min-height:0;padding:14px 14px 12px}
+  .album .pg.l{display:grid;grid-template-columns:minmax(0,46%) minmax(0,1fr);grid-template-rows:auto;gap:6px 12px;align-items:center}
+  .album .pg.l .daytag{grid-column:1/3}.album .pg.l>.polaroid{width:100%!important;padding:6px 6px 4px;margin-top:6px}.album .pg.l>.polaroid::before{width:46px;height:14px;margin-left:-23px;top:-7px}.album .polaroid span{font-size:11.5px}
+  .album .pg.l>.stkrow:last-child{grid-column:1/3;justify-content:space-evenly}.album .stkrow{gap:4px 6px}.album .stkrow .stk{width:62px;height:62px}.album .stkrow svg{max-width:100%}
+  .album .daytag{font-size:18px}.album .daytag small{font-size:12px}.album .pg.r h2{font-size:16px;margin-bottom:4px}.album .pg.r p.hand{font-size:13.5px;margin-bottom:3px}.album .pg.r .note{font-size:11.5px}
+  .album .pg.r>.row:last-child{position:sticky;bottom:-12px;margin:8px -14px -12px;padding:8px 14px 12px;background:linear-gradient(0deg,#fbf5e8 78%,rgba(251,245,232,0))}.album .pg.r>.row:last-child .go{width:100%;margin:0}
+  .cover .label .lg{--lh:48px}.cover .label span{font-size:14px}
+}
+/* 画册和路书的高度是定的：换页、翻页都不跳，内容多就在页里滚（用户 2026-12-25） */
+.album{height:min(560px,calc(100vh - 32px));grid-template-rows:minmax(0,1fr)}.album .pg{min-height:0;max-height:none}.album .pg.r{display:flex;flex-direction:column}.album .pg.r>*{flex:none}.album .pg.r>.row:last-child{margin-top:auto}
+#sheet.pinned{height:min(680px,calc(100vh - 32px))}
+@media (max-width:760px),(pointer:coarse) and (max-height:520px){.album{height:min(720px,calc(100vh - 20px));height:min(720px,calc(100dvh - 20px));max-height:none}#sheet.pinned{height:min(720px,calc(100vh - 32px));height:min(720px,calc(100dvh - 32px))}}
+@media (max-width:720px){.album{display:flex;flex-direction:column;overflow:hidden}.album .pg.l{flex:none}.album .pg.r{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}}
+@media (pointer:coarse) and (max-height:520px) and (min-width:721px){.album .pg{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px)}#toasts,body.notemin #toasts{top:52px}}
 @media (max-width:380px){.chip{padding:0 6px;gap:5px}.chip b{font-size:14.5px}}
 #pokeTag{position:absolute;left:0;top:0;pointer-events:none!important;padding:5px 11px;border-radius:10px;background:var(--enamel);color:var(--cream);font-size:13px;font-weight:600;white-space:nowrap;opacity:0;transition:opacity .14s}#pokeTag.on{opacity:1}
 /* 操作反馈：按下荡开一圈（ui.js 给最近的按钮加 .rip）；数字变了跳一下（.bump） */
@@ -712,7 +749,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
   var zh = l === 'zh' || (l !== 'en' && /^zh\b/i.test(navigator.language || '')), $ = function (i) { return document.getElementById(i); }, n = 0, all = 0, now = 0, over = false;
   var T = [[0, '正在上路', 'On the road'], [35, '翻过山头', 'Over the hill'], [80, '搭营地、点营火', 'Setting up camp'], [90, '到了，停车', 'Here we are, parking']];
   function set(p) { if (over || p < now) return; now = p; var t = T[0]; for (var i = 0; i < T.length; i++) if (p >= T[i][0]) t = T[i]; $('bootT').textContent = zh ? t[1] : t[2]; $('bootN').textContent = Math.round(p) + '%'; $('bootB').firstChild.style.transform = 'translateX(' + (p - 100) + '%)'; el.setAttribute('aria-valuenow', Math.round(p)); }
-  function onload(e) { var s = e.target; if (s && s.tagName === 'SCRIPT' && s.src) { all = Math.max(all, 28); set(Math.min(80, ++n / all * 80)); } }
+  function onload(e) { var s = e.target; if (s && s.tagName === 'SCRIPT' && s.src) { all = Math.max(all, 30); set(Math.min(80, ++n / all * 80)); } }
   function stuck(slow) { if (over || $('bootR')) return; var b = document.createElement('button'); b.id = 'bootR'; b.textContent = slow ? (zh ? '网有点慢，再等等，或点这里重来' : 'Slow connection. Wait, or tap to retry') : (zh ? '没加载成，点这里再试一次' : 'Could not load. Tap to try again'); b.onclick = function () { location.reload(); }; el.querySelector('.bcap').appendChild(b); }
   function onerr(e) { if (!e.target || e.target === window || e.target.tagName === 'SCRIPT') stuck(false); }
   document.addEventListener('load', onload, true); window.addEventListener('error', onerr, true); var tm = setTimeout(function () { stuck(true); }, 20000);
@@ -780,6 +817,8 @@ html[lang=en] #tbtns button{font-size:12.5px}
 <script src="js/carols.js"></script>
 <script src="js/shelf.js"></script>
 <script src="js/book.js"></script>
+<script src="js/stickers.js"></script>
+<script src="js/marks.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/dims.js"></script>
 <script src="js/start.js"></script>

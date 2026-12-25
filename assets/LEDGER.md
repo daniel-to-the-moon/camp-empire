@@ -105,3 +105,15 @@ vanlife 体验版的标题字体。字体文件不入库，由页面从 Google F
 | [Noto Serif SC（思源宋体）· Fontsource 页](https://fontsource.org/fonts/noto-serif-sc/about) | SIL OFL 1.1 | 「License OFL-1.1」；「Designer Google」；页面更新于 2026-03-12 | 页面未说明；OFL 1.1 条文本次未读，**待核实**后再决定是否把子集文件入库自托管 | 选用（vanlife 标题、按钮、数字）。通过 `fonts.googleapis.com` 加载 |
 
 未核实：Google Fonts 官方作品页与其 API 服务条款（本次没有读取）；Google Fonts 在中国大陆的可达性。便签和画册用的楷体、正文用的黑体都是用户设备自带的系统字体，不随游戏分发。v0.4 及之前用过的 ZCOOL KuaiLe、Long Cang 没有登记过，v0.5 起不再使用。
+
+## vanlife 手写体（2026-12-25，读过许可证原文）
+
+画册、路书、便签用的中英文手写体。只裁了游戏里用到的字，随游戏一起发布，不从 Google 加载；重裁用 `scripts/fonts/subset.py`。
+
+| 文件 | 来源 | 许可证 | 备注 |
+|---|---|---|---|
+| `public/vanlife/fonts/hand-zh.woff2` | [小赖字体 Xiaolai v3.126](https://github.com/lxgw/kose-font/releases/tag/v3.126) | SIL OFL 1.1（仓库 `OFL.txt` 原文） | 裁剪版，约 310 KB；可商用、可内嵌、可改，不能单独卖字体 |
+| `public/vanlife/fonts/hand-en.woff2` | [Patrick Hand](https://github.com/google/fonts/tree/main/ofl/patrickhand) | SIL OFL 1.1（仓库 `OFL.txt` 原文） | 裁剪版，约 9 KB |
+| `public/vanlife/js/stickers.js` 里的 18 枚贴纸 | 本项目自己画的矢量图 | 项目自有 | 没有用外部图 |
+
+许可证全文随字体放在 `public/vanlife/fonts/OFL.txt`。

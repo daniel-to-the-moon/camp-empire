@@ -62,8 +62,8 @@
     fare(len) { return Math.min(FARE.cap, FARE.base + Math.floor(len / FARE.per)); },
     busy(e) { return !!e.rb || this.on === e; },
     after(sec, fn) { this.q.push([sec, fn]); },
-    sayVan(e, text, sec) { G.UI.sayAt(() => [e.x, G.W.h(e.x, e.z) + 2.6, e.z], text, sec || 2.2); },
-    sayNpc(e, text, sec) { G.UI.sayAt(() => e.rb && e.baseM ? M.tp(e.baseM, 0, e.rb.ph === 'in' ? 1.5 : 1.75, 0) : [e.hx, G.W.h(e.hx, e.hz) + 1.75, e.hz], text, sec || 2.2); },
+    sayVan(e, text, sec) { G.UI.sayAt(() => [e.x, G.W.h(e.x, e.z) + 2.6, e.z], text, sec || 2.2, true); },
+    sayNpc(e, text, sec) { G.UI.sayAt(() => e.rb && e.baseM ? M.tp(e.baseM, 0, e.rb.ph === 'in' ? 1.5 : 1.75, 0) : [e.hx, G.W.h(e.hx, e.hz) + 1.75, e.hz], text, sec || 2.2, true); },
 
     /* ---------- 方向 a：我搭露营者的车 ---------- */
     hailTarget() {
@@ -138,7 +138,7 @@
       G.UI.dirty = true; return true;
     },
     sync() { const e = this.on, Me = G.Me, p = loc(e, SEAT[0], SEAT[2]); Me.x = p[0]; Me.z = p[1]; Me.y = G.W.h(e.x, e.z); Me.yaw = e.yaw; Me.sp = 0; },
-    noteA(a, w) { const p = { n: a.e.g.name, s: a.s, d: 'a', w }; G.note('ride', 'ride', p); G.UI.toast(tt('记进路书 · ', 'In the logbook · ') + G.say('ride', p), 'story'); G.A.play('chime'); },
+    noteA(a, w) { const p = { n: a.e.g.name, s: a.s, d: 'a', w }; G.note('ride', 'ride', p); G.UI.toast(tt('记进路书 · ', 'In the logbook · ') + G.say('ride', p), 'story', true); G.A.play('chime'); },
     // 坐在副驾上的我：由 Guests.draw 在画完那辆车之后画，用的是当帧的车身矩阵
     drawRider(body, night) {
       const Me = G.Me, h = this.hop, e = this.on; let base = M.chain(body, M.trans(SEAT[0], SEAT[1], SEAT[2])), legs = -1.42;
