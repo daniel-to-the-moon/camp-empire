@@ -597,6 +597,12 @@ await step('翻书：画册翻开、合上，路书前后翻页，纸有弯度�
   await at(330, 'shut'); await shot('191-album-shut'); expect(await ev(() => G.UI.modal === null), '合上时面板没关'); await ev(() => { G.Book.stop(); G.UI.openBook(0); });
   const f = await at(230, 2); await shot('192-logbook-turn'); expect(f.bent > 5 && await ev(() => G.UI.bookTab === 2), '路书没有往后翻 ' + JSON.stringify(f)); await ev(() => G.Book.stop());
   const b = await at(330, 0); await shot('193-logbook-back'); expect(b.bent > 5 && await ev(() => G.UI.bookTab === 0), '路书没有往前翻 ' + JSON.stringify(b)); await ev(() => G.Book.stop());
+  // 用户 2026-12-25：翻的是整张纸（连页眉和便签），要绕过书脊放平，不能停在半空
+  const w = await ev(() => { const B = G.Book, run = B.run, o = {}; B.run = (R, ms, f, done) => { R.done = done; const lows = []; for (let t = 0; t <= ms; t += 15) { f(t, () => {}); if (t === 0) { const p = document.querySelector('.bookfx .lf .lff.front').getBoundingClientRect(), s = document.getElementById('sheet').getBoundingClientRect(); o.h = p.height / s.height; } lows.push(B.now.root.style.clipPath ? 180 : 0); } o.over = lows.includes(180); o.lost = [...document.querySelectorAll('#sheet .tabs button')].filter(b => b.classList.contains('away')).length; };
+    try { G.UI.openBook(2); } finally { B.run = run; } const root = B.now.root; o.head = !!root.querySelector('.lfpage .head'); B.stop(); o.back = document.querySelectorAll('#sheet .tabs .away').length; return o; });
+  expect(w.h > 0.95 && w.over && w.head && w.lost === 2 && w.back === 0, '路书没有整页翻过去 ' + JSON.stringify(w));
+  const nt = await ev(() => { const s = document.getElementById('sheet').getBoundingClientRect(); return [...document.querySelectorAll('#sheet .tabs button')].map(b => { const r = b.getBoundingClientRect(); return { up: s.top - r.top, top: r.top, cut: b.scrollWidth > b.clientWidth, hit: document.elementFromPoint((r.left + r.right) / 2, r.top + 8) === b }; }); });
+  expect(nt.length === 7 && nt.every(n => n.up > 20 && n.top >= 0 && !n.cut && n.hit), '便签没有夹在书的顶部外面 ' + JSON.stringify(nt)); await ev(() => G.UI.openBook(0));
   await ev(() => G.UI.openBook(2)); await page.waitForFunction(() => !document.querySelector('.bookfx'), null, { timeout: 8000 }); await ev(() => G.UI.close()); expect((await left()).fx === 0, '关掉路书还留着翻页');
 });
 await step('打开面板时山谷时间停住', async () => { await ev(() => { G.Me.mode = 'drive'; G.UI.openBook(0); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700); const b = await ev(() => G.S.clock); await shot('10-book-album'); await ev(() => G.UI.close()); expect(a === b, '时间还在走'); });
