@@ -194,6 +194,19 @@
       G.UI.toast(d < 14 ? tt('嘀嘀。车就在旁边，灯在闪。', 'Beep-beep. The van is right here, lights flashing.') : tt('嘀嘀。车在 ', 'Beep-beep. The van is ') + d + tt(' 米外，灯在闪；小地图、方向条和橙色光柱都标出来了。', ' m away, lights flashing; it is marked on the minimap, the direction bar and by an orange beam.'));
     },
     cycleLights() { this.lightMode = this.lightMode === 'auto' ? 'on' : this.lightMode === 'on' ? 'off' : 'auto'; G.A.play('tick'); G.UI.toast(tt('大灯：', 'Headlights: ') + ({ auto: tt('自动（天黑自己亮）', 'auto (on when it gets dark)'), on: tt('常开', 'on'), off: tt('关闭', 'off') })[this.lightMode]); },
+    /* 车顶探照灯（2026-12-24 用户点名）：补给站买，U 开关，只在自己开车时亮；用生活电，比什么都费电 */
+    searchOn() { return !!(this.search && G.S.up.search && G.Me.mode === 'drive'); },
+    toggleSearch() {
+      const r = G.S.rv; if (!G.S.up.search) { G.UI.toast(tt('还没装车顶探照灯。旧镇补给站有。', 'No roof searchlight yet. Old Town Supply has one.')); return; }
+      if (!this.search && r.batt < 1) { G.UI.toast(tt('生活电用完了，探照灯点不亮。回营地接岸电，或者白天让太阳能板充。', 'The living battery is flat, so the searchlight stays dark. Plug in at camp, or let a solar panel charge it by day.')); return; }
+      this.search = !this.search; this.searchLow = r.batt < 20; G.A.play('tick'); G.UI.hudT = 0; G.UI.toast(this.search ? tt('探照灯开了，生活电 ', 'Searchlight on, living battery ') + Math.round(r.batt) + tt('%，掉得比较快。', '% and dropping fast.') : tt('探照灯关了。', 'Searchlight off.'));
+    },
+    searchTick(h) {
+      if (this.search && G.Me.mode !== 'drive') this.search = false;   // 下车随手关灯，不会人走了还在耗电
+      if (!this.searchOn()) return; const r = G.S.rv; r.batt = Math.max(0, r.batt - G.SEARCH_DRAIN * h);
+      if (r.batt <= 0) { this.search = false; G.UI.hudT = 0; G.UI.toast(tt('生活电用完，探照灯熄了。大灯照常亮。', 'The living battery is flat and the searchlight went out. The headlights still work.')); }
+      else if (r.batt < 20 && !this.searchLow) { this.searchLow = true; G.UI.toast(tt('生活电不到 20% 了，探照灯还能照一小会儿。', 'Living battery under 20%. The searchlight has a little time left.')); }
+    },
     toggleAwning() {
       const S = G.S; if (!S.up.awning) { G.UI.toast(tt('还没装侧边帐。旧镇补给站有。', 'No side awning yet. Old Town Supply has one.')); return; }
       if (Math.abs(this.v) > 0.3) { G.UI.toast(tt('停稳了再支帐子。', 'Come to a stop before opening the awning.')); return; }
@@ -205,7 +218,7 @@
       // 水电（#177）：电 < 30% 顶灯变暗但不全灭；接着岸电满亮、帐下桌灯 17 点就亮；开了暖灯（蜡烛灯 0.35）今晚不低于它
       const rv = S.rv, bk = rv.plug ? 1 : lerp(0.45, 1, clamp(rv.batt / 30, 0, 1)), lk = G.rvLampOn() ? rv.lampK : 0, eve = S.clock >= 17 || S.clock < 5;
       const v = this.rs = { x: this.x, y: this.rootY + (this.lift || 0), z: this.z, yaw: this.yaw, bodyY: clamp(s.abs - this.rootY, -0.15, 0.17) + (S.up.susp ? 0.09 : 0), pitch: s.p, roll: s.r, wheelY: this.wheelY, steer: this.steer, spin: this.spin, variant: S.variant, paint: G.paintOf(S.paint), up: S.up, awning: this.awning, campSet: this.atHome, campLit: rv.plug && eve ? Math.max(night, 0.9) : night, night,
-        door: this.door, slide: this.slide, gauge: this.slide > 0.01 || G.Cam.inside ? [rv.fresh / G.RV.FRESH, rv.grey / G.RV.GREY, rv.batt / G.RV.BATT] : null, lights: { head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: Math.max(night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0), G.Sit ? G.Sit.warm() : 0) }, sit: G.Sit ? G.Sit.vis() : null };   // #219：坐着关上中门时车里亮一盏暖灯；转椅和小桌的位置
+        door: this.door, slide: this.slide, gauge: this.slide > 0.01 || G.Cam.inside ? [rv.fresh / G.RV.FRESH, rv.grey / G.RV.GREY, rv.batt / G.RV.BATT] : null, lights: { search: this.searchOn(), searchA: this.steer * 0.6, head: this.headOn || fob, tail: tail || fob, brake: this.braking, rev, tl: (this.sigL && this.blinkOn) || fob, tr: (this.sigR && this.blinkOn) || fob, dome: Math.max(night > 0.3 ? night * Math.max(bk, lk) : (this.fobT > 0 ? 0.6 : 0), G.Sit ? G.Sit.warm() : 0) }, sit: G.Sit ? G.Sit.vis() : null };   // #219：坐着关上中门时车里亮一盏暖灯；转椅和小桌的位置
       v.pv = !G.playing && G.UI.startVan ? G.UI.startVan() : null;   // 出发页：按三根滑杆做的预览车
       const body = G.drawVan(v), R = G.R, MD = G.MD, T = (v.pv || MD.vans[S.variant]).H - 0.08;
       if (G.Sit) G.Sit.draw(body, env);   // #219：坐在副驾转椅上的自己、桌上的茶杯
@@ -232,6 +245,11 @@
       if (this.headOn) {
         const p = M.tp(body, 0, 1.0, 2.9), d = M.td(body, 0, -0.085, 1); const l = Math.hypot(d[0], d[1], d[2]);
         env.spotPos = p; env.spotDir = [d[0] / l, d[1] / l, d[2] / l]; env.spotOn = (0.25 + night * 1.35) * (S.up.bullbar ? 1.3 : 1); env.spotWide = S.up.bullbar ? 0.7 : 0.78; env.spotCol = [1.0, 0.9, 0.68];
+      }
+      // 探照灯：着色器只有一盏聚光灯，开着时由它接管；光束收窄、往远处打，近处不至于照成一片白
+      if (this.searchOn()) {
+        const a = this.steer * 0.6, p = M.tp(body, 0, T + 0.3, 1.5), d = M.td(body, Math.sin(a), -0.09, Math.cos(a)), l = Math.hypot(d[0], d[1], d[2]);
+        env.spotPos = p; env.spotDir = [d[0] / l, d[1] / l, d[2] / l]; env.spotOn = 0.4 + night * 3.2; env.spotWide = 0.86; env.spotCol = [0.93, 0.97, 1.0];
       }
     }
   };
@@ -544,7 +562,7 @@
     const okPos = (p) => { if (inBox(p[0], p[2], C.x, C.z, C.yaw, 1.65, 3.4)) return false; const q = W.push(p[0], p[2], 0.8); if (q[0] || q[1]) return false; if (treeHit(p[0], p[1], p[2])) return false; return !guests.some(e => inBox(p[0], p[2], e.x, e.z, e.yaw, 1.65, 3.4)); };
     const clear = (p, q, own) => {
       const skip = W.boxes.filter(b => inBox(q[0], q[2], b.x, b.z, b.rot, b.hw, b.hd));   // 目标本身是建筑时，别让它挡自己
-      for (let i = 1; i <= 12; i++) { const t = i / 12 * 0.9, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t, z = p[2] + (q[2] - p[2]) * t;
+      const n = Math.max(12, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / 0.9)); for (let i = 1; i <= n; i++) { const t = i / n * 0.9, x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t, z = p[2] + (q[2] - p[2]) * t;
         if (y < W.h(x, z) + 0.25) return false;
         if (y < 5 && W.boxes.some(b => skip.indexOf(b) < 0 && inBox(x, z, b.x, b.z, b.rot, b.hw, b.hd))) return false;
         if (y < 3.1 && guests.some(e => inBox(x, z, e.x, e.z, e.yaw, 1.05, 2.8))) return false;
@@ -556,11 +574,11 @@
     const duo = G.snapDuo; G.snapDuo = null;
     if (duo) {   // 一起做完的合影（#174）：两人中点为目标，机位在连线的垂直方向
       const mx = (duo.ax + duo.bx) / 2, mz = (duo.az + duo.bz) / 2, my = ground(mx, mz), base = Math.atan2(duo.bx - duo.ax, duo.bz - duo.az) + Math.PI / 2, tgt = [mx, my + 0.9, mz], F = { x: mx, z: mz, rootY: my };
-      for (const r of [5.5, 7]) for (const s of [0, Math.PI, 0.5, -0.5, Math.PI + 0.5, Math.PI - 0.5]) { const pos = camAt(mx, mz, base + s, r, 1.8); if (okPos(pos) && clear(pos, tgt, true)) return mk(pos, tgt, 'duo', F); }
+      for (const [r, hc] of [[15, 4.6], [12, 3.6], [7, 1.8]]) for (const s of [0, Math.PI, 0.5, -0.5, Math.PI + 0.5, Math.PI - 0.5]) { const pos = camAt(mx, mz, base + s, r, hc); if (okPos(pos) && clear(pos, tgt, true)) return mk(pos, tgt, 'duo', F); }
     }
     if (!driving && Math.hypot(Me.x - C.x, Me.z - C.z) > 30) {   // 人像退路
       const F = { x: Me.x, z: Me.z, rootY: Me.y - 0.4 }, tgt = [Me.x, Me.y + 0.9, Me.z];
-      for (const th of [0.75, -0.75, 2.4, -2.4, Math.PI]) { const pos = camAt(Me.x, Me.z, Me.yaw + th, 6.5, 2.2); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'portrait', F); }
+      for (const [r, hc] of [[17, 5], [12, 3.6], [6.5, 2.2]]) for (const th of [0.75, -0.75, 2.4, -2.4, Math.PI]) { const pos = camAt(Me.x, Me.z, Me.yaw + th, r, hc); if (okPos(pos) && clear(pos, tgt, false)) return mk(pos, tgt, 'portrait', F); }
       return mk([Me.x + 0.5, Me.y + 14, Me.z + 0.5], [Me.x, Me.y, Me.z], 'top', F);
     }
     const V = { x: C.x, z: C.z, yaw: C.yaw, rootY: C.rootY }, all = G.photoAnchors();
@@ -571,6 +589,27 @@
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     // v0.10 打磨（#218）：机位先找和车差不多高的（上下差 2.6 m 以内）。机位站在陡坡上往下拍，脚下那面坡会糊住画面下方三分之一（云岭垭口的明信片）；实在没有再放开
     const tgt = [V.x, V.rootY + 1.3, V.z];
+    /* 先拍远景（用户 2026-12-25：近看建模有瑕疵）：退到 18–30 m、高 6–9 m，车落在画面下半，山谷和天空占大头；
+       车要露出八成以上，机位不比车高出 14 m。找不到这样的位置才用下面的近景。 */
+    if (O) O.y = O.id === 'lake' ? W.WATER : W.h(O.x, O.z);
+    // 镜头前 14 m 里：地面至少低 2.8 m（地形网格比高度函数粗，要留余量），也没有树冠杵在画面里
+    const open = (pos, aim) => {
+      if (Math.abs(pos[0]) > W.LIMIT - 4 || Math.abs(pos[2]) > W.LIMIT - 4 || (W.peaks || []).some(k => inBox(pos[0], pos[2], k.x, k.z, k.yaw, k.hw + 4, k.hd + 4))) return false;
+      for (const b of [-0.5, -0.25, 0, 0.25, 0.5]) for (let t = 1; t <= 14; t += 1) if (pos[1] - W.h(pos[0] + Math.sin(aim + b) * t, pos[2] + Math.cos(aim + b) * t) < (t < 11 ? 2.8 : 2)) return false;
+      return !trees.some(t => { const dx = t.x - pos[0], dz = t.z - pos[2], d = Math.hypot(dx, dz); return d < 12 && Math.abs(wrap(Math.atan2(dx, dz) - aim)) < 0.52 + Math.atan2(t.r, d) && t.y + t.h > pos[1] - d * 0.75; });
+    };
+    const wide = (a, r, hc, tier) => {
+      const pos = camAt(V.x, V.z, a, r, hc), up = pos[1] - V.rootY; if (up < 3 || up > 14 || !okPos(pos)) return null;
+      const bc = Math.atan2(V.x - pos[0], V.z - pos[2]); let lo = 0, hi = 0;
+      for (const p of corners.concat(tier === 'anchor' ? [[O.x, O.z]] : [])) { const b = wrap(Math.atan2(p[0] - pos[0], p[1] - pos[2]) - bc); lo = Math.min(lo, b); hi = Math.max(hi, b); }
+      const aim = bc + (lo + hi) / 2; if (hi - lo > 0.86 || !open(pos, aim) || !clear(pos, tgt, false) || (tier === 'anchor' && !clear(pos, [O.x, O.y + 0.6, O.z], true)) || G.photoVis({ pos }) < 0.8) return null;
+      return Object.assign(mk(pos, [pos[0] + Math.sin(aim) * r, V.rootY + 3, pos[2] + Math.cos(aim) * r], tier, V), { wide: true, shadowExt: 60 });
+    };
+    for (const hc of [6.5, 9]) for (const r of [26, 22, 30, 18]) {
+      if (O) { const phi = Math.atan2(V.x - O.x, V.z - O.z); for (const dl of [0.35, 0.6, 0.15, 0.95]) for (const s of [1, -1]) { const c = wide(phi + s * dl, r, hc, 'anchor'); if (c) return c; } }
+      else for (const th of [-0.75, 0.75, -2.4, 2.4, -1.57, 1.57]) { const c = wide(V.yaw + th, r, hc, 'van'); if (c) return c; }
+    }
+    if (O) for (const hc of [6.5, 9]) for (const r of [26, 22, 18]) for (const th of [-0.75, 0.75, -2.4, 2.4, -1.57, 1.57]) { const c = wide(V.yaw + th, r, hc, 'van'); if (c) return c; }
     for (const lv of [2.6, 1e9]) {
     const lvl = (pos) => Math.abs(pos[1] - V.rootY - 2.2) < lv;
     if (O) {

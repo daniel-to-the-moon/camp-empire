@@ -12,13 +12,15 @@
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
   const KEY = G.SANDBOX ? 'manmankai.sandbox.v1' : 'manmankai.save.v1';
+  G.SEARCH_DRAIN = 12;   // 车顶探照灯每山谷小时耗电（%）：满电约够照一整夜
   G.UPGRADES = [
     { id: 'awning', name: tt('侧边帐', 'Side awning'), cost: 800, at: tt('侧围', 'side panel'), desc: tt('营地停稳后按 T 支开，帐下多一套桌椅。露营者来得更勤：空位等待时间减半。', 'Park at camp and press T to open it; a table and chairs appear underneath. Campers come more often: the wait for an empty pitch is halved.') },
     { id: 'susp', name: tt('升高悬挂', 'Lifted suspension'), cost: 600, at: tt('底盘', 'chassis'), desc: () => tt('离地更高，弹簧更软。草地限速 ', 'More ground clearance and softer springs. Grass speed limit ') + Math.round(G.VMAX.grass * 3.6) + ' → ' + Math.round(G.SUSP_GRASS * 3.6) + tt(' km/h（普通挡，平地实测略低），过坑更柔。', ' km/h (normal gear; slightly lower measured on the flat), and bumps feel gentler.') },
     { id: 'snorkel', name: tt('涉水喉', 'Snorkel'), cost: 700, at: tt('右前翼子板', 'front right fender'), desc: tt('进气口抬到车顶。能开过浅滩，去河对岸的麦田。', 'The air intake moves up to the roof. You can cross the ford to the wheat fields over the river.') },
     { id: 'solar', name: tt('太阳能板', 'Solar panel'), cost: 900, at: tt('车顶', 'roof'), desc: tt('白天给生活电慢慢充。夜里营地有电有灯，露营者愿意多付一点：停靠费 +2 金/小时。', 'Slowly charges the living battery during the day. The camp has power and light at night, and campers are glad to pay a little more: parking fee +2 gold/hour.') },
     { id: 'rack', name: tt('车顶架', 'Roof rack'), cost: 500, at: tt('车顶', 'roof'), desc: tt('多带行李。柴火携带上限 6 → 12 捆。', 'Carry more luggage. Firewood capacity 6 → 12 bundles.') },
-    { id: 'bullbar', name: tt('牛栏杠', 'Bull bar'), cost: 400, at: tt('车头', 'front'), desc: tt('护杠加两盏雾灯。夜里照得更宽，蹭到东西掉速更少。', 'Two fog lamps on the bar. A wider beam at night, and less speed lost when you bump something.') }
+    { id: 'bullbar', name: tt('牛栏杠', 'Bull bar'), cost: 400, at: tt('车头', 'front'), desc: tt('护杠加两盏雾灯。夜里照得更宽，蹭到东西掉速更少。', 'Two fog lamps on the bar. A wider beam at night, and less speed lost when you bump something.') },
+    { id: 'search', name: tt('车顶探照灯', 'Roof searchlight'), cost: 750, at: tt('车顶前沿', 'roof front'), desc: () => tt('开车时按 U 打开，比大灯亮得多、照得远，还跟着方向转。很费电：每小时用掉生活电 ', 'Press U while driving. Much brighter and longer than the headlights, and it turns with the wheel. Power hungry: uses ') + G.SEARCH_DRAIN + tt('%，没电就自己熄，大灯不受影响。', '% of the living battery per hour. It goes out when the battery is flat; the headlights keep working.') }
   ];
   G.EMOTES = [
     { k: 'wave', name: tt('招手', 'Wave'), say: tt('嗨～', 'Hi~'), back: tt('你好呀', 'Hello!'), dur: 1.6 }, { k: 'like', name: tt('点赞', 'Thumbs up'), say: tt('真不错', 'Nice one'), back: tt('嘿嘿', 'Hehe'), dur: 1.6 }, { k: 'laugh', name: tt('大笑', 'Laugh'), say: tt('哈哈哈', 'Hahaha'), back: tt('哈哈', 'Haha'), dur: 1.8 },
@@ -174,7 +176,7 @@
        停多久由服务端定：e.t 一直留得很大，来访结束（拉取时不再是 parked）才归零，人走回车边后开走，不写本地收据 */
     friendArrive(e, v) {
       e.g = G.MP.guestOf(v); e.friend = v.vid; e.t = 1e5; e.greeted = false; e.met = false; e.teaed = false; e.story = ''; e.invite = null; e.act = null; e.rb = null; e.hold = null; e.asked = false; e.calledCar = 0; e.goT = 0; e.meT = 0; e.invHold = 0; e.heldT = 0; e.nearT = 0; e.tourAt = -1; e.toured = true;
-      if (G.playing && !document.hidden) { e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast(tt('「' + e.g.name + '」的车到了，往' + (/^\d/.test(G.pitchName(e.p.id)) ? ' ' : '') + G.pitchName(e.p.id) + '去。', e.g.name + ' has arrived, heading to ' + G.pitchName(e.p.id) + '.'), 'good'); }
+      if (G.playing && !document.hidden) { e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast(tt('「' + e.g.name + '」的车到了，往' + (/^\d/.test(G.pitchName(e.p.id)) ? ' ' : '') + G.pitchName(e.p.id) + '去。', e.g.name + ' has arrived, heading to ' + G.pitchName(e.p.id) + '.'), 'good', true); }
       else { e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.v = 0; }
     },
     forceArrive() { let best = null; for (const e of this.list) if (e.st === 'empty' && e.p.id !== 'love' && !(G.MP && G.MP.slotHold(e.p.id)) && (!best || e.t < best.t)) best = e; if (best) best.t = Math.min(best.t, 1.5); },
@@ -251,8 +253,8 @@
           e.nearT = Math.max(0, (e.nearT || 0) - dt); const wait = !e.act && !!e.invite && e.nearT > 0 && (e.heldT || 0) < 120; if (wait) e.heldT = (e.heldT || 0) + dt;
           if (!e.toured && !e.act && !e.rb && !wait && !away && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
           if (!e.act && !wait) e.t -= dm; e.v = 0;   // 一起做事的时候不会开走
-          if (e.t <= 0 && e.friend && !away) { e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; G.UI.toast(tt('「' + e.g.name + '」的车开走了。', e.g.name + ' has driven off.')); G.UI.dirty = true; }
-          else if (e.t <= 0 && !e.act && !wait && !away && !G.Ride.busy(e)) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h')); else G.UI.toastMerge('dep', '', e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar'), tt('；', '; '), ''); G.UI.dirty = true; }
+          if (e.t <= 0 && e.friend && !away) { e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; G.UI.toast(tt('「' + e.g.name + '」的车开走了。', e.g.name + ' has driven off.'), '', true); G.UI.dirty = true; }
+          else if (e.t <= 0 && !e.act && !wait && !away && !G.Ride.busy(e)) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h'), '', true); else G.UI.toastMerge('dep', '', e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar'), tt('；', '; '), ''); G.UI.dirty = true; }
         }
         if (e.st !== 'parked' && e.rt) G.Routines.reset(e);
         if (e.st !== 'empty') { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) G.dynCircles.push({ x: e.x + s * o, z: e.z + c * o, r: 1.15 }); this.unstick(e); }
@@ -381,12 +383,31 @@
   G.noteText = (n) => n.m ? G.say(n.m, n.p) : (n.t || '');
   G.storyText = (s) => !s ? '' : typeof s === 'string' ? s : G.say('why', s) + tt('：', ': ') + G.say('meet', s);
   G.note = function (k, m, p) { const S = G.S; S.diary.push({ d: S.day, h: Math.round(S.clock * 10) / 10, k, m, p: p || {} }); if (S.diary.length > 160) S.diary.splice(0, S.diary.length - 160); G.UI.dirty = true; };
+  /* 冲洗成拍立得：从画面中间裁 7:5，亮部偏奶油、暗部带一点青、颜色更饱满，四角微暗，左上漏一点暖光，再撒细颗粒。
+     直接算在照片里，不用 CSS 滤镜，分享出去也是这个样子 */
+  G.tone = function (d, w, h, seed) {
+    let q = seed || 11, m = 0, c = 0; for (let i = 0; i < d.length; i += 44) { m += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; c++; }   // 先测光：暗的画面提亮，亮的不动
+    m = Math.max(0.02, m / c / 255); const gam = Math.max(0.6, Math.min(1, Math.log(0.47) / Math.log(Math.min(0.98, m)))), cx = w / 2, cy = h / 2, R2 = cx * cx + cy * cy, S = (v) => { v = Math.pow(v / 255, gam); return v + (v * v * (3 - 2 * v) - v) * 0.6; };
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+      let r = S(d[i]), g = S(d[i + 1]), b = S(d[i + 2]); const l = r * 0.3 + g * 0.59 + b * 0.11, sat = 1.32;
+      r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
+      r = 0.035 + r * 0.99 + l * 0.02; g = 0.045 + g * 0.955 + l * 0.008; b = 0.075 + b * 0.87;
+      const dx = x - cx, dy = y - cy, v = 1 - 0.26 * Math.pow((dx * dx + dy * dy) / R2, 1.6), lk = Math.max(0, 1 - Math.hypot(x / w, y / h * 0.8) / 0.55), k = lk * lk * 0.2;
+      q = (q * 16807) % 2147483647; const n = (q / 2147483647 - 0.5) * 0.028;
+      d[i] = (r * v + k + n) * 255; d[i + 1] = (g * v + k * 0.5 + n) * 255; d[i + 2] = (b * v + k * 0.14 + n) * 255;
+    }
+    return d;
+  };
+  G.develop = function (cv, w, q) {
+    const h = Math.round(w / 1.4), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); let sw = cv.width, sh = sw / 1.4; if (sh > cv.height) { sh = cv.height; sw = sh * 1.4; }
+    x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, w, h); const im = x.getImageData(0, 0, w, h); G.tone(im.data, w, h, 11); x.putImageData(im, 0, 0); return c.toDataURL('image/jpeg', q);
+  };
   // 拍一张贴进画册：到一处盖章、第一天出发时自动拍，最多留 8 张
   // #162：拍照时营地狗 / 猫在车旁 16 m 内，照片带上 pet，明信片说明多一句（G.Pets.caption）
   G.takePhoto = function (m, p) {
     if (G.snapReq || !G.playing) return;
     G.snapHint = p && p.id;   // 盖章照：拿那一处当背景
-    G.snapReq = (cv) => { try { const c = document.createElement('canvas'); c.width = 336; c.height = 240; const x = c.getContext('2d'), ar = 336 / 240; let sw = cv.width, sh = sw / ar; if (sh > cv.height) { sh = cv.height; sw = sh * ar; } x.drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, 336, 240); const S = G.S; const pet = G.Pets && G.Pets.inShot ? G.Pets.inShot() : null; S.photos.push(Object.assign({ d: S.day, m, p: p || {}, u: c.toDataURL('image/jpeg', 0.72) }, pet ? { pet } : {})); if (S.photos.length > 8) S.photos.shift(); G.UI.flash(); G.A.play('step'); G.UI.dirty = true; } catch (e) { /* 拍不了就算了 */ } };
+    G.snapReq = (cv) => { try { const S = G.S; const pet = G.Pets && G.Pets.inShot ? G.Pets.inShot() : null; S.photos.push(Object.assign({ d: S.day, m, p: p || {}, u: G.develop(cv, 420, 0.74) }, pet ? { pet } : {})); if (S.photos.length > 8) S.photos.shift(); G.UI.flash(); G.A.play('step'); G.UI.dirty = true; } catch (e) { /* 拍不了就算了 */ } };
   };
   G.sticker = function (id) { const S = G.S; if (S.stickers[id]) return false; S.stickers[id] = S.day; return true; };
   const MOMENTS = {
@@ -499,7 +520,7 @@
     for (const id of S.wish.list) {
       if (S.wish.done[id]) continue; const w = G.WISHES.find(x => x.id === id); if (!w || !w.done(S.today)) continue;
       S.wish.done[id] = true; const fresh = G.sticker(id); if (G.navTo && G.navTo.k === 'w_' + id) G.setNav(null);
-      if (fresh) G.UI.toastMerge('stk', tt('路书里多了贴纸：', 'New logbook sticker: '), w.t, tt('、', '; ')); else G.UI.toast(tt('今天做了：', 'Done today: ') + w.t, 'story'); G.A.play('chime'); G.UI.dirty = true;
+      if (fresh) G.UI.toastMerge('stk', tt('路书里多了贴纸：', 'New logbook sticker: '), w.t, tt('、', '; ')); else G.UI.toast(tt('今天做了：', 'Done today: ') + w.t, 'story', true); G.A.play('chime'); G.UI.dirty = true;
     }
   };
   G.nearestWood = function () { let best = null, bd = 1e9; const P = G.Me.mode === 'drive' ? G.Car : G.Me; for (const w of G.W.woodSpots) { if (w.gone) continue; const d = Math.hypot(w.x - P.x, w.z - P.z); if (d < bd) { bd = d; best = w; } } return best; };
@@ -559,8 +580,8 @@
   G.rvNight = () => G.S.clock < 5 ? G.S.day : G.S.day + 1;   // 一夜记作它天亮那天：5 点到次日 5 点算同一夜，不会撞上默认值 0
   G.rvLampOn = () => G.S.rv.lampDay === G.rvNight();
   G.rvSolar = () => !!G.S.up.solar && G.S.clock >= 5 && G.S.clock < 20;
-  // 在线充电：h 为山谷小时
-  G.rvTick = function (h) { const r = G.S.rv; let add = 0; if (r.plug) add += 20 * h; if (G.rvSolar()) add += 2 * h; if (add > 0 && r.batt < 100) r.batt = Math.min(100, r.batt + add); };
+  // 在线充电：h 为山谷小时。唯一持续耗电的是玩家自己打开的车顶探照灯，没电只是它熄掉
+  G.rvTick = function (h) { const r = G.S.rv; let add = 0; G.Car.searchTick(h); if (r.plug) add += 20 * h; if (G.rvSolar()) add += 2 * h; if (add > 0 && r.batt < 100) r.batt = Math.min(100, r.batt + add); };
   // 离线：接着岸电直接满；太阳能按白天小时折算，只加不减
   G.rvAway = function (c0, h) {
     const r = G.S.rv; if (r.plug) { r.batt = 100; return; } if (!G.S.up.solar) return;
