@@ -7,7 +7,7 @@ const load = (en: boolean) => { const G: any = {}; const doc = { getElementById:
 
 describe('复古贴纸', () => {
   it('每件会发贴纸的事都有自己的一枚，画面各不相同', () => {
-    const S = load(false), ids = ['day1', ...[...game.slice(game.indexOf('G.WISHES = ['), game.indexOf('G.rollWishes')).matchAll(/\{ id: '(\w+)',(?: once: 1,)? t: tt\(.*done: /g)].map((m) => m[1])];
+    const S = load(false), ids = ['day1', ...[...game.slice(game.indexOf('G.WISHES = ['), game.indexOf('G.rollWishes = ')).matchAll(/\{ id: '(\w+)',(?: once: 1,)? t: tt\(.*done: /g)].map((m) => m[1])];
     expect(ids).toHaveLength(18);
     expect([...S.keys].sort()).toEqual([...ids].sort());
     expect(new Set(ids.map((k) => S.svg(k))).size).toBe(18);
