@@ -19,6 +19,11 @@ describe('手机上 NPC 头顶的小符号', () => {
     expect(K.list.map((m: any) => m.text)).toEqual(['新的', '别人']); K.list[0].open();
     expect([old.t, now.quiet, now.t, other.quiet, other.t]).toEqual([0, 0, K.OPEN, 1, 8]);
   });
+  it('两个人站得很近：点开一个人的话，另一个人的还在，接着能点', () => {
+    const G: any = loadVanlife(), K = G.Marks, say = (x: number) => ({ quiet: 1, t: 8, p: [x, 1.7, 0] }), a: any = say(0), b: any = say(0.6), all = [a, b];
+    const show = () => { K.begin(); all.forEach((q, i) => { if (q.quiet) K.add(q, 'talk', q.p, ['甲', '乙'][i], () => K.openTalk(q, all)); }); return K.list.map((m: any) => m.text); };
+    expect(show()).toEqual(['乙']); K.list[0].open(); expect(a.t).toBe(8); expect(show()).toEqual(['甲']);
+  });
   it('灯泡在前，后来又说了两句，也还是灯泡', () => {
     const G: any = loadVanlife(), K = G.Marks; K.begin(); K.add('a', 'bulb', [0, 2, 0], '看日出', () => {}); K.add('b', 'talk', [0, 1.7, 0], '一', () => {}); K.add('c', 'talk', [0, 1.7, 0], '二', () => {});
     expect(K.list.map((m: any) => m.text)).toEqual(['看日出']);

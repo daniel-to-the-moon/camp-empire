@@ -24,8 +24,8 @@
     add(key, kind, p, text, open) { const q = this.list.find(o => Math.hypot(o.p[0] - p[0], o.p[2] - p[2]) < 0.9); const m = { key, kind, p, text, open };
       // 又邀请又说话：只留灯泡，点开说正事。连说两句：ui.js 按先后报上来，留后说的那句
       if (!q) this.list.push(m); else if (q.kind === 'talk' && kind === 'talk') Object.assign(q, m); },
-    // 点开新的一句，同一处还没点开的旧话就作废，不再冒出来
-    openTalk(b, all) { for (const o of all) if (o !== b && o.quiet && o.p && Math.hypot(o.p[0] - b.p[0], o.p[2] - b.p[2]) < 0.9) o.t = 0; b.quiet = 0; b.t = OPEN; },
+    // 点开新的一句，同一个人还没点开的旧话就作废（同一个人的话挂在同一点上，0.3 米内才算）；旁边别人的话留着，接着能点
+    openTalk(b, all) { for (const o of all) if (o !== b && o.quiet && o.p && Math.hypot(o.p[0] - b.p[0], o.p[2] - b.p[2]) < 0.3) o.t = 0; b.quiet = 0; b.t = OPEN; },
     // 点得中的地方：至少 48 像素见方，盖在符号上，读屏也念得出来
     place() {
       const box = document.getElementById('bubbles'); let n = 0;
