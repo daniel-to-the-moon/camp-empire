@@ -13,14 +13,14 @@
 
 - 客户端本地生成玩家 ID（32 位小写十六进制，键名 `vanilo.pid`）和密钥（64 位十六进制）。每个请求带头 `Authorization: Mp <玩家 ID>:<密钥>`。服务端只存密钥的 SHA-256。
 - 玩家 ID 与统计 ID（`ce.analytics.aid`，带连字符的 UUID）格式不同；每个接口的请求体都按白名单校验，多带任何字段（包括 `aid`）都 400。
-- 首次 `POST hello` 注册，返回一次 12 位恢复码（Crockford base32），客户端存本机、在设置里可查看。服务端只存它的哈希。
+- 首次 `POST hello` 注册，返回一次 12 位恢复码（Crockford base32），客户端存本机、在设置里可查看。服务端只存它的哈希。注册的回包丢了时，客户端用同一个玩家 ID 和密钥重试，带 `newCode: true` 换发一个恢复码，旧的作废。
 - `POST recover {code, secret}`：凭恢复码找回，换上新密钥（旧密钥失效）。
 
 ## 接口
 
 | 接口 | 请求体 | 返回 |
 |---|---|---|
-| `POST hello` | `{card?, allowVisit?}`，注册时 `card` 必填 | `{created, recovery?, now}` |
+| `POST hello` | `{card?, allowVisit?, newCode?}`，注册时 `card` 必填；`newCode: true` 换发恢复码 | `{created, recovery?, now}` |
 | `GET state?since=<ts>` | — | `{now, me, friends, visits, receipts, invites}`；`receipts` 取 `ts > since` 的最新 50 张，按时间升序返回 |
 | `POST invite` / `DELETE invite` | `{}` / `{code}` | `{code, expires}` / `{ok}` |
 | `POST preview` | `{code}` | `{card}`，不消耗邀请，不返回邀请人的玩家 ID |

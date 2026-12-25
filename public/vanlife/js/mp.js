@@ -16,6 +16,7 @@
   const POLL_S = 60;   // 规格：在营地里每 60 秒拉一次
   const MAX_RECEIPTS = 50;
   const PENDING = 'vanilo.pendingInvite'; // 仅当前标签页，刷新、切换语言可继续。名片以服务器为准。
+  const TRIED = 'vanilo.mpTried';   // 点过接受、还没确认结果的邀请
   const validCode = (code) => /^[0-9A-HJKMNP-TV-Z]{10}$/.test(code);
   const transient = r => !r.status || r.status >= 500 || r.status === 429;
   const turnedBack = rc => rc.arrive === null || rc.arrive >= rc.end;
@@ -89,6 +90,9 @@
   }
   function saveLocal() { try { if (pid) localStorage.setItem(PID_KEY, pid); localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 存不了就算了 */ } }
 
+  // 还没注册成时只记下待确认的身份，不写玩家 ID
+  function savePend() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 存不了就只在这次打开里重试 */ } }
+
   /* ---------- 接口 ---------- */
   // 非 JSON 的 200（静态托管回了网页）也当作「没有接口」
   async function call(method, path, body, noAuth) {
@@ -146,7 +150,7 @@
     },
     clearInvite() {
       this.invite = null;
-      try { sessionStorage.removeItem(PENDING); } catch (e) { /* 无痕 */ }
+      try { sessionStorage.removeItem(PENDING); sessionStorage.removeItem(TRIED); } catch (e) { /* 无痕 */ }
     },
     async preview() {
       const inv = this.invite;
@@ -167,13 +171,15 @@
       this.connecting = true;
       try {
         const fresh = !pid;
-        if (fresh) { pid = hex(16); st.secret = hex(32); st.recovery = ''; }
+        const again = fresh && st.pend;   // 上次注册没等到回音：服务端可能已经建好了，用同一个身份再试，不另建一份
+        if (fresh) { const p = again || (st.pend = { pid: hex(16), secret: hex(32) }); pid = p.pid; st.secret = p.secret; st.recovery = ''; savePend(); }
         const body = Object.assign({ card: myCard() }, extra || {});
         if (fresh) body.allowVisit = false;
+        if (again) body.newCode = true;
         const r = await call('POST', 'hello', body); this.reqs++;
         this.pollT = 0;
         if (r.status !== 200) {
-          if (fresh) pid = '';
+          if (fresh) { pid = ''; if (!transient(r)) { delete st.pend; savePend(); } }
           this.retryBoot = !this.on && transient(r);
           this.failed(r);
           if (!this.on && this.invite) this.startHint(tt('暂时无法查看邀请，可先单人游玩，稍后重试。', 'Invite unavailable. Play solo for now and try again later.'));
@@ -181,7 +187,8 @@
         }
         this.retryBoot = false;
         this.sentCard = body.card;
-        if (r.body.created && r.body.recovery) st.recovery = r.body.recovery;
+        delete st.pend;
+        if (r.body.recovery) st.recovery = r.body.recovery;
         if (extra && 'allowVisit' in extra) st.allow = extra.allowVisit;
         saveLocal();
         await this.pull();
@@ -336,7 +343,12 @@
     async accept() {
       const inv = this.invite; if (!inv || !inv.card) return;
       // 记下第一次点接受之前的好友：回包丢了再试，服务端回 already，但这仍是一次新结的好友，要计一次（#252）
-      if (!this.tried || this.tried.code !== inv.code) this.tried = { code: inv.code, had: ((this.data && this.data.friends) || []).map(f => f.pid), lost: false };
+      // 点了接受、没等到回音就刷新页面：从会话里接着上次的记录，不当成本来就是好友
+      if (!this.tried || this.tried.code !== inv.code) {
+        let old = null; try { old = JSON.parse(sessionStorage.getItem(TRIED) || 'null'); } catch (e) { /* 无痕 */ }
+        this.tried = old && old.code === inv.code && Array.isArray(old.had) ? { code: inv.code, had: old.had, lost: true } : { code: inv.code, had: ((this.data && this.data.friends) || []).map(f => f.pid), lost: false };
+        try { sessionStorage.setItem(TRIED, JSON.stringify({ code: inv.code, had: this.tried.had })); } catch (e) { /* 无痕 */ }
+      }
       const tried = this.tried, r = await this.act('POST', 'accept', { code: inv.code });
       if (!r) return;
       if (transient(r)) tried.lost = true;

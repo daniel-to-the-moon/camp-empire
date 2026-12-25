@@ -367,6 +367,11 @@ async function readInvite(db, body, pid, now) {
   return { code, from: inv.from_pid, used: !!inv.used_by, card: JSON.parse(inv.card) };
 }
 
+/** 同一个人在两个页面同时点了接受：邀请已被自己用掉、好友还在，照「已经是好友」处理 */
+async function acceptedBy(db, code, pid, from) {
+  return !!(await db.prepare('SELECT 1 AS x FROM mp_invites WHERE code = ?1 AND used_by = ?2').bind(code, pid).first()) && (await areFriends(db, pid, from));
+}
+
 const ROUTES = {
   'POST preview': {
     async run({ db, now, body, me }) {
@@ -379,10 +384,11 @@ const ROUTES = {
   'POST hello': {
     register: true,
     async run({ db, now, body, me }) {
-      onlyKeys(body, ['card', 'allowVisit'], []);
+      onlyKeys(body, ['card', 'allowVisit', 'newCode'], []);
       const card = body.card === undefined ? null : parseCard(body.card);
       need(body.card === undefined || card, 'bad_card');
       need(body.allowVisit === undefined || typeof body.allowVisit === 'boolean');
+      need(body.newCode === undefined || body.newCode === true);
       if (me.fresh) {
         need(card, 'bad_card');
         const recovery = randomCode(12);
@@ -408,6 +414,12 @@ const ROUTES = {
         .prepare('UPDATE mp_players SET last_seen = ?1, card = COALESCE(?2, card), allow_visit = COALESCE(?3, allow_visit) WHERE pid = ?4')
         .bind(now, card ? JSON.stringify(card) : null, body.allowVisit === undefined ? null : body.allowVisit ? 1 : 0, me.pid)
         .run();
+      // 注册成功但回包丢了：玩家没见过那个恢复码，服务端也只有哈希。凭同一把密钥重试时换发一个，旧的作废
+      if (body.newCode) {
+        const recovery = randomCode(12);
+        await db.prepare('UPDATE mp_players SET recover_hash = ?1 WHERE pid = ?2').bind(await sha256('recover:' + recovery), me.pid).run();
+        return { created: false, recovery, now };
+      }
       return { created: false, now };
     },
   },
@@ -480,7 +492,7 @@ const ROUTES = {
       if (accepted) return { friend: from, already: true };
       if (await areFriends(db, me.pid, from)) {
         const used = await db.prepare('UPDATE mp_invites SET used_by = ?1 WHERE code = ?2 AND used_by IS NULL').bind(me.pid, code).run();
-        if (!used.meta.changes) fail(404, 'invite_gone');
+        if (!used.meta.changes && !(await acceptedBy(db, code, me.pid, from))) fail(404, 'invite_gone');
         return { friend: from, already: true };
       }
       if ((await friendCount(db, me.pid)) >= RULES.maxFriends || (await friendCount(db, from)) >= RULES.maxFriends) fail(409, 'friend_limit');
@@ -506,6 +518,7 @@ const ROUTES = {
           .bind(me.pid, code, now, a, b),
       ]);
       if (!used.meta.changes) {
+        if (await acceptedBy(db, code, me.pid, from)) return { friend: from, already: true };
         const still = await db.prepare('SELECT 1 AS x FROM mp_invites WHERE code = ?1 AND used_by IS NULL AND expires > ?2').bind(code, now).first();
         const nowBlocked = await db.prepare('SELECT 1 AS x FROM mp_blocks WHERE (pid = ?1 AND blocked = ?2) OR (pid = ?2 AND blocked = ?1)').bind(me.pid, from).first();
         if (still && !nowBlocked) fail(409, 'friend_limit');

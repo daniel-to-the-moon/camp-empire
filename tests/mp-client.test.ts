@@ -95,6 +95,7 @@ function session() {
   const fail = new Set<string>();
   const stats: string[] = [];
   const srv = { friends: [] as Any[], already: false };
+  const hellos: Any[] = [];
   let allow = false;
   const run = async (search = '') => {
     const G: Any = {
@@ -106,6 +107,7 @@ function session() {
     async function fetch(url: string, req: Any) {
       const op = url.split('/').pop()!.split('?')[0];
       calls.push(op);
+      if (op === 'hello') hellos.push({ auth: req.headers.Authorization, body: JSON.parse(req.body) });
       if (fail.has(op)) throw new Error('offline');
       const card = { name: 42, model: 'low', paint: 0 };
       const body = JSON.parse(req.body || '{}');
@@ -135,7 +137,7 @@ function session() {
     await mp.boot();
     return mp;
   };
-  return { run, calls, fail, stats, srv };
+  return { run, calls, fail, stats, srv, hellos, store };
 }
 
 describe('好友内测：断网和页面生命周期', () => {
@@ -203,6 +205,38 @@ describe('好友内测：断网和页面生命周期', () => {
     b.fail.clear();
     await old.accept();
     expect(b.stats).not.toContain('vl_mp_accept');
+  });
+
+  it('接受没等到回音就刷新页面：重试成功仍计一次', async () => {
+    const a = session();
+    const mp = await a.run('?invite=ABCDEFGHJK');
+    a.fail.add('accept');
+    await mp.accept();
+    a.fail.clear();
+    a.srv.already = true;
+    a.srv.friends = [{ pid: 'p1' }];
+    const next = await a.run();
+    await next.accept();
+    expect(a.stats.filter(e => e === 'vl_mp_accept')).toHaveLength(1);
+    expect(a.store.has('vanilo.mpTried')).toBe(false);
+  });
+
+  it('注册没等到回音：刷新后用同一个身份重试并换发恢复码；成功后不再带', async () => {
+    const a = session();
+    a.fail.add('hello');
+    const mp = await a.run('?mp=1');
+    expect(mp.on).toBe(false);
+    expect(a.store.has('vanilo.pid')).toBe(false);
+    await mp.hello();
+    a.fail.clear();
+    const next = await a.run('?mp=1');
+    expect(next.on).toBe(true);
+    expect(new Set(a.hellos.map(h => h.auth)).size).toBe(1);
+    expect(a.hellos.map(h => h.body.newCode)).toEqual([undefined, true, true]);
+    expect(next.local().recovery).toBe('0123456789AB');
+    expect(next.local().pend).toBe(undefined);
+    await next.setAllow(true);
+    expect(a.hellos.at(-1).body.newCode).toBe(undefined);
   });
 
   it('同步临时失败保留状态，重连能恢复，开关写失败不保存为已允许', async () => {

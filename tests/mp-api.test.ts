@@ -136,6 +136,19 @@ describe('多人在线 M1（#231）：开关与认证', () => {
     expect(again.body.recovery).toBeUndefined();
   });
 
+  it('注册的回包丢了：同一身份重试能换发恢复码，旧码作废，不多建玩家；别人的密钥换不了', async () => {
+    const a = await player(1);
+    const again = await call(a, 'POST', 'hello', { card: card(1), allowVisit: false, newCode: true });
+    expect(again.status).toBe(200);
+    expect(again.body.created).toBe(false);
+    expect(again.body.recovery).toMatch(/^[0-9A-HJKMNP-TV-Z]{12}$/);
+    expect(db.all('SELECT COUNT(*) AS n FROM mp_players')[0].n).toBe(1);
+    expect((await call({ pid: a.pid, secret: hex(32) }, 'POST', 'hello', { newCode: true })).status).toBe(401);
+    expect((await call(a, 'POST', 'hello', { newCode: 'yes' })).status).toBe(400);
+    expect((await call(null, 'POST', 'recover', { code: a.recovery, secret: hex(32) })).status).toBe(404);
+    expect((await call(null, 'POST', 'recover', { code: again.body.recovery, secret: hex(32) })).body.pid).toBe(a.pid);
+    expect((await call(await player(2), 'POST', 'hello', {})).body.recovery).toBe(undefined);
+  });
   it('跨站 403；未知接口 404；多带字段、名片带文字都 400', async () => {
     const a = await player();
     expect((await call(a, 'GET', 'state', undefined, { Origin: 'https://evil.example' })).status).toBe(403);
@@ -487,6 +500,23 @@ describe('并发与边界（PR #232 Codex 审核意见）', () => {
     expect(r.body.error).toBe('friend_limit');
     expect(db.all('SELECT COUNT(*) AS n FROM mp_friends WHERE a = ? OR b = ?', x.pid, x.pid)[0].n).toBe(RULES.maxFriends);
     expect(db.all('SELECT used_by FROM mp_invites WHERE code = ?', i1.body.code)).toEqual([{ used_by: null }]);
+  });
+
+  it('同一个人在两个页面同时接受同一条邀请：两边都成功，好友只有一对', async () => {
+    for (const already of [false, true]) {
+      const x = await player(1), y = await player(2);
+      if (already) await befriend(x, y);
+      const code = (await call(x, 'POST', 'invite', {})).body.code;
+      const gate = pauseAfter((sql) => sql.includes('SELECT 1 AS ok FROM mp_friends'));
+      const p = call(y, 'POST', 'accept', { code });
+      await gate.reached;
+      expect((await call(y, 'POST', 'accept', { code })).status).toBe(200);
+      gate.release();
+      const r = await p;
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(r.body).toEqual({ friend: x.pid, already: true });
+      expect(db.all('SELECT COUNT(*) AS n FROM mp_friends WHERE a = ? OR b = ?', y.pid, y.pid)[0].n).toBe(1);
+    }
   });
 
   it('来客一直在线到 23:55、下一次拉取已过本该出发的时间：按截止时间先到算取消，不出发', async () => {
