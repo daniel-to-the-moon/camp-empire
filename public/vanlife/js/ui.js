@@ -282,7 +282,7 @@
             if (show) { const x = parseFloat(t.el.style.left), y = parseFloat(t.el.style.top); rects.push([x - 70, y - 24, x + 70, y + 2]); }
           } else if (s && s[0] > 0 && s[1] > 40) { t.el.style.left = s[0] + 'px'; t.el.style.top = s[1] + 'px'; t.sx = s[0]; t.sy = s[1]; plain.push(t); show = true; } } t.el.style.display = show ? '' : 'none'; }
       for (const t of plain) { const w = (t.w || (t.w = t.el.offsetWidth) || 90) / 2 + 3, r = [t.sx - w, t.sy - 23, t.sx + w, t.sy + 2]; if (hitR(r)) t.el.style.display = 'none'; else rects.push(r); }
-      if (K) { for (const b of this.bubbles) if (b.quiet && b.p && Math.hypot(b.p[0] - P.x, b.p[2] - P.z) < 30) K.add(b, 'talk', b.p, b.el.textContent, () => { b.quiet = 0; b.t = K.OPEN; }); K.place(); }
+      if (K) { for (const b of this.bubbles) if (b.quiet && b.p && Math.hypot(b.p[0] - P.x, b.p[2] - P.z) < 30) K.add(b, 'talk', b.p, b.el.textContent, () => K.openTalk(b, this.bubbles)); K.place(); }
       const cl = (id, on) => { const e = $(id); if (e._on !== on) { e._on = on; e.classList.toggle('on', on); } };
       cl('sigL', driving && C.sigL && C.blinkOn); cl('sigR', driving && C.sigR && C.blinkOn); cl('iBrake', driving && C.braking); cl('iLamp', C.headOn); cl('iBoost', driving && C.boost > 0.3);
       this.hudT -= dt; this.miniT -= dt;
