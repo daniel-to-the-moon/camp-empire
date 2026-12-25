@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { loadVanlife } from './helpers/vanlife';
 
 describe('照片', () => {
-  it('家位、补给站、镜湖、风车、松林都先拍远景，车露得出来', () => {
+  it('家位、补给站、镜湖、风车、松林、沙湾都先拍远景，车露得出来，机位不跑到山谷外面', () => {
     const G: any = loadVanlife(); G.playing = true; G.R.canvas = { width: 1280, height: 800 };
     const C = G.Car, home = G.W.pitches[0], near: string[] = [];
-    for (const id of ['home', 'shop', 'lake', 'mill', 'woods']) {
+    for (const id of ['home', 'shop', 'lake', 'mill', 'woods', 'dunes']) {
       const s = id === 'home' ? home : G.Away.spot(id); C.place(s.x, s.z, s.yaw);
       for (let i = 0; i < 20; i++) C.update(0.033, { th: 0, st: 0, brake: true }, true);
       G.Me.mode = 'drive'; const c = G.photoCam(), d = Math.hypot(c.pos[0] - C.x, c.pos[2] - C.z);
-      if (!(c.wide && d >= 17 && G.photoVis(c) >= 0.8)) near.push(id + ' ' + d.toFixed(1));
+      if (!(c.wide && d >= 17 && G.photoVis(c) >= 0.8 && Math.max(Math.abs(c.pos[0]), Math.abs(c.pos[2])) <= G.W.LIMIT - 4)) near.push(id + ' ' + d.toFixed(1));
     }
     expect(near).toEqual([]);
   });

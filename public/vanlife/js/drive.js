@@ -592,12 +592,18 @@
     /* 先拍远景（用户 2026-12-25：近看建模有瑕疵）：退到 18–30 m、高 6–9 m，车落在画面下半，山谷和天空占大头；
        车要露出八成以上，机位不比车高出 14 m。找不到这样的位置才用下面的近景。 */
     if (O) O.y = O.id === 'lake' ? W.WATER : W.h(O.x, O.z);
+    // 镜头前 14 m 里：地面至少低 2.8 m（地形网格比高度函数粗，要留余量），也没有树冠杵在画面里
+    const open = (pos, aim) => {
+      if (Math.abs(pos[0]) > W.LIMIT - 4 || Math.abs(pos[2]) > W.LIMIT - 4 || (W.peaks || []).some(k => inBox(pos[0], pos[2], k.x, k.z, k.yaw, k.hw + 4, k.hd + 4))) return false;
+      for (const b of [-0.5, -0.25, 0, 0.25, 0.5]) for (let t = 1; t <= 14; t += 1) if (pos[1] - W.h(pos[0] + Math.sin(aim + b) * t, pos[2] + Math.cos(aim + b) * t) < (t < 11 ? 2.8 : 2)) return false;
+      return !trees.some(t => { const dx = t.x - pos[0], dz = t.z - pos[2], d = Math.hypot(dx, dz); return d < 12 && Math.abs(wrap(Math.atan2(dx, dz) - aim)) < 0.52 + Math.atan2(t.r, d) && t.y + t.h > pos[1] - d * 0.75; });
+    };
     const wide = (a, r, hc, tier) => {
       const pos = camAt(V.x, V.z, a, r, hc), up = pos[1] - V.rootY; if (up < 3 || up > 14 || !okPos(pos)) return null;
       const bc = Math.atan2(V.x - pos[0], V.z - pos[2]); let lo = 0, hi = 0;
       for (const p of corners.concat(tier === 'anchor' ? [[O.x, O.z]] : [])) { const b = wrap(Math.atan2(p[0] - pos[0], p[1] - pos[2]) - bc); lo = Math.min(lo, b); hi = Math.max(hi, b); }
-      if (hi - lo > 0.86 || !clear(pos, tgt, false) || (tier === 'anchor' && !clear(pos, [O.x, O.y + 0.6, O.z], true)) || G.photoVis({ pos }) < 0.8) return null;
-      const aim = bc + (lo + hi) / 2; return Object.assign(mk(pos, [pos[0] + Math.sin(aim) * r, V.rootY + 3, pos[2] + Math.cos(aim) * r], tier, V), { wide: true, shadowExt: 60 });
+      const aim = bc + (lo + hi) / 2; if (hi - lo > 0.86 || !open(pos, aim) || !clear(pos, tgt, false) || (tier === 'anchor' && !clear(pos, [O.x, O.y + 0.6, O.z], true)) || G.photoVis({ pos }) < 0.8) return null;
+      return Object.assign(mk(pos, [pos[0] + Math.sin(aim) * r, V.rootY + 3, pos[2] + Math.cos(aim) * r], tier, V), { wide: true, shadowExt: 60 });
     };
     for (const hc of [6.5, 9]) for (const r of [26, 22, 30, 18]) {
       if (O) { const phi = Math.atan2(V.x - O.x, V.z - O.z); for (const dl of [0.35, 0.6, 0.15, 0.95]) for (const s of [1, -1]) { const c = wide(phi + s * dl, r, hc, 'anchor'); if (c) return c; } }
