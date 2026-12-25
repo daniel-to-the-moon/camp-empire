@@ -28,6 +28,10 @@ describe('点一点', () => {
     const G = at(0, 14), c = G.Pets.LIST.find((a: Any) => a.id === 'cat'); c.st = 'sit'; c.dur = 99; c.t = 0; G.Me.x = c.x + 1; G.Me.z = c.z;
     G.Poke.act(find(G, 'cat')); expect(G.UI.bubbles.length).toBeGreaterThan(0); expect(c.st).toBe('pet');
   });
+  it('猫正被摸或逃开、狗在捡树枝或累了：点了没用的时候不描边', () => {
+    const G = at(0, 14), get = (id: string) => G.Pets.LIST.find((a: Any) => a.id === id), c = get('cat'), d = get('dog'); c.hide = d.hide = false; c.h = d.h = 0;
+    for (const [a, st, on] of [[c, 'sit', 1], [c, 'pet', 0], [c, 'flee', 0], [d, 'sit', 1], [d, 'fetch', 0], [d, 'tired', 0], [d, 'flee', 0]] as [Any, string, number][]) { a.st = st; expect([a.id, st, !!find(G, a.id)]).toEqual([a.id, st, !!on]); }
+  });
   it('铁皮罐：点一下收取，金币只加一次', () => {
     const G = at(4.6, 13.4), g = G.S.gold; G.S.pending = 60; G.Poke.act(find(G, 'jar')); expect(G.S.gold).toBe(g + 60); G.Poke.act(find(G, 'jar')); expect(G.S.gold).toBe(g + 60);
   });

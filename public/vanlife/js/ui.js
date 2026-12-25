@@ -221,8 +221,10 @@
       if (t) { const tx = 150 - t.x * S, ty = 150 - t.z * S, k = 4 + Math.sin(Date.now() / 220) * 1.5; x.strokeStyle = '#e5713a'; x.lineWidth = 2.4; x.beginPath(); x.arc(tx, ty, k + 2, 0, 6.3); x.stroke(); }
       x.restore();
       if (t) { const dx = -(t.x - P.x) * S * Z, dy = -(t.z - P.z) * S * Z, d = Math.hypot(dx, dy); if (d > 138) { x.fillStyle = '#e5713a'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(150 + dx / d * 138, 150 + dy / d * 138, 8, 0, 6.3); x.fill(); x.stroke(); } }
-      const yaw = G.Me.mode === 'drive' ? G.Car.yaw : G.Me.yaw; x.save(); x.translate(150, 150); x.rotate(Math.atan2(-Math.sin(yaw), Math.cos(yaw)));
-      x.fillStyle = 'rgba(238,106,48,.22)'; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 62, -2.05, -1.09); x.closePath(); x.fill(); x.fillStyle = '#ee6a30'; x.strokeStyle = '#fff'; x.lineWidth = 5; x.lineJoin = 'round'; x.beginPath(); x.moveTo(0, -17); x.lineTo(12, 12); x.lineTo(0, 5); x.lineTo(-12, 12); x.closePath(); x.stroke(); x.fill(); x.restore();   // 你和你看的方向
+      const yaw = G.Me.mode === 'drive' ? G.Car.yaw : G.Me.yaw, turn = (a) => Math.atan2(-Math.sin(a), Math.cos(a)), Cp = G.Cam.pos, Ct = G.Cam.target, look = Math.atan2(Ct[0] - Cp[0], Ct[2] - Cp[2]);
+      // 扇形是镜头看的方向（绕着车看时和车头不一样），箭头是人或车的朝向
+      x.save(); x.translate(150, 150); x.rotate(turn(look)); x.fillStyle = 'rgba(238,106,48,.22)'; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 62, -2.05, -1.09); x.closePath(); x.fill(); x.restore();
+      x.save(); x.translate(150, 150); x.rotate(turn(yaw)); x.fillStyle = '#ee6a30'; x.strokeStyle = '#fff'; x.lineWidth = 5; x.lineJoin = 'round'; x.beginPath(); x.moveTo(0, -17); x.lineTo(12, 12); x.lineTo(0, 5); x.lineTo(-12, 12); x.closePath(); x.stroke(); x.fill(); x.restore();   // 你和你看的方向
       x.fillStyle = '#1b241f'; x.beginPath(); x.arc(150, 24, 15, 0, 6.3); x.fill(); x.fillStyle = '#fff'; x.font = '700 18px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('N', 150, 25);   // 北在上
     },
     /* —— 便签：第一天是引导，之后是今天想做的事 —— */

@@ -10,6 +10,7 @@
     ['quit', tt('哪里让你想关掉？', 'What made you want to quit?'), [['none', tt('没有', 'Nothing')], ['control', tt('不好操作', 'Controls')], ['lost', tt('不知道做什么', 'Not sure what to do')], ['slow', tt('卡顿', 'Lag')], ['dull', tt('有点无聊', 'A bit dull')], ['other', tt('别的', 'Something else')]]],
     ['miss', tt('要是以后不能玩了，你会？', 'If you could no longer play, you would be…'), [['very', tt('很失望', 'Very disappointed')], ['some', tt('有点失望', 'A little disappointed')], ['no', tt('无所谓', 'Fine with it')]]],
   ];
+  const held = new Set();
   let calm = 0, lastInput = 0, left = 0, busy = false, src = 'menu', d = blank();
   function blank() { return { best: '', quit: '', miss: '', note: '', id: '' }; }
   const st = () => G.S.fb || (G.S.fb = { t: 0, seen: 0, ids: [] });
@@ -32,7 +33,7 @@
     tick() {
       if (left > 0 && (--left === 0 || G.UI.modal)) this.hide();
       if (!G.playing || document.hidden || G.UI.modal) { calm = 0; return; }
-      const f = st(); if (f.seen) return;
+      const f = st(); if (f.seen) return; if (held.size) this.touch();
       if (Date.now() - lastInput < IDLE * 1000) f.t++;
       calm = this.calm() ? calm + 1 : 0;
       if (f.t >= AFTER && calm >= 3 && G.Away && G.Away.canSend()) this.ask();
@@ -52,13 +53,13 @@
         '<div class="row"><button class="go" id="fbSend">' + tt('发送', 'Send') + '</button>' + (n ? '<button class="sub" id="fbDel">' + tt('撤回我发过的 ' + n + ' 条', 'Delete what I sent (' + n + ')') + '</button>' : '') + '</div><p class="note" id="fbMsg" role="status"></p>');
       const ta = $('fbNote'); ta.value = d.note; $('xClose').onclick = () => G.UI.close();
       ta.oninput = () => { d.note = ta.value; this.sync(); };
-      for (const b of document.querySelectorAll('.fbo')) b.onclick = () => { const q = b.parentNode.dataset.q; d[q] = d[q] === b.dataset.v ? '' : b.dataset.v; for (const o of b.parentNode.children) o.setAttribute('aria-pressed', String(d[q] === o.dataset.v)); this.sync(); };
+      for (const b of document.querySelectorAll('.fbo')) b.onclick = () => { if (busy) return; const q = b.parentNode.dataset.q; d[q] = d[q] === b.dataset.v ? '' : b.dataset.v; for (const o of b.parentNode.children) o.setAttribute('aria-pressed', String(d[q] === o.dataset.v)); this.sync(); };
       $('fbSend').onclick = () => this.send(); const del = $('fbDel'); if (del) del.onclick = () => this.del(); this.sync();
     },
     ready() { return !busy && len(d.note.trim()) <= MAX && !!(d.best || d.quit || d.miss || d.note.trim()); },
     sync() {
       const n = len(d.note.trim()), b = $('fbSend'), l = $('fbLen'); if (!b || !l) return;
-      l.textContent = n > MAX ? tt('多了 ' + (n - MAX) + ' 个字', (n - MAX) + ' characters too many') : n + ' / ' + MAX; l.className = n > MAX ? 'over' : ''; b.disabled = !this.ready(); const del = $('fbDel'); if (del) del.disabled = busy;
+      l.textContent = n > MAX ? tt('多了 ' + (n - MAX) + ' 个字', (n - MAX) + ' characters too many') : n + ' / ' + MAX; l.className = n > MAX ? 'over' : ''; b.disabled = !this.ready(); $('fbNote').readOnly = busy;   /* 发送途中先不让改：发出去的是点发送那一刻的内容，改了会丢 */ const del = $('fbDel'); if (del) del.disabled = busy;
     },
     say(t) { const m = $('fbMsg'); if (G.UI.modal === 'fb' && m) m.textContent = t; else G.UI.toast(t); },
     async send() {
@@ -77,6 +78,9 @@
     },
   };
   $('bFb').onclick = () => Fb.open('menu'); $('fbYes').onclick = () => Fb.open('auto'); $('fbNo').onclick = () => Fb.hide();
-  for (const e of ['keydown', 'pointerdown']) window.addEventListener(e, () => Fb.touch(), true);
+  for (const e of ['keydown', 'pointerdown', 'pointermove']) window.addEventListener(e, () => Fb.touch(), true);
+  // 手机上按住摇杆不松手，只在开头来一次 pointerdown：手指还按着就算在玩
+  window.addEventListener('pointerdown', (e) => held.add(e.pointerId), true); for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, (v) => held.delete(v.pointerId), true);
+  window.addEventListener('blur', () => held.clear());
   setInterval(() => { try { Fb.tick(); } catch (e) { console.error(e); } }, 1000);
 })();

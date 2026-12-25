@@ -10,11 +10,12 @@
   const say = (x, y, z, s) => G.UI.sayAt(() => [x, y, z], s, 1.6, true);
   const puff = (x, y, z, n, col, r) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, q = Math.random() * r; G.P.spawn({ x: x + Math.cos(a) * q, y: y + (Math.random() - 0.3) * r, z: z + Math.sin(a) * q, vx: Math.cos(a) * 0.5, vy: 0.4, vz: Math.sin(a) * 0.5, grav: 1.6, drag: 1, life: 1.2 + Math.random() * 0.6, s0: 0.09, s1: 0.04, col, a: 0.95, wob: 0.4 }); } };
   // 一个目标：x z 位置；y 离地多高是中心；rw rh 点得中的半宽半高；r top 描边的范围；label 能做什么；hi 点中时立刻的回应；reach + run 走多近、做什么
+  const BUSY = { cat: ['pet', 'flee'], dog: ['fetch', 'tired', 'flee'] };   // 这些时候摸不了、扔不了（animals.js），就不描边，免得点了没反应
   function targets() {
     const W = G.W, S = G.S, Me = G.Me, L = [], on = (o) => L.push(o);
     if (G.Guitar && !G.Guitar.on) { const c = G.Guitar.crate(); on({ id: 'guitar', x: c.x, z: c.z, y: 0.55, rw: 0.6, rh: 0.6, r: 0.66, top: 1.5, label: tt('弹琴', 'Play guitar'), hi: () => G.Guitar.snd.pluck(196, 0, 0.5), reach: 2.2, run: () => G.Guitar.start() }); }
     if (G.Pets && G.Pets.ready() && !G.Pets.off) for (const a of G.Pets.LIST) {
-      if (a.hide || a.h > 0.1) continue; const o = { id: a.id, x: a.x, z: a.z, y: 0.3, rw: 0.45, rh: 0.42, r: 0.75, top: 1.1 };
+      if (a.hide || a.h > 0.1 || BUSY[a.id] && BUSY[a.id].includes(a.st)) continue; const o = { id: a.id, x: a.x, z: a.z, y: 0.3, rw: 0.45, rh: 0.42, r: 0.75, top: 1.1 };
       if (a.id === 'cat') on(Object.assign(o, { label: tt('摸摸它', 'Pet the cat'), hi: () => { G.A.play('pop'); say(a.x, h(a.x, a.z) + 0.8, a.z, tt('喵？', 'Meow?')); }, reach: 1.5, run: () => G.Pets.pet() }));
       else if (a.id === 'dog') on(Object.assign(o, { y: 0.4, rw: 0.55, rh: 0.5, r: 0.95, top: 1.3, label: tt('扔根树枝', 'Throw a stick'), hi: () => { G.A.pet('bark', 0.5); say(a.x, h(a.x, a.z) + 1, a.z, tt('汪！', 'Woof!')); }, reach: 3.2, run: () => { Me.yaw = Math.atan2(a.x - Me.x, a.z - Me.z); return G.Pets.throwStick(); } }));
       else on(Object.assign(o, { y: 0.2, rw: 0.35, rh: 0.3, r: 0.5, top: 0.8, label: tt('打个招呼', 'Say hello'), hi: () => { G.A.pet('chitter', 0.5); say(a.x, h(a.x, a.z) + 0.6, a.z, tt('吱！', 'Chirp!')); } }));

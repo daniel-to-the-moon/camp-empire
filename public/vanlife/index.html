@@ -678,7 +678,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 .rip{animation:rip .42s ease-out}@keyframes rip{0%{outline:2px solid rgba(255,255,255,.75);outline-offset:0}100%{outline:2px solid rgba(255,255,255,0);outline-offset:11px}}
 .bump{animation:bump .36s cubic-bezier(.2,.9,.3,1.4)}@keyframes bump{35%{transform:scale(1.28);color:#ffd27a}}
 .chip b{display:inline-block}
-@media (prefers-reduced-motion:reduce){.rip,.bump,.pr{animation:none!important}.pr,.tb,#btns .tb:not(#bMore),#btns.open,.go,#mini,#tbtns button,button.chip,#keysOn{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.rip,.bump,.pr,#btns.open{animation:none!important}.pr,.tb,#btns .tb:not(#bMore),#btns.open,.go,#mini,#tbtns button,button.chip,#keysOn{transition:none!important}}
 /* 首次加载：C 型房车往右开，压过一道坎，前轮先颠、后轮再颠。只动位移和旋转，页面忙着建营地时也不卡。
    路 400px 一段、1.6 秒走完（250px/s），坎在 375px：0.48 秒到前轮（x 255），再过 0.6 秒到后轮（x 105），下面的关键帧按这个对的。 */
 #boot{position:fixed;inset:0;z-index:60;overflow:hidden;background:linear-gradient(180deg,#3b3557 0,#8a5a72 26%,#e08a5c 47%,#f6c27a 61%,#5b6b46 61.2%,#33422f 100%);color:#f7ecd2;transition:opacity .4s}

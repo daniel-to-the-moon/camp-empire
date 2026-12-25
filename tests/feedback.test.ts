@@ -67,9 +67,9 @@ function load(canSend = true) {
   const el = (i: string) => (els[i] ??= { hidden: true, style: {}, setAttribute() {}, remove() {} });
   const doc = { hidden: false, getElementById: el, querySelectorAll: () => [] };
   const G: Any = { playing: true, S: {}, save() {}, Me: { mode: 'walk', j: 0 }, Car: { v: 0 }, Cam: {}, UI: { modal: null, toast() {}, open(n: string) { G.UI.modal = n; }, close() { G.UI.modal = null; } }, Away: { canSend: () => canSend, send: (e: string) => sent.push(e), ver: () => 'v' } };
-  const net = { ok: true };
-  new Function('G', 'tt', 'window', 'document', 'setInterval', 'fetch', SRC)(G, (z: string) => z, { addEventListener() {} }, doc, () => 0, async (_u: string, o: Any) => { calls.push([o.method, JSON.parse(o.body)]); return { ok: net.ok, json: async () => ({ ok: true }) }; });
-  return { G, els, sent, calls, net, doc, play: (n: number, active = true) => { for (let i = 0; i < n; i++) { if (active) G.Fb.touch(); G.Fb.tick(); } } };
+  const net = { ok: true }, on: Any = {}, fire = (e: string, v: Any = {}) => (on[e] || []).forEach((f: Any) => f(v));
+  new Function('G', 'tt', 'window', 'document', 'setInterval', 'fetch', SRC)(G, (z: string) => z, { addEventListener: (e: string, f: Any) => (on[e] ??= []).push(f) }, doc, () => 0, async (_u: string, o: Any) => { calls.push([o.method, JSON.parse(o.body)]); return { ok: net.ok, json: async () => ({ ok: true }) }; });
+  return { G, els, sent, calls, net, doc, fire, play: (n: number, active = true) => { for (let i = 0; i < n; i++) { if (active) G.Fb.touch(); G.Fb.tick(); } } };
 }
 
 describe('反馈卡片什么时候出现', () => {
@@ -95,5 +95,17 @@ describe('反馈卡片什么时候出现', () => {
     expect(t.calls).toHaveLength(2); expect(t.calls[0][1].id).toBe(t.calls[1][1].id); expect(parseFeedback(JSON.stringify(t.calls[1][1]))).toBeTruthy();
     expect(t.G.S.fb.ids).toHaveLength(1); expect(F.ready()).toBe(false);
     expect(await F.del()).toBe(true); expect(t.calls[2]).toEqual(['DELETE', { id: t.calls[0][1].id }]); expect(t.G.S.fb.ids).toHaveLength(0);
+  });
+  it('发送途中锁住输入，发完解锁', async () => {
+    const t = load(), F = t.G.Fb; F.open('menu'); t.els.fbNote.value = '好'; t.els.fbNote.oninput(); expect(t.els.fbNote.readOnly).toBe(false);
+    t.net.ok = false; const p = F.send(); expect(t.els.fbNote.readOnly).toBe(true); await p; expect(t.els.fbNote.readOnly).toBe(false);
+  });
+  it('手机按住摇杆不松手也算在玩；松手一分钟后不算', () => {
+    const now = Date.now, t = load(); let ms = 1e12; Date.now = () => ms;
+    try {
+      const sec = (n: number) => { for (let i = 0; i < n; i++) { ms += 1000; t.G.Fb.tick(); } };
+      t.fire('pointerdown', { pointerId: 7 }); sec(200); expect(t.G.S.fb.t).toBe(200);
+      t.fire('pointerup', { pointerId: 7 }); sec(200); expect(t.G.S.fb.t).toBeLessThan(262);
+    } finally { Date.now = now; }
   });
 });
