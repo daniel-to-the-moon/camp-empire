@@ -625,6 +625,20 @@ await step('手机 NPC：头上是立体灯泡 / 对话泡，点一下才出字�
     const t = await v.evaluate(async () => { const e = window.__e, G0 = G; e.invite = null; e.inviteCool = 99; for (const b of G0.UI.bubbles) b.el.remove(); G0.UI.bubbles = []; G0.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], '今晚火塘见', 2); const b = G0.UI.bubbles[G0.UI.bubbles.length - 1]; await new Promise(r => setTimeout(r, 300)); const hid = b.el.style.display === 'none', m = [...document.querySelectorAll('.mk3')].find(q => q.style.display !== 'none' && q.m && q.m.text === '今晚火塘见'); return { hid, m: !!m }; });
     await v.screenshot({ path: join(out, '204-npc-talk.png') }); const o = await v.evaluate(async () => { const m = [...document.querySelectorAll('.mk3')].find(q => q.m && q.m.text === '今晚火塘见'); if (m) m.click(); await new Promise(r => setTimeout(r, 250)); return G.UI.bubbles.some(b => b.el.textContent === '今晚火塘见' && b.el.style.display !== 'none'); });
     expect(t.hid && t.m && o, '对话泡没有先收着、点开才显示 ' + JSON.stringify({ t, o }));
+    // 连说两句：符号上是后说的那句，点开后旧的不再冒出来
+    const two = await v.evaluate(async () => { const e = window.__e, wait = (ms) => new Promise(r => setTimeout(r, ms)), up = () => [...document.querySelectorAll('.mk3')].filter(q => q.style.display !== 'none' && q.m && /^第[一二]句$/.test(q.m.text)); for (const b of G.UI.bubbles) b.el.remove(); G.UI.bubbles = []; for (const s of ['第一句', '第二句']) G.UI.sayAt(() => [e.cx, (e.cyy || 0) + 1.75, e.cz], s, 2);
+      await wait(300); const before = up().map(q => q.m.text); if (up()[0]) up()[0].click(); await wait(300); return { before, after: up().map(q => q.m.text), shown: G.UI.bubbles.filter(b => b.el.style.display !== 'none').map(b => b.el.textContent) }; });
+    expect(two.before.join() === '第二句' && !two.after.length && two.shown.includes('第二句') && !two.shown.includes('第一句'), '连说两句时没有显示后一句 ' + JSON.stringify(two));
+    // 手机、夜里、座舱视角：停着和开着都要有看得见、按得动的探照灯按钮（PR #290 评审提的疑问）
+    await v.evaluate(() => { const S = G.S, C = G.Car; S.up.search = 1; S.rv.plug = false; S.rv.batt = 90; S.clock = 23; C.search = false; G.Me.tr = null; G.Me.sitAt = null; G.Me.mode = 'drive'; C.place(0.8, -14, Math.PI); C.v = 0; G.Cam.mode = 1; G.Cam.snap = true; });
+    const lampBtn = () => v.evaluate(() => { const b = [document.getElementById('tE'), ...document.querySelectorAll('#prompt .pr')].find(q => /探照灯/.test(q.textContent) && q.checkVisibility({ visibilityProperty: true })); if (!b) return null; const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return { x, y, h: r.height, hit: b.contains(document.elementFromPoint(x, y)) }; });
+    const seen = [];
+    for (const speed of [0, 6]) {
+      await v.waitForFunction((s) => { G.Car.v = s; return G.Cam.mode === 1 && G.env.night > 0.8 && G.UI.prompts.some(x => x.k === 'U') && G.UI.prompts.some(x => x.k === 'E') === (s === 0); }, speed, { timeout: 15000 });
+      const b = await lampBtn(); if (b && b.hit) await v.touchscreen.tap(b.x, b.y); await v.waitForTimeout(250); seen.push({ speed, b, on: await v.evaluate(() => G.Car.search) }); if (!speed) await v.screenshot({ path: join(out, '205-phone-cockpit-beam.png') });
+      await v.evaluate(() => { G.Car.search = false; G.Car.v = 0; });
+    }
+    expect(seen.every(q => q.b && q.b.hit && q.on), '手机座舱视角没有能按的探照灯按钮 ' + JSON.stringify(seen));
   } finally { await c.close(); }
   expect(await ev(() => !G.Marks.on() && !document.querySelector('.mk3')), '电脑上也出现了小符号');
 });
