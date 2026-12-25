@@ -4,6 +4,12 @@
 
 一款网页房车露营游戏：开着房车在营地里闲逛、搭帐篷、和来访的露营者打招呼，把旅途记进画册。没有主线和倒计时，每天有三件「今天想做的事」可做可不做。远期方向是营地车位社交与 vankit 品牌投放（见 `docs/BUSINESS_PLAN.md`，提案未拍板）。
 
+## 圣诞雪谷 · 40 秒宣传片
+
+[![Merry Christmas：圣诞老人在雪夜的篝火旁弹吉他，点击打开播放页](public/promo/xmas-2026/cover.jpg)](https://camp-empire.pages.dev/promo/xmas-2026/)
+
+**[▶ 播放宣传片（横屏 / 竖屏）](https://camp-empire.pages.dev/promo/xmas-2026/)** · **[打开游戏](https://camp-empire.pages.dev/vanlife/)**（出发页 →「地图」→「圣诞雪谷」）
+
 ## 实机集锦 · 24 秒
 
 https://github.com/user-attachments/assets/ed533e9f-705b-4e31-9c48-82db3d23756b

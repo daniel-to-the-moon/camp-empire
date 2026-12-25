@@ -106,6 +106,16 @@ vanlife 体验版的标题字体。字体文件不入库，由页面从 Google F
 
 未核实：Google Fonts 官方作品页与其 API 服务条款（本次没有读取）；Google Fonts 在中国大陆的可达性。便签和画册用的楷体、正文用的黑体都是用户设备自带的系统字体，不随游戏分发。v0.4 及之前用过的 ZCOOL KuaiLe、Long Cang 没有登记过，v0.5 起不再使用。
 
+## 圣诞宣传片（`public/promo/xmas-2026/`，2026-12-24）
+
+画面由本仓库的 vanlife 逐帧渲染，配乐离线合成。成片里用到的外部素材：
+
+| 素材 | 许可证 | 用途 |
+|---|---|---|
+| Great Vibes（字体） | SIL OFL 1.1 | 片中「Merry Christmas」；只以画面形式出现，字体文件不入库 |
+| 《Jingle Bells》（James Pierpont，1857） | 公有领域 | 配乐旋律，按游戏里的吉他音色重新合成 |
+| `public/vanlife/audio/hohoho.mp3`（Freesound 110642，canucklovingbrit） | CC0 1.0 | 片中 HO HO HO，核对记录见 `docs/PLAYTEST_VANLIFE.md` |
+
 ## vanlife 手写体（2026-12-25，读过许可证原文）
 
 画册、路书、便签用的中英文手写体。只裁了游戏里用到的字，随游戏一起发布，不从 Google 加载；重裁用 `scripts/fonts/subset.py`。
