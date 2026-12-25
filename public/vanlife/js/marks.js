@@ -3,7 +3,7 @@
    电脑上照旧显示文字。这里只管画和点，话是谁说的、说什么都没有改。 */
 'use strict';
 (function () {
-  const M = G.M, OPEN = 4, PX = 36, hex = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  const M = G.M, OPEN = 4, PX = 42, hex = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
   const K = G.Marks = {
     list: [], pool: [], t: 0, meshes: null,
     on() { return G.touchUI(); },
@@ -21,7 +21,7 @@
     },
     // 每帧由 ui.js 报上来：key 是哪一个，p 是头顶位置，text 点开看到的话，open 点开
     begin() { this.list.length = 0; },
-    add(key, kind, p, text, open) { const q = this.list.find(o => Math.hypot(o.p[0] - p[0], o.p[2] - p[2]) < 0.9); if (q) { if (kind === 'talk' && q.kind === 'bulb') { q.text = text; q.open = open; } return; } this.list.push({ key, kind, p, text, open }); },
+    add(key, kind, p, text, open) { const q = this.list.find(o => Math.hypot(o.p[0] - p[0], o.p[2] - p[2]) < 0.9); if (q) return;   /* 又邀请又说话：只留灯泡，点开说正事 */ this.list.push({ key, kind, p, text, open }); },
     // 点得中的地方：至少 48 像素见方，盖在符号上，读屏也念得出来
     place() {
       const box = document.getElementById('bubbles'); let n = 0;
@@ -33,10 +33,11 @@
       }
       for (let i = n; i < this.pool.length; i++) { this.pool[i].style.display = 'none'; this.pool[i].m = null; }
     },
-    draw(dt) {
-      if (!this.list.length || G.snapReq) return; this.t += dt; const W = this.meshes || (this.meshes = this.build()), c = G.Cam.pos || [0, 0, 0];
-      for (const m of this.list) { if (!m.s) continue; const bob = Math.sin(this.t * 2.6 + m.p[0]) * 0.05 * m.s, face = Math.atan2(c[0] - m.p[0], c[2] - m.p[2]);
-        G.R.draw(W[m.kind], M.chain(M.trans(m.p[0], m.p[1] + bob, m.p[2]), M.rotY(m.kind === 'bulb' ? this.t * 1.3 : face + Math.sin(this.t * 1.7) * 0.35), M.scale(m.s, m.s, m.s)), { shadow: false, fog: 0.2, emitMul: 1 }); }
+    /* 顺着视线挪到镜头前 1.8 m、按比例缩小：画面上的位置和大小不变，但不会被帐子、车挡住。要用这一帧的镜头 */
+    draw(dt, cam) {
+      if (!this.list.length || G.snapReq) return; this.t += dt; const W = this.meshes || (this.meshes = this.build()), c = cam.pos;
+      for (const m of this.list) { if (!m.s) continue; const bob = Math.sin(this.t * 2.6 + m.p[0]) * 0.05 * m.s, f = Math.min(1, 1.8 / Math.max(0.1, Math.hypot(m.p[0] - c[0], m.p[1] - c[1], m.p[2] - c[2]))), face = Math.atan2(c[0] - m.p[0], c[2] - m.p[2]);
+        G.R.draw(W[m.kind], M.chain(M.trans(c[0] + (m.p[0] - c[0]) * f, c[1] + (m.p[1] + bob - c[1]) * f, c[2] + (m.p[2] - c[2]) * f), M.rotY(m.kind === 'bulb' ? this.t * 1.3 : face + Math.sin(this.t * 1.7) * 0.35), M.scale(m.s * f, m.s * f, m.s * f)), { shadow: false, fog: 0.2, emitMul: 1 }); }
     },
     OPEN,
     svg: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a6.500 6.500 0 0 0-3.700 11.800V17h7.400v-2.200A6.500 6.500 0 0 0 12 3Z" fill="#ffcf45" stroke="#2c4537" stroke-width="1.500"/><path d="M9.200 19.500h5.600M10.500 21.700h3" stroke="#2c4537" stroke-width="1.700" stroke-linecap="round"/></svg>'
