@@ -206,6 +206,12 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     await A.page.evaluate(() => G.MP.visit(G.MP.data.friends[0].pid, 'none'));
     await B.page.close(); clock.now += 40 * MIN + 25 * MIN; await pull(A.page);   // 乙最后在线 + 10 分钟出发 + 30 分钟路程 = 到达；再过 25 分钟乙回来
     expect(await A.page.evaluate(() => G.MP.data.visits[0] && G.MP.data.visits[0].state) === 'parked', '第二次来访没停上');
+    // 甲也关掉网页、几小时后重开：合着的画册后面，3 号位上已经是乙的车，不是离线回放塞进来的本地车（2026-12-25 真实验收发现）
+    await A.page.close(); A.page = await A.ctx.newPage(); A.page.on('pageerror', (e) => errors.push(`pageerror(好友·甲): ${e.message}`));
+    await A.page.addInitScript(() => { if (sessionStorage.getItem('back4h')) return; sessionStorage.setItem('back4h', '1'); const k = 'manmankai.save.v1', s = JSON.parse(localStorage.getItem(k)); s.lastSeen = Date.now() - 4 * 3600e3; localStorage.setItem(k, JSON.stringify(s)); });
+    await start(A.page, ''); await waitOn(A.page); await A.page.waitForFunction(() => !!G.MP.data && !G.MP.busy, null, { timeout: 15000 });
+    const seat = await A.page.evaluate(() => { const e = G.Guests.list.find(e => e.p.id === 'g3'); return { modal: G.UI.modal, st: e.st, friend: e.friend, vid: G.MP.data.visits[0].vid }; });
+    expect(seat.modal === 'return' && seat.st === 'parked' && seat.friend === seat.vid, '甲重开后 3 号位不是乙的车 ' + JSON.stringify(seat)); await A.page.click('#goBack');
     B.page = await B.ctx.newPage(); B.page.on('pageerror', (e) => errors.push(`pageerror(好友·乙): ${e.message}`));
     await start(B.page, ''); await waitOn(B.page);
     await B.page.waitForFunction(() => G.MP.local().receipts.length === 2, null, { timeout: 10000 });

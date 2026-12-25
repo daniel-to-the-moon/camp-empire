@@ -189,7 +189,7 @@
       } finally { this.connecting = false; }
     },
     failed(r) {
-      if (!transient(r)) { this.retryBoot = false; this.setOn(false); return; }
+      if (!transient(r)) { this.retryBoot = false; st.hold = null; saveLocal(); this.setOn(false); return; }
       this.offline = true;
       if (this.on && !this.writing && G.UI.modal === 'friends') this.open();
     },
@@ -247,6 +247,10 @@
       await this.preview();
       if (owner !== pid || current !== st) return;
       this.setOn(true); this.data = r.body; this.lastPull = Date.now(); st.allow = !!r.body.me.allowVisit;
+      const hv = this.hostVisit('g3'), dNow = r.body.now;
+      // 没出发的最晚 24 小时取消，出发后最长 30 分钟路程加停 6 小时；按两边各自的钟差换算，不受本机时间不准影响
+      st.hold = hv ? { slot: 'g3', until: Date.now() + (hv.until ? hv.until - dNow : 30.5 * 3600e3) } : null;
+      if (hv && hv.state === 'parked' && (!G.playing || G.UI.modal === 'return') && G.Guests) G.Guests.seatFriend('g3', hv);
       const got = [];
       for (const rc of r.body.receipts || []) {
         st.since = Math.max(st.since || 0, rc.ts || 0);
@@ -288,7 +292,12 @@
     /* —— 营主这边的好友位（game.js 调用） —— */
     hostVisit(slot) { const d = this.on && this.data; if (!d) return null; return (d.visits || []).find(v => v.role === 'host' && (v.slot || 'g3') === slot) || null; },
     /** 这个车位这阵子留给好友：不生成本地 NPC 车 */
-    slotHold(slot) { return !!this.hostVisit(slot); },
+    slotHold(slot) {
+      if (this.on && this.data) return !!this.hostVisit(slot);
+      // 刚打开、还没连上：离线那段的回放比第一次拉取早，先按上次记下的预留算，不然位子会被本地车占掉
+      if (G.SANDBOX) return false; if (!pid && !this.peeked) { this.peeked = true; loadLocal(); }
+      const h = st.hold; return !!pid && !!h && h.slot === slot && Date.now() < h.until;
+    },
     /** 来访正停着：返回要停上去的好友车 */
     friendFor(slot) { const v = this.hostVisit(slot); return v && v.state === 'parked' ? v : null; },
     guestOf(v) {

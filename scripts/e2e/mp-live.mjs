@@ -1,4 +1,5 @@
 // 好友真实验收：两个互不相干的浏览器身份，对着真实服务端和真实 D1 把一次互访走完，不拨时钟、不拦 /api/mp/*。
+// 同一时刻只开一个人的浏览器（本来就是你走我来，2 核的机器也跑得动）；车当着营主的面开走，由 mp-smoke.mjs 验。
 //   甲（电脑，营主）生成链接 → 乙（手机，来客）打开链接、接受、允许房车出门 → 甲请车 → 乙关掉网页
 //   → 满 10 分钟出发 → 30 分钟路程 → 停进 3 号位 → 乙回来召回 → 双方收据来访号一致、都读得到 → 删掉两个测试账号。
 // 上线前：LOCAL=1，页面文件用本仓库 public/vanlife 的（素材没检出就取线上的），接口是线上的。上线后：不带 LOCAL，全用线上的。
@@ -33,16 +34,16 @@ class Person {
       if (!f.startsWith(root) || !existsSync(f)) return r.fallback();
       local.add(rel); return r.fulfill({ status: 200, contentType: TYPES[extname(f)] || 'application/octet-stream', body: readFileSync(f) });
     });
-    const p = this.page = await this.ctx.newPage();
+    const p = this.page = await this.ctx.newPage(); p.setDefaultTimeout(120000);
     p.on('pageerror', (e) => errors.push(this.name + '：' + e.message));
     p.on('response', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/mp/')) calls.push({ who: this.name, m: r.request().method(), path: u.pathname.slice(8), s: r.status(), ray: !!r.headers()['cf-ray'] }); });
-    await p.goto(url + q, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await p.waitForFunction(() => typeof G !== 'undefined' && !!document.getElementById('goStart'), null, { timeout: 60000 });
-    await p.waitForFunction(() => G.MP && G.MP.on && G.MP.data, null, { timeout: 40000 });
+    await p.goto(url + q, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await p.waitForFunction(() => typeof G !== 'undefined' && !!document.getElementById('goStart'), null, { timeout: 120000 });
+    await p.waitForFunction(() => G.MP && G.MP.on && G.MP.data, null, { timeout: 120000 });
     this.pid = await p.evaluate(() => G.MP.pid());
     return p;
   }
-  async start() { await this.page.click('#goStart', { timeout: 30000 }); await sleep(800); }
+  async start() { await this.page.click('#goStart', { timeout: 120000 }); await sleep(800); }
   async leave() { this.state = await this.ctx.storageState(); await this.browser.close(); this.page = null; }
   async friends() {
     const p = this.page;
@@ -57,24 +58,24 @@ const A = new Person('甲', { viewport: { width: 1280, height: 800 } }), B = new
 let failed = '';
 const done = []; const step = async (name, fn) => { try { const note = await fn(); done.push('✓ ' + name + (note ? '（' + note + '）' : '')); log(done.at(-1)); } catch (e) { done.push('✗ ' + name + '：' + e.message); log(done.at(-1)); throw e; } };
 
-let link = '', nameA = '', nameB = '', vid = '', left = 0, arrive = 0;
+let link = '', nameA = '', nameB = '', vid = '', left = 0, arrive = 0, rcB = null;
 try {
   await step('甲第一次打开，真实注册，生成邀请链接', async () => {
-    await A.open('?mp=1'); await A.start(); await A.friends(); await A.page.click('#mpInvite'); await A.page.waitForSelector('.mplink input', { timeout: 20000 });
+    await A.open('?mp=1'); await A.start(); await A.friends(); await A.page.click('#mpInvite'); await A.page.waitForSelector('.mplink input', { timeout: 120000 });
     link = await A.page.inputValue('.mplink input'); nameA = await A.page.evaluate(() => G.MP.campName(G.MP.local().name)); await A.shot('01-host-invite');
-    expect(link.startsWith(url + '?invite='), '链接不对 ' + link); return nameA;
+    expect(link.startsWith(url + '?invite='), '链接不对 ' + link); await A.leave(); return nameA;
   });
   await step('乙用手机打开链接，看到是谁邀请的，接受，打开「允许我的车去好友营地」', async () => {
     const p = await B.open(new URL(link).search); expect((await p.locator('#sheet.garage .lead').textContent()).includes(nameA), '出发页没说是谁邀请的');
-    await B.start(); await p.waitForSelector('#mpAccept', { timeout: 20000 }); await B.shot('02-guest-invite'); await p.click('#mpAccept');
-    await p.waitForFunction(() => !G.MP.writing && G.MP.data.friends.length === 1, null, { timeout: 20000 });
-    expect(!(await p.isChecked('#mpAllow')), '允许出门默认不是关的'); await p.click('#mpAllow'); await p.waitForFunction(() => !G.MP.writing && G.MP.data.me.allowVisit === true, null, { timeout: 20000 });
-    expect(B.pid !== A.pid, '两个人是同一个玩家 ID'); nameB = await p.evaluate(() => G.MP.campName(G.MP.local().name)); await B.shot('03-guest-allow'); return nameB;
+    await B.start(); await p.waitForSelector('#mpAccept', { timeout: 120000 }); await B.shot('02-guest-invite'); await p.click('#mpAccept');
+    await p.waitForFunction(() => !G.MP.writing && G.MP.data.friends.length === 1, null, { timeout: 120000 });
+    expect(!(await p.isChecked('#mpAllow')), '允许出门默认不是关的'); await p.click('#mpAllow'); await p.waitForFunction(() => !G.MP.writing && G.MP.data.me.allowVisit === true, null, { timeout: 120000 });
+    expect(B.pid !== A.pid, '两个人是同一个玩家 ID'); nameB = await p.evaluate(() => G.MP.campName(G.MP.local().name)); await B.shot('03-guest-allow'); await B.refresh(); left = Date.now(); await B.leave(); return nameB;
   });
-  await step('甲刷新，请乙的车来坐坐，备一壶茶；乙关掉网页', async () => {
-    await A.page.click('#mpRefresh'); await A.page.waitForSelector('[data-visit]:enabled', { timeout: 20000 }); await A.page.click('[data-visit]:enabled'); await A.page.click('[data-treat="tea"]');
-    await A.page.waitForSelector('[data-vstate="pending"]', { timeout: 20000 }); const v = (await A.mp()).visits[0]; vid = v.vid; expect(v.treat === 'tea' && v.role === 'host', JSON.stringify(v)); await A.shot('04-host-pending');
-    await B.refresh(); left = Date.now(); await B.leave(); await A.leave();
+  await step('乙关掉网页；甲回来，请乙的车来坐坐，备一壶茶', async () => {
+    await A.open(''); await A.start(); if (await A.page.locator('#goBack').isVisible()) await A.page.click('#goBack'); await A.friends(); await A.page.click('#mpRefresh'); await A.page.waitForSelector('[data-visit]:enabled', { timeout: 120000 }); await A.page.click('[data-visit]:enabled'); await A.page.click('[data-treat="tea"]');
+    await A.page.waitForSelector('[data-vstate="pending"]', { timeout: 120000 }); const v = (await A.mp()).visits[0]; vid = v.vid; expect(v.treat === 'tea' && v.role === 'host', JSON.stringify(v)); await A.shot('04-host-pending');
+    await A.leave();
   });
   await step('离开满 10 分钟，车自己出发', async () => {
     await sleep(left + 7 * MIN - Date.now()); await A.open(''); const early = (await A.mp()).visits[0]; expect(early && early.state === 'pending', '不到 10 分钟就出发了 ' + JSON.stringify(early)); await A.leave();
@@ -85,21 +86,20 @@ try {
     await sleep(arrive + 0.5 * MIN - Date.now()); await A.open(''); const v = (await A.mp()).visits[0]; expect(v && v.state === 'parked' && v.vid === vid, '到点没停好 ' + JSON.stringify(v));
     expect(v.until - v.arrive >= 120 * MIN && v.until - v.arrive <= 360 * MIN, '停留时长不在 2–6 小时'); await A.start();
     if (await A.page.locator('#goBack').isVisible()) { await sleep(3000); await A.shot('05-host-album'); await A.page.click('#goBack'); }
-    await A.page.waitForFunction(() => { const e = G.Guests.list.find((e) => e.p.id === 'g3'); return e.st === 'parked' && e.friend; }, null, { timeout: 180000 });
-    const g = await A.page.evaluate(() => G.Guests.list.find((e) => e.p.id === 'g3').g.name); expect(g === nameB, '停的不是乙的车 ' + g); await A.friends(); await A.page.waitForSelector('[data-vstate="parked"]'); await A.shot('06-host-parked'); await A.page.click('#xClose');
+    await A.page.waitForFunction(() => { const e = G.Guests.list.find((e) => e.p.id === 'g3'); return e.st === 'parked' && e.friend; }, null, { timeout: 30000 });
+    const g = await A.page.evaluate(() => G.Guests.list.find((e) => e.p.id === 'g3').g.name); expect(g === nameB, '停的不是乙的车 ' + g); await A.friends(); await A.page.waitForSelector('[data-vstate="parked"]'); await A.shot('06-host-parked'); await A.leave();
   });
   await step('车停了 2 分钟，乙回来：车被叫回，手机画册的底栏里有「读好友来访新收据」，点开就是这次来访', async () => {
-    await sleep(arrive + 2.2 * MIN - Date.now()); const p = await B.open(''); await p.waitForFunction(() => G.MP.local().receipts.length === 1, null, { timeout: 30000 }); await B.start();
+    await sleep(arrive + 2.2 * MIN - Date.now()); const p = await B.open(''); await p.waitForFunction(() => G.MP.local().receipts.length === 1, null, { timeout: 120000 }); await B.start();
     const r = (await B.mp()).rc[0]; expect(r.vid === vid && r.role === 'guest' && r.reason === 'guest_back' && r.arrive && r.end > r.arrive && r.stayMin >= 2, '乙的收据不对 ' + JSON.stringify(r));
-    await p.waitForSelector('#mpRead', { state: 'visible', timeout: 15000 }); await sleep(3500); await B.shot('07-guest-album');
+    await p.waitForSelector('#mpRead', { state: 'visible', timeout: 120000 }); await sleep(3500); await B.shot('07-guest-album');
     const g = await p.evaluate(() => { const R = (s) => document.querySelector(s).getBoundingClientRect(), a = R('.album'), b = R('.albar'), go = R('#goBack'); return { gap: b.top - a.bottom, under: innerHeight - go.bottom, inBook: !!document.querySelector('.album button') }; });
     expect(g.gap >= 0 && g.under >= 0 && g.under <= 24 && !g.inBook, '底栏不在书外、不贴底 ' + JSON.stringify(g));
-    await p.click('#mpRead'); const t = await p.locator('#mpReceipts').textContent(); expect(t.includes(nameA) && t.includes(vid.slice(0, 8)), '乙的收据页不对 ' + t); await sleep(1200); await B.shot('08-guest-receipt'); return '停了 ' + r.stayMin + ' 分钟';
+    await p.click('#mpRead'); const t = await p.locator('#mpReceipts').textContent(); expect(t.includes(nameA) && t.includes(vid.slice(0, 8)), '乙的收据页不对 ' + t); await sleep(1200); await B.shot('08-guest-receipt'); rcB = r; await B.leave(); return '停了 ' + r.stayMin + ' 分钟';
   });
-  await step('甲也拿到同一来访号的收据，读得到；3 号位的车开走', async () => {
-    await A.refresh(); const m = await A.mp(), a = m.rc[0], b = (await B.mp()).rc[0]; expect(m.rc.length === 1 && a.vid === vid && a.role === 'host' && a.treat === 'tea' && a.postcard === b.postcard && a.stayMin === b.stayMin && !m.visits.length, '甲的收据不对 ' + JSON.stringify(m));
-    await A.friends(); await A.page.click('#mpBook'); const t = await A.page.locator('#mpReceipts').textContent(); expect(t.includes(nameB) && t.includes(vid.slice(0, 8)), '甲的收据页不对 ' + t); await sleep(1200); await A.shot('09-host-receipt'); await A.page.evaluate(() => G.UI.close());
-    await A.page.waitForFunction(() => !G.Guests.list.find((e) => e.p.id === 'g3').friend, null, { timeout: 180000 });
+  await step('甲回来也拿到同一来访号的收据，读得到；3 号位空出来了', async () => {
+    await A.open(''); await A.page.waitForFunction(() => G.MP.local().receipts.length === 1); const m = await A.mp(), a = m.rc[0], b = rcB; expect(m.rc.length === 1 && a.vid === vid && a.role === 'host' && a.treat === 'tea' && a.postcard === b.postcard && a.stayMin === b.stayMin && !m.visits.length, '甲的收据不对 ' + JSON.stringify(m));
+    await A.start(); if (await A.page.locator('#goBack').isVisible()) await A.page.click('#goBack'); await A.friends(); await A.page.click('#mpBook'); const t = await A.page.locator('#mpReceipts').textContent(); expect(t.includes(nameB) && t.includes(vid.slice(0, 8)), '甲的收据页不对 ' + t); await sleep(1200); await A.shot('09-host-receipt'); expect(await A.page.evaluate(() => !G.MP.slotHold('g3')), '3 号位还占着');
   });
 } catch (e) { failed = e.message; for (const x of [A, B]) if (x.page) await x.shot('99-fail-' + (x === A ? 'host' : 'guest')).catch(() => {}); }
 

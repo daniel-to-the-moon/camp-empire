@@ -630,7 +630,7 @@ await step('手机 NPC：头上是立体灯泡 / 对话泡，点一下才出字�
 });
 await step('回访翻开画册，手写「你不在的时候」', async () => {
   const n = await ev(() => { const sum = G.catchUp(900); G.UI.openReturn(sum, { day: 2, gold: 40, next: 50 }); return { lines: document.querySelectorAll('.album .pg.r p.hand').length, ev: (sum.events || []).length, memory: document.body.classList.contains('memory') }; });
-  await page.waitForTimeout(2800); expect(await page.locator('.album #goBack').isVisible(), '画册没打开'); expect(n.lines >= 2 && n.memory, JSON.stringify(n)); await shot('11-album-return');
+  await page.waitForTimeout(2800); expect(await page.locator('.albar #goBack').isVisible(), '画册没打开'); expect(n.lines >= 2 && n.memory, JSON.stringify(n)); await shot('11-album-return');
   await page.click('#goBack'); expect(await ev(() => G.UI.modal === null && !document.body.classList.contains('memory')), '画册没合上');
 });
 await step('钥匙找车：灯闪并标进导航（#157）', async () => {
