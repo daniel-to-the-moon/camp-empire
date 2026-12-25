@@ -6,9 +6,9 @@
 
 ## 圣诞雪谷 · 40 秒宣传片
 
-[![Merry Christmas：圣诞老人在雪夜的篝火旁弹吉他，点击播放](public/promo/xmas-2026/cover.jpg)](https://camp-empire.pages.dev/promo/xmas-2026/campempire-xmas-16x9.mp4)
+[![Merry Christmas：圣诞老人在雪夜的篝火旁弹吉他，点击打开播放页](public/promo/xmas-2026/cover.jpg)](https://camp-empire.pages.dev/promo/xmas-2026/)
 
-[横屏 16:9](https://camp-empire.pages.dev/promo/xmas-2026/campempire-xmas-16x9.mp4) · [竖屏 9:16](https://camp-empire.pages.dev/promo/xmas-2026/campempire-xmas-9x16.mp4) · **[打开游戏](https://camp-empire.pages.dev/vanlife/)**（出发页 →「地图」→「圣诞雪谷」）
+**[▶ 播放宣传片（横屏 / 竖屏）](https://camp-empire.pages.dev/promo/xmas-2026/)** · **[打开游戏](https://camp-empire.pages.dev/vanlife/)**（出发页 →「地图」→「圣诞雪谷」）
 
 ## 实机集锦 · 24 秒
 
