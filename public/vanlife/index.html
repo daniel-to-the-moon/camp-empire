@@ -395,11 +395,10 @@ body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #
 .album .pg.r{border-radius:0 6px 6px 0;box-shadow:inset 18px 0 22px -18px rgba(42,37,48,.35),1px 0 #d8c39a,2px 0 #fbf3df,3px 0 #d8c39a,4px 0 #f3e6cb}
 .album .daytag{font:500 23px/1 var(--hand);color:var(--persimmon);align-self:flex-start}
 .album .daytag small{font-size:14px;color:var(--ink-soft);margin-left:8px}
-.album .stkrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center}
+.album .stkrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center}.album .stkrow .stk{width:78px;height:78px}
 .album .pg.r h2{font:500 20px/1.2 var(--hand);margin:0 0 8px}
 .album .pg.r p.hand{margin:0 0 4px}
 .album .pg.r .giftline{margin-top:12px;padding-top:10px;border-top:1.5px dashed var(--line)}
-.album .pg.r .go{margin-top:14px}
 .cover{position:absolute;inset:0;z-index:2;border-radius:12px 18px 18px 12px;background:linear-gradient(100deg,rgba(40,18,6,.5) 0 20px,rgba(255,220,170,.16) 22px 24px,transparent 32px),var(--leather);box-shadow:inset 0 1px 0 rgba(255,220,170,.4),inset 0 0 70px rgba(48,22,8,.5);outline:1.5px dashed rgba(255,226,178,.55);outline-offset:-10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;backface-visibility:hidden}
 .cover .label{background:var(--sheet);border-radius:3px;padding:16px 34px 13px;transform:rotate(-1.5deg);box-shadow:inset 0 0 0 4px #fdf6e6,inset 0 0 0 5px rgba(201,164,104,.8),0 4px 10px rgba(30,14,4,.45);text-align:center}
 .cover .label b{display:flex;justify-content:center;margin-bottom:8px}.cover .label .lg{--lh:74px}
@@ -574,7 +573,6 @@ html[lang=en] #tbtns button{font-size:12.5px}
 .mpTools{justify-content:space-between}
 .mpPrimary,#mpInvite{background:#28665d;color:#fff;border-color:#28665d;font-weight:700}
 .mpPrimary:hover,#mpInvite:hover{background:#1f534c}
-#mpRead{margin:4px 0 10px;min-height:44px;height:auto;padding:6px 14px}
 .mprow input{flex:1 1 180px;min-width:0;height:42px;border:0;border-radius:9px;padding:0 11px;font:16px var(--body);background:#fffdf6;box-shadow:inset 0 1px 3px rgba(96,64,32,.28),0 0 0 1px rgba(122,86,48,.36);color:var(--ink)}
 .mplink input{font-size:13px}
 .mppc{position:relative;width:150px;min-height:92px;padding:10px 26px 10px 10px;background:var(--grain),#fffdf3;border-radius:2px;box-shadow:0 0 0 1px rgba(122,86,48,.2),0 4px 9px rgba(60,40,20,.24);transform:rotate(1.5deg);font:500 13px/1.45 var(--hand);color:var(--ink)}
@@ -662,23 +660,26 @@ html[lang=en] #tbtns button{font-size:12.5px}
   #toasts{top:136px;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:min(300px,76vw);min-width:0}body.notemin #toasts{top:136px}
   .toast{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding:5px 12px;border-radius:14px;font-size:12.5px;line-height:1.45;text-align:center}
   .toast:not(:last-child){display:none}
-  /* 画册：高度跟着屏幕走。照片和贴纸并排在上面，正文在中间滚，按钮一直在底下 */
-  #modal.mem{padding:10px}
+  /* 画册：高度跟着屏幕走。照片和贴纸并排在上面，正文在下面滚；按钮在书外 */
+  #modal.mem{padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
   .album{padding:10px;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);outline-offset:-5px}
   .album .pg{min-height:0;padding:14px 14px 12px}
   .album .pg.l{display:grid;grid-template-columns:minmax(0,46%) minmax(0,1fr);grid-template-rows:auto;gap:6px 12px;align-items:center}
   .album .pg.l .daytag{grid-column:1/3}.album .pg.l>.polaroid{width:100%!important;padding:6px 6px 4px;margin-top:6px}.album .pg.l>.polaroid::before{width:46px;height:14px;margin-left:-23px;top:-7px}.album .polaroid span{font-size:11.5px}
-  .album .pg.l>.stkrow:last-child{grid-column:1/3;justify-content:space-evenly}.album .stkrow{gap:4px 6px}.album .stkrow .stk{width:62px;height:62px}.album .stkrow svg{max-width:100%}
+  .album .pg.l>.polaroid:last-child{grid-column:1/3;justify-self:center;width:min(240px,64%)!important}.album .stkrow{gap:6px 8px}.album .stkrow .stk{width:62px;height:62px}
   .album .daytag{font-size:18px}.album .daytag small{font-size:12px}.album .pg.r h2{font-size:16px;margin-bottom:4px}.album .pg.r p.hand{font-size:13.5px;margin-bottom:3px}.album .pg.r .note{font-size:11.5px}
-  .album .pg.r>.row:last-child{position:sticky;bottom:-12px;margin:8px -14px -12px;padding:8px 14px 12px;background:linear-gradient(0deg,#fbf5e8 78%,rgba(251,245,232,0))}.album .pg.r>.row:last-child .go{width:100%;margin:0}
   .cover .label .lg{--lh:48px}.cover .label span{font-size:14px}
 }
 /* 画册和路书的高度是定的：换页、翻页都不跳，内容多就在页里滚（用户 2026-12-25） */
-.album{height:min(560px,calc(100vh - 32px));grid-template-rows:minmax(0,1fr)}.album .pg{min-height:0;max-height:none}.album .pg.r{display:flex;flex-direction:column}.album .pg.r>*{flex:none}.album .pg.r>.row:last-child{margin-top:auto}
+.album{height:min(560px,calc(100vh - 32px));grid-template-rows:minmax(0,1fr)}.album .pg{min-height:0;max-height:none}.album .pg.r{display:flex;flex-direction:column}.album .pg.r>*{flex:none}
+/* 画册的行动栏：在书外面，一直贴着屏幕底边；书占剩下的高度，两者不会叠（用户 2026-12-25） */
+#sheet.bare{height:100%;display:flex;flex-direction:column;gap:14px}#sheet.bare>.album{flex:0 1 560px;height:auto;min-height:0;margin:auto 0}
+.albar{position:relative;z-index:1;flex:none;display:flex;gap:10px;align-items:center;justify-content:center}.albar .sub{height:50px;padding:0 20px;border-radius:14px;font-size:15px}.albar [hidden]{display:none}
 #sheet.pinned{height:min(680px,calc(100vh - 32px))}
-@media (max-width:760px),(pointer:coarse) and (max-height:520px){.album{height:min(720px,calc(100vh - 20px));height:min(720px,calc(100dvh - 20px));max-height:none}#sheet.pinned{height:min(720px,calc(100vh - 32px));height:min(720px,calc(100dvh - 32px))}}
+@media (max-width:760px),(pointer:coarse) and (max-height:520px){#sheet.bare{gap:10px}#sheet.bare>.album{flex-basis:720px;max-height:none}.albar{gap:8px}.albar .sub{height:44px;padding:0 14px;font-size:14px}#sheet.pinned{height:min(720px,calc(100vh - 32px));height:min(720px,calc(100dvh - 32px))}}
 @media (max-width:720px){.album{display:flex;flex-direction:column;overflow:hidden}.album .pg.l{flex:none}.album .pg.r{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}}
-@media (pointer:coarse) and (max-height:520px) and (min-width:721px){.album .pg{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px)}#toasts,body.notemin #toasts{top:52px}}
+@media (max-width:640px){.albar{flex-wrap:wrap}.albar>*{flex:1 1 0;white-space:nowrap}.albar .go{flex:1 0 100%}}   /* 竖屏：主按钮独占最底下一行，次要的在它上面 */
+@media (pointer:coarse) and (max-height:520px) and (min-width:721px){#toasts,body.notemin #toasts{top:52px}}
 @media (max-width:380px){.chip{padding:0 6px;gap:5px}.chip b{font-size:14.5px}}
 #pokeTag{position:absolute;left:0;top:0;pointer-events:none!important;padding:5px 11px;border-radius:10px;background:var(--enamel);color:var(--cream);font-size:13px;font-weight:600;white-space:nowrap;opacity:0;transition:opacity .14s}#pokeTag.on{opacity:1}
 /* 操作反馈：按下荡开一圈（ui.js 给最近的按钮加 .rip）；数字变了跳一下（.bump） */
