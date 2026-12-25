@@ -600,15 +600,15 @@ await step('翻书：画册翻开、合上，路书前后翻页，纸有弯度�
   await ev(() => G.UI.openBook(2)); await page.waitForFunction(() => !document.querySelector('.bookfx'), null, { timeout: 8000 }); await ev(() => G.UI.close()); expect((await left()).fx === 0, '关掉路书还留着翻页');
 });
 await step('打开面板时山谷时间停住', async () => { await ev(() => { G.Me.mode = 'drive'; G.UI.openBook(0); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700); const b = await ev(() => G.S.clock); await shot('10-book-album'); await ev(() => G.UI.close()); expect(a === b, '时间还在走'); });
-await step('手机画册：竖屏、横屏都不出屏，「合上画册」一直看得见，贴纸和正文都在', async () => {
+await step('手机画册：竖屏、横屏都不出屏；按钮都在书外、贴着屏幕底边，不压书；没有小房车贴纸，旅行贴纸和正文都在（用户 2026-12-25）', async () => {
   for (const [w, h, loc] of [[390, 664, 'zh-CN'], [360, 560, 'en-US'], [844, 340, 'zh-CN']]) {
     const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, locale: loc, reducedMotion: 'reduce' }), v = await c.newPage(); v.on('pageerror', (e) => errors.push(`pageerror(手机画册): ${e.message}`));
     await v.goto(url); await v.waitForTimeout(1200); await v.click('#goStart'); await v.waitForTimeout(400);
     const q = await v.evaluate(async () => { G.UI.close(); for (const k of ['fire', 'greet', 's_lake', 'drive']) G.S.stickers[k] = 1; G.UI.openReturn(G.catchUp(3600 * 9), { day: 2, gold: 40 }); await new Promise(r => setTimeout(r, 300));
       const R = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, b = document.getElementById('goBack').getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-      const pg = document.querySelector('.album .pg.r'), l = document.querySelector('.album .pg.l'); return { al: R('.album'), go: R('#goBack'), hit: !!hit && hit.id === 'goBack', stk: document.querySelectorAll('.album .stk svg').length, text: pg.clientHeight, lx: l.scrollWidth - l.clientWidth, ly: l.scrollHeight - l.clientHeight }; });
+      const pg = document.querySelector('.album .pg.r'), l = document.querySelector('.album .pg.l'); const bar = document.querySelector('.albar').getBoundingClientRect(); return { inBook: document.querySelectorAll('.album button').length, gap: Math.round(bar.top - document.querySelector('.album').getBoundingClientRect().bottom), under: Math.round(innerHeight - b.bottom), vans: document.querySelectorAll('.album .stkrow > svg').length, al: R('.album'), go: R('#goBack'), hit: !!hit && hit.id === 'goBack', stk: document.querySelectorAll('.album .stk svg').length, text: pg.clientHeight, lx: l.scrollWidth - l.clientWidth, ly: l.scrollHeight - l.clientHeight }; });
     await v.screenshot({ path: join(out, `200-album-phone-${w}.png`) }); await v.evaluate(() => { G.UI.close(); G.UI.openBook(2); }); await v.waitForTimeout(200); await v.evaluate(() => document.querySelector('.stkgrid').scrollIntoView()); await v.screenshot({ path: join(out, `201-stickers-phone-${w}.png`) }); await c.close();
-    expect(q.al[0] >= 0 && q.al[1] >= 0 && q.al[2] <= w && q.al[3] <= h && q.go[3] <= h && q.hit && q.stk === 4 && q.text >= 120 && q.lx <= 1, '手机画册没适配 ' + w + ' ' + JSON.stringify(q));
+    expect(q.al[0] >= 0 && q.al[1] >= 0 && q.al[2] <= w && q.al[3] <= h && q.go[3] <= h && q.hit && q.stk === 4 && q.text >= 120 && q.lx <= 1 && !q.inBook && q.gap >= 6 && q.under >= 0 && q.under <= 24 && !q.vans, '手机画册没适配 ' + w + ' ' + JSON.stringify(q));
   }
 });
 await step('手机 NPC：头上是立体灯泡 / 对话泡，点一下才出字，几秒收回；电脑上照旧是文字（用户 2026-12-25）', async () => {
@@ -644,7 +644,7 @@ await step('手机 NPC：头上是立体灯泡 / 对话泡，点一下才出字�
 });
 await step('回访翻开画册，手写「你不在的时候」', async () => {
   const n = await ev(() => { const sum = G.catchUp(900); G.UI.openReturn(sum, { day: 2, gold: 40, next: 50 }); return { lines: document.querySelectorAll('.album .pg.r p.hand').length, ev: (sum.events || []).length, memory: document.body.classList.contains('memory') }; });
-  await page.waitForTimeout(2800); expect(await page.locator('.album #goBack').isVisible(), '画册没打开'); expect(n.lines >= 2 && n.memory, JSON.stringify(n)); await shot('11-album-return');
+  await page.waitForTimeout(2800); expect(await page.locator('.albar #goBack').isVisible(), '画册没打开'); expect(n.lines >= 2 && n.memory, JSON.stringify(n)); await shot('11-album-return');
   await page.click('#goBack'); expect(await ev(() => G.UI.modal === null && !document.body.classList.contains('memory')), '画册没合上');
 });
 await step('钥匙找车：灯闪并标进导航（#157）', async () => {

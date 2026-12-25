@@ -156,15 +156,15 @@
     sim(minutes) {
       const sum = { arrivals: 0, gold: 0, love: 0, lost: 0, minutes, events: [] };
       for (const e of this.list) {
-        if (e.friend || (e.st === 'empty' && G.MP && G.MP.slotHold(e.p.id))) continue;   // #236：好友车和留给好友的车位不参与离线回放
+        const held = !!(G.MP && G.MP.slotHold(e.p.id)); if (e.friend || (e.st === 'empty' && held)) continue;   // #236：好友车和留给好友的车位不参与离线回放；原来停着的照常走完，之后不再来新的
         let left = minutes;
         while (left > 0) {
           if (e.st === 'arriving' || TOURING[e.st]) { e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; }   // 离线不模拟观光
-          if (e.st === 'leaving') { e.st = 'empty'; e.t = expRand(waitMean()); }
+          if (e.st === 'leaving') { e.st = 'empty'; e.t = expRand(waitMean()); if (held) break; }
           const d = Math.min(left, e.t); e.t -= d; left -= d;
           if (e.t > 0.001) break;
           if (e.st === 'empty') { this.arrive(e, sum); e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; }
-          else if (e.st === 'parked') { this.settle(e, sum); e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); }
+          else if (e.st === 'parked') { this.settle(e, sum); e.st = 'empty'; e.g = null; e.t = expRand(waitMean()); if (held) break; }
         }
       }
       // 每个车位只把最后一位记进日记，免得一回来满页都是流水账
@@ -174,9 +174,15 @@
     },
     /* #236 好友来访：来访停着时把好友的车停到好友位（g3）。不收费、不观光、不发技能卡邀请、不能招手对话；车主照 #200 日程各忙各的。
        停多久由服务端定：e.t 一直留得很大，来访结束（拉取时不再是 parked）才归零，人走回车边后开走，不写本地收据 */
-    friendArrive(e, v) {
+    // 你回来时好友的车早就到了：画面还没露出来，直接停在位上；占着位的本地车先结账离开（2026-12-25 真实验收发现：面板写「已停好」，位上却是别人）
+    seatFriend(slot, v) {
+      const e = this.list.find(q => q.p.id === slot); if (!e || e.friend === v.vid || e.act) return false;
+      if (e.g && !e.friend) this.settle(e); if (e.rt) G.Routines.reset(e);
+      this.friendArrive(e, v, true); return true;
+    },
+    friendArrive(e, v, seated) {
       e.g = G.MP.guestOf(v); e.friend = v.vid; e.t = 1e5; e.greeted = false; e.met = false; e.teaed = false; e.story = ''; e.invite = null; e.act = null; e.rb = null; e.hold = null; e.asked = false; e.calledCar = 0; e.goT = 0; e.meT = 0; e.invHold = 0; e.heldT = 0; e.nearT = 0; e.tourAt = -1; e.toured = true;
-      if (G.playing && !document.hidden) { e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast(tt('「' + e.g.name + '」的车到了，往' + (/^\d/.test(G.pitchName(e.p.id)) ? ' ' : '') + G.pitchName(e.p.id) + '去。', e.g.name + ' has arrived, heading to ' + G.pitchName(e.p.id) + '.'), 'good', true); }
+      if (!seated && G.playing && !document.hidden) { e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toast(tt('「' + e.g.name + '」的车到了，往' + (/^\d/.test(G.pitchName(e.p.id)) ? ' ' : '') + G.pitchName(e.p.id) + '去。', e.g.name + ' has arrived, heading to ' + G.pitchName(e.p.id) + '.'), 'good', true); }
       else { e.st = 'parked'; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; e.v = 0; }
     },
     forceArrive() { let best = null; for (const e of this.list) if (e.st === 'empty' && e.p.id !== 'love' && !(G.MP && G.MP.slotHold(e.p.id)) && (!best || e.t < best.t)) best = e; if (best) best.t = Math.min(best.t, 1.5); },
