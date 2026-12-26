@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>campEmpire logo 备选方案</title>
+<style>
+  :root { --paper: #fbf2e0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #141210; color: #f3eee3; font: 15px/1.55 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+  header { padding: 36px 28px 12px; max-width: 1180px; margin: 0 auto; }
+  header h1 { margin: 0 0 8px; font-size: 28px; }
+  header p { margin: 0; color: #cbbfae; max-width: 72ch; }
+  .note { margin-top: 12px; color: #9d917f; font-size: 13px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 12px 28px 64px; }
+  .current, .card, details.history { background: #1c1916; border: 1px solid #2e2924; border-radius: 18px; padding: 20px; margin: 22px 0; }
+  h2 { margin: 0 0 6px; font-size: 20px; }
+  h3 { margin: 28px 0 8px; font-size: 16px; color: #e7dccb; }
+  .meta { color: #b7aa98; font-size: 13px; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: 1.3fr .8fr; gap: 12px; }
+  .panel { border-radius: 14px; padding: 18px; min-height: 150px; display: flex; align-items: center; justify-content: center; }
+  .panel img { width: min(100%, 640px); height: auto; display: block; }
+  .dark { background: #0b0b0b; }
+  .paper { background: var(--paper); }
+  .icons { display: flex; gap: 16px; align-items: flex-end; background: #111; border-radius: 14px; padding: 16px; }
+  .icons figure { margin: 0; text-align: center; color: #9d917f; font-size: 11px; }
+  .icons img { display: block; margin: 0 auto 6px; }
+  .current img.logo { width: min(100%, 520px); height: auto; background: #000; }
+  details.history summary { cursor: pointer; font-size: 18px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>campEmpire logo 备选方案</h1>
+  <p>这一轮按三张参考图各做 3 套，一共 9 套。字标用 Inter 的真实字形转成路径，不依赖打开页面时的系统字体。线上立体木牌字没有替换。</p>
+  <p class="note">本地打开本页即可对比。选定某一套之后，再另开 PR 替换加载画面、出发页和标签图标。</p>
+</header>
+<main>
+  <section class="current">
+    <h2>现行 logo</h2>
+    <p class="meta">2026-12-24 用户提供的立体木牌字 · <code>public/vanlife/img/logo.webp</code></p>
+    <div class="panel dark"><img class="logo" src="../../public/vanlife/img/logo.webp" alt="现行 CampEmpire 立体木牌 logo"></div>
+  </section>
+
+  <h3>风格一 · 斜切徽标</h3>
+  <section class="card" id="s1">
+    <h2>S1 · 负空间房车</h2>
+    <p class="meta">右对齐的 Camp / Empire，右侧斜切方块里用负空间切出房车侧面。</p>
+    <div class="grid">
+      <div class="panel dark"><img src="s1-dark.svg" alt="S1 深色底"></div>
+      <div class="panel paper"><img src="s1-light.svg" alt="S1 浅色底"></div>
+      <div class="icons">
+        <figure><img src="s1-icon.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="s1-icon.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="s1-icon.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+  </section>
+  <section class="card" id="s2">
+    <h2>S2 · C 与车窗</h2>
+    <p class="meta">同一套右对齐字标。斜切块里切出 C，字腔里留一扇营地窗，顶上立帐篷尖。</p>
+    <div class="grid">
+      <div class="panel dark"><img src="s2-dark.svg" alt="S2 深色底"></div>
+      <div class="panel paper"><img src="s2-light.svg" alt="S2 浅色底"></div>
+      <div class="icons">
+        <figure><img src="s2-icon.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="s2-icon.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="s2-icon.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+  </section>
+  <section class="card" id="s3">
+    <h2>S3 · 帐篷山谷</h2>
+    <p class="meta">斜切块里切出帐篷、山脊和车轮。帐篷门用松绿点一下。</p>
+    <div class="grid">
+      <div class="panel dark"><img src="s3-dark.svg" alt="S3 深色底"></div>
+      <div class="panel paper"><img src="s3-light.svg" alt="S3 浅色底"></div>
+      <div class="icons">
+        <figure><img src="s3-icon.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="s3-icon.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="s3-icon.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <h3>风格二 · 大图腾</h3>
+  <section class="card" id="k1">
+    <h2>K1 · 房车图腾</h2>
+    <p class="meta">上方是实心房车剪影，靠车头斜切、车窗和轮拱认出来。下方左对齐 CAMP / EMPIRE。</p>
+    <div class="grid">
+      <div class="panel dark"><img src="k1-dark.svg" alt="K1 深色底"></div>
+      <div class="panel paper"><img src="k1-light.svg" alt="K1 浅色底"></div>
+      <div class="icons">
+        <figure><img src="k1-icon.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="k1-icon.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="k1-icon.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+  </section>
+  <section class="card" id="k2">
+    <h2>K2 · C 与帐篷</h2>
+    <p class="meta">实心块切出 C，顶上立帐篷。下方仍是 CAMP / EMPIRE。</p>
+    <div class="grid">
+      <div class="panel dark"><img src="k2-dark.svg" alt="K2 深色底"></div>
+      <div class="panel paper"><img src="k2-light.svg" alt="K2 浅色底"></div>
+      <div class="icons">
+        <figure><img src="k2-icon.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="k2-icon.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="k2-icon.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+  </section>
+  <section class="card" id="k3">
+    <h2>K3 · CE 与公路</h2>
+    <p class="meta">实心块切出 C 和 E，底边斜切成公路，右下角一只车轮，轮心用琥珀。</p>
+    <div class="grid">
+      <div class="panel dark"><img src="k3-dark.svg" alt="K3 深色底"></div>
+      <div class="panel paper"><img src="k3-light.svg" alt="K3 浅色底"></div>
+      <div class="icons">
+        <figure><img src="k3-icon.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="k3-icon.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="k3-icon.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <h3>风格三 · 斜贴色块</h3>
+  <section class="card" id="r1">
+    <h2>R1 · 双层贴纸</h2>
+    <p class="meta">上行 camp- 斜贴，下行 empire 梯形展开。深色底上改用纸色贴纸，保证字还在。</p>
+    <div class="grid">
+      <div class="panel dark"><img src="r1-dark.svg" alt="R1 深色底"></div>
+      <div class="panel paper"><img src="r1-light.svg" alt="R1 浅色底"></div>
+      <div class="icons">
+        <figure><img src="r1-icon.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="r1-icon.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="r1-icon.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+  </section>
+  <section class="card" id="r2">
+    <h2>R2 · 车身贴纸</h2>
+    <p class="meta">外轮廓做成前冲的房车，挡风玻璃和车轮留空，camp / empire 反白排在车身里。</p>
+    <div class="grid">
+      <div class="panel dark"><img src="r2-dark.svg" alt="R2 深色底"></div>
+      <div class="panel paper"><img src="r2-light.svg" alt="R2 浅色底"></div>
+      <div class="icons">
+        <figure><img src="r2-icon.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="r2-icon.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="r2-icon.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+  </section>
+  <section class="card" id="r3">
+    <h2>R3 · 营地路标</h2>
+    <p class="meta">双层斜贴之外，右上角加一顶琥珀帐篷。</p>
+    <div class="grid">
+      <div class="panel dark"><img src="r3-dark.svg" alt="R3 深色底"></div>
+      <div class="panel paper"><img src="r3-light.svg" alt="R3 浅色底"></div>
+      <div class="icons">
+        <figure><img src="r3-icon.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="r3-icon.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="r3-icon.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <details class="history">
+    <summary>上一轮四套：车字融合</summary>
+    <p class="meta">A 冲锋房车、B 房车驮字、C 字即车身、D 暮色山谷。字母是手绘路径，留在这里备查。</p>
+    <div class="grid">
+      <div class="panel dark"><img src="a-pine-dark.svg" alt="方案 A"></div>
+      <div class="panel dark"><img src="b-fire-dark.svg" alt="方案 B"></div>
+      <div class="panel dark"><img src="c-dusk-dark.svg" alt="方案 C"></div>
+      <div class="panel dark"><img src="d-duskvalley-dark.svg" alt="方案 D"></div>
+    </div>
+  </details>
+</main>
+</body>
+</html>
