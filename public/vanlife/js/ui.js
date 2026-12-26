@@ -410,8 +410,8 @@
       document.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => G.rvDo(b.dataset.rv));
       const sb = $('rvSit'); if (sb) sb.onclick = () => G.Sit.start();
     },
-    // logo：用户给的立体字图（img/logo.webp）
-    logo() { return '<span class="lg" role="img" aria-label="campEmpire"><img class="lgw" src="img/logo.webp" alt="" width="1040" height="241"></span>'; },
+    // logo：用户定稿的贴纸字标（img/logo.webp，PNG 兜底）
+    logo() { return '<span class="lg" role="img" aria-label="campEmpire"><picture><source srcset="img/logo.webp" type="image/webp"><img class="lgw" src="img/logo.png" alt="" width="1280" height="889"></picture></span>'; },
     verLine() { return '<p class="note ver" id="verLine">campEmpire ' + G.VERSION + tt(' · 暮色山谷体验版', ' · Dusk Valley preview') + '</p>'; },   // #187：版本原文
     openHelp() {
       const h = tt('<div class="head"><h2>怎么玩</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>', '<div class="head"><h2>How to play</h2><button class="x" id="xClose" aria-label="Close">×</button></div>') +
@@ -487,12 +487,12 @@
       x.drawImage(src, (sw - cw) / 2, (sh - chh) / 2, cw, chh, 20, 20, 680, 520);
       x.strokeStyle = '#2a2530'; x.lineWidth = 4; x.strokeRect(20, 20, 680, 520); x.strokeRect(8, 8, 704, 944);
       const css = getComputedStyle(document.documentElement), disp = css.getPropertyValue('--display').trim() || 'serif', body = css.getPropertyValue('--body').trim() || 'sans-serif';
-      this.logoOn(x, 30, 548, 78); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.textAlign = 'right'; x.fillText(tt('露营卡片', 'Camping Card'), 684, 606); x.textAlign = 'left';
+      this.logoOn(x, 30, 540, 92); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.textAlign = 'right'; x.fillText(tt('露营卡片', 'Camping Card'), 684, 598); x.textAlign = 'left';
       const d = new Date(); x.font = '20px ' + body; x.fillStyle = '#5b5262';
-      x.fillText(tt(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日　山谷第 ' + S.day + ' 天　', d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '  ·  Valley day ' + S.day + '  ·  ') + G.Env.label(S.clock), 36, 650);
-      x.fillStyle = '#3f8f8b'; x.font = 'bold 22px ' + body; x.fillText(G.vanName({ paint: S.paint, variant: S.variant }) + tt('　已装 ', '  ·  ') + Object.keys(S.up).length + tt(' 件装备', ' upgrades fitted'), 36, 700);
+      x.fillText(tt(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日　山谷第 ' + S.day + ' 天　', d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '  ·  Valley day ' + S.day + '  ·  ') + G.Env.label(S.clock), 36, 658);
+      x.fillStyle = '#3f8f8b'; x.font = 'bold 22px ' + body; x.fillText(G.vanName({ paint: S.paint, variant: S.variant }) + tt('　已装 ', '  ·  ') + Object.keys(S.up).length + tt(' 件装备', ' upgrades fitted'), 36, 706);
       const rows = [[tt('行驶', 'Driven'), (S.stats.dist / 1000).toFixed(1) + tt(' 公里', ' km')], [tt('接待露营者', 'Campers hosted'), S.stats.guests + tt(' 位', '')], [tt('本人招手', 'Waved in person'), S.stats.greets + tt(' 次', '×')], [tt('印章', 'Stamps'), Object.keys(S.stamps).length + ' / ' + G.W.STAMPS.length], [tt('车型图鉴', 'Van guide'), Object.keys(S.dex).length + ' / 24'], [tt('公益停靠', 'Goodwill parking'), (S.love / 60).toFixed(1) + tt(' 小时', ' h')]];
-      rows.forEach((r, i) => { const cx = 36 + (i % 3) * 222, cy = 760 + (i / 3 | 0) * 84; x.fillStyle = '#5b5262'; x.font = '17px ' + body; x.fillText(r[0], cx, cy); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.fillText(r[1], cx, cy + 36); });
+      rows.forEach((r, i) => { const cx = 36 + (i % 3) * 222, cy = 764 + (i / 3 | 0) * 80; x.fillStyle = '#5b5262'; x.font = '17px ' + body; x.fillText(r[0], cx, cy); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.fillText(r[1], cx, cy + 36); });
       x.fillStyle = '#e5713a'; x.font = '18px ' + body; x.fillText(tt('出门多远，都有地方回来。', 'However far you go, there is a place to come back to.'), 36, 928);
       const img = $('snap'); if (img) { try { img.src = this.snapURL = c.toDataURL('image/jpeg', 0.9); img.style.display = 'block'; $('snapNote').style.display = 'block'; G.ev('card'); G.A.play('stamp'); } catch (e) { this.toast(tt('这台设备暂时拍不了卡片。', 'This device cannot make the card right now.')); } }
     }
