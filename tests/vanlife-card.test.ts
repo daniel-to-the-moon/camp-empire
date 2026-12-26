@@ -23,8 +23,8 @@ describe('露营明信片', () => {
     const en = C.wrap(px, 'warm from the sun', 100); expect(en).toEqual(['warm from', 'the sun']);
   });
   it('邮票用最近盖过章的地方，没有就用镜湖', () => {
-    expect(load(false, { day: 9, stickers: { s_lake: 2, s_mill: 7 } }).stampId()).toBe('s_mill');
-    expect(load(false, { day: 9, stickers: {} }).stampId()).toBe('s_lake');
+    expect(load(false, { day: 9, stamps: { mill: 7, lake: 9, hill: 9, town: 9 } }).stampId()).toBe('s_hill');
+    expect(load(false, { day: 9, stamps: {} }).stampId()).toBe('s_lake');
   });
   it('英文版没有中文；脚本在 ui.js 之前加载', () => {
     const C = load(true, { day: 1, diary: [], pack: 'xmas' }); expect(C.place() + C.ask() + C.page()).not.toMatch(/[\u4e00-\u9fff]/);

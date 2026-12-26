@@ -28,8 +28,8 @@
     },
     place() { return G.S.pack === 'xmas' ? tt('圣诞雪谷', 'Christmas Valley') : tt('山谷营地', 'The Valley Camp'); },
     ask() { const q = ASK[G.S.day % ASK.length]; return tt(q[0], q[1]); },
-    /** 邮票：盖过章的地方里最近的一处；还没盖过就用镜湖 */
-    stampId() { const S = G.S, ids = ['s_lake', 's_hill', 's_woods', 's_mill'].filter(k => S.stickers && S.stickers[k]); return ids.sort((a, b) => S.stickers[b] - S.stickers[a])[0] || 's_lake'; },
+    /** 邮票：最近盖过章的一处（S.stamps 按盖章先后排，同一天盖几处也分得出）；还没盖过就用镜湖 */
+    stampId() { const ids = Object.keys(G.S.stamps || {}).map(k => 's_' + k).filter(k => /^s_(lake|hill|woods|mill)$/.test(k)); return ids[ids.length - 1] || 's_lake'; },
     // 贴纸的裁切形状放在页面里，单独当图片用时要带上
     stampSrc() {
       const s = G.Stickers.svg(this.stampId()), cp = $('skc-stamp');

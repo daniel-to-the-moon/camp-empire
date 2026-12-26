@@ -413,7 +413,8 @@ await step('招手有反馈并计数（#141）、日出卡可补拿、补给站�
   expect(r.greet === 1 && r.toast, '招手未计数或无提示 ' + JSON.stringify(r)); expect(r.sunrise, '日出卡没补上'); expect(r.nav, '补给站没进导航'); expect(Math.round(r.catchUp) === 1800, '回补游戏分钟数 ' + r.catchUp + '（600 秒 = 30 游戏小时）');
 });
 await step('拍好的卡片在路书刷新后还在（Codex）', async () => {
-  const ok = await ev(() => { G.UI.snapURL = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; G.UI.openBook(5); G.UI.openBook(5); const im = document.getElementById('snap'); const r = !!im && im.src.startsWith('data:image') && im.style.display !== 'none'; G.UI.close(); G.UI.snapURL = null; return r; });
+  const u = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  const ok = await ev((u) => { G.Card.cur = { front: u, back: u }; G.UI.openBook(5); G.UI.openBook(5); const im = [...document.querySelectorAll('#pcFlip img')]; const r = im.length === 2 && im.every(i => i.src === u && i.getClientRects().length > 0); G.UI.close(); G.Card.cur = null; return r; }, u);
   expect(ok, '卡片被刷新清掉');
 });
 await step('桌面通知是半透明通知栏，没有手机外壳，不接收点击（#155）', async () => {
