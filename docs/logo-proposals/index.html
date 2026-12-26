@@ -5,17 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>campEmpire logo 备选方案</title>
 <style>
-  :root {
-    --ink: #2a2530;
-    --paper: #fbf2e0;
-    --muted: #5b5262;
-    --line: #d9c7a3;
-  }
+  :root { --paper: #fbf2e0; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: #141210; color: #f3eee3; font: 15px/1.55 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
   header { padding: 36px 28px 12px; max-width: 1180px; margin: 0 auto; }
-  header h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: .02em; }
-  header p { margin: 0; color: #cbbfae; max-width: 62ch; }
+  header h1 { margin: 0 0 8px; font-size: 28px; }
+  header p { margin: 0; color: #cbbfae; max-width: 68ch; }
   .note { margin-top: 12px; color: #9d917f; font-size: 13px; }
   main { max-width: 1180px; margin: 0 auto; padding: 12px 28px 64px; }
   .current, .card { background: #1c1916; border: 1px solid #2e2924; border-radius: 18px; padding: 20px; margin: 22px 0; }
@@ -25,13 +20,13 @@
   .swatches i { width: 28px; height: 28px; border-radius: 6px; display: block; }
   .grid { display: grid; grid-template-columns: 1.4fr .8fr; gap: 12px; }
   .panel { border-radius: 14px; padding: 18px; min-height: 160px; display: flex; align-items: center; justify-content: center; }
-  .panel img { width: min(100%, 640px); height: auto; display: block; }
+  .panel img { width: min(100%, 680px); height: auto; display: block; }
   .dark { background: #0b0b0b; }
   .paper { background: var(--paper); }
   .dusk { background: linear-gradient(180deg,#3b3557 0,#8a5a72 26%,#e08a5c 47%,#f6c27a 61%,#5b6b46 61.2%,#33422f 100%); }
   .icons { display: flex; gap: 16px; align-items: flex-end; background: #111; border-radius: 14px; padding: 16px; }
   .icons figure { margin: 0; text-align: center; color: #9d917f; font-size: 11px; }
-  .icons img { display: block; margin: 0 auto 6px; image-rendering: auto; }
+  .icons img { display: block; margin: 0 auto 6px; }
   .current img.logo { width: min(100%, 520px); height: auto; background: #000; }
   @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
 </style>
@@ -39,20 +34,20 @@
 <body>
 <header>
   <h1>campEmpire logo 备选方案</h1>
-  <p>四套扁平几何字标，构图参考双行堆叠、三色横条和右上角主题图标。字标是矢量路径，不依赖系统字体。线上正在用的立体木牌字没有替换。</p>
-  <p class="note">本地打开本页即可对比。游戏默认流程不受影响。选定某一套之后，再另开 PR 替换加载画面、出发页和标签图标。</p>
+  <p>四套超粗错落字标。房车不再关在方框里，而是和字母咬合。字标是矢量路径，不依赖系统字体。线上立体木牌字没有替换。</p>
+  <p class="note">本地打开本页即可对比。选定某一套之后，再另开 PR 替换加载画面、出发页和标签图标。</p>
 </header>
 <main>
   <section class="current">
     <h2>现行 logo</h2>
-    <p class="meta">2026-12-24 用户提供的立体木牌字 · <code>public/vanlife/img/logo.webp</code> · 标签图标是 i 上的小人头</p>
+    <p class="meta">2026-12-24 用户提供的立体木牌字 · <code>public/vanlife/img/logo.webp</code></p>
     <div class="panel dark"><img class="logo" src="../../public/vanlife/img/logo.webp" alt="现行 CampEmpire 立体木牌 logo"></div>
   </section>
 
   <section class="card" id="a">
-    <h2>A · 松林房车</h2>
-    <p class="meta">定位：日常标题屏。松绿三色条，右上角方标是侧面小房车，粒子像松针。适合平日暮色山谷。</p>
-    <div class="swatches" title="三色条"><i style="background:#245C3C"></i><i style="background:#3D8A58"></i><i style="background:#8FCB7A"></i></div>
+    <h2>A · 冲锋房车</h2>
+    <p class="meta">Camp / Empire 大小写错落，略前倾。房车从 Camp 的 p 右侧冲出，车轮咬住字母。左侧三道松绿速度带斜切进 Empire。松针向右上飞。</p>
+    <div class="swatches"><i style="background:#1E4A32"></i><i style="background:#2F7A4C"></i><i style="background:#7BC47A"></i></div>
     <div class="grid">
       <div class="panel dark"><img src="a-pine-dark.svg" alt="方案 A 深色底"></div>
       <div class="panel paper"><img src="a-pine-light.svg" alt="方案 A 浅色底"></div>
@@ -66,8 +61,8 @@
   </section>
 
   <section class="card" id="b">
-    <h2>B · 篝火琥珀</h2>
-    <p class="meta">定位：夜里营地、火塘峰值。琥珀暖橙三色条，方标是篝火，粒子是火星。比 A 更暖，节日和夜景更贴。</p>
+    <h2>B · 房车驮字</h2>
+    <p class="meta">房车压在 Camp 顶上，和字标同色咬合。车顶篝火，火星向右上飞。琥珀速度带托住 Empire。</p>
     <div class="swatches"><i style="background:#6A2E14"></i><i style="background:#C45A22"></i><i style="background:#E8A03A"></i></div>
     <div class="grid">
       <div class="panel dark"><img src="b-fire-dark.svg" alt="方案 B 深色底"></div>
@@ -82,8 +77,8 @@
   </section>
 
   <section class="card" id="c">
-    <h2>C · 晚霞公路</h2>
-    <p class="meta">定位：出门和公路。暮紫 → 晚霞珊瑚 → 沙金三色条，方标是山脊和落日。比 A、B 更偏旅途。</p>
+    <h2>C · 字即车身</h2>
+    <p class="meta">整块字标骑在晚霞公路上。C 顶上长出帐篷尖，两只几何车轮嵌进 Empire 的底线。扬尘向右上散。</p>
     <div class="swatches"><i style="background:#4A3558"></i><i style="background:#C46A52"></i><i style="background:#E8B56A"></i></div>
     <div class="grid">
       <div class="panel dark"><img src="c-dusk-dark.svg" alt="方案 C 深色底"></div>
@@ -99,7 +94,7 @@
 
   <section class="card" id="d">
     <h2>D · 暮色山谷</h2>
-    <p class="meta">定位：跟现有界面同一套颜色。松绿、湖青、琥珀，取自游戏 CSS。方标是透出灯光的帐篷。浅色底用墨色字，深色底和加载画面用米色字。中文标题仍写「房车营地」，不塞进字标，避免小尺寸糊掉。</p>
+    <p class="meta">游戏原配色：松绿、湖青、琥珀、纸色。山脊嵌在 Camp 后面，房车停在两行字之间的谷里，帐篷当作 i 的点。中文仍写「房车营地」，不塞进字标。</p>
     <div class="swatches"><i style="background:#2F5344"></i><i style="background:#3F8F8B"></i><i style="background:#F2A93C"></i></div>
     <div class="grid">
       <div class="panel dark"><img src="d-duskvalley-dark.svg" alt="方案 D 深色底"></div>
