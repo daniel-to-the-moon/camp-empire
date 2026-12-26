@@ -120,7 +120,7 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(await fits(B.page) && !await B.page.evaluate(() => sessionStorage.getItem('vanilo.pendingInvite')), '接受后布局溢出或邀请码仍在');
     await shot(B.page, '95-mp-friends-small');
     await pull(A.page); await friends(A.page);
-    expect(await A.page.locator('[data-visit]').isDisabled() && (await A.page.locator('#mpFriends').textContent()).includes('还没允许'), '甲没有看到不能请车的原因');
+    expect(await A.page.locator('[data-visit]').isDisabled() && (await A.page.locator('#mpFriends').textContent()).includes('已经是好友了'), '甲没有看到不能请车的原因');
     expect(await B.page.evaluate(() => G.Away.sent.filter(e => e === 'vl_mp_accept').length) === 1, '接受邀请没记一次 vl_mp_accept（#252）');
     expect(!(await B.page.evaluate(() => document.getElementById('mpAllow').checked)), '「允许我的车去好友营地」默认不是关的');
     await B.page.check('#mpAllow'); await B.page.waitForFunction(() => G.MP.data.me.allowVisit === true, null, { timeout: 10000 });
