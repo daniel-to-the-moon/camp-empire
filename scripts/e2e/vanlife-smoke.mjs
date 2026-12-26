@@ -247,6 +247,19 @@ await step('首次加载：慢网有动画和真实进度，画面出来才收�
 });
 await page.goto(url); await page.waitForTimeout(1500);
 await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.12.3')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
+await step('定稿 logo 和标签图标能加载，出发页字标按新图比例显示', async () => {
+  const r = await ev(async () => {
+    const img = document.querySelector('.sheet.garage .lg img');
+    if (img && !img.complete) await new Promise((ok) => { img.onload = img.onerror = ok; });
+    const hrefs = [...document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]')].map((l) => l.getAttribute('href'));
+    const box = img ? img.getBoundingClientRect() : { width: 0, height: 0 };
+    return { nw: img && img.naturalWidth, nh: img && img.naturalHeight, src: img && (img.currentSrc || img.src), hrefs, w: box.width, h: box.height };
+  });
+  expect(r.nw === 1280 && r.nh === 889, '出发页 logo 没有换成定稿图 ' + JSON.stringify(r));
+  expect(r.hrefs.some((h) => /favicon-32\.png/.test(h)) && r.hrefs.some((h) => /apple-touch-icon\.png/.test(h)), '标签图标没换 ' + JSON.stringify(r.hrefs));
+  expect(r.h >= 70 && r.w / r.h > 1.3 && r.w / r.h < 1.6, '出发页 logo 比例或高度不对 ' + JSON.stringify(r));
+  await shot('01b-start-logo');
+});
 await step('出发', async () => { await page.click('#goStart'); await page.waitForTimeout(500); expect(await ev(() => G.playing), '未进入游戏'); });
 await step('驾驶 40 m 完成第一步主线', async () => {
   const r = await ev(() => { const C = G.Car; for (let i = 0; i < 260; i++) { C.update(0.033, { th: 1, st: 0, brake: false }, true); G.questTick(0.033); } return { q: G.S.quest, v: C.v }; });

@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>campEmpire · 房车营地</title>
-<link rel="icon" type="image/png" href="img/icon.png">
-<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+<link rel="icon" type="image/png" sizes="64x64" href="img/favicon-64.png">
+<link rel="icon" type="image/webp" href="img/icon.webp">
+<link rel="apple-touch-icon" sizes="180x180" href="img/apple-touch-icon.png">
 <link rel="preload" as="image" href="img/logo.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,8 +46,8 @@ b,.num{font-variant-numeric:tabular-nums}
 #top{z-index:3;position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 #top>*{pointer-events:auto}
 #stats{max-width:calc(100% - 60px);display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;min-height:42px;margin:3px}
-/* logo（2026-12-24，用户给的图）：立体木牌字，i 上的点是游戏里的小人。img/logo.webp 大图，icon.png 标签页。只在加载、首页、画册封面和卡片上出现，游玩画面里不放（#288）。--lh 是整块高度 */
-.lg{--lh:48px;display:inline-flex;align-items:center;vertical-align:middle}.lg img{display:block;flex:none;height:var(--lh);width:auto}
+/* logo（2026-12-26，用户定稿）：贴纸字标，车在字上方。img/logo.webp 大图，favicon / apple-touch-icon 用配套方标。只在加载、首页、画册封面和卡片上出现，游玩画面里不放（#288）。--lh 是整块高度；新图接近方形，高度要比旧横幅字标更大才认得清 */
+.lg{--lh:72px;display:inline-flex;align-items:center;vertical-align:middle}.lg picture,.lg img{display:block;flex:none;height:var(--lh);width:auto}
 .chip{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 9px;border-radius:10px;color:#fffaf0;font-size:13px;text-shadow:0 0 2px rgba(30,22,14,.85),0 1px 2px rgba(30,22,14,.7),0 0 10px rgba(30,22,14,.55)}
 .chip b{font-size:17px;font-weight:700}
 .chip small{font-size:12px;font-weight:600}
@@ -401,7 +403,7 @@ body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #
 .album .pg.r .giftline{margin-top:12px;padding-top:10px;border-top:1.5px dashed var(--line)}
 .cover{position:absolute;inset:0;z-index:2;border-radius:12px 18px 18px 12px;background:linear-gradient(100deg,rgba(40,18,6,.5) 0 20px,rgba(255,220,170,.16) 22px 24px,transparent 32px),var(--leather);box-shadow:inset 0 1px 0 rgba(255,220,170,.4),inset 0 0 70px rgba(48,22,8,.5);outline:1.5px dashed rgba(255,226,178,.55);outline-offset:-10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;backface-visibility:hidden}
 .cover .label{background:var(--sheet);border-radius:3px;padding:16px 34px 13px;transform:rotate(-1.5deg);box-shadow:inset 0 0 0 4px #fdf6e6,inset 0 0 0 5px rgba(201,164,104,.8),0 4px 10px rgba(30,14,4,.45);text-align:center}
-.cover .label b{display:flex;justify-content:center;margin-bottom:8px}.cover .label .lg{--lh:74px}
+.cover .label b{display:flex;justify-content:center;margin-bottom:8px}.cover .label .lg{--lh:148px}
 .cover .label span{font:500 17.5px/1.4 var(--hand);color:var(--ink-soft)}
 /* 翻书（js/book.js）：只画动作，点不到 */
 .bookfx{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;perspective:1900px;perspective-origin:50% 42%}
@@ -419,7 +421,7 @@ body.invan #note,body.invan #mini,body.invan #dash,body.invan #keys,body.invan #
   .album .pg.l{border-radius:6px 6px 0 0;box-shadow:none;padding-bottom:6px}
   .album .pg.r{border-radius:0 0 6px 6px;box-shadow:none}
   .album .pg.l .polaroid{width:min(250px,80%)}
-  .cover .label{padding:14px 20px 11px}.cover .label .lg{--lh:56px}
+  .cover .label{padding:14px 20px 11px}.cover .label .lg{--lh:112px}
 }
 #wheel{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:min(300px,82vw);aspect-ratio:1;animation:wheelin .18s ease-out;filter:drop-shadow(0 8px 16px rgba(22,18,14,.42))}
 #wheel svg{display:block;width:100%;height:100%;overflow:visible}
@@ -448,9 +450,9 @@ body.pre #stats{background:none;box-shadow:none}
 /* 出发页「营地车库」（#213）：暖米色路书纸 + 深松绿页签；橙色只给「出发」。电脑在左侧约 36%（最大 460 px），手机竖屏是下面的抽屉 */
 .sheet.garage{--pine:#2c4537;--pine-2:#3d5b4a;width:clamp(320px,36vw,460px)!important;max-height:calc(100% - 8px);display:flex;flex-direction:column;overflow:hidden;padding:20px 20px 14px}
 .sheet.garage h1{font-size:0;line-height:0;margin:0 0 10px;letter-spacing:0}
-.sheet.garage h1 .lg{--lh:28px}
+.sheet.garage h1 .lg{--lh:84px}
 .sheet.garage .lead{font-size:14px;line-height:1.6;margin:0 0 10px;flex:none}
-@media (max-height:520px){.sheet.garage .lead{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}   /* 横屏手机太矮，介绍只留两行 */
+@media (max-height:520px){.sheet.garage .lead{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.sheet.garage h1 .lg{--lh:52px}}   /* 横屏手机太矮，介绍只留两行，logo 也收一档 */
 .gfold{display:none}
 .gtabs{position:relative;display:grid;grid-template-columns:repeat(4,1fr);background:var(--enamel);box-shadow:var(--enamel-in);border-radius:12px 12px 0 0;padding:6px 6px 0;flex:none}
 .gtabs button{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:5px;height:42px;color:#eadfc4;font-size:14px;border-radius:9px 9px 0 0;transition:color .16s}
@@ -513,7 +515,7 @@ button.txt.sure{color:#b6461c;font-weight:700}
   #modal.clear .sheet.garage{width:100%!important;margin:0;max-height:55%;border-radius:18px 18px 0 0;padding:6px 14px 12px;box-shadow:inset 0 1px 0 #fffdf5,0 0 0 1px rgba(92,62,32,.3),0 -10px 30px rgba(18,14,10,.35)}
   .gfold{display:flex;justify-content:center;align-items:center;width:100%;height:18px;flex:none}
   .gfold i{width:44px;height:5px;border-radius:3px;background:#c9a468;box-shadow:inset 0 1px 1px rgba(96,64,32,.35)}
-  .sheet.garage h1{margin:0 0 6px}.sheet.garage h1 .lg{--lh:24px}
+  .sheet.garage h1{margin:0 0 6px}.sheet.garage h1 .lg{--lh:52px}
   .sheet.garage .lead{font-size:12.5px;margin-bottom:8px}
   .sheet.garage.fold .gbody,.sheet.garage.fold .lead{display:none}
   .sheet.garage.fold .gtabs{border-radius:12px}
@@ -529,6 +531,7 @@ button.txt.sure{color:#b6461c;font-weight:700}
 @media (max-width:760px) and (orientation:portrait) and (max-height:740px){
   #modal.clear .sheet.garage{max-height:62%}
   .sheet.garage .lead{line-height:1.5;margin-bottom:6px}
+  .sheet.garage h1 .lg{--lh:46px}   /* 定稿 logo 接近方形，矮屏上再收一档，选车页才不用滚 */
   .gcar:not(.on) small{display:none}.gcar:not(.on) svg{height:26px;width:auto;justify-self:center}
 }
 @media (prefers-reduced-motion:reduce){.toast,.pr,.album,.gtabs button.pop svg{animation:none}.gtabs .gmark,.gtabs button{transition:none}.cover{display:none}#dash,#keys:not(.off){animation:none}#keysOn{transition:none}#stage,.go,button.chip,.kc{transition:none}#modal.mem::before,#modal.mem::after{animation:none}}
@@ -668,7 +671,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
   .album .pg.l .daytag{grid-column:1/3}.album .pg.l>.polaroid{width:100%!important;padding:6px 6px 4px;margin-top:6px}.album .pg.l>.polaroid::before{width:46px;height:14px;margin-left:-23px;top:-7px}.album .polaroid span{font-size:11.5px}
   .album .pg.l>.polaroid:last-child{grid-column:1/3;justify-self:center;width:min(240px,64%)!important}.album .stkrow{gap:6px 8px}.album .stkrow .stk{width:62px;height:62px}
   .album .daytag{font-size:18px}.album .daytag small{font-size:12px}.album .pg.r h2{font-size:16px;margin-bottom:4px}.album .pg.r p.hand{font-size:13.5px;margin-bottom:3px}.album .pg.r .note{font-size:11.5px}
-  .cover .label .lg{--lh:48px}.cover .label span{font-size:14px}
+  .cover .label .lg{--lh:96px}.cover .label span{font-size:14px}
 }
 /* 画册和路书的高度是定的：换页、翻页都不跳，内容多就在页里滚（用户 2026-12-25） */
 .album{height:min(560px,calc(100vh - 32px));grid-template-rows:minmax(0,1fr)}.album .pg{min-height:0;max-height:none}.album .pg.r{display:flex;flex-direction:column}.album .pg.r>*{flex:none}
@@ -717,15 +720,15 @@ html[lang=en] #tbtns button{font-size:12.5px}
 #boot .bbar{position:relative;height:12px;border-radius:7px;background:#1d2a20;box-shadow:inset 0 2px 4px rgba(0,0,0,.5),0 0 0 2px #c9a468;overflow:hidden}
 #boot .bbar i{position:absolute;inset:0;border-radius:7px;background:linear-gradient(180deg,#ffc266,#e5713a);transform:translateX(-100%);transition:transform .35s ease-out}
 #boot .bcap button{margin-top:12px;height:44px;padding:0 20px;border-radius:12px;background:#e5713a;color:#fff;font:700 15px var(--body);border:0}
-#boot .blogo{left:50%;top:max(20px,9%);width:min(200px,50vw);transform:translateX(-50%)}#boot .blogo img{display:block;width:100%;height:auto}
-@media (max-height:520px){#boot .blogo{width:150px;top:12px}}
+#boot .blogo{left:50%;top:max(16px,6%);width:min(280px,62vw);transform:translateX(-50%)}#boot .blogo picture,#boot .blogo img{display:block;width:100%;height:auto}
+@media (max-height:520px){#boot .blogo{width:168px;top:10px}}
 @media (prefers-reduced-motion:reduce){#boot,#boot *{animation:none!important;transition:none!important}#boot .bpuff{display:none}}
 </style>
 </head>
 <body>
 <div id="boot" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="正在加载 / Loading">
   <div class="bsun"></div><div class="bhill"></div><div class="btree"></div>
-  <div class="blogo" aria-hidden="true"><img src="img/logo.webp" alt="" width="1040" height="241"></div>
+  <div class="blogo" aria-hidden="true"><picture><source srcset="img/logo.webp" type="image/webp"><img src="img/logo.png" alt="" width="1280" height="889"></picture></div>
   <div class="bstage" aria-hidden="true">
     <div class="broad"></div><div class="bpuff"></div><div class="bpuff"></div>
     <div class="bvan">
