@@ -63,12 +63,25 @@ def poly(pts) -> str:
 
 
 def letter_C(x, y):
-    w, h, s = W["C"], H, STEM
-    rad = 28
-    outer = rrect(x, y, w, h, rad)
-    inner = rrect(x + s, y + s, w - 2 * s, h - 2 * s, 14)
-    cut = rect(x + w - s - 4, y + s + 12, s + 16, h - 2 * s - 24)
-    return outer + inner + cut
+    """Single closed contour: open on the right, no evenodd cut."""
+    w, h, s = float(W["C"]), H, STEM
+    ro, ri = 20.0, 10.0
+    return (
+        f"M{r(x + ro)} {r(y)}"
+        f"H{r(x + w)}"
+        f"V{r(y + s)}"
+        f"H{r(x + s + ri)}"
+        f"A{r(ri)} {r(ri)} 0 0 0 {r(x + s)} {r(y + s + ri)}"
+        f"V{r(y + h - s - ri)}"
+        f"A{r(ri)} {r(ri)} 0 0 0 {r(x + s + ri)} {r(y + h - s)}"
+        f"H{r(x + w)}"
+        f"V{r(y + h)}"
+        f"H{r(x + ro)}"
+        f"A{r(ro)} {r(ro)} 0 0 1 {r(x)} {r(y + h - ro)}"
+        f"V{r(y + ro)}"
+        f"A{r(ro)} {r(ro)} 0 0 1 {r(x + ro)} {r(y)}"
+        f"Z"
+    )
 
 
 def letter_E(x, y):
@@ -99,9 +112,9 @@ def letter_I(x, y):
 
 
 def letter_P(x, y):
-    w, h, s = W["P"], H, STEM
-    bowl_h = 74
-    rad = 18
+    w, h, s = float(W["P"]), H, STEM
+    bowl_h = 80.0
+    rad = 18.0
     outer = (
         f"M{r(x)} {r(y)}"
         f"H{r(x + w - rad)}"
@@ -117,29 +130,28 @@ def letter_P(x, y):
 
 
 def letter_R(x, y):
-    w, h, s = W["R"], H, STEM
-    bowl_h = 70
-    rad = 16
-    bowl = (
+    """Bowl, stem and leg as one contour; counter is a single hole."""
+    w, h, s = float(W["R"]), H, STEM
+    bowl_h = 80.0
+    ro = 16.0
+    ri = 8.0
+    leg_foot = s + 6
+    outline = (
         f"M{r(x)} {r(y)}"
-        f"H{r(x + w - rad - 4)}"
-        f"A{r(rad)} {r(rad)} 0 0 1 {r(x + w - 4)} {r(y + rad)}"
-        f"V{r(y + bowl_h - rad)}"
-        f"A{r(rad)} {r(rad)} 0 0 1 {r(x + w - rad - 4)} {r(y + bowl_h)}"
+        f"H{r(x + w - ro)}"
+        f"A{r(ro)} {r(ro)} 0 0 1 {r(x + w)} {r(y + ro)}"
+        f"V{r(y + bowl_h - ro)}"
+        f"A{r(ro)} {r(ro)} 0 0 1 {r(x + w - ro)} {r(y + bowl_h)}"
+        f"L{r(x + w)} {r(y + h)}"
+        f"H{r(x + w - leg_foot)}"
+        f"L{r(x + s + 10)} {r(y + bowl_h)}"
         f"H{r(x + s)}"
         f"V{r(y + h)}"
-        f"H{r(x)}Z"
+        f"H{r(x)}"
+        f"Z"
     )
-    hole = rrect(x + s, y + s, w - 2 * s - 6, bowl_h - 2 * s, 7)
-    leg = poly(
-        [
-            (x + s + 4, y + bowl_h - 4),
-            (x + s + 4 + s, y + bowl_h - 4),
-            (x + w, y + h),
-            (x + w - s - 2, y + h),
-        ]
-    )
-    return bowl + hole + leg
+    hole = rrect(x + s, y + s, w - 2 * s - 2, bowl_h - 2 * s, ri)
+    return outline + hole
 
 
 def letter_A(x, y):
@@ -458,7 +470,7 @@ def icon_svg(p: dict, bg: str) -> str:
 
 
 def proof_svg() -> str:
-    letters = "CAMPEIR"
+    letters = "CAMPEIR"  # proof sheet; keep in sync with DRAW
     x = 10
     parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 160">',
              '<rect width="900" height="160" fill="#111"/>',
