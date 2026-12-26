@@ -63,6 +63,13 @@
     unfriend: () => tt('删了好友，车提前离开', 'unfriended, so the van left early'), block: () => tt('拉黑了，车提前离开', 'blocked, so the van left early'),
     not_allowed: () => tt('来客关了「允许我的车去好友营地」，车提前回家', 'the guest switched off visits, so the van went home early'), gone: () => tt('一方删除了在线数据，车提前离开', 'one side deleted their online data, so the van left early')
   };
+  // 半路折返的收据：没到过营地，就不说「提前回家」
+  const TURN = {
+    guest_back: () => tt('车主回来了，车在半路掉头回家', 'the owner came back, so the van turned around on the way'),
+    not_allowed: () => tt('来客关了「允许我的车去好友营地」，车在半路掉头回家', 'the guest switched off visits, so the van turned around on the way'),
+    unfriend: () => tt('删了好友，车在半路掉头回家', 'unfriended, so the van turned around on the way'), block: () => tt('拉黑了，车在半路掉头回家', 'blocked, so the van turned around on the way'),
+    gone: () => tt('一方删除了在线数据，车在半路掉头回家', 'one side deleted their online data, so the van turned around on the way')
+  };
   const ERR = {
     slot_busy: () => tt('这阵子好友位有人了，改个时间再请。', 'Your friend pitch is taken for now. Try another time.'),
     guest_busy: () => tt('他的车正在别处，改个时间再请。', 'Their van is somewhere else right now. Try another time.'),
@@ -435,7 +442,7 @@
       h += tt('<h3>好友</h3>', '<h3>Friends</h3>') + '<div class="list" id="mpFriends">';
       if (!d.friends.length) h += tt('<p class="note">还没有好友。生成一条邀请链接发给朋友。</p>', '<p class="note">No friends yet. Make an invite link and send it to a friend.</p>');
       for (const f of d.friends) {
-        const why = this.hostVisit('g3') ? tt('3 号位已预留', 'Pitch 3 reserved') : !f.allowVisit ? tt('对方还没允许房车出门', 'Their van is not available for visits') : '';
+        const why = this.hostVisit('g3') ? tt('3 号位已预留', 'Pitch 3 reserved') : !f.allowVisit ? tt('已经是好友了。等 TA 在「好友」里打开「允许我的车去好友营地」，就能请来坐坐。', 'You are friends now. Once they turn on “Let my van visit friends’ camps” under Friends, you can invite them over.') : '';
         h += '<div class="item mpf" data-pid="' + esc(f.pid) + '"><h4>' + esc(campName(f.card.name)) + '</h4><p>' + cardSvg(f.card, 72) + esc(why) + '</p><div class="act">' +
           '<button class="sub" data-visit="' + esc(f.pid) + '"' + (why ? ' disabled' : '') + '>' + tt('请来坐坐', 'Invite over') + '</button> <button class="sub" data-more="' + esc(f.pid) + '" aria-label="' + tt('更多', 'More') + '">⋯</button></div>';
         if (!why && this.treatFor === f.pid) h += '<div class="mprow">' + tt('准备点什么？', 'What will you prepare?') + TREATS.map(t => '<button class="sub" data-treat="' + t + '" data-for="' + esc(f.pid) + '">' + TREAT_HOST[t]() + '</button>').join('') + '</div>';
@@ -506,7 +513,7 @@
         const host = r.role === 'host', other = esc(campName((host ? r.guestCard : r.hostCard).name)), when = new Date(r.end).toLocaleString(G.EN ? 'en' : 'zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
         if (turnedBack(r)) {
           h += '<div class="item mprc" data-vid="' + esc(r.vid) + '"><h4>' + other + tt(' · 途中折返，未到达', ' · Turned back before arrival') +
-            '</h4><p>' + esc(when) + ' · ' + (REASON[r.reason] ? REASON[r.reason]() : '') + '<br>' + tt('来访号 ', 'Visit no. ') + esc(String(r.vid).slice(0, 8)) + '</p></div>';
+            '</h4><p>' + esc(when) + (TURN[r.reason] ? ' · ' + TURN[r.reason]() : '') + '<br>' + tt('来访号 ', 'Visit no. ') + esc(String(r.vid).slice(0, 8)) + '</p></div>';
           continue;
         }
         h += '<div class="item mprc" data-vid="' + esc(r.vid) + '"><h4>' + (host ? tt('「' + other + '」来坐了坐', other + ' came over') : tt('你的车去了「' + other + '」', 'Your van visited ' + other)) + '<span class="tagline">' + G.pitchName(r.slot || 'g3') + ' · ' + esc(when) + '</span></h4><p>' +
