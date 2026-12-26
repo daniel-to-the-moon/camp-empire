@@ -410,8 +410,8 @@
       document.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => G.rvDo(b.dataset.rv));
       const sb = $('rvSit'); if (sb) sb.onclick = () => G.Sit.start();
     },
-    // logo：用户给的立体字图（img/logo.webp）
-    logo() { return '<span class="lg" role="img" aria-label="campEmpire"><img class="lgw" src="img/logo.webp" alt="" width="1040" height="241"></span>'; },
+    // logo：用户定稿的贴纸字标（img/logo.webp，PNG 兜底）
+    logo() { return '<span class="lg" role="img" aria-label="campEmpire"><picture><source srcset="img/logo.webp" type="image/webp"><img class="lgw" src="img/logo.png" alt="" width="840" height="583"></picture></span>'; },
     verLine() { return '<p class="note ver" id="verLine">campEmpire ' + G.VERSION + tt(' · 暮色山谷体验版', ' · Dusk Valley preview') + '</p>'; },   // #187：版本原文
     openHelp() {
       const h = tt('<div class="head"><h2>怎么玩</h2><button class="x" id="xClose" aria-label="关闭">×</button></div>', '<div class="head"><h2>How to play</h2><button class="x" id="xClose" aria-label="Close">×</button></div>') +

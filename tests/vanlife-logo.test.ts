@@ -8,7 +8,7 @@ const files = Object.keys(import.meta.glob('../public/vanlife/img/*')).map((p) =
 describe('logo', () => {
   it('用到的图都在', () => {
     const used = [...(html + ui).matchAll(/img\/([\w-]+\.(?:webp|png))/g)].map((m) => m[1]);
-    expect(new Set(used)).toEqual(new Set(['logo.webp', 'icon.png']));
+    expect(new Set(used)).toEqual(new Set(['logo.webp', 'logo.png', 'icon.webp', 'favicon-32.png', 'favicon-64.png', 'apple-touch-icon.png']));
     for (const f of used) expect(files).toContain(f);
   });
   it('没有留下旧图形的引用', () => {

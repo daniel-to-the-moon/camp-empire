@@ -65,7 +65,7 @@
       // 收件栏：留空让人自己写；落款是自己的车
       x.textAlign = 'left'; const row = (yy, k, v) => { x.fillStyle = SOFT; x.font = '26px ' + F.body; x.fillText(k, R, yy); const kw = x.measureText(k).width + 18; if (v) { x.fillStyle = INK; let s = 40; do { x.font = s + 'px ' + F.hand; s -= 2; } while (x.measureText(v).width > right - R - kw && s > 22); x.fillText(v, R + kw, yy); } x.strokeStyle = LINE; x.lineWidth = 2; x.beginPath(); x.moveTo(R, yy + 18); x.lineTo(right, yy + 18); x.stroke(); };
       row(446, tt('寄给', 'To'), ''); row(536, tt('寄自', 'From'), G.vanName({ paint: S.paint, variant: S.variant }));
-      G.UI.logoOn(x, R, H - 118, 50);
+      G.UI.logoOn(x, right - 219, H - 204, 152);   // 右下角；新字标接近方形（约 1.44:1），收件栏下面正好放得下
       return c;
     },
     /** 拍好的画面 → 两张图 { front, back }（JPEG data URL） */
