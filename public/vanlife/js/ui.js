@@ -47,7 +47,7 @@
     // 放一次动效：重复触发时从头来
     fx(el, c) { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); el.addEventListener('animationend', () => el.classList.remove(c), { once: true }); },
     init() {
-      if (typeof Image === 'function') { this.lgIm = new Image(); this.lgIm.src = 'img/logo.webp'; }   // 露营卡片画 logo 用；加载画面已经下过，走缓存
+      if (typeof Image === 'function') { this.lgIm = new Image(); this.lgIm.src = 'img/logo.webp'; }   // 露营明信片画 logo 用；加载画面已经下过，走缓存
       document.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest('#hud button,.go,.gtabs button,.tabs button'); if (b && !b.disabled) this.fx(b, 'rip'); });
       $('bBook').onclick = () => this.openBook(); $('bView').onclick = () => G.Cam.cycle(); $('bHelp').onclick = () => this.openHelp(); $('bNav').onclick = () => G.cycleNav(); $('mini').onclick = () => { G.A.init(); if (G.playing) G.cycleNav(); };
       $('bMute').onclick = () => { G.A.init(); G.A.setMute(!G.S.mute); this.toast(G.S.mute ? tt('声音已关', 'Sound off') : tt('声音已开', 'Sound on')); };
@@ -458,7 +458,7 @@
         G.VAN.VARIANTS.forEach((v, vi) => G.PAINTS.forEach(p => { const k = vi + '-' + p.id, c = S.dex[k]; h += '<div class="cell ' + (c ? 'on' : 'off') + '">' + this.vanSvg(c ? p.c : '#d9c7a3', vi, 70) + (c ? tt(p.name + v.name, p.name + ' ' + v.name.toLowerCase()) + tt('<br>来过 ', '<br>Seen ') + c + tt(' 次', '×') : tt('还没见过', 'Not seen yet')) + '</div>'; }));
         h += '</div>';
       } else if (T === 5) {
-        h += tt('<p>给车和营地拍一张，留作纪念。卡片只是纪念，不给奖励，也不带任何链接。</p><div class="row"><button class="go" id="mkCard">拍一张</button></div><img id="snap" alt="露营卡片"', '<p>Take a picture of the van and the camp as a keepsake. The card is only a keepsake: no reward, and no links attached.</p><div class="row"><button class="go" id="mkCard">Take a picture</button></div><img id="snap" alt="Camping card"') + (this.snapURL ? ' src="' + this.snapURL + '"' : ' style="display:none"') + '><p class="note" id="snapNote" style="' + (this.snapURL ? '' : 'display:none;') + tt('margin-top:8px">长按或右键图片可以保存。</p>', 'margin-top:8px">Long-press or right-click the image to save it.</p>');
+        h += G.Card.page();   // 露营明信片（card.js）
       } else if (T === 7) {
         h += G.MP.bookPage();   // #236：好友来访收据
       } else {
@@ -476,25 +476,9 @@
       document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const el = $('ph' + b.dataset.ph), box = $('bookBody'); if (el && box) { box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; G.A.play('tick'); } });   // #187：照片在日记下面，点一下翻过去
       document.querySelectorAll('[data-eq]').forEach(b => b.onclick = () => { const id = b.dataset.eq, i = S.equip.indexOf(id); if (i >= 0) S.equip.splice(i, 1); else if (S.equip.length < 3) S.equip.push(id); else this.toast(tt('最多带 3 张。先卸下一张。', 'You can carry 3 at most. Unequip one first.')); G.A.play('pop'); this.openBook(3); });
       if (T === 0 && G.Away) G.Away.bindBook();
-      const mk = $('mkCard'); if (mk) mk.onclick = () => { mk.disabled = true; G.snapReq = (cv) => { this.makeCard(cv); mk.disabled = false; }; };
+      if (T === 5) G.Card.bind();
     },
-    // 把 logo 画到画布上（露营卡片用）：加载画面用的就是这张图，这时早已读好；h 是高度
-    logoOn(x, left, top, h) { const b = this.lgIm; if (b && b.complete && b.naturalWidth) x.drawImage(b, left, top, h * b.naturalWidth / b.naturalHeight, h); },
-    makeCard(src) {
-      const S = G.S, c = document.createElement('canvas'); c.width = 720; c.height = 960; const x = c.getContext('2d');
-      x.fillStyle = '#fbf2e0'; x.fillRect(0, 0, 720, 960);
-      const sw = src.width, sh = src.height, ar = 680 / 520; let cw = sw, chh = sw / ar; if (chh > sh) { chh = sh; cw = sh * ar; }
-      x.drawImage(src, (sw - cw) / 2, (sh - chh) / 2, cw, chh, 20, 20, 680, 520);
-      x.strokeStyle = '#2a2530'; x.lineWidth = 4; x.strokeRect(20, 20, 680, 520); x.strokeRect(8, 8, 704, 944);
-      const css = getComputedStyle(document.documentElement), disp = css.getPropertyValue('--display').trim() || 'serif', body = css.getPropertyValue('--body').trim() || 'sans-serif';
-      this.logoOn(x, 30, 548, 78); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.textAlign = 'right'; x.fillText(tt('露营卡片', 'Camping Card'), 684, 606); x.textAlign = 'left';
-      const d = new Date(); x.font = '20px ' + body; x.fillStyle = '#5b5262';
-      x.fillText(tt(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日　山谷第 ' + S.day + ' 天　', d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '  ·  Valley day ' + S.day + '  ·  ') + G.Env.label(S.clock), 36, 650);
-      x.fillStyle = '#3f8f8b'; x.font = 'bold 22px ' + body; x.fillText(G.vanName({ paint: S.paint, variant: S.variant }) + tt('　已装 ', '  ·  ') + Object.keys(S.up).length + tt(' 件装备', ' upgrades fitted'), 36, 700);
-      const rows = [[tt('行驶', 'Driven'), (S.stats.dist / 1000).toFixed(1) + tt(' 公里', ' km')], [tt('接待露营者', 'Campers hosted'), S.stats.guests + tt(' 位', '')], [tt('本人招手', 'Waved in person'), S.stats.greets + tt(' 次', '×')], [tt('印章', 'Stamps'), Object.keys(S.stamps).length + ' / ' + G.W.STAMPS.length], [tt('车型图鉴', 'Van guide'), Object.keys(S.dex).length + ' / 24'], [tt('公益停靠', 'Goodwill parking'), (S.love / 60).toFixed(1) + tt(' 小时', ' h')]];
-      rows.forEach((r, i) => { const cx = 36 + (i % 3) * 222, cy = 760 + (i / 3 | 0) * 84; x.fillStyle = '#5b5262'; x.font = '17px ' + body; x.fillText(r[0], cx, cy); x.fillStyle = '#2a2530'; x.font = '30px ' + disp; x.fillText(r[1], cx, cy + 36); });
-      x.fillStyle = '#e5713a'; x.font = '18px ' + body; x.fillText(tt('出门多远，都有地方回来。', 'However far you go, there is a place to come back to.'), 36, 928);
-      const img = $('snap'); if (img) { try { img.src = this.snapURL = c.toDataURL('image/jpeg', 0.9); img.style.display = 'block'; $('snapNote').style.display = 'block'; G.ev('card'); G.A.play('stamp'); } catch (e) { this.toast(tt('这台设备暂时拍不了卡片。', 'This device cannot make the card right now.')); } }
-    }
+    // 把 logo 画到画布上（露营明信片用）：加载画面用的就是这张图，这时早已读好；h 是高度
+    logoOn(x, left, top, h) { const b = this.lgIm; if (b && b.complete && b.naturalWidth) x.drawImage(b, left, top, h * b.naturalWidth / b.naturalHeight, h); }
   };
 })();
