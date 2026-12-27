@@ -79,7 +79,7 @@ function build() {
       en: 'window.Vanilo in the page. Works in the real save and only does what a person could do: no teleport, no value changes, time keeps running. Suggested loop: read state(), go(), then act() on arrival.',
       list: [
         { call: 'Vanilo.state()', zh: '现在的位置、时间、柴、金币、今天想做的事（wishIds）、还差什么（hints）、能按的键（actions）、自动开车的状态（auto）。', en: 'Position, time, wood, gold, today’s wishes (wishIds), what is missing (hints), available keys (actions) and auto-travel status (auto).' },
-        { call: "Vanilo.go('lake')", zh: '开车或走路过去，画面里看得到。参数是 places 或 wishIds 里的 id；不填就去导航指着的地方。返回 { ok, why }；到了以后 state().auto.why 是 arrive，卡住是 stuck。', en: 'Drive or walk there, visibly. Takes an id from places or wishIds; without one it follows the current nav. Returns { ok, why }; state().auto.why becomes arrive on arrival, or stuck.' },
+        { call: "Vanilo.go('lake')", zh: '开车或走路过去，画面里看得到。参数是 places 或 wishIds 里的 id；不填就去导航指着的地方。返回 { ok, why }；到了以后 state().auto.why 是 arrive，卡住是 stuck，没油是 fuel。why 是 no_place 说明这件事没有固定地点，自己去做。捡柴会跟着去下一捆。', en: 'Drive or walk there, visibly. Takes an id from places or wishIds; without one it follows the current nav. Returns { ok, why }; state().auto.why becomes arrive on arrival, or stuck / fuel. no_place means the wish has no fixed spot. Firewood trips continue to the next bundle.' },
         { call: 'Vanilo.stop()', zh: '停下自动开车。人一推方向也会停。', en: 'Stop auto-travel. Any manual steering stops it too.' },
         { call: "Vanilo.act('E')", zh: '按一个 actions 里列出的键。没列出来的按不了。', en: 'Press a key listed in actions. Keys that are not listed do nothing.' }
       ]

@@ -102,7 +102,7 @@
   const dest = (id) => { const w = G.WISHES.find(x => x.id === id), p = G.PLACES()[id]; if (w) { const t = w.target && w.target(); return t && [t, w.t, 'w_' + id]; } return p ? [p, p.name, 'p_' + id] : null; };
   const ready = () => G.playing && !G.UI.modal;
   window.Vanilo = {
-    go: (id) => { if (!ready()) return { ok: false, why: G.playing ? 'panel_open' : 'not_started' }; const d = id == null ? null : dest(id); if (id != null && !d) return { ok: false, why: 'unknown' };
+    go: (id) => { if (!ready()) return { ok: false, why: G.playing ? 'panel_open' : 'not_started' }; const d = id == null ? null : dest(id); if (id != null && !d) return { ok: false, why: G.WISHES.some(x => x.id === id) ? 'no_place' : 'unknown' };
       if (d) G.setNav(d[0], d[1], d[2]); if (!G.navTo) return { ok: false, why: 'no_target' }; const ok = G.autoGo(G.navTo); return ok ? { ok } : { ok, why: G.Auto.why }; },
     stop: () => { const on = G.Auto.on; G.Auto.stop('stop'); return on; },
     actions: () => (ready() ? G.UI.prompts : []).map(p => ({ key: p.k, text: p.t })),
