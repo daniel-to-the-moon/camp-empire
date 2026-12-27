@@ -14,7 +14,7 @@
       if (mode === 'drive' && G.S.fuel != null && G.S.fuel <= 0) { this.why = 'fuel'; return false; }
       const far = D(t.x - P.x, t.z - P.z), r = mode === 'drive' || far > 45 ? G.W.route(P.x, P.z, t.x, t.z) : [];
       if (!r) { this.why = 'noroad'; return false; }
-      this.path = r.map(p => [p[0], p[1]]); if (mode === 'walk') this.path.push([t.x, t.z]);
+      this.path = r.map(p => [p[0], p[1]]); if (mode === 'walk' || t.spot) this.path.push([t.x, t.z]);   // 柴在路肩上，车也要开到跟前才捡得到
       if (!this.path.length) { this.why = 'noroad'; return false; }
       this.to = t; this.mode = mode; this.i = 0; this.on = true; this.best = 1e9; this.slow = 0; this.back = 0; this.tries = 0; this.side = 1; this.wait = 0; G.UI.dirty = true; return true;
     },
@@ -25,14 +25,23 @@
       if (!this.on || !live) return;
       if (Math.abs(inp.th) > 0.1 || Math.abs(inp.st) > 0.1 || inp.brake) { this.stop('hand'); return; }
       if (G.Me.mode !== this.mode) { this.stop('mode'); return; }
-      const P = this.who(), L = this.path, last = L.length - 1, car = this.mode === 'drive';
+      const car = this.mode === 'drive', t = this.to, n = G.navTo;
+      if (car && G.S.fuel != null && G.S.fuel <= 0) { this.stop('fuel'); return; }   // 半路没油、被拖车拖走：不再推油门，免得当成卡住倒来倒去
+      if (car && G.Gar && G.Gar.busy()) { this.stop('busy'); return; }
+      // 便签上的事换了下一步（柴捡掉一捆指下一捆、够了指火塘）：跟着改道；指着柴时这件事做完或取消了，就停
+      if (n !== t && /^w_/.test(t.k || '')) {
+        if (n && n.k === t.k) { this.on = false; if (!this.start(n)) G.UI.dirty = true; return; }
+        if (t.spot) { this.stop(G.S.wish && G.S.wish.done[t.k.slice(2)] ? 'arrive' : 'stop'); return; }
+      }
+      const P = this.who(), L = this.path, last = L.length - 1;
       const reach = car ? 5 : 1.6; while (this.i < last && D(L[this.i][0] - P.x, L[this.i][1] - P.z) < reach) this.i++;
       // 抄近：下一个路点已经比这个近，就直接看下一个
       while (this.i < last && D(L[this.i + 1][0] - P.x, L[this.i + 1][1] - P.z) < D(L[this.i][0] - P.x, L[this.i][1] - P.z)) this.i++;
       const left = this.left(), end = D(L[last][0] - P.x, L[last][1] - P.z);
-      if (this.i === last && end < (car ? 3.5 : 1.3)) { inp.brake = car; if (!car || Math.abs(P.v) < 0.3) this.stop('arrive'); return; }
+      if (this.i === last && end < (car ? (t.spot ? 1.5 : 3.5) : 1.3)) { inp.brake = car; if (!car || Math.abs(P.v) < 0.3) this.stop('arrive'); return; }
       // 前进得了没有：剩下的路 2 秒没变短就算卡住
       if (left < this.best - 0.4) { this.best = left; this.slow = 0; } else if (!this.wait) this.slow += dt;
+      if (!car && this.i === last && end < 3 && this.slow > 0.5) { this.stop('arrive'); return; }   // 火塘、水电桩这类实心的东西走不进 1.3 米：贴到跟前也算到
       if (car) this.drive(dt, inp, L, last, left, end); else this.walk(dt, inp, L);
     },
     drive(dt, inp, L, last, left, end) {
