@@ -92,8 +92,8 @@
       },
       {
         "call": "Vanilo.go('lake')",
-        "zh": "开车或走路过去，画面里看得到。参数是 places 或 wishIds 里的 id；不填就去导航指着的地方。返回 { ok, why }；到了以后 state().auto.why 是 arrive，卡住是 stuck，没油是 fuel。why 是 no_place 说明这件事没有固定地点，自己去做。捡柴会跟着去下一捆。",
-        "en": "Drive or walk there, visibly. Takes an id from places or wishIds; without one it follows the current nav. Returns { ok, why }; state().auto.why becomes arrive on arrival, or stuck / fuel. no_place means the wish has no fixed spot. Firewood trips continue to the next bundle."
+        "zh": "开车或走路过去，画面里看得到。参数是 places 里的 id，或者 wish: 加 wishIds 里的 id（如 wish:fire：去做这件事的下一步，缺柴时先去捡柴）；不带前缀时先当地点，没有这个地点才当便签上的事（fire、ford 两边都有）。不填就去导航指着的地方。返回 { ok, why }；到了以后 state().auto.why 是 arrive，卡住或前面一直有人有车是 stuck，没油是 fuel，导航被取消或改了是 stop。why 是 no_place 说明这件事没有固定地点，自己去做。捡柴会跟着去下一捆。",
+        "en": "Drive or walk there, visibly. Takes a place id, or wish: plus an id from wishIds (e.g. wish:fire: the next step of that wish, which is firewood when you are short). A bare id is a place first and a wish only if no such place exists (fire and ford are both). Without an id it follows the current nav. Returns { ok, why }; state().auto.why becomes arrive on arrival, stuck (also when someone stays in the way), fuel, or stop when the nav was cancelled or changed. no_place means the wish has no fixed spot. Firewood trips continue to the next bundle."
       },
       {
         "call": "Vanilo.stop()",

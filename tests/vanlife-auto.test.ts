@@ -33,4 +33,34 @@ describe('vanlife 自己开过去 / 走过去', () => {
     G.Me.mode = 'walk'; G.Me.x = W.FIRE.x + 9; G.Me.z = W.FIRE.z - 6; G.setNav(W.FIRE, 'x', 'w_sit'); expect(G.autoGo()).toBe(true); run(G, 40, each);
     expect(A.why).toBe('arrive'); expect(Math.hypot(G.Me.x - W.FIRE.x, G.Me.z - W.FIRE.z)).toBeLessThan(3);
   });
+  it('前面有人有车：一直踩住不顶上去，让开了接着走，15 秒不让就交还；倒车时车尾有东西也不退', () => {
+    const G = boot(), A = G.Auto, C = G.Car, at = G.PLACES().lake, inp = { th: 0, st: 0, brake: false, run: false };
+    const step = (n: number, each?: () => void) => { for (let k = 0; k < n && A.on; k++) { Object.assign(inp, { th: 0, st: 0, brake: false, run: false }); A.tick(1 / 30, inp, true); C.update(1 / 30, inp, true); if (each) each(); } };
+    G.autoGo(at); step(120); expect(A.on).toBe(true); expect(Math.abs(C.v)).toBeGreaterThan(2);
+    const onPath = (r: number) => { const p = A.path.slice(A.i).find((q: number[]) => Math.hypot(q[0] - C.x, q[1] - C.z) > 10); return { x: p[0], z: p[1], r }; };   // 摆在要走的路上
+    const ob = onPath(1.15); G.dynCircles.push(ob); let near = 99, push = 0;
+    step(300, () => { const d = Math.hypot(ob.x - C.x, ob.z - C.z); near = Math.min(near, d); if (inp.th > 0 && d < 6) push++; });   // 10 秒
+    expect(A.on).toBe(true); expect(push).toBe(0); expect(near).toBeGreaterThan(1.75 + 1.08 + 1.15); expect(Math.abs(C.v)).toBeLessThan(0.3);
+    G.dynCircles.length = 0; step(60); expect(A.on).toBe(true); expect(C.v).toBeGreaterThan(1);   // 让开了，接着走
+    const ob2 = onPath(0.4); G.dynCircles.push(ob2); push = 0; near = 99;
+    step(600, () => { const d = Math.hypot(ob2.x - C.x, ob2.z - C.z); near = Math.min(near, d); if (inp.th > 0 && d < 6) push++; });
+    expect(A.on).toBe(false); expect(A.why).toBe('stuck'); expect(push).toBe(0); expect(near).toBeGreaterThan(1.75 + 1.08 + 0.4);
+    G.dynCircles.length = 0; G.autoGo(at); A.back = 1; G.dynCircles.push({ x: C.x - Math.sin(C.yaw) * 4.5, z: C.z - Math.cos(C.yaw) * 4.5, r: 0.4 }); step(1); expect(inp.th).toBe(0); expect(inp.brake).toBe(true);
+  });
+  it('跟着导航出发的：取消或另选目的地就停，快到时导航自己收起不算取消；直接给目的地的不看导航', () => {
+    const G = boot(), A = G.Auto, P = G.PLACES(), go = () => ({ th: 0, st: 0, brake: false, run: false });
+    G.setNav(P.lake, 'x', 'p_lake'); expect(G.autoGo()).toBe(true); G.setNav(null); A.tick(0.03, go(), true); expect(A.on).toBe(false); expect(A.why).toBe('stop');
+    G.setNav(P.lake, 'x', 'p_lake'); G.autoGo(); G.setNav(P.shop, 'y', 'p_shop'); A.tick(0.03, go(), true); expect(A.on).toBe(false); expect(A.why).toBe('stop');
+    G.setNav(P.lake, 'x', 'p_lake'); G.autoGo(); G.setNav(P.lake, 'x', 'p_lake'); A.tick(0.03, go(), true); expect(A.on).toBe(true);   // 同一个地方重设一次，不算改
+    A.stop(); G.setNav(P.shop, 'y', 'p_shop'); expect(G.autoGo(P.lake)).toBe(true); G.setNav(null); A.tick(0.03, go(), true); G.setNav(P.gate, 'z', 'p_gate'); A.tick(0.03, go(), true); expect(A.on).toBe(true); expect(A.to).toBe(P.lake);
+    A.stop(); G.setNav(P.gate, 'z', 'p_gate'); G.autoGo(); let cleared = 0; run(G, 60, () => { G.navTick(G.Car, false); if (!G.navTo && !cleared) cleared = Math.hypot(P.gate.x - G.Car.x, P.gate.z - G.Car.z); });
+    expect(cleared).toBeGreaterThan(8); expect(A.why).toBe('arrive'); expect(Math.hypot(P.gate.x - G.Car.x, P.gate.z - G.Car.z)).toBeLessThan(cleared);
+  });
+  it('Vanilo.go 的 id：不带前缀先当地点，wish: 只当便签上的事；两边重名的只有 fire、ford', () => {
+    const G = boot(), k = (id: string) => { const d = G.goDest(id); return d ? d[2] : d; };
+    expect(Object.keys(G.PLACES()).filter((id) => G.WISHES.some((w: any) => w.id === id)).sort()).toEqual(['fire', 'ford']);
+    G.S.wood = 0; G.S.fireUntil = -1; expect(k('fire')).toBe('p_fire'); expect(G.goDest('fire')[0].x).toBe(G.PLACES().fire.x); expect(k('wish:fire')).toBe('w_fire'); expect(G.W.woodSpots).toContain(G.goDest('wish:fire')[0]);
+    expect(k('ford')).toBe('p_ford'); expect(k('wish:ford')).toBe('w_ford'); expect(k('lake')).toBe('p_lake'); expect(k('wood')).toBe('w_wood'); expect(k('wish:wood')).toBe('w_wood');
+    expect(k('wish:lake')).toBe(null); expect(k('nowhere')).toBe(null); expect(k('drive')).toBe(false); expect(k('wish:card')).toBe(false);
+  });
 });

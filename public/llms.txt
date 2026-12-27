@@ -10,7 +10,7 @@
 Open the game, start it, then use `window.Vanilo` in the page:
 
 1. `Vanilo.state()` shows where you are, today's wishes and what is still missing.
-2. `Vanilo.go(id)` drives or walks there on screen. Use an id from `places` in agent.json or from `state().wishIds`.
+2. `Vanilo.go(id)` drives or walks there on screen. Use an id from `places` in agent.json, or `'wish:' + id` for an id from `state().wishIds` (a bare id means the place when both exist: `fire`, `ford`).
 3. `Vanilo.act('E')` presses a key that `state().actions` lists.
 
 Nothing teleports and no values change. For a throwaway game that never touches a real save, open https://camp-empire.pages.dev/vanlife/?auto=1&skip=1
