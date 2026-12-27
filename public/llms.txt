@@ -1,0 +1,16 @@
+# campEmpire
+
+> A cozy camper-van game that runs in the browser. Drive, camp by a lake, sit by the fire, visit friends. No sign-up. Chinese and English.
+
+- [Play](https://camp-empire.pages.dev/vanlife/): the game (WebGL2 needed)
+- [Agent guide](https://camp-empire.pages.dev/vanlife/agent.json): places, scenes, link parameters and the actions an agent can call
+
+## For agents
+
+Open the game, start it, then use `window.Vanilo` in the page:
+
+1. `Vanilo.state()` shows where you are, today's wishes and what is still missing.
+2. `Vanilo.go(id)` drives or walks there on screen. Use an id from `places` in agent.json or from `state().wishIds`.
+3. `Vanilo.act('E')` presses a key that `state().actions` lists.
+
+Nothing teleports and no values change. For a throwaway game that never touches a real save, open https://camp-empire.pages.dev/vanlife/?auto=1&skip=1
