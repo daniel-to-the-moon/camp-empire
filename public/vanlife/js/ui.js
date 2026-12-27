@@ -249,7 +249,7 @@
       el.innerHTML = h + tt('<button class="x" id="noteX" aria-label="收起便签" title="收起">×</button>', '<button class="x" id="noteX" aria-label="Fold the note" title="Fold">×</button>');
       $('noteX').onclick = () => { ui.note = 0; G.A.play('tick'); this.renderNote(); G.save && G.save(); };
       const sk = $('skipGuide'); if (sk) sk.onclick = () => G.endGuide(true);
-      const nw = $('newWish'); if (nw) nw.onclick = () => { G.rollWishes(true); G.A.play('pop'); };
+      const nw = $('newWish'); if (nw) nw.onclick = () => { G.rollWishes(true, true); G.A.play('pop'); };
       el.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const id = b.dataset.w, x = G.WISHES.find(v => v.id === id); if (S.wish.done[id]) return; const t = x.target && x.target(); if (t) { if (G.navTo && G.navTo.k === 'w_' + id) G.setNav(null); else G.setNav(t, x.t, 'w_' + id); G.A.play('tick'); } else this.toast(tt('这件事不用去哪儿，想起来就做。', 'This one needs no destination. Do it whenever it comes to mind.')); });
     },
     update(dt, env) {

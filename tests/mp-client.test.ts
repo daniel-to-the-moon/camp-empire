@@ -241,8 +241,16 @@ describe('好友内测：断网和页面生命周期', () => {
     mp.local().receipts.push(rc);
     expect(mp.bookPage()).toContain('未到达');
     expect(mp.bookPage()).not.toContain('来坐了坐');
+    // 没到过营地，不能说「提前回家」（#251 线上实测发现）
+    for (const why of ['guest_back', 'not_allowed', 'unfriend', 'block', 'gone']) {
+      rc.reason = why;
+      expect(mp.bookPage()).toContain('半路掉头');
+      expect(mp.bookPage()).not.toContain('提前');
+    }
+    rc.reason = 'guest_back';
     rc.arrive = 9;
     expect(mp.bookPage()).toContain('不到 1 分钟');
+    expect(mp.bookPage()).toContain('提前回家');
     expect(mp.bookPage()).not.toContain('未到达');
   });
 });

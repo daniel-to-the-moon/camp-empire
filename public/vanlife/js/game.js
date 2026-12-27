@@ -7,7 +7,7 @@
 (function () {
   const W = () => G.W;
   G.GAME_HOUR = 20;
-  G.VERSION = 'v0.12.4';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
+  G.VERSION = 'v0.12.5';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
   /* 带 goto / time / skip / auto / view / sandbox 参数打开的是沙盒（#159 三方意见一致的部分）：
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
@@ -489,11 +489,17 @@
     { id: 'card', once: 1, t: tt('给车和营地拍一张卡片', 'Take a card photo of the van and the camp'), done: (d) => d.card },
     { id: 'dex6', once: 1, t: tt('认出 6 款来过营地的车', 'Spot 6 van models that visited the camp'), done: () => Object.keys(G.S.dex).length >= 6, target: campT }
   ];
-  G.rollWishes = function (keepToday) {
+  // swap：点了「换几件」——做完的留着，只把没做的换成别的
+  G.rollWishes = function (keepToday, swap) {
     const S = G.S; if (!keepToday) { S.today = {}; }   /* 便签收着就收着，第二天不自己翻出来（#288） */
     const pick = (arr, n) => { const a = arr.slice(), out = []; while (a.length && out.length < n) out.push(a.splice(rnd() * a.length | 0, 1)[0]); return out; };
     const once = G.WISHES.filter(w => w.once && !S.stickers[w.id] && !w.done(S.today)), daily = G.WISHES.filter(w => !w.once && !w.done(S.today));
-    const one = pick(once, 1); S.wish = { day: S.day, list: one.concat(pick(daily, 3 - one.length)).map(w => w.id), done: {} }; G.UI.dirty = true;
+    const old = swap && S.wish && S.wish.day === S.day ? S.wish : { list: [], done: {} }, kept = old.list.filter(id => old.done[id]), n = 3 - kept.length;
+    const other = (arr) => arr.filter(w => !old.list.includes(w.id)), one = pick(other(once), kept.some(id => (G.WISHES.find(w => w.id === id) || {}).once) ? 0 : Math.min(1, n));
+    const list = kept.concat(one.concat(pick(other(daily), n - one.length)).map(w => w.id));
+    for (const id of old.list) if (list.length < 3 && !list.includes(id)) list.push(id);   // 别的不够换，就留下原来的
+    S.wish = { day: S.day, list, done: Object.fromEntries(kept.map(id => [id, true])) }; G.UI.dirty = true;
+    const k = G.navTo && G.navTo.k || ''; if (/^w_/.test(k) && !list.includes(k.slice(2))) G.setNav(null);   // 换掉、过期的事，导航不再指着
   };
   let questCool = 0, dayT = 0, lastDay = 0, stkT = 0;
   // #187：贴纸按「做过」发，不再只认便签上那三件，也不等引导结束。便签上还没勾的那几件留给下面勾掉时一起说。
