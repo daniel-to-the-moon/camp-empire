@@ -16,14 +16,14 @@
   const RIDE = { trot: 6.2, run: 17, back: 1.4, backRun: 4, jump: 4.6, g: 12, wade: 0.75, top: 1.24, seatZ: -0.06, near: 2.6, gift: 6 };
   // 转向（2026-12-24 试玩反馈「倒退飘、转向不自然」）：turnR 驾雪橇最小转弯半径；step 停着时踏步转身的角速度；fold0/fold 停着 / 跑起来时驯鹿和雪橇的最大折角；backFold 倒车打满方向时的折角
   const TURN = { turnR: 3.6, stepS: 0.9, stepD: 1.5, fold0: 0.6, fold: 0.95, backFold: 0.5, ease: 7, backAcc: 2.6 };
-  // 飞（2026-12-24 用户点名）：奔驰时按住空格升空。cruise / fast 普通 / 按住 Shift 的速度；glide 不推摇杆时的速度；up / down 升降速度；first 起飞后先自己升到这么高；clear 有树有房子的地方至少飞这么高；ceil 最高（离地）
-  const FLY = { hold: 0.22, minV: 7.5, cruise: 14, fast: 24, glide: 9, slow: 7, up: 7, down: 6, first: 9, clear: 7.5, ceil: 32, drop: 15, cool: 0.4 };
+  // 飞（2026-12-24 用户点名）：奔驰时按住空格升空。cruise / fast 普通 / 按住 Shift 的速度；glide 不推摇杆时的速度；up / down 升降速度；first 起飞后先自己升到这么高；clear 有树有房子的地方至少飞这么高；near 低于这个高度才定落点；ceil 最高（离地）
+  const FLY = { hold: 0.22, minV: 7.5, cruise: 14, fast: 24, glide: 9, slow: 7, up: 7, down: 6, first: 9, near: 9, clear: 7.5, ceil: 32, drop: 15, cool: 0.4 };
   const ITEMS = [['sock', '一只圣诞袜', 'a Christmas stocking'], ['gift', '一份礼物', 'a present'], ['cane', '一根拐杖糖', 'a candy cane'], ['ginger', '一块姜饼人', 'a gingerbread man']];
   let time = 0, ms = null, wasRide = false, jumpHeld = false, seeds = null;
 
   const X = G.Xmas = {
     on: false, RIDE, ITEMS, HITCH, TREE, HOME, CANES, MEN, HERD, SLEIGH,
-    deer: { x: HOME.x, y: 0, z: HOME.z, yaw: HOME.yaw, v: 0, ph: 0, j: 0, vj: 0, run: 0, lean: 0, away: 0, mt: 1, w: 0, gs: 0, cam: 1, fly: 0, fy: 0, vy: 0, auto: 0, hold: 0, rein: 0 },
+    deer: { x: HOME.x, y: 0, z: HOME.z, yaw: HOME.yaw, v: 0, ph: 0, j: 0, vj: 0, run: 0, lean: 0, away: 0, mt: 1, w: 0, gs: 0, cam: 1, fly: 0, fy: 0, vy: 0, auto: 0, hold: 0, rein: 0, set: 0, stuck: 0, brk: 0 },
     drops: [], next: 0, coolT: 0, FLY, flying() { return this.riding() && !!this.deer.fly; },   // w 转向角速度；gs 腿的步速（原地转身也要迈步）；cam 镜头跟驯鹿还是跟雪橇
     sl: { x: HOME.x + HITCH, z: HOME.z, y: 0, yaw: HOME.yaw, j: 0, tilt: 0 },   // 雪橇：挂在两头驯鹿后面，像拖车一样跟着走
     sleigh() { return this.opt().mount === 'sleigh'; },
@@ -116,11 +116,11 @@
       Me.mode = 'walk'; Me.x = at[0]; Me.z = at[1]; Me.y = Me.groundY(Me.x, Me.z); Me.vel = Me.sp = Me.acc = Me.running = 0; D.v = 0; D.j = D.vj = 0; wasRide = false; if (G.Cam.mode !== 1) G.Cam.yaw = Me.yaw; G.A.play('pop'); return true;
     },
     /* ---------- 飞 ---------- */
-    land0() { const D = this.deer; D.fly = 0; D.vy = 0; D.auto = 0; D.hold = 0; D.j = D.vj = 0; this.sl.j = 0; },
+    land0() { const D = this.deer; D.set = D.brk = 0; D.fly = 0; D.vy = 0; D.auto = 0; D.hold = 0; D.j = D.vj = 0; this.sl.j = 0; },
     takeoff() {
       const D = this.deer, S = this.sl, o = this.opt(); if (!this.riding() || D.fly || D.v < FLY.minV) return false;
-      D.fly = 1; D.fy = D.y + D.j; D.vy = Math.max(2, D.vj); D.vj = 0; D.auto = 1; D.rein = 1; S.fy = S.y + S.j; this.bells(); G.A.noise(0.9, 700, 0.07); this.kick(16, 2.4);
-      if (!o.flew) { o.flew = 1; G.UI.toast(kb(tt('飞起来了！按住空格升高，按住 S 降落，Shift 飞快些。看到房车就按 E 往下丢礼物。', 'Airborne! Hold Space to climb, S to come down, Shift to go faster. Spot a camper van and press E to drop a present.'), tt('飞起来了！按住「升空」升高，摇杆往下拉降落。看到房车就点「丢礼物」。', 'Airborne! Hold “Fly” to climb, pull the stick down to land. Spot a camper van and tap “Drop”.')), 'story'); }
+      D.fly = 1; D.set = D.brk = 0; D.fy = D.y + D.j; D.vy = Math.max(2, D.vj); D.vj = 0; D.auto = 1; D.rein = 1; S.fy = S.y + S.j; this.bells(); G.A.noise(0.9, 700, 0.07); this.kick(16, 2.4);
+      if (!o.flew) { o.flew = 1; G.UI.toast(kb(tt('飞起来了！按住空格升高，按住 S 降落（快到地面会自己停稳），Shift 飞快些。看到房车就按 E 往下丢礼物。', 'Airborne! Hold Space to climb, S to come down (it settles by itself near the ground), Shift to go faster. Spot a camper van and press E to drop a present.'), tt('飞起来了！按住「升空」升高，摇杆往下拉降落，快到地面会自己停稳。看到房车就点「丢礼物」。', 'Airborne! Hold “Fly” to climb, pull the stick down to land; it settles by itself near the ground. Spot a camper van and tap “Drop”.')), 'story'); }
       return true;
     },
     // 这个点能不能落地：没有树和房子、没有车、水不深、不在山体里
@@ -129,16 +129,27 @@
       for (const q of G.dynCircles) if (Math.hypot(q.x - x, q.z - z) < q.r + 1) return false;
       return Math.hypot(TREE.x - x, TREE.z - z) > TREE.r + 1.2 && Math.hypot(C.x - x, C.z - z) > 4;
     },
+    // 降落（2026-12-27 试玩反馈「落地前老是又飞起来」）：按 S 降到 FLY.near 以下、脚下和前面刹得住的一段都空，就定下来落在这儿（D.set）。
+    // 定了以后越低越慢、前面有东西就停住直着落，不再为前面的树和车抬高；松手也会落完。按空格或 W 才重新飞走
+    settle(dt, th, up) {
+      const D = this.deer, S = this.sl, h = D.fy - G.Me.groundY(D.x, D.z); if (up || th > 0) D.set = 0;
+      const s = Math.sin(D.yaw), c = Math.cos(D.yaw), to = D.v * D.v / 26 + 1.2, open = this.landable(D.x, D.z), ahead = open && this.landable(D.x + s * to, D.z + c * to) && this.landable(D.x + s * to / 2, D.z + c * to / 2);
+      if (!D.set && th < 0 && h < FLY.near && D.v < 8 && ahead && (!this.sleigh() || this.landable(S.x, S.z))) { D.set = 1; D.stuck = 0; }
+      if (!D.set) return false;
+      D.stuck = open ? 0 : D.stuck + dt; if (D.stuck > 2) { D.set = 0; return false; }   // 有人或车正好走到脚下：先悬着等，等不到再飞开
+      D.setV = ahead ? clamp(h * 0.7, 1.2, 5) : 0; D.open = open; return true;
+    },
     // 高度：按住空格升，按住 S 降，都不按就保持；前面有树、房子、山就提前抬高，水面和山上不落地
     air(dt, th, up) {
       const D = this.deer, S = this.sl, W = G.W, slg = this.sleigh(), g = G.Me.groundY(D.x, D.z), s = Math.sin(D.yaw), c = Math.cos(D.yaw), look = Math.max(6, D.v * 1.3); let floor = -99;
       const low = (x, z) => { const y = Math.max(G.Me.groundY(x, z), W.WATER), q = W.push(x, z, 1.6); return y + (Math.abs(q[0]) + Math.abs(q[1]) > 0.01 || Math.hypot(TREE.x - x, TREE.z - z) < 4 ? FLY.clear : this.landable(x, z) ? 0 : 2.6); };
       for (let i = 0; i <= 6; i++) floor = Math.max(floor, low(D.x + s * look * i / 6, D.z + c * look * i / 6)); if (slg) floor = Math.max(floor, low(S.x, S.z));
       if (th < 0 || up || D.fy > g + FLY.first) D.auto = 0;
-      let want = up || D.auto ? FLY.up : th < 0 ? -FLY.down * clamp((D.fy - floor) / 3, 0.25, 1) : 0;
-      if (D.fy < floor + (floor > g + 0.5 ? 0 : -0.05)) want = Math.max(want, clamp((floor - D.fy) * 4, 1, 12)); if (D.fy > g + FLY.ceil) want = Math.min(want, -1);
+      if (D.set) floor = Math.max(g, W.WATER);
+      let want = D.set ? (D.open ? -FLY.down * clamp((D.fy - g) / 3, 0.25, 1) : 0) : up || D.auto ? FLY.up : th < 0 ? -FLY.down * clamp((D.fy - floor) / 3, 0.25, 1) : 0;
+      if (!D.set && D.fy < floor + (floor > g + 0.5 ? 0 : -0.05)) want = Math.max(want, clamp((floor - D.fy) * 4, 1, 12)); if (D.fy > g + FLY.ceil) want = Math.min(want, -1);
       D.vy = damp(D.vy, want, want > D.vy ? 5 : 3.5, dt); D.fy = Math.max(D.fy + D.vy * dt, Math.max(g, W.WATER) + 0.02); D.j = Math.max(0.01, D.fy - D.y);
-      if (th < 0 && D.vy <= 0.1 && D.fy - g < 0.35 && this.landable(D.x, D.z) && (!slg || this.landable(S.x, S.z))) { D.fly = 0; D.vy = 0; D.j = 0; D.y = g; D.hold = 0; this.kick(22, 2.6); G.A.play('step'); this.bells(); }
+      if ((th < 0 || D.set) && D.vy <= 0.1 && D.fy - g < 0.35 && this.landable(D.x, D.z) && (D.set || !slg || this.landable(S.x, S.z))) { D.fly = D.set = 0; D.brk = 1; D.vy = 0; D.j = 0; D.y = g; D.hold = 0; this.kick(22, 2.6); G.A.play('step'); this.bells(); }
     },
     // 星光拖尾：奔驰时蹄边和雪橇后面，飞的时候更密
     stars(dt, sp) {
@@ -190,8 +201,9 @@
     ride(dt, inp) {
       const Me = G.Me, W = G.W, D = this.deer, C = G.Car; D.mt = Math.min(1, D.mt + dt / 0.35);
       const circ0 = () => G.dynCircles.concat([-1.75, 0, 1.75].map(o => ({ x: C.x + Math.sin(C.yaw) * o, z: C.z + Math.cos(C.yaw) * o, r: 1.05 })), [TREE]);
-      const th = Math.abs(inp.th) > 0.1 ? inp.th : 0, want = D.fly ? (th > 0 ? lerp(FLY.glide, inp.run ? FLY.fast : FLY.cruise, th) : th < 0 ? FLY.slow : FLY.glide) : th > 0 ? (inp.run ? RIDE.run : RIDE.trot) * th : th < 0 ? (D.v > 0.6 ? 0 : (inp.run ? RIDE.backRun : RIDE.back) * th) : 0;
-      const a = want > D.v ? (inp.run ? 11 : 5.5) : th < 0 ? (D.v > 0.05 ? 13 : TURN.backAcc) : 5; D.v += clamp(want - D.v, -a * dt, a * dt);
+      const th0 = Math.abs(inp.th) > 0.1 ? inp.th : 0; if (th0 >= 0) D.brk = 0; const th = D.brk ? 0 : th0;   // 刚落地还按着 S：先停稳，松开再按才倒车
+      const set = !!D.fly && this.settle(dt, th, inp.brake), want = set ? D.setV : D.fly ? (th > 0 ? lerp(FLY.glide, inp.run ? FLY.fast : FLY.cruise, th) : th < 0 ? FLY.slow : FLY.glide) : th > 0 ? (inp.run ? RIDE.run : RIDE.trot) * th : th < 0 ? (D.v > 0.6 ? 0 : (inp.run ? RIDE.backRun : RIDE.back) * th) : 0;
+      const a = want > D.v ? (inp.run ? 11 : 5.5) : set || D.brk ? 13 : th < 0 ? (D.v > 0.05 ? 13 : TURN.backAcc) : 5; D.v += clamp(want - D.v, -a * dt, a * dt);
       const slg = this.sleigh(), PR = slg ? 0.75 : 0.55, sp = Math.abs(D.v), back = !D.fly && (D.v < -0.02 || (th < 0 && D.v <= 0.02)), D0 = [D.x, D.z, D.yaw], S0 = [this.sl.x, this.sl.z, this.sl.yaw];
       this.steer(dt, inp.st, sp, back, slg); D.lean = damp(D.lean, clamp(-D.w * sp * (D.fly ? 0.02 : 0.012), D.fly ? -0.42 : -0.2, D.fly ? 0.42 : 0.2), D.fly ? 3.5 : 6, dt);
       this.coolT -= dt; D.rein = Math.max(0, D.rein - dt * 1.6);
