@@ -372,6 +372,11 @@
         G.UI.toast(tt('请好了。他离开游戏 10 分钟后车出发，路上 30 分钟，到了停在 3 号位。', 'Invited. Their van sets off 10 min after they leave the game, takes 30 min on the road, then parks at pitch 3.'), 'good');
       }
     },
+    // 出门开关：「好友」面板和路书「好友来访」页共用
+    permit() {
+      return '<section class="mpPermit"><label class="mpchk"><input type="checkbox" id="mpAllow"' + (st.allow ? ' checked' : '') + '> ' + tt('允许我的车去好友营地', 'Let my van visit friends’ camps') + '</label><p class="note">' +
+        tt('默认关闭。开启后，好友可以请你的车。离线满 10 分钟才出发，路上 30 分钟，停留 2–6 小时。回来玩时会立即召回。', 'Off by default. If invited, your van sets off after 10 min offline, travels for 30 min and stays 2–6 hours. Open the game to call it home.') + '</p></section>';
+    },
     async setAllow(v) {
       const r = await this.hello({ allowVisit: v });
       if (!r) return;
@@ -427,8 +432,7 @@
       h += '<div class="mprow mpTools"><button class="sub" id="mpBook">' + (st.unread ? tt('新收据', 'New receipts') : tt('来访收据', 'Receipts')) + ' · ' + st.receipts.length + '</button>' +
         '<button class="sub" id="mpRefresh">' + tt('刷新', 'Refresh') + '</button></div>' +
         '<div class="mpme">' + cardSvg(me, 78) + '<div><small>' + tt('我的营地', 'My camp') + '</small><b>' + esc(campName(me.name)) + '</b></div></div>' +
-        '<section class="mpPermit"><label class="mpchk"><input type="checkbox" id="mpAllow"' + (st.allow ? ' checked' : '') + '> ' + tt('允许我的车去好友营地', 'Let my van visit friends’ camps') + '</label><p class="note">' +
-        tt('默认关闭。开启后，好友可以请你的车。离线满 10 分钟才出发，路上 30 分钟，停留 2–6 小时。回来玩时会立即召回。', 'Off by default. If invited, your van sets off after 10 min offline, travels for 30 min and stays 2–6 hours. Open the game to call it home.') + '</p></section>';
+        this.permit();
       for (const v of d.visits) {
         const n = esc(campName(v.card.name)), host = v.role === 'host';
         const remaining = time => this.dur(Math.max(1, Math.ceil((time - d.now) / 60000)));
@@ -489,7 +493,7 @@
       action('[data-unfriend]', b => { this.menuFor = ''; return this.act('POST', 'unfriend', { friend: b.dataset.unfriend }, tt('删好友了。', 'Unfriended.')); });
       action('[data-block]', b => { this.menuFor = ''; return this.act('POST', 'block', { target: b.dataset.block }, tt('拉黑了。对方不会再出现在你的好友里。', 'Blocked. They will not appear in your friends again.')); });
       action('[data-report]', b => { this.menuFor = ''; return this.act('POST', 'report', { target: b.dataset.for, reason: b.dataset.report }, tt('举报收到了。', 'Report received.')); });
-      const al = $('mpAllow'); al.onchange = () => this.perform(() => this.setAllow(al.checked));
+      this.bindAllow();
       on('#mpShow', () => { this.showCode = !this.showCode; this.open(); });
       action('#mpRecover', () => this.recover(($('mpRecIn') || {}).value));
       on('#mpDelete', () => {
@@ -504,11 +508,17 @@
     },
 
     /* —— 路书「好友来访」页 —— */
+    // 存好以后重画当前这一页：没存成时勾选要退回真实状态
+    bindAllow() {
+      const al = $('mpAllow'); if (!al) return;
+      al.onchange = () => { al.disabled = true; this.perform(() => this.setAllow(al.checked)).finally(() => { if (G.UI.modal === 'book' && G.UI.bookTab === 7) G.UI.openBook(7); }); };
+    },
     hasBook() { return this.on || st.receipts.length > 0; },
     bookPage() {
       if (st.unread) { st.unread = false; saveLocal(); this.markUnread(); }
-      let h = tt('<p>好友的车来坐过、你的车去坐过，双方各留一张收据，来访号相同。不收钱，也不排名。</p><div class="list" id="mpReceipts">', '<p>When a friend’s van stays at yours or yours at theirs, both of you get a receipt with the same visit number. No fees, no rankings.</p><div class="list" id="mpReceipts">');
-      if (!st.receipts.length) h += tt('<p class="note">还没有好友来访。在「好友」里请朋友来坐坐。</p>', '<p class="note">No friend visits yet. Invite a friend over from “Friends”.</p>');
+      let h = this.on ? this.permit() + '<div class="mprow"><button class="sub mpPrimary" id="mpGo">' + tt('请朋友来坐坐', 'Invite a friend over') + '</button></div>' : '';
+      h += tt('<p>好友的车来坐过、你的车去坐过，双方各留一张收据，来访号相同。不收钱，也不排名。</p><div class="list" id="mpReceipts">', '<p>When a friend’s van stays at yours or yours at theirs, both of you get a receipt with the same visit number. No fees, no rankings.</p><div class="list" id="mpReceipts">');
+      if (!st.receipts.length) h += tt('<p class="note">还没有好友来访。点上面「请朋友来坐坐」，发一条邀请链接。</p>', '<p class="note">No friend visits yet. Tap “Invite a friend over” above to send an invite link.</p>');
       for (const r of st.receipts) {
         const host = r.role === 'host', other = esc(campName((host ? r.guestCard : r.hostCard).name)), when = new Date(r.end).toLocaleString(G.EN ? 'en' : 'zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
         if (turnedBack(r)) {
@@ -526,6 +536,7 @@
     // #252：收据真的露在屏幕里才算看过（一张只记一次）；清单可以滚动，下面没翻到的先不算
     watchBook() {
       const box = $('bookBody'); if (!box) return;
+      this.bindAllow(); const go = $('mpGo'); if (go) go.onclick = () => this.open();
       const seen = () => { const b = box.getBoundingClientRect(); let n = 0;
         box.querySelectorAll('[data-vid]').forEach(el => { const r = st.receipts.find(x => String(x.vid) === el.dataset.vid); if (!r || r.viewed) return; const q = el.getBoundingClientRect(), mid = (q.top + q.bottom) / 2; if (q.height > 0 && mid > b.top && mid < b.bottom) { r.viewed = 1; n++; stat('vl_mp_receipt_view'); } });
         if (n) saveLocal(); };

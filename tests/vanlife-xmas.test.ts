@@ -112,6 +112,20 @@ describe('圣诞地图包', () => {
     put(-30, -20, 0); const d = run(3, { st: 1 }); expect(d.fold < 0.7).toBe(true); expect(d.path < 0.05).toBe(true); expect(D.yaw).toBeGreaterThan(0.4);
     put(C.x, C.z + 6, 0); run(5, { th: -1 }); expect(Math.abs(D.v) < 0.2).toBe(true); expect(Math.hypot(D.x - S.x, D.z - S.z)).toBeGreaterThan(X.HITCH - 0.15); expect(S.z - C.z).toBeGreaterThan(1.6);   // 车是横着停的
   });
+  it('降落：营地附近按 S 不会再弹起来，离地近了松手也落完；落地还按着 S 不倒车；按 W 能反悔', () => {
+    const G = mounted([1, -14, 0], 'sleigh'), X = G.Xmas, D = X.deer, S = X.sl, W = G.W; G.park('g2'); G.park('g3');
+    let r = 7, n = 0; const rand = () => (r = (r * 16807) % 2147483647) / 2147483647, move = (th: number) => G.Me.update(DT, { th, st: 0, run: false, brake: false });
+    const up = (x: number, z: number, yaw: number, h: number) => { Object.assign(D, { x, z, yaw, y: W.h(x, z), v: 10, j: 0.2, fly: 0 }); Object.assign(S, { x: x - Math.sin(yaw) * X.HITCH, z: z - Math.cos(yaw) * X.HITCH, yaw }); X.takeoff(); D.fy = S.fy = D.y + h; D.auto = D.vy = 0; };
+    while (n < 14) {
+      const x = (rand() - 0.5) * 70, z = (rand() - 0.5) * 70; if (W.inMtn(x, z) || W.WATER > W.h(x, z)) continue; n++;
+      up(x, z, rand() * 6.28, 13); let low = 99, rise = 0, near = false;
+      for (let t = 0; t < 25 && D.fly; t += DT) { move(near && n % 2 ? 0 : -1); const h = D.fy - G.Me.groundY(D.x, D.z); if (h < 2.5) near = true; low = Math.min(low, h); if (low < 5) rise = Math.max(rise, h - low); }
+      expect(!!D.fly, `没落地 ${x},${z}`).toBe(false); expect(rise, `又弹起来 ${x},${z}`).toBeLessThan(1.5); expect(X.landable(D.x, D.z)).toBe(true);
+      let back = 0; for (let i = 0; i < 45; i++) { move(-1); back = Math.min(back, D.v); } expect(back).toBeGreaterThan(-0.05);
+    }
+    move(0); for (let i = 0; i < 30; i++) move(-1); expect(D.v).toBeLessThan(-0.3);   // 松开再按 S 才倒车
+    up(0.8, -30, 0, 6); for (let i = 0; i < 20; i++) move(-1); expect(D.set).toBe(1); for (let i = 0; i < 40; i++) move(1); expect(D.set).toBe(0); expect(X.flying()).toBe(true);
+  });
   it('飞：奔驰时按住空格升空，轻点只是跳；乱飞不穿树和房子、不出地图；按住 S 能落回空地', () => {
     const G = mounted([-30, -20, 0], 'sleigh'), X = G.Xmas, D = X.deer, S = X.sl, W = G.W, put = () => { D.x = -30; D.z = -20; D.yaw = 0; D.v = 0; S.x = -30; S.z = -22.75; S.yaw = 0; };
     put(); ride(G, 0.5, { brake: true }); expect(!!D.fly).toBe(false); ride(G, 1, {});   // 停着按住：只跳一下
