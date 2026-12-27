@@ -7,7 +7,7 @@
 (function () {
   const W = () => G.W;
   G.GAME_HOUR = 20;
-  G.VERSION = 'v0.12.7';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
+  G.VERSION = 'v0.12.8';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
   /* 带 goto / time / skip / auto / view / sandbox 参数打开的是沙盒（#159 三方意见一致的部分）：
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
@@ -470,38 +470,45 @@
   };
 
   /* ---------- 常态：今天想做的事（做不做都行，没有奖励，只在路书里留一枚贴纸和一行字） ---------- */
+  // 要生火的事：火没着、柴又不够，就先指去最近的柴
+  const lowWood = () => !G.fireLit() && G.S.wood < 3, fireT = () => (lowWood() && G.nearestWood()) || G.W.FIRE;
+  const woodHint = () => lowWood() ? tt('先捡 3 捆柴，现在有 ' + G.S.wood + ' 捆', 'First pick up 3 bundles of wood (you have ' + G.S.wood + ')') : '';
+  // hint：便签上那件事下面的小字，只在「现在还做不了」或有进度时写下一步
   G.WISHES = [
-    { id: 'fire', t: tt('生一堆火', 'Light a fire'), done: (d) => d.fire, target: () => G.W.FIRE },
+    { id: 'fire', t: tt('生一堆火', 'Light a fire'), done: (d) => d.fire, target: fireT, hint: () => G.fireLit() ? tt('火还着着，等它灭了再生', 'It is still burning; light it again once it goes out') : woodHint() },
     { id: 'greet', t: tt('跟来停车的人招招手', 'Wave to someone who came to park'), done: (d) => d.greet, target: campT },
-    { id: 'sit', t: tt('在火边坐一会儿', 'Sit by the fire for a while'), done: (d) => d.sitfire, target: () => G.W.FIRE },
+    { id: 'sit', t: tt('在火边坐一会儿', 'Sit by the fire for a while'), done: (d) => d.sitfire, target: fireT, hint: woodHint },
     { id: 'pier', t: tt('去镜湖的栈桥坐坐', 'Sit on the pier at Mirror Lake'), done: (d) => d.sitpier, target: () => G.W.PIER_END },
-    { id: 'wood', t: tt('顺路捡几捆柴', 'Pick up some firewood on the way'), done: (d) => (d.w || 0) >= 3, target: () => G.nearestWood() },
+    { id: 'wood', t: tt('顺路捡几捆柴', 'Pick up some firewood on the way'), done: (d) => (d.w || 0) >= 3, target: () => G.nearestWood(), hint: (d) => d.w ? tt('捡了 ' + d.w + ' / 3 捆', d.w + ' / 3 bundles') : '' },
     { id: 'drive', t: tt('出门兜一圈风', 'Go out for a drive'), done: (d) => (d.d || 0) > 500 },
     { id: 'settle', t: tt('回家位接上水电，安顿下来', 'Hook up water and power at the home pitch and settle in'), done: (d) => d.settle, target: () => G.W.HOOK },
-    { id: 'dawn', t: tt('清晨上日出坡，朝东看日出', 'Climb Sunrise Hill at dawn and watch the sunrise to the east'), done: (d) => d.dawnhill, target: () => G.W.HILL },
-    { id: 'dusk', t: tt('黄昏去栈桥，朝西看日落', 'Go to the pier at dusk and watch the sunset to the west'), done: (d) => d.duskpier, target: () => G.W.PIER_END },
+    { id: 'dawn', t: tt('清晨上日出坡，朝东看日出', 'Climb Sunrise Hill at dawn and watch the sunrise to the east'), done: (d) => d.dawnhill, target: () => G.W.HILL, hint: () => G.isDawn() ? '' : tt('等清晨再去', 'Wait for dawn') },
+    { id: 'dusk', t: tt('黄昏去栈桥，朝西看日落', 'Go to the pier at dusk and watch the sunset to the west'), done: (d) => d.duskpier, target: () => G.W.PIER_END, hint: () => G.S.clock > 16.8 && G.S.clock < 19.7 ? '' : tt('下午 5 点到晚上 7 点半去', 'Go between 5 pm and 7:30 pm') },
     { id: 's_lake', once: 1, t: tt('去镜湖盖一枚印章', 'Get a stamp at Mirror Lake'), done: () => !!G.S.stamps.lake, target: stampT('lake') },
     { id: 's_hill', once: 1, t: tt('上日出坡盖一枚印章', 'Get a stamp on Sunrise Hill'), done: () => !!G.S.stamps.hill, target: stampT('hill') },
     { id: 's_woods', once: 1, t: tt('去松林空地盖一枚印章', 'Get a stamp at Pine Clearing'), done: () => !!G.S.stamps.woods, target: stampT('woods') },
     { id: 's_mill', once: 1, t: tt('过河去麦田风车', 'Cross the river to the Wheatfield Windmill'), done: () => !!G.S.stamps.mill, target: stampT('mill') },
-    { id: 'awning', once: 1, t: tt('添一顶侧边帐，回家位支开', 'Add a side awning and open it at the home pitch'), done: (d) => d.awn, target: () => (G.S.up.awning ? campT() : G.W.SHOP) },
-    { id: 'ford', once: 1, t: tt('装上涉水喉，开过浅滩', 'Fit the snorkel and drive across the ford'), done: (d) => d.ford, target: () => (G.S.up.snorkel ? G.W.FORD : G.W.SHOP) },
+    { id: 'awning', once: 1, t: tt('添一顶侧边帐，回家位支开', 'Add a side awning and open it at the home pitch'), done: (d) => d.awn, target: () => (G.S.up.awning ? campT() : G.W.SHOP), hint: () => G.S.up.awning ? '' : tt('先去补给站买', 'Buy one at the supply stop first') },
+    { id: 'ford', once: 1, t: tt('装上涉水喉，开过浅滩', 'Fit the snorkel and drive across the ford'), done: (d) => d.ford, target: () => (G.S.up.snorkel ? G.W.FORD : G.W.SHOP), hint: () => G.S.up.snorkel ? '' : tt('先去补给站买', 'Buy one at the supply stop first') },
     { id: 'card', once: 1, t: tt('给车和营地拍一张卡片', 'Take a card photo of the van and the camp'), done: (d) => d.card },
     { id: 'dex6', once: 1, t: tt('认出 6 款来过营地的车', 'Spot 6 van models that visited the camp'), done: () => Object.keys(G.S.dex).length >= 6, target: campT }
   ];
   // swap：点了「换几件」——做完的留着，只把没做的换成别的
   G.rollWishes = function (keepToday, swap) {
-    const S = G.S; if (!keepToday) { S.today = {}; }   /* 便签收着就收着，第二天不自己翻出来（#288） */
+    const S = G.S, w0 = S.wish || {}, born = w0.born || {}, age = (id) => S.day - (born[id] || w0.day);
+    // 没做完的不过夜作废，留到第三天（一天只有 8 分钟，三个 agent 试玩都做不完，#299）
+    const carry = !keepToday && w0.day && w0.day !== S.day ? w0.list.filter(id => !w0.done[id] && age(id) < 3 && !(S.stickers[id] && (G.WISHES.find(w => w.id === id) || {}).once)) : [];
+    if (!keepToday) { S.today = {}; }   /* 便签收着就收着，第二天不自己翻出来（#288） */
     const pick = (arr, n) => { const a = arr.slice(), out = []; while (a.length && out.length < n) out.push(a.splice(rnd() * a.length | 0, 1)[0]); return out; };
     const once = G.WISHES.filter(w => w.once && !S.stickers[w.id] && !w.done(S.today)), daily = G.WISHES.filter(w => !w.once && !w.done(S.today));
-    const old = swap && S.wish && S.wish.day === S.day ? S.wish : { list: [], done: {} }, kept = old.list.filter(id => old.done[id]), n = 3 - kept.length;
-    const other = (arr) => arr.filter(w => !old.list.includes(w.id)), one = pick(other(once), kept.some(id => (G.WISHES.find(w => w.id === id) || {}).once) ? 0 : Math.min(1, n));
+    const old = swap && S.wish && S.wish.day === S.day ? S.wish : { list: [], done: {} }, kept = carry.concat(old.list.filter(id => old.done[id])), n = 3 - kept.length;
+    const other = (arr) => arr.filter(w => !old.list.includes(w.id) && !carry.includes(w.id)), one = pick(other(once), kept.some(id => (G.WISHES.find(w => w.id === id) || {}).once) ? 0 : Math.min(1, n));
     const list = kept.concat(one.concat(pick(other(daily), n - one.length)).map(w => w.id));
     for (const id of old.list) if (list.length < 3 && !list.includes(id)) list.push(id);   // 别的不够换，就留下原来的
-    S.wish = { day: S.day, list, done: Object.fromEntries(kept.map(id => [id, true])) }; G.UI.dirty = true;
+    S.wish = { day: S.day, list, done: Object.fromEntries(kept.filter(id => old.done[id]).map(id => [id, true])), born: Object.fromEntries(list.map(id => [id, (carry.includes(id) || old.list.includes(id)) && (born[id] || w0.day) || S.day])) }; G.UI.dirty = true;
     const k = G.navTo && G.navTo.k || ''; if (/^w_/.test(k) && !list.includes(k.slice(2))) G.setNav(null);   // 换掉、过期的事，导航不再指着
   };
-  let questCool = 0, dayT = 0, lastDay = 0, stkT = 0;
+  let questCool = 0, hintKey = '', dayT = 0, lastDay = 0, stkT = 0;
   // #187：贴纸按「做过」发，不再只认便签上那三件，也不等引导结束。便签上还没勾的那几件留给下面勾掉时一起说。
   const stickerScan = function (dt) {
     stkT -= dt; if (stkT > 0) return; stkT = 0.5;
@@ -529,6 +536,7 @@
     }
     dayT -= dt; if (dayT > 0) return; dayT = 0.5;
     if (!S.wish || S.wish.day !== S.day || !S.wish.list.length) G.rollWishes(S.wish && S.wish.day === S.day);
+    const hk = S.wish.list.map(id => { const w = G.WISHES.find(x => x.id === id); return w && w.hint ? w.hint(S.today) : ''; }).join('|'); if (hk !== hintKey) { hintKey = hk; G.UI.dirty = true; }   // 小字变了才重画便签
     for (const id of S.wish.list) {
       if (S.wish.done[id]) continue; const w = G.WISHES.find(x => x.id === id); if (!w || !w.done(S.today)) continue;
       S.wish.done[id] = true; const fresh = G.sticker(id); if (G.navTo && G.navTo.k === 'w_' + id) G.setNav(null);
@@ -662,5 +670,11 @@
   // 临时导航（#142）：没有任务指向时，也能把补给站等地点标到小地图、车机和光柱上；开到跟前自动取消
   G.navTo = null;
   G.navTarget = function () { if (G.navTo) return G.navTo; const q = G.quest(); return q && q.target ? q.target() : null; };
-  G.setNav = function (t, label, k) { G.navTo = t ? { x: t.x, z: t.z, label, k: k || (label === tt('补给站', 'Supply stop') ? 'shop' : '') } : null; G.UI.dirty = true; };
+  G.setNav = function (t, label, k) { G.navTo = t ? { x: t.x, z: t.z, label, k: k || (label === tt('补给站', 'Supply stop') ? 'shop' : ''), spot: G.W.woodSpots && G.W.woodSpots.includes(t) ? t : null } : null; G.UI.dirty = true; };
+  // 每帧看一次：到了就收起（步行走到 4 米内，开车 12 米）。便签上的事跟着下一步走：柴捡掉一捆就指下一捆，够了就指火塘
+  G.navTick = function (P, walking) {
+    const n = G.navTo; if (!n) return;
+    if (n.spot) { if (!n.spot.gone) return; const w = /^w_/.test(n.k) && G.WISHES.find(x => 'w_' + x.id === n.k), t = w && w.target(); G.setNav(t || null, n.label, n.k); return; }
+    if (Math.hypot(n.x - P.x, n.z - P.z) < (walking ? 4 : 12)) G.setNav(null);
+  };
 })();

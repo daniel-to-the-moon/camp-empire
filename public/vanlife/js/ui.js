@@ -243,8 +243,8 @@
           '<div class="dots">' + G.GUIDE.map((g, i) => '<i class="' + (i < S.quest ? 'on' : '') + '"></i>').join('') + tt('</div><div class="foot"><span>只有第一天有引导</span><button id="skipGuide">跳过</button></div>', '</div><div class="foot"><span>The guide is for day one only</span><button id="skipGuide">Skip</button></div>');
       } else {
         const w = S.wish || { list: [], done: {} };
-        h = tt('<h2>今天想做的事</h2>', '<h2>Today, if you like</h2>') + w.list.map(id => { const x = G.WISHES.find(v => v.id === id); return x ? '<button class="wish' + (w.done[id] ? ' done' : '') + (G.navTo && G.navTo.k === 'w_' + id ? ' nav' : '') + '" data-w="' + id + '"' + (x.target && !w.done[id] ? tt(' title="点一下，让导航指过去"', ' title="Tap to point the nav there"') : '') + '><i></i><span>' + esc(x.t) + '</span></button>' : ''; }).join('') +
-          tt('<div class="foot"><span>做不做都行，明天会换</span><button id="newWish">换几件</button></div>', '<div class="foot"><span>All optional; new ones tomorrow</span><button id="newWish">Shuffle</button></div>');
+        h = tt('<h2>今天想做的事</h2>', '<h2>Today, if you like</h2>') + w.list.map(id => { const x = G.WISHES.find(v => v.id === id); return x ? '<button class="wish' + (w.done[id] ? ' done' : '') + (G.navTo && G.navTo.k === 'w_' + id ? ' nav' : '') + '" data-w="' + id + '"' + (x.target && !w.done[id] ? tt(' title="点一下，让导航指过去"', ' title="Tap to point the nav there"') : '') + '><i></i><span>' + esc(x.t) + (() => { const n = !w.done[id] && x.hint ? x.hint(S.today || {}) : ''; return n ? '<small>' + esc(n) + '</small>' : ''; })() + '</span></button>' : ''; }).join('') +
+          tt('<div class="foot"><span>做不做都行，没做完的留三天</span><button id="newWish">换几件</button></div>', '<div class="foot"><span>All optional; they stay for three days</span><button id="newWish">Shuffle</button></div>');
       }
       el.innerHTML = h + tt('<button class="x" id="noteX" aria-label="收起便签" title="收起">×</button>', '<button class="x" id="noteX" aria-label="Fold the note" title="Fold">×</button>');
       $('noteX').onclick = () => { ui.note = 0; G.A.play('tick'); this.renderNote(); G.save && G.save(); };
