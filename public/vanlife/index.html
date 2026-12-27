@@ -465,13 +465,13 @@ body.pre #stats{background:none;box-shadow:none}
 .sheet.garage .lead{font-size:14px;line-height:1.6;margin:0 0 10px;flex:none}
 @media (max-height:520px){.sheet.garage .lead{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.sheet.garage h1 .lg{--lh:52px}}   /* 横屏手机太矮，介绍只留两行，logo 也收一档 */
 .gfold{display:none}
-.gtabs{position:relative;display:grid;grid-template-columns:repeat(4,1fr);background:var(--enamel);box-shadow:var(--enamel-in);border-radius:12px 12px 0 0;padding:6px 6px 0;flex:none}
+.gtabs{position:relative;display:grid;grid-template-columns:repeat(3,1fr);background:var(--enamel);box-shadow:var(--enamel-in);border-radius:12px 12px 0 0;padding:6px 6px 0;flex:none}
 .gtabs button{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:5px;height:42px;color:#eadfc4;font-size:14px;border-radius:9px 9px 0 0;transition:color .16s}
 .gtabs button small{font-size:10px;opacity:.8;margin-left:1px}
 .gtabs button.on{color:var(--ink);font-weight:700}
 .gtabs button:focus-visible{outline:3px solid var(--amber);outline-offset:-3px}
 .gtabs button.pop svg{animation:gpop .17s ease-out}
-.gtabs .gmark{position:absolute;left:6px;bottom:0;width:calc((100% - 12px)/4);height:42px;background:#fcf4e2;box-shadow:inset 0 1px 0 #fff,0 -2px 6px rgba(0,0,0,.2);border-radius:9px 9px 0 0;transform:translateX(calc(var(--tab,0)*100%));transition:transform .16s cubic-bezier(.3,.7,.4,1)}
+.gtabs .gmark{position:absolute;left:6px;bottom:0;width:calc((100% - 12px)/3);height:42px;background:#fcf4e2;box-shadow:inset 0 1px 0 #fff,0 -2px 6px rgba(0,0,0,.2);border-radius:9px 9px 0 0;transform:translateX(calc(var(--tab,0)*100%));transition:transform .16s cubic-bezier(.3,.7,.4,1)}
 .gtabs .gmark::after{content:"";position:absolute;left:50%;top:4px;width:22px;height:3px;margin-left:-11px;border-radius:2px;background:var(--persimmon)}
 @keyframes gpop{0%{transform:scale(1)}50%{transform:scale(1.22) translateY(-2px)}100%{transform:scale(1)}}
 .gbody{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;border-radius:0 0 12px 12px;padding:13px;background:#fcf4e2;box-shadow:inset 0 0 0 1px rgba(44,69,55,.3),inset 0 -1px 0 1px rgba(255,255,255,.6)}
@@ -512,6 +512,7 @@ body.pre #stats{background:none;box-shadow:none}
 .gsl input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:28px;margin-top:-6px;border-radius:8px;background:#fff;border:0;box-shadow:0 0 0 1px rgba(58,44,28,.25),0 2px 6px rgba(22,18,14,.25)}
 .gsl input::-moz-range-thumb{width:12px;height:26px;border-radius:8px;background:#fff;border:0;box-shadow:0 0 0 1px rgba(58,44,28,.25),0 2px 6px rgba(22,18,14,.25)}
 .gwhy:empty{display:none}.gwhy{color:#8a4a22;margin:6px 0 0}
+.gvar{margin:8px 0 0}
 .gpre{margin:6px 0 4px}
 button.txt{padding:6px 4px;font-size:13px;color:var(--ink-soft);text-decoration:underline;text-underline-offset:3px}
 button.txt:hover{color:var(--ink)}
@@ -520,7 +521,7 @@ button.txt.sure{color:#b6461c;font-weight:700}
 .gfoot .go{flex:1 1 auto}
 .gfoot .gsub{display:flex;gap:10px}
 .gfoot .ver{flex-basis:100%;margin:0}
-@media (max-width:1180px){.gtabs button{gap:3px;font-size:13px}.gtabs button small{display:none}}   /* 四个页签：窄了就不写「仅预览」，面板里那句说明还在 */
+@media (max-width:1180px){.gtabs button{gap:3px;font-size:13px}}   /* 三个页签：窄屏把图标和字收紧一点 */
 @media (max-width:760px) and (orientation:portrait){
   #modal.clear:has(.garage){align-items:flex-end;justify-content:center;padding:0;background:linear-gradient(0deg,rgba(24,22,20,.4),rgba(24,22,20,0) 50%)}
   #modal.clear .sheet.garage{width:100%!important;margin:0;max-height:55%;border-radius:18px 18px 0 0;padding:6px 14px 12px;box-shadow:inset 0 1px 0 #fffdf5,0 0 0 1px rgba(92,62,32,.3),0 -10px 30px rgba(18,14,10,.35)}
@@ -538,12 +539,17 @@ button.txt.sure{color:#b6461c;font-weight:700}
   .gblue svg{height:104px;width:auto;margin:0 auto}
   .gsl{margin:2px 0}
 }
-/* 矮的竖屏手机（360×640 一类，#252）：抽屉放高一点，没选中的车型只留名字，介绍、选中车型的说明和「出发」不用滚动就能看全 */
+/* 矮的竖屏手机（360×640 一类，#252）：抽屉放高一点，地图页没选中的卡片只留名字，介绍和「出发」不用滚动就能看全 */
 @media (max-width:760px) and (orientation:portrait) and (max-height:740px){
   #modal.clear .sheet.garage{max-height:62%}
   .sheet.garage .lead{line-height:1.5;margin-bottom:6px}
-  .sheet.garage h1 .lg{--lh:46px}   /* 定稿 logo 接近方形，矮屏上再收一档，选车页才不用滚 */
+  .sheet.garage h1 .lg{--lh:46px}   /* 定稿 logo 接近方形，矮屏上再收一档，默认的车漆页才不用滚 */
   .gcar:not(.on) small{display:none}.gcar:not(.on) svg{height:26px;width:auto;justify-self:center}
+  .gbody{padding:6px 8px}
+  .gpaints{gap:3px 4px}.gpaint{padding:1px 0 2px;font-size:11px;gap:0}
+  .brushy,.brushy .m3{width:34px;height:54px}
+  .brushy .stroke{left:-8px;width:52px;height:20px}
+  .gpaint em{right:calc(50% - 24px);width:16px;height:16px;line-height:16px;font-size:10px}
 }
 @media (prefers-reduced-motion:reduce){.toast,.pr,.album,.gtabs button.pop svg{animation:none}.gtabs .gmark,.gtabs button{transition:none}.cover{display:none}#dash,#keys:not(.off){animation:none}#keysOn{transition:none}#stage,.go,button.chip,.kc{transition:none}#modal.mem::before,#modal.mem::after{animation:none}}
 
@@ -566,6 +572,13 @@ html[lang=en] #tbtns button{font-size:12.5px}
 .tag.pennant{background:none;padding:0;border-radius:0;height:30px;border-left:2px solid #3a3440;transform:translate(-1px,-100%)}
 .tag.pennant b{display:block;background:var(--persimmon);color:#fff;font:700 11px/1 var(--display);padding:3px 13px 3px 3px;clip-path:polygon(0 0,100% 50%,0 100%)}
 .sheet .lead.mpLead{color:#22665e;font-weight:700}
+/* 「?」旁边的邀请入口：好友服务连上才有；菜单展开时让开；手机上只留图标 */
+#bInvite{position:absolute;right:54px;top:3px;z-index:3;display:flex;align-items:center;gap:7px;height:42px;padding:0 15px 0 12px;border:0;border-radius:21px;background:var(--persimmon);color:#fff;font:700 14px/1 var(--body);white-space:nowrap;cursor:pointer;box-shadow:0 1px 0 rgba(92,62,32,.16),0 3px 10px rgba(30,22,14,.2);transition:opacity .16s,filter .15s}
+#bInvite::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat;--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='9.500' cy='8' r='3.800'/%3E%3Cpath d='M2.500 20c0-4 3-6.500 7-6.500s7 2.500 7 6.500M19 6v6M16 9h6'/%3E%3C/svg%3E")}
+#bInvite:hover{filter:brightness(1.07)}#btns.open~#bInvite{opacity:0;pointer-events:none}body.pre #bInvite{display:none}
+#bInvite.mpUnread:after{content:"";position:absolute;right:2px;top:1px;width:10px;height:10px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 2px #fff}
+body.mpOn #stats{max-width:calc(100% - 190px)}
+@media (max-width:760px),(max-height:480px){#bInvite{right:60px;top:7px;width:44px;height:44px;padding:0;justify-content:center}#bInvite span{display:none}body.mpOn #stats{max-width:calc(100% - 112px)}}
 .tb.mpUnread:after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--amber);margin-left:5px;vertical-align:middle}
 #mpBody{overflow-wrap:anywhere}
 #mpBody[aria-busy]{cursor:progress;opacity:.72}
@@ -635,6 +648,7 @@ html[lang=en] #tbtns button{font-size:12.5px}
 @media (min-width:641px){.shelves .item:last-child:nth-child(3n+1){grid-column:1/4}.shelves .item:last-child:nth-child(3n+1) .card{width:min(420px,70%);margin-left:auto;margin-right:auto;text-align:center}}   /* 「下一批货」单独一排时占满，当预告位（用户 2026-12-24：留着，吸引用户） */
 @media (max-width:640px){.sheet.shopx{padding:0;border-width:8px}.shelves{grid-template-columns:1fr 1fr;padding:0 5px}.shelves .item:last-child:nth-child(odd){grid-column:1/3}.shopx .stage{height:116px}.shopx .stage .m3{width:134px;height:105px}.shopx .card{margin:21px 5px 12px;padding:12px 10px 10px}.shopx .item h4{font-size:15.5px}.shopx .head h2{font-size:20px;letter-spacing:1px}.shopx .bench{padding:14px 14px 16px}.shopx .bvan{right:8px;top:8px;transform:scale(.78);transform-origin:100% 0}.shopx .bench p:not(.note),.shopx .bench h2{margin-right:112px}}
 @media (max-width:760px) and (orientation:portrait){.garage .brushy,.garage .brushy .m3{width:42px;height:68px}.garage .brushy .stroke{left:-14px;width:70px;bottom:3px}.garage .gpaints{gap:3px 4px}.garage .gpaint{padding:4px 0 3px}}
+@media (max-width:760px) and (orientation:portrait) and (max-height:740px){.garage .brushy,.garage .brushy .m3{width:34px;height:54px}.garage .brushy .stroke{left:-8px;width:52px;height:20px}.garage .gpaint{padding:1px 0 2px;gap:0}.garage .gpaint em{right:calc(50% - 24px);width:16px;height:16px;line-height:16px;font-size:10px}}
 @media (prefers-reduced-motion:reduce){.gpaint .m3,.m3.in,.shopx .item:hover .card{animation:none!important}.shopx .m3,.brushy .stroke path{transition:none!important}}
 /* 手机上的面板：放在最后，才盖得住上面的通用尺寸 */
 @media (max-width:760px){

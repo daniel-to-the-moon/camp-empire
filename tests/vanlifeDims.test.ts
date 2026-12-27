@@ -1,4 +1,4 @@
-// #213 出发页「尺寸（仅预览）」：public/vanlife/js/dims.js 的范围、步长、约束、吸附与侧视几何
+// #213 出发页「尺寸」：public/vanlife/js/dims.js 的范围、步长、约束、吸附与侧视几何
 import { loadVanlife } from './helpers/vanlife';
 import { describe, expect, it } from 'vitest';
 import models from '../public/vanlife/js/models.js?raw';
