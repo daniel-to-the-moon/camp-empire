@@ -81,6 +81,32 @@
       "en": "mirror=0: turn off the rear-view mirror render (saves performance)."
     }
   ],
+  "actions": {
+    "zh": "页面里的 window.Vanilo，正式存档里也能用，只做真人也能做的事：不传送，不改数值，时间照走。建议循环：看 state()，go() 过去，到了再 act()。",
+    "en": "window.Vanilo in the page. Works in the real save and only does what a person could do: no teleport, no value changes, time keeps running. Suggested loop: read state(), go(), then act() on arrival.",
+    "list": [
+      {
+        "call": "Vanilo.state()",
+        "zh": "现在的位置、时间、柴、金币、今天想做的事（wishIds）、还差什么（hints）、能按的键（actions）、自动开车的状态（auto）。",
+        "en": "Position, time, wood, gold, today’s wishes (wishIds), what is missing (hints), available keys (actions) and auto-travel status (auto)."
+      },
+      {
+        "call": "Vanilo.go('lake')",
+        "zh": "开车或走路过去，画面里看得到。参数是 places 或 wishIds 里的 id；不填就去导航指着的地方。返回 { ok, why }；到了以后 state().auto.why 是 arrive，卡住是 stuck。",
+        "en": "Drive or walk there, visibly. Takes an id from places or wishIds; without one it follows the current nav. Returns { ok, why }; state().auto.why becomes arrive on arrival, or stuck."
+      },
+      {
+        "call": "Vanilo.stop()",
+        "zh": "停下自动开车。人一推方向也会停。",
+        "en": "Stop auto-travel. Any manual steering stops it too."
+      },
+      {
+        "call": "Vanilo.act('E')",
+        "zh": "按一个 actions 里列出的键。没列出来的按不了。",
+        "en": "Press a key listed in actions. Keys that are not listed do nothing."
+      }
+    ]
+  },
   "sceneFields": [
     {
       "name": "id",

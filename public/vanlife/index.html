@@ -115,7 +115,8 @@ button.chip:hover{background:rgba(30,22,14,.22)}button.chip:active{transform:sca
 #way{position:absolute;left:16px;bottom:178px;display:none;align-items:center;gap:8px;height:32px;padding:0 14px 0 11px;border-radius:16px;background:#fff;color:var(--ink);box-shadow:var(--drop);font-size:12.5px;font-weight:650;max-width:230px;white-space:nowrap}
 #way.on{display:inline-flex}
 #way .arrow{width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:14px solid var(--persimmon);transition:transform .15s;flex:none}
-#way span{overflow:hidden;text-overflow:ellipsis}
+#way.go{max-width:290px}#way span{overflow:hidden;text-overflow:ellipsis}
+#bAuto{pointer-events:auto;flex:none;height:44px;margin:0 -14px 0 0;padding:0 14px;border:0;background:none;color:#b44d1c;font:inherit;cursor:pointer}#bAuto[hidden]{display:none}#bAuto:hover{text-decoration:underline}#bAuto:focus-visible{outline:2px solid var(--persimmon);outline-offset:-6px;border-radius:16px}
 
 /* 提示、对话气泡 */
 /* 通知（#155）：桌面和触屏都是半透明通知栏，不接收点击，不挡驾驶、视角和按钮 */
@@ -203,7 +204,7 @@ body.afoot #dash{display:none}#dash{animation:dashin .28s ease-out}@keyframes da
   #touch{display:block}#keys{display:none}
   .tb kbd,.pr .kc{display:none}.pr{padding:10px 17px}
   #mini{width:98px;height:98px;border-width:3px;bottom:12px;left:12px}
-  #way{bottom:115px;left:12px;max-width:150px}
+  #way{bottom:115px;left:12px;max-width:150px}#way.go{max-width:232px}
   #dash{height:54px;gap:9px;padding:0 13px;bottom:14px;border-radius:15px}
   #speed{width:74px;height:74px;margin:-12px 0 -8px;}#speed b{font-size:24px}#speed small{margin-top:1px;font-size:8.5px}
   #gear{width:34px;height:36px;line-height:35px;font-size:19px}
@@ -819,7 +820,7 @@ body.mpOn #stats{max-width:calc(100% - 190px)}
   <div id="toasts" aria-live="polite"><div class="plist" id="plist"></div></div>
   <div id="pokeTag" aria-hidden="true"></div><div id="bubbles"></div>
   <div id="prompt"></div>
-  <div id="way"><i class="arrow"></i><span id="wayT"></span></div>
+  <div id="way"><i class="arrow"></i><span id="wayT"></span><button id="bAuto" type="button" hidden></button></div>
   <canvas id="mini" width="300" height="300" aria-label="小地图，点一下换导航目的地" data-en-aria-label="Minimap: tap to change the nav destination"></canvas>
   <div id="dash">
     <i class="sig" id="sigL"></i>
@@ -869,6 +870,7 @@ body.mpOn #stats{max-width:calc(100% - 190px)}
 <script src="js/xmas.js"></script>
 <script src="js/fb.js"></script>
 <script src="js/poke.js"></script>
+<script src="js/auto.js"></script>
 <script src="js/mp.js"></script>
 </body>
 </html>
