@@ -1,14 +1,13 @@
 /* Vanilo · 出发页「营地车库」（#213，主设计师 2026-12-11 冻结的第 1 刀）
-   左边（手机是下面的抽屉）一张路书纸：页签「选车｜车漆｜尺寸（仅预览）」，主按钮固定在纸的底部。
-   - 选车、车漆照旧写 G.S（和以前一样存档）；
-   - 尺寸页的车长、轴距只在 UI.gar.d 里，刷新就回到默认，不写存档、不改驾驶；车高松手吸附到最近一档 = 换「选车」。
+   左边（手机是下面的抽屉）一张路书纸：页签「车漆｜尺寸｜地图」，主按钮固定在纸的底部。
+   - 车漆照旧写 G.S（和以前一样存档）；
+   - 尺寸页的车长、轴距只在 UI.gar.d 里，刷新就回到默认，不写存档、不改驾驶；车高松手吸附到最近一档，写入 G.S.variant。
    - 尺寸页的 3D 车跟着三根滑杆实时变（startVan → models.js G.previewVan），挡在镜头前的树、车、雪橇淡出（main.js cam.cut）。
    - 车只在尺寸页转到侧视（main.js 开场机位读 UI.startSide()），背景、镜头不重启。 */
 'use strict';
 (function () {
   const $ = (id) => document.getElementById(id), UI = G.UI, D = G.Dims;
   const TABS = [
-    { id: 'car', zh: '选车', en: 'Van', ic: '<path d="M3 16V8.5Q3 6 5.5 6h9q1.6 0 2.5 1.3l2.7 3.9 1.2.5q1.1.5 1.1 1.7V16z"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/>' },
     { id: 'paint', zh: '车漆', en: 'Paint', ic: '<path d="M12 3.5c3 4 6 7.2 6 10.4a6 6 0 0 1-12 0C6 10.7 9 7.5 12 3.5z"/><path d="M9.4 14.6a2.8 2.8 0 0 0 2.4 2.6"/>' },
     { id: 'dims', zh: '尺寸', en: 'Size', ic: '<rect x="2.5" y="8" width="19" height="8" rx="1.5"/><path d="M6 8v3.5M9.5 8v2.2M13 8v3.5M16.5 8v2.2M20 8v3.5"/>' },
     { id: 'map', zh: '地图', en: 'Map', ic: '<path d="M12 3l4.2 5.5h-2.4l3.7 5h-2.8l3.3 4.5H6l3.3-4.5H6.5l3.7-5H7.8z"/><path d="M12 18v3"/>' }
@@ -41,26 +40,26 @@
     startMount() { return this.modal === 'start' && !!this.gar && this.gar.tab === 'map' && !!(G.Xmas && G.Xmas.on); },
     garState() {
       const S = G.S;
-      if (!this.gar) this.gar = { tab: 'car', fold: false, act: '', d: D.defaults(S.variant) };
+      if (!this.gar) this.gar = { tab: 'paint', fold: false, act: '', d: D.defaults(S.variant) };
+      else if (!TABS.some(t => t.id === this.gar.tab)) this.gar.tab = 'paint';
       return this.gar;
     },
     openStart(hasSave) {
       const g = this.garState(), S = G.S;
-      const tabs = TABS.map((t, i) => '<button role="tab" id="gt-' + t.id + '" data-t="' + t.id + '" aria-controls="gp-' + t.id + '" aria-selected="' + (g.tab === t.id) + '" tabindex="' + (g.tab === t.id ? 0 : -1) + '" class="' + (g.tab === t.id ? 'on' : '') + '" style="--i:' + i + '">' + icon(t.ic) + '<span>' + tt(t.zh, t.en) + '</span>' + (t.id === 'dims' ? tt('<small>仅预览</small>', '<small>preview</small>') : t.id === 'map' && S.pack !== 'xmas' ? '<i class="gdot" aria-hidden="true"></i>' : '') + '</button>').join('');
-      const car = '<div class="gcars" id="segVar">' + G.VAN.VARIANTS.map((v, i) => '<button data-i="' + i + '" aria-pressed="' + (S.variant === i) + '" class="gcar' + (S.variant === i ? ' on' : '') + '">' + this.vanSvg(G.PAINTS.find(p => p.id === S.paint).c, i, 74) + '<span><b>' + v.name + ' <span class="num">' + v.H + ' m</span></b><small>' + v.d + '</small></span><i class="tick" aria-hidden="true">✓</i></button>').join('') + '</div>';
+      const tabs = TABS.map((t, i) => '<button role="tab" id="gt-' + t.id + '" data-t="' + t.id + '" aria-controls="gp-' + t.id + '" aria-selected="' + (g.tab === t.id) + '" tabindex="' + (g.tab === t.id ? 0 : -1) + '" class="' + (g.tab === t.id ? 'on' : '') + '" style="--i:' + i + '">' + icon(t.ic) + '<span>' + tt(t.zh, t.en) + '</span>' + (t.id === 'map' && S.pack !== 'xmas' ? '<i class="gdot" aria-hidden="true"></i>' : '') + '</button>').join('');
       const paint = '<div class="gpaints" id="rowPaint">' + G.PAINTS.map(p => '<button class="gpaint' + (S.paint === p.id ? ' on' : '') + '" data-id="' + p.id + '" aria-pressed="' + (S.paint === p.id) + '">' + G.Shelf.brush(p) + '<em aria-hidden="true">✓</em><span>' + p.name + '</span></button>').join('') + '</div>';
       const map = '<div class="gcars" id="rowPack">' + PACKS.map(p => '<button data-id="' + p.id + '" aria-pressed="' + ((S.pack || '') === p.id) + '" class="gcar' + ((S.pack || '') === p.id ? ' on' : '') + '">' + packSvg(p) + '<span><b>' + tt(p.zh, p.en) + '</b><small>' + tt(p.dz, p.de) + '</small></span><i class="tick" aria-hidden="true">✓</i></button>').join('') + '</div>' +
         '<div class="gopts" id="gXmas"' + (S.pack === 'xmas' ? '' : ' hidden') + '><div class="gmount" role="radiogroup" aria-label="' + tt('坐骑', 'Mount') + '"><b>' + tt('坐骑', 'Mount') + '</b>' + [['sleigh', '驯鹿雪橇', 'Reindeer sleigh'], ['deer', '单骑驯鹿', 'Ride a reindeer']].map(o => '<label><input type="radio" name="gmount" value="' + o[0] + '"' + (G.Xmas.opt().mount === o[0] ? ' checked' : '') + '><span>' + tt(o[1], o[2]) + '</span></label>').join('') + '</div>' + [['suit', '圣诞老人装扮', 'Santa outfit'], ['art', '车身涂鸦和彩灯', 'Van doodles and lights'], ['music', '圣诞音乐', 'Christmas music']].map(o => '<label><input type="checkbox" data-k="' + o[0] + '"' + (G.Xmas.opt()[o[0]] ? ' checked' : '') + '><span>' + tt(o[1], o[2]) + '</span></label>').join('') + '</div>';
       const dims = '<div class="gblue" id="gBlue"></div>' +
         SL.map(s => '<label class="gsl" data-k="' + s.k + '"><span class="gl">' + tt(s.zh, s.en) + '</span><input type="range" id="gs' + s.k + '" min="' + D.R[s.k].min + '" max="' + D.R[s.k].max + '" step="' + D.R[s.k].step + '" aria-label="' + tt(s.zh, s.en) + '"><b class="num gv" id="gv' + s.k + '"></b></label>').join('') +
+        '<p class="note gvar" id="gVar" aria-live="polite"></p>' +
         '<p class="note gwhy" id="gWhy" aria-live="polite"></p>' +
-        tt('<p class="note gpre">后面的房车会跟着变。车长和轴距只在这里看看，不存档；上路仍按标准车长 5.6 m。车高松手会落到最近的一档车型。</p>', '<p class="note gpre">The van behind changes as you drag. Length and wheelbase are a preview only and are not saved; on the road the van stays the standard 5.6 m. Height settles on the nearest model when you let go.</p>') +
+        tt('<p class="note gpre">后面的房车会跟着变。拖车高，松手落到低顶、高顶或眉檐，这一档会存档。车长和轴距只在这里看看，不存档；上路仍按标准车长 5.6 m。</p>', '<p class="note gpre">The van behind changes as you drag. Height settles on Low-top, High-top or Alcove when you let go, and that model is saved. Length and wheelbase are a preview only and are not saved; on the road the van stays the standard 5.6 m.</p>') +
         '<button class="txt" id="gReset">' + tt('恢复默认', 'Reset to default') + '</button>';
       const html = '<button class="gfold" id="gFold" aria-expanded="' + !g.fold + '" aria-label="' + tt('收起或展开面板', 'Collapse or expand the panel') + '"><i></i></button>' +
         tt('<h1>' + this.logo() + '</h1><p class="lead">开一辆自己的小房车，在暮色山谷里安一个家。有人来停车就招招手，出门多远都有地方回来。</p>', '<h1>' + this.logo() + '</h1><p class="lead">Drive a little camper of your own and make a home in Dusk Valley. Wave when someone parks; however far you go, there is a place to come back to.</p>') +
-        '<div class="gtabs" role="tablist" aria-label="' + tt('选车页签', 'Van setup tabs') + '">' + tabs + '<i class="gmark" aria-hidden="true"></i></div>' +
+        '<div class="gtabs" role="tablist" aria-label="' + tt('出发页签', 'Start tabs') + '">' + tabs + '<i class="gmark" aria-hidden="true"></i></div>' +
         '<div class="gbody">' +
-        '<section role="tabpanel" id="gp-car" aria-labelledby="gt-car"' + (g.tab === 'car' ? '' : ' hidden') + '>' + car + '</section>' +
         '<section role="tabpanel" id="gp-paint" aria-labelledby="gt-paint"' + (g.tab === 'paint' ? '' : ' hidden') + '>' + paint + '</section>' +
         '<section role="tabpanel" id="gp-dims" aria-labelledby="gt-dims"' + (g.tab === 'dims' ? '' : ' hidden') + '>' + dims + '</section>' +
         '<section role="tabpanel" id="gp-map" aria-labelledby="gt-map"' + (g.tab === 'map' ? '' : ' hidden') + '>' + map + '</section>' +
@@ -81,7 +80,6 @@
           if (!n) return; e.preventDefault(); e.stopPropagation(); const t = TABS[(i + n + TABS.length) % TABS.length].id; this.startTab(t, true); $('gt-' + t).focus();
         };
       });
-      sh.querySelectorAll('#segVar button').forEach(b => b.onclick = () => this.pickVariant(+b.dataset.i));
       sh.querySelectorAll('#rowPaint button').forEach(b => b.onclick = () => { G.S.paint = b.dataset.id; G.A.play('pop'); this.refreshPicks(); });
       sh.querySelectorAll('#rowPack button').forEach(b => b.onclick = () => this.pickPack(b.dataset.id));
       sh.querySelectorAll('#gXmas [type=radio]').forEach(b => b.onchange = () => { G.Xmas.setMount(b.value); G.A.play('pop'); });
@@ -124,10 +122,9 @@
       const g = this.gar, S = G.S, ch = S.variant !== i; S.variant = i; g.d = D.set(g.d, 'H', G.VAN.VARIANTS[i].H);
       if (ch) G.A.play('pop'); this.refreshPicks(); this.drawDims();
     },
-    // 换车型 / 车漆：只改这几块，不整页重画（焦点、页签和「重新开始」的确认状态都留着）
+    // 换车漆：只改色块，不整页重画（焦点、页签和「重新开始」的确认状态都留着）
     refreshPicks() {
-      const S = G.S, c = G.PAINTS.find(p => p.id === S.paint).c;
-      document.querySelectorAll('#segVar button').forEach(b => { const i = +b.dataset.i, on = S.variant === i; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); const v = b.querySelector('svg'); if (v) v.outerHTML = this.vanSvg(c, i, 74); });
+      const S = G.S;
       document.querySelectorAll('#rowPaint button').forEach(b => { const on = S.paint === b.dataset.id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     },
     // 滑杆、读数、侧视图和「为什么停住」那一行，一次全部按 gar.d 重画，保证数值和标线一致
@@ -145,6 +142,8 @@
       if (d.L <= D.span(d, 'L').min && D.span(d, 'L').min > D.R.L.min) why.push(tt('车长停在 ' + D.fmt(d.L) + ' m：再短车尾就盖不住后轮。先把轴距缩短。', 'Length stops at ' + D.fmt(d.L) + ' m: any shorter and the tail would not cover the rear wheels. Shorten the wheelbase first.'));
       if (D.geom(d).doorHit) why.push(tt('轴距这么短，后轮拱会碰到中门，只能看看。', 'With a wheelbase this short the rear wheel arch runs into the sliding door, so this is a look only.'));
       $('gWhy').textContent = why.join(' ');
+      const v = G.VAN.VARIANTS[G.S.variant], gv = $('gVar');
+      if (gv) gv.textContent = tt('当前车型：' + v.name + ' ' + v.H + ' m。' + v.d, 'Current model: ' + v.name + ' ' + v.H + ' m. ' + v.d);
       box.innerHTML = this.blueprint(d, g.act);
     },
     /* 侧视图（米 → 像素，车头朝右）。车身后段随车长变，前悬 / 驾驶舱 / 中门锚在车头；轮组和轮拱跟轴距走 */
