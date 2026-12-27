@@ -30,10 +30,12 @@
   const LAST = 7;
   G.Story = {
     LAST, PICKS, ENDS,
-    /** 存档里的进度：n 已经找回几页，day 上一页是哪天（本地日期），pick 选过的去处，seen 读到第几页，end 最后一页写了哪句（-1 还没写） */
+    /** 存档里的进度：n 已经找回几页，day 上一页是哪天（本地日期），pick 选过的去处，seen 最远读到第几页，rd 读过哪几页（一页一位），end 最后一页写了哪句（-1 还没写） */
     fix(s) {   // 原地修补：调用的人手里拿着同一个对象，改了才算数
       s = s && typeof s === 'object' && !Array.isArray(s) ? s : {}; const int = (v, lo, hi, d) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d);
-      s.n = int(s.n, 0, LAST, 0); if (typeof s.day !== 'string') s.day = ''; if (!s.pick || typeof s.pick !== 'object') s.pick = {}; s.seen = int(s.seen, 0, LAST, 0); s.end = int(s.end, 0, ENDS.length - 1, -1); return s;
+      s.n = int(s.n, 0, LAST, 0); if (typeof s.day !== 'string') s.day = ''; if (!s.pick || typeof s.pick !== 'object') s.pick = {}; s.seen = int(s.seen, 0, LAST, 0);
+      s.rd = int(s.rd, 0, (1 << LAST) - 1, (1 << s.seen) - 1);   // 读过哪几页，一页一位；v0.13.0 只记了最远读到第几页，按那之前都读过算
+      s.end = int(s.end, 0, ENDS.length - 1, -1); return s;
     },
     /** 第 ch 章去哪儿 */
     at(s, ch) { const got = (k) => { const P = PICKS[k], v = s.pick[P.at]; return P.o.some(o => o[0] === v) ? v : P.o[0][0]; };
