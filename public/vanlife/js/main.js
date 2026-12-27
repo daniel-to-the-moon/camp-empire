@@ -238,7 +238,7 @@
     }
     // 印章亭：靠近就盖
     for (const s of W.STAMPS) if (Math.hypot(s.x - P.x, s.z - P.z) < (driving ? 4.6 : 2.8)) { if (!S.stamps[s.id]) G.stamp(s); else G.dawnCheck(s); }
-    if (G.navTo && Math.hypot(G.navTo.x - P.x, G.navTo.z - P.z) < 12) { G.setNav(null); }
+    G.navTick(P, G.Me.mode === 'walk');
     if (G.isDawn() && !S.today.dawnhill && Math.hypot(W.HILL.x - P.x, W.HILL.z - P.z) < 13) G.ev('dawnhill');
     if (W.inTown(P.x, P.z) && Math.hypot(W.SHOP.x - P.x, W.SHOP.z - P.z) < 12) { G.ev('shop'); list.push({ k: 'B', t: tt('进补给站', 'Enter supply'), s: tt('进站', 'Shop'), fn: () => G.UI.openShop() }); }
     if (driving) {
