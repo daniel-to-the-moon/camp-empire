@@ -90,7 +90,24 @@
     else { Me.mode = 'drive'; Me.sitAt = null; C.place(p.x, p.z, p.yaw); C.tele = 8; C.awningOpen = false; G.Cam.off = 0; }
     G.Cam.snap = true; G.UI.dirty = true; return true;
   };
+  /** 自己开过去 / 走过去（#299）：没给目的地就去导航指着的地方；正在走就停下 */
+  G.autoGo = function (t) {
+    const A = G.Auto; if (A.on && !t) { A.stop('stop'); return false; }
+    t = t || G.navTo; if (A.on) A.stop('stop'); if (A.start(t)) return true;
+    if (A.why === 'noroad') G.UI.toast(tt('没有路通到那儿。河对岸要先装涉水喉，自己从浅滩过去。', 'No road goes there. To cross the river, fit a snorkel and drive through the ford yourself.'));
+    else if (A.why === 'fuel') G.UI.toast(tt('没油了，先叫道路救援。', 'Out of fuel. Call roadside help first.'));
+    return false;
+  };
+  // agent 用的动作（#299）：正式存档里也能用。只替人按已经摆在屏幕上的键，不传送、不改数值、不跳过任何一步
+  // id 的规矩：不带前缀先当地点（G.PLACES），没有这个地点才当便签上的事；「wish:fire」只当便签上的事。fire、ford 两边都有：go('fire') 去火塘，go('wish:fire') 去做「生一堆火」的下一步（缺柴时是柴）
+  const dest = G.goDest = (id) => { id = String(id); const wid = id.replace(/^wish:/, ''), p = wid === id && G.PLACES()[id], w = !p && G.WISHES.find(x => x.id === wid); if (p) return [p, p.name, 'p_' + id]; if (!w) return null; const t = w.target && w.target(); return t ? [t, w.t, 'w_' + wid] : false; };
+  const ready = () => G.playing && !G.UI.modal;
   window.Vanilo = {
+    go: (id) => { if (!ready()) return { ok: false, why: G.playing ? 'panel_open' : 'not_started' }; const d = id == null ? null : dest(id); if (id != null && !d) return { ok: false, why: d === false ? 'no_place' : 'unknown' };
+      if (d) G.setNav(d[0], d[1], d[2]); if (!G.navTo) return { ok: false, why: 'no_target' }; const ok = G.autoGo(G.navTo); return ok ? { ok } : { ok, why: G.Auto.why }; },
+    stop: () => { const on = G.Auto.on; G.Auto.stop('stop'); return on; },
+    actions: () => (ready() ? G.UI.prompts : []).map(p => ({ key: p.k, text: p.t })),
+    act: (key) => { const p = ready() && G.UI.prompts.find(x => x.k === String(key).toUpperCase()); if (!p) return false; p.fn(); return true; },
     sandbox: G.SANDBOX,
     places: () => Object.entries(G.PLACES()).map(([id, p]) => id + tt('：', ': ') + p.name),
     goto: (id) => G.goto(id),
@@ -106,7 +123,7 @@
     // #200：营地里每位露营者此刻在做什么（只读）；busy(秒)：沙盒里快进，量「在自家车旁静止超过 60 秒」的比例（不站桩口径：不超过 1/3）
     routines: () => G.Guests.list.filter(e => e.st === 'parked' && e.g).map(e => Object.assign({ pitch: e.p.id, name: G.nm(e.g.name) }, G.Routines.state(e) || { what: null })),
     busy: (sec) => { if (!G.SANDBOX) return false; const r = G.Routines.measure(+sec || 600); delete r.log; delete r.before; return r; },
-    state: () => { const S = G.S, P = G.Me.mode === 'drive' ? G.Car : G.Me, q = G.quest(); return { sandbox: G.SANDBOX, playing: G.playing, mode: G.Me.mode, x: +P.x.toFixed(1), z: +P.z.toFixed(1), kmh: Math.round(Math.abs(G.Car.v) * 3.6), day: S.day, clock: +S.clock.toFixed(2), gold: S.gold, jar: S.pending, wood: S.wood, fuel: Math.round(S.fuel), guide: q ? q.t : null, wishes: (S.wish.list || []).map(id => (G.WISHES.find(w => w.id === id) || {}).t + (S.wish.done[id] ? ' ✓' : '')), nav: G.navTo && G.navTo.label, modal: G.UI.modal, rv: { fresh: Math.round(S.rv.fresh), grey: Math.round(S.rv.grey), batt: Math.round(S.rv.batt), plug: S.rv.plug } }; }
+    state: () => { const S = G.S, P = G.Me.mode === 'drive' ? G.Car : G.Me, q = G.quest(); return { sandbox: G.SANDBOX, playing: G.playing, mode: G.Me.mode, x: +P.x.toFixed(1), z: +P.z.toFixed(1), kmh: Math.round(Math.abs(G.Car.v) * 3.6), day: S.day, clock: +S.clock.toFixed(2), gold: S.gold, jar: S.pending, wood: S.wood, fuel: Math.round(S.fuel), guide: q ? q.t : null, wishes: (S.wish.list || []).map(id => (G.WISHES.find(w => w.id === id) || {}).t + (S.wish.done[id] ? ' ✓' : '')), wishIds: (S.wish.list || []).slice(), hints: (S.wish.list || []).map(id => { const w = G.WISHES.find(x => x.id === id); return !S.wish.done[id] && w && w.hint ? w.hint(S.today || {}) : ''; }), nav: G.navTo && G.navTo.label, auto: { on: G.Auto.on, left: G.Auto.on ? Math.round(G.Auto.left()) : 0, why: G.Auto.why }, actions: window.Vanilo.actions(), modal: G.UI.modal, rv: { fresh: Math.round(S.rv.fresh), grey: Math.round(S.rv.grey), batt: Math.round(S.rv.batt), plug: S.rv.plug } }; }
   };
   function urlHooks() {
     if (!G.SANDBOX) return; const q = new URLSearchParams(location.search);
@@ -340,7 +357,7 @@
     if (live) { S.clock += dt / G.GAME_HOUR; if (S.clock >= 24) { S.clock -= 24; S.day++; } }
     if (G.playing && document.hidden) hiddenSim += dt;
     const env = G.env = G.Env.compute(S.clock); if (G.Xmas) G.Xmas.env(env);
-    readInput();
+    readInput(); if (G.Auto) G.Auto.tick(dt, inp, live && !G.Cam.inside);
     const driving = Me.mode === 'drive';
     // 高速时拆成小步，防止穿过细柱子
     { const act = driving && G.playing && !G.UI.modal && !G.Gar.busy(), n = Math.max(1, Math.ceil(Math.abs(C.v) * dt / 0.45)); for (let i = 0; i < n; i++) C.update(dt / n, inp, act); }

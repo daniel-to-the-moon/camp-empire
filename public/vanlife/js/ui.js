@@ -49,7 +49,7 @@
     init() {
       if (typeof Image === 'function') { this.lgIm = new Image(); this.lgIm.src = 'img/logo.webp'; }   // 露营明信片画 logo 用；加载画面已经下过，走缓存
       document.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest('#hud button,.go,.gtabs button,.tabs button'); if (b && !b.disabled) this.fx(b, 'rip'); });
-      $('bBook').onclick = () => this.openBook(); $('bView').onclick = () => G.Cam.cycle(); $('bHelp').onclick = () => this.openHelp(); $('bNav').onclick = () => G.cycleNav(); $('mini').onclick = () => { G.A.init(); if (G.playing) G.cycleNav(); };
+      $('bBook').onclick = () => this.openBook(); $('bView').onclick = () => G.Cam.cycle(); $('bHelp').onclick = () => this.openHelp(); $('bNav').onclick = () => G.cycleNav(); $('bAuto').onclick = (e) => { e.stopPropagation(); G.A.init(); G.A.play('tick'); G.autoGo(); $('stage').focus(); }; $('mini').onclick = () => { G.A.init(); if (G.playing) G.cycleNav(); };
       $('bMute').onclick = () => { G.A.init(); G.A.setMute(!G.S.mute); this.toast(G.S.mute ? tt('声音已关', 'Sound off') : tt('声音已开', 'Sound on')); };
       $('bHome').onclick = () => G.goHome();
       $('bLang').onclick = () => G.setLang(G.EN ? 'zh' : 'en');
@@ -304,8 +304,12 @@
         if (this.dirty && !(this.modal === 'book' && G.Book && G.Book.now)) { this.dirty = false;   /* 路书正翻着页就等它落定再重画，不然纸停在半空 */ this.renderNote(); if (this.modal === 'book') this.openBook(this.bookTab); if (this.modal === 'shop') this.openShop(); if (this.modal === 'rv') this.openRV(); }
         const q = G.quest(), qp = $('qProg'); if (q && qp && q.prog) qp.textContent = tt('　', '  ') + q.prog(S.qp).join(' / ');
         // 导航条：方向和距离
-        const t = G.navTarget(), way = $('way');
-        if (t && G.playing) { const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz), cy = G.Cam.yaw, f = dx * Math.sin(cy) + dz * Math.cos(cy), l = dx * Math.cos(cy) - dz * Math.sin(cy); way.classList.add('on'); way.firstElementChild.style.transform = 'rotate(' + Math.atan2(-l, f).toFixed(2) + 'rad)'; $('wayT').textContent = (G.navTo ? G.navTo.label + ' ' : '') + Math.round(d) + tt(' 米', ' m'); }
+        const au = G.Auto && G.Auto.on ? G.Auto : null, t = au ? au.to : G.navTarget(), way = $('way'), ba = $('bAuto');
+        // 「自己开」：选了要去的地方、离得还远才出现；路上变成「停下」
+        const can = !!au || !!(G.Auto && G.navTo && !G.quest() && (G.Me.mode === 'drive' || G.Me.mode === 'walk') && Math.hypot(G.navTo.x - P.x, G.navTo.z - P.z) > (G.Me.mode === 'drive' ? 15 : 6));
+        if (ba.hidden === can) { ba.hidden = !can; way.classList.toggle('go', can); }
+        { const bt = au ? tt('停下', 'Stop') : G.Me.mode === 'drive' ? tt('自己开', 'Drive me') : tt('自己走', 'Walk me'); if (ba.textContent !== bt) ba.textContent = bt; }
+        if (t && G.playing) { const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz), cy = G.Cam.yaw, f = dx * Math.sin(cy) + dz * Math.cos(cy), l = dx * Math.cos(cy) - dz * Math.sin(cy); way.classList.add('on'); way.firstElementChild.style.transform = 'rotate(' + Math.atan2(-l, f).toFixed(2) + 'rad)'; $('wayT').textContent = Math.round(d) + tt(' 米', ' m') + (au ? ' · ' + (au.to.label || au.to.name || '') : G.navTo ? ' · ' + G.navTo.label : ''); }
         else way.classList.remove('on');
       }
     },
