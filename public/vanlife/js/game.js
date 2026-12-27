@@ -482,9 +482,9 @@
     { id: 'sit', t: tt('在火边坐一会儿', 'Sit by the fire for a while'), done: (d) => d.sitfire, target: fireT, hint: woodHint },
     { id: 'pier', t: tt('去镜湖的栈桥坐坐', 'Sit on the pier at Mirror Lake'), done: (d) => d.sitpier, target: () => G.W.PIER_END },
     // 柴带满了捡不起来：先指去火塘把柴用掉
-    { id: 'wood', p: 'w', t: tt('顺路捡几捆柴', 'Pick up some firewood on the way'), done: (d) => got('wood', 'w', d) >= 3, target: () => woodFull() ? G.W.FIRE : G.nearestWood(),
+    { id: 'wood', t: tt('顺路捡几捆柴', 'Pick up some firewood on the way'), p: 'w', done: (d) => got('wood', 'w', d) >= 3, target: () => woodFull() ? G.W.FIRE : G.nearestWood(),
       hint: (d) => { const n = got('wood', 'w', d); return woodFull() ? (G.fireLit() ? tt('柴带满了，等火灭了再生一堆', 'You are carrying all you can; light another fire once this one goes out') : tt('柴带满了，先去火塘生火用掉 3 捆', 'You are carrying all you can; light a fire first to use 3 bundles')) : n ? tt('捡了 ' + n + ' / 3 捆', n + ' / 3 bundles') : ''; } },
-    { id: 'drive', p: 'd', t: tt('出门兜一圈风', 'Go out for a drive'), done: (d) => got('drive', 'd', d) > 500, hint: (d) => { const m = Math.floor(got('drive', 'd', d) / 100) * 100; return m ? tt('开了 ' + m + ' / 500 米', m + ' / 500 m driven') : ''; } },
+    { id: 'drive', t: tt('出门兜一圈风', 'Go out for a drive'), p: 'd', done: (d) => got('drive', 'd', d) > 500, hint: (d) => { const m = Math.floor(got('drive', 'd', d) / 100) * 100; return m ? tt('开了 ' + m + ' / 500 米', m + ' / 500 m driven') : ''; } },
     { id: 'settle', t: tt('回家位接上水电，安顿下来', 'Hook up water and power at the home pitch and settle in'), done: (d) => d.settle, target: () => G.W.HOOK },
     { id: 'dawn', t: tt('清晨上日出坡，朝东看日出', 'Climb Sunrise Hill at dawn and watch the sunrise to the east'), done: (d) => d.dawnhill, target: () => G.W.HILL, hint: () => G.isDawn() ? '' : tt('清晨 5 点到 8 点半去', 'Go between 5 am and 8:30 am') },
     { id: 'dusk', t: tt('黄昏去栈桥，朝西看日落', 'Go to the pier at dusk and watch the sunset to the west'), done: (d) => d.duskpier, target: () => G.W.PIER_END, hint: () => G.S.clock > 16.8 && G.S.clock < 19.7 ? '' : tt('下午 5 点到晚上 7 点半去', 'Go between 5 pm and 7:30 pm') },
