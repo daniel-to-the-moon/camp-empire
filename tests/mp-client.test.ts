@@ -235,6 +235,17 @@ describe('好友内测：断网和页面生命周期', () => {
     expect(mp.data.me.allowVisit).toBe(true);
   });
 
+  it('路书「好友来访」页有出门开关和去好友面板的按钮；没连上就都不显示', () => {
+    const mp = load();
+    expect(mp.bookPage()).not.toContain('mpAllow');
+    mp.on = true;
+    expect(mp.bookPage()).toContain('id="mpAllow"');
+    expect(mp.bookPage()).not.toContain('checked');
+    expect(mp.bookPage()).toContain('id="mpGo"');
+    mp.local().allow = true;
+    expect(mp.bookPage()).toContain('checked');
+  });
+
   it('收据区分中途折返和确实到过的短暂停留', () => {
     const mp = load();
     const rc = { vid: 'abcd', role: 'host', guestCard: { name: 2 }, hostCard: { name: 1 }, treat: 'tea', end: 10, arrive: null as number | null, reason: 'guest_back', stayMin: 0 };

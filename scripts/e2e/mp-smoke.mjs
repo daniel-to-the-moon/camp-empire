@@ -190,7 +190,15 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(t.includes('「' + nameB + '」来坐了坐') && t.includes('停了 4 小时') && t.includes('你准备了：留一壶茶') && t.includes(vid1.slice(0, 8)), '甲的「好友来访」页不对 ' + t);
     const seen = await A.page.evaluate(() => { G.UI.openBook(7); return { n: G.Away.sent.filter(e => e === 'vl_mp_receipt_view').length, kept: JSON.parse(localStorage.getItem('vanilo.mp')).receipts.every(r => r.viewed) }; });
     expect(seen.n === 1 && seen.kept, '一张收据翻两次应只记一次 vl_mp_receipt_view（#252） ' + JSON.stringify(seen));
+    // 路书这一页也能开关「允许我的车去好友营地」，并能去好友面板（用户 2026-12-27 找不到勾选）
+    const allow0 = await A.page.evaluate(() => G.MP.data.me.allowVisit);
+    for (const want of [!allow0, allow0]) {
+      await A.page.click('#bookBody #mpAllow');
+      await A.page.waitForFunction((w) => !G.MP.writing && G.MP.data.me.allowVisit === w && G.UI.modal === 'book' && !document.getElementById('mpAllow').disabled && document.getElementById('mpAllow').checked === w, want, { timeout: 10000 });
+    }
     await shot(A.page, '93-mp-book');
+    await A.page.click('#mpGo'); expect(await A.page.evaluate(() => G.UI.modal === 'friends' && !!document.getElementById('mpInvite')), '「请朋友来坐坐」没打开好友面板');
+    await A.page.click('#mpBook');
     // 有离线画册时先读画册里的入口，不能穿过画册点击右上角。
     await B.page.click('#mpRead');
     expect(await fits(B.page) && await B.page.evaluate(() => {
