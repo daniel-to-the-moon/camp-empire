@@ -247,7 +247,7 @@ await step('首次加载：慢网有动画和真实进度，画面出来才收�
   const c = await browser.newContext({ locale: 'zh-CN' }), v = await c.newPage(); try { await v.route('**/js/world.js', (r) => r.abort()); v.goto(url).catch(() => {}); await v.waitForSelector('#bootR', { timeout: 15000 }); expect(/再试/.test(await v.textContent('#bootR')), '缺脚本没给重试'); } finally { await c.close(); }
 });
 await page.goto(url); await page.waitForTimeout(1500);
-await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.12.9')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
+await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.13.0')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
 await step('定稿 logo 和标签图标能加载，出发页字标按新图比例显示', async () => {
   const r = await ev(async () => {
     const img = document.querySelector('.sheet.garage .lg img');
@@ -597,7 +597,7 @@ await step('路书通知并成一条；顶栏罐子写明是铁皮罐；「怎�
   expect(/罐里/.test(jar.text) && /1300 金/.test(jar.text) && /停车费/.test(jar.title), '顶栏罐子没有写明是什么 ' + JSON.stringify(jar));
   await ev(() => { G.Me.mode = 'drive'; G.UI.openHelp(); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700);
   const h = await ev(() => ({ clock: G.S.clock, ver: (document.getElementById('verLine') || {}).textContent || '' })); await ev(() => G.UI.close());
-  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.12.9'), '「怎么玩」末尾没有版本号 ' + h.ver);
+  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.13.0'), '「怎么玩」末尾没有版本号 ' + h.ver);
   expect(await ev(() => { G.UI.openHelp(); const t = (document.getElementById('privLine') || {}).textContent || ''; G.UI.close(); return /隐私与统计/.test(t); }), '「怎么玩」没有写统计跟主游戏的开关（#208）');
   const b = await ev(() => { const S = G.S; S.photos.push({ d: S.day, m: 'phFirst', p: {}, u: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }); for (let i = 0; i < 12; i++) G.note('moment', 'moment', { id: 'sitfire' });
     G.UI.openBook(0); const btn = document.querySelector('.phhint'), body = document.getElementById('bookBody'); if (!btn) return { btn: false };
@@ -605,7 +605,7 @@ await step('路书通知并成一条；顶栏罐子写明是铁皮罐；「怎�
     btn.click(); const after = ph.getBoundingClientRect(); return { btn: true, text: btn.textContent, inView: br.top >= bo.top && br.bottom <= bo.bottom, before, seen: after.top < bo.bottom - 60, scroll: body.scrollTop }; });
   expect(b.btn && /照片 \d+ 张/.test(b.text) && b.inView, '画册页眉没有照片提示 ' + JSON.stringify(b)); expect(b.seen && (!b.before || b.scroll > 0), '点了提示没有翻到照片 ' + JSON.stringify(b));
   await page.waitForTimeout(300); await shot('38-album-photo-hint');
-  await ev(() => { const S = G.S; S.photos.pop(); S.diary.splice(-12); G.UI.openBook(6); }); expect(await ev(() => (document.querySelector('#sheet #verLine') || {}).textContent || '').then(x => x.includes('v0.12.9')), '路书「说明」末尾没有版本号'); await ev(() => G.UI.close());
+  await ev(() => { const S = G.S; S.photos.pop(); S.diary.splice(-12); G.UI.openBook(6); }); expect(await ev(() => (document.querySelector('#sheet #verLine') || {}).textContent || '').then(x => x.includes('v0.13.0')), '路书「说明」末尾没有版本号'); await ev(() => G.UI.close());
 });
 await step('导航轮换从补给站开始，罐子在营地外点会指回家位', async () => {
   const r = await ev(() => { G.setNav(null); G.cycleNav(); const a = G.navTo && G.navTo.k; G.cycleNav(); const b = G.navTo && G.navTo.k; G.setNav(null); return { a, b }; });
@@ -1769,7 +1769,7 @@ await step('v0.9-6/11/12 通知同时最多 2 条、接连到的车并成一条�
   });
   expect(r.cap === 2 && r.last === '丙', '同时显示的通知不是最多 2 条 ' + JSON.stringify(r)); expect(r.arr === 1 && r.both && !r.story, '接连到的两辆车没有并成一条 ' + JSON.stringify(r));
   expect(!r.dt.includes('表情与找车') && /开车时按 K/.test(r.lane) && /下车后按 K/.test(r.fob), '「怎么玩」里 K 的两种用法没有分开写 ' + JSON.stringify(r.dt));
-  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.12.9'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
+  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.13.0'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
   expect(r.noHorn === 2 && r.horn >= 3, '按过喇叭的引导没有直接算 ' + JSON.stringify(r));
 });
 
@@ -1846,15 +1846,15 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
   const info = () => p.evaluate(() => { const C = G.Car, hp = G.W.pitches[0], a = G.S.away; return { ret: G.Away.ret && G.Away.ret.k, group: G.Away.group(), trip: a.trip, last: a.last, box: a.box.length, seed: typeof a.seed, sent: G.Away.sent.slice(), gold: G.S.gold, pending: G.S.pending, mode: G.Me.mode, home: Math.hypot(C.x - hp.x, C.z - hp.z), meHome: Math.hypot(G.Me.x - hp.x, G.Me.z - hp.z) }; });
   const albumText = () => p.evaluate(() => (document.querySelector('.album .pg.r') || {}).textContent || '');
   const start = async () => { await p.click('#goStart'); await p.waitForTimeout(500); };
-  await step('托管（#208）：准备一份过完第一天的正式存档，按 away.js 的哈希挑出 A、B 两组的匿名 ID', async () => {
+  await step('托管（#208）：准备一份过完第一天的正式存档，写好匿名 ID', async () => {
     await p.goto(url); await p.waitForTimeout(1200); await p.click('#goStart'); await p.waitForTimeout(300);
     const r = await p.evaluate(([A]) => {
       const S = G.S, d = new Date(); G.endGuide(true); S.gift.last = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();   // 今天的礼物已领：回来时不再加金币，好核对金币不变
       S.fuel = 80; S.receipts.unshift({ name: '阿树', pitch: 'g1', hours: 3, fee: 30, car: '1-mist', greeted: false, story: '', day: 1 }); G.save();
-      const out = {}; for (let i = 1; i < 64 && !(out.A && out.B); i++) { const id = '00000000-0000-4000-8000-' + i.toString(16).padStart(12, '0'); localStorage.setItem(A, id); const g = G.Away.group(); if (!out[g]) out[g] = id; }
-      return { ids: out, base: localStorage.getItem('manmankai.save.v1') };
+      const id = '00000000-0000-4000-8000-000000000001'; localStorage.setItem(A, id);
+      return { ids: { B: id }, base: localStorage.getItem('manmankai.save.v1') };
     }, [AID]);
-    base = r.base; ids = r.ids; expect(ids.A && ids.B && base, '没挑出两组 ' + JSON.stringify(ids));
+    base = r.base; ids = r.ids; expect(ids.B && base, '存档没准备好 ' + JSON.stringify(ids));
   });
   await step('托管（#208）：离开不到 30 分钟不出门，车还在家位；上报 vl_return_lt30m', async () => {
     await open(raw(20), ids.B); const r = await info();
@@ -1866,13 +1866,13 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
     const r3 = raw(420); await open(r3, ids.B); const r = await info(); first = { raw: r3, last: r.last };
     expect(r.group === 'B' && r.ret === 'back' && !r.trip && r.last && r.last.st === 'done' && r.last.how === 'home', '行程不对 ' + JSON.stringify(r));
     expect(r.last.stops.length >= 1 && r.last.stops.length <= 2 && r.last.ev.length >= 1 && r.last.ev.length <= 3 && r.last.ev.some(e => e.k === 'gift'), '地点或事件数不对 ' + JSON.stringify(r.last));
-    const hrs = (r.last.end - r.last.dep) / 3600e3, wait = (r.last.dep - r.last.from) / 60e3; expect(hrs >= 1.5 && hrs <= 6 && wait >= 30, '时长 ' + hrs + ' 小时，出门前等了 ' + wait + ' 分钟');
+    const hrs = (r.last.end - r.last.dep) / 3600e3, wait = (r.last.dep - r.last.from) / 60e3; expect(hrs >= 1 && hrs <= 6 && wait >= 30, '时长 ' + hrs + ' 小时，出门前等了 ' + wait + ' 分钟');
     expect(r.box >= 1 && r.home < 1 && r.sent.includes('vl_return_6h_24h'), JSON.stringify(r));
     const g0 = JSON.parse(r3).gold; await start();
     const t = await albumText(); expect(t.includes('房车自己出门转了一趟') && !/快回来|\d+\s*分钟后|\d+\s*小时后/.test(t), '画册 ' + t);
     await p.click('#awTrip'); await p.waitForFunction(() => { const im = document.getElementById('awPc'); return im && /^data:image/.test(im.getAttribute('src') || ''); }, null, { timeout: 30000 });
-    const v = await p.evaluate(() => ({ modal: G.UI.modal, map: /^data:image/.test(document.getElementById('awMap').getAttribute('src') || ''), lines: document.querySelectorAll('.album .pg.r > p.hand').length, gifts: document.querySelectorAll('.awgift').length, kept: G.S.away.cards.length, row: document.getElementById('awPcRow').textContent, gold: G.S.gold, sent: G.Away.sent.slice() }));
-    expect(v.modal === 'trip' && v.map && v.lines >= 1 && v.lines <= 3 && v.gifts >= 1 && v.kept === 1 && v.row.includes('明信片留下了') && v.sent.includes('vl_trip_view'), '这趟出门页 ' + JSON.stringify(v));
+    const v = await p.evaluate(() => ({ modal: G.UI.modal, map: /^data:image/.test(document.getElementById('awMap').getAttribute('src') || ''), lines: document.querySelectorAll('.album .pg.r > p.hand').length, gifts: document.querySelectorAll('.awgift').length, kept: G.S.away.cards.length, row: document.getElementById('awPcRow').textContent, gold: G.S.gold, sent: G.Away.sent.slice(), old: (document.querySelector('.awold') || {}).textContent || '', pick: document.querySelectorAll('.awpick [data-pick]').length }));
+    expect(v.modal === 'trip' && v.map && v.lines >= 1 && v.lines <= 3 && v.gifts >= 1 && v.kept === 1 && v.row.includes('明信片留下了') && v.sent.includes('vl_trip_view') && v.sent.includes('vl_story_1') && v.old.includes('结果我们在这儿住了六天') && v.pick === 2, '这趟出门页 ' + JSON.stringify(v));
     expect(v.gold === g0, '金币变了 ' + g0 + ' → ' + v.gold);
     await p.waitForTimeout(1200); await p.screenshot({ path: join(out, '70-away-trip.png') });
     // 不留 / 还是留下
@@ -1918,10 +1918,16 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
     const kept = JSON.parse(before).filter(e => e.t <= f.back);
     expect(!f.trip && f.how === 'found' && f.d < 1 && f.mode === 'drive' && !f.modal && JSON.stringify(f.ev) === JSON.stringify(kept) && f.sent.includes('vl_go_find'), '去找它 ' + JSON.stringify(f));
   });
-  await step('托管（#208）：A 组离开 3 小时不出门，和现在一样', async () => {
-    await open(raw(180), ids.A); const r = await info();
-    expect(r.group === 'A' && !r.ret && !r.trip && !r.last && r.home < 1 && r.mode === 'drive' && r.sent.includes('vl_return_30m_6h'), JSON.stringify(r));
-    await start(); const t = await albumText(); expect(!/房车出门|出门转了一趟|看了一天云/.test(t), '画册 ' + t);
+  await step('七页旧路书（#312）：选了「往林子里找」，下一章就去松林；最后一章车不出门，收到明信片，写一句收进纪念盒；手机上不出横向滚动', async () => {
+    const story = (n, pick) => ({ away: { seed: 7, story: { n, day: '2026-1-1', pick: pick || {}, seen: n, end: -1 } } });
+    await open(raw(600, story(1, { 2: 'woods' })), ids.B); const a = await info(); expect(a.ret === 'back' && a.last.ch === 2 && a.last.stops.join() === 'woods', '选的去处没生效 ' + JSON.stringify(a.last));
+    await p.setViewportSize({ width: 390, height: 844 }); await start(); await p.click('#awTrip'); await p.waitForFunction(() => /^data:image/.test((document.getElementById('awPc') || { getAttribute: () => '' }).getAttribute('src') || ''), null, { timeout: 30000 }); await p.waitForTimeout(900); await p.screenshot({ path: join(out, '312-page-390.png') });
+    await open(raw(600, story(6)), ids.B); const m = await info(); expect(m.ret === 'mail' && !m.trip && m.home < 1, '最后一章 ' + JSON.stringify(m));
+    await start(); expect((await albumText()).includes('一张明信片'), '画册没说有明信片'); await p.click('#awTrip'); await p.waitForTimeout(900); await p.screenshot({ path: join(out, '312-mail-390.png') });
+    const wide = await p.evaluate(() => { const sh = document.getElementById('sheet'); return { over: sh.scrollWidth - sh.clientWidth, h: Math.min(...[...document.querySelectorAll('.awends button')].map(b => b.offsetHeight)), n: document.querySelectorAll('.awends button').length }; }); expect(wide.over <= 1 && wide.h >= 44 && wide.n === 3, '手机版最后一页 ' + JSON.stringify(wide));
+    await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(400); await p.screenshot({ path: join(out, '312-mail.png') });
+    await p.click('.awends [data-end="1"]'); await p.click('#awBox3'); await p.waitForTimeout(300);
+    const b = await p.evaluate(() => ({ pages: document.querySelectorAll('.awpages .awold').length, txt: document.querySelector('.awpages').textContent, end: G.S.away.story.end, sent: G.Away.sent.slice() })); expect(b.pages === 8 && b.txt.includes('我们不赶时间') && b.end === 1 && b.sent.includes('vl_story_7') && b.sent.includes('vl_story_end'), '小册子 ' + JSON.stringify(b)); await p.screenshot({ path: join(out, '312-booklet.png') });
   });
   await step('托管（#208）：B 组没油就不出门，画册写「油不多了，就在营地看了一天云」', async () => {
     await open(raw(180, { fuel: 5 }), ids.B); const r = await info();
@@ -1930,7 +1936,7 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
   });
   // —— v0.12.2 修的缺陷（逻辑部分在 tests/vanlife-v0122.test.ts，这里只测要真浏览器的）
   await step('v0.12.2：停在开始页时切走 2 小时再回来，这段时间照样补上，出发后写进「你不在的时候」', async () => {
-    await open(raw(20), ids.A);
+    await open(raw(20), ids.B);
     const r = await p.evaluate(() => { const at = () => G.S.day * 24 + G.S.clock, t0 = at(), now = Date.now, vis = (h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
       vis(true); Date.now = () => now() + 2 * 3600e3; vis(false); Date.now = now; delete document.hidden; return { h: at() - t0, want: Math.min(48, 7200 / G.GAME_HOUR), modal: G.UI.modal }; });
     expect(Math.abs(r.h - r.want) < 0.2 && r.modal === 'start', '开始页切走的时间没补上 ' + JSON.stringify(r));

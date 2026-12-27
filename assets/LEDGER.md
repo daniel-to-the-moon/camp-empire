@@ -123,7 +123,7 @@ vanlife 体验版的标题字体。字体文件不入库，由页面从 Google F
 
 | 文件 | 来源 | 许可证 | 备注 |
 |---|---|---|---|
-| `public/vanlife/fonts/hand-zh.woff2` | [小赖字体 Xiaolai v3.126](https://github.com/lxgw/kose-font/releases/tag/v3.126) | SIL OFL 1.1（仓库 `OFL.txt` 原文） | 裁剪版，约 310 KB；可商用、可内嵌、可改，不能单独卖字体 |
+| `public/vanlife/fonts/hand-zh.woff2` | [小赖字体 Xiaolai v3.126](https://github.com/lxgw/kose-font/releases/tag/v3.126) | SIL OFL 1.1（仓库 `OFL.txt` 原文） | 裁剪版，约 314 KB；可商用、可内嵌、可改，不能单独卖字体 |
 | `public/vanlife/fonts/hand-en.woff2` | [Patrick Hand](https://github.com/google/fonts/tree/main/ofl/patrickhand) | SIL OFL 1.1（仓库 `OFL.txt` 原文） | 裁剪版，约 9 KB |
 | `public/vanlife/js/stickers.js` 里的 18 枚贴纸 | 本项目自己画的矢量图 | 项目自有 | 没有用外部图 |
 

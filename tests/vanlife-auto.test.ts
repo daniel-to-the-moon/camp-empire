@@ -15,6 +15,10 @@ describe('vanlife 自己开过去 / 走过去', () => {
     expect(G.Auto.why).toBe('arrive'); expect(Math.hypot(G.Car.x - at.x, G.Car.z - at.z)).toBeLessThan(12); expect(r.top).toBeLessThan(12); expect(r.step).toBeLessThan(0.6); expect(G.S.fuel).toBeLessThan(f);
     G.Me.mode = 'walk'; G.Me.x = G.Car.x + Math.cos(G.Car.yaw) * 1.9; G.Me.z = G.Car.z - Math.sin(G.Car.yaw) * 1.9; G.autoGo(at); run(G, 40); expect(G.Auto.why).toBe('arrive'); expect(Math.hypot(G.Me.x - at.x, G.Me.z - at.z)).toBeLessThan(1.6);
   });
+  it('人在车厢里不出发，说明原因；出来就能走', () => {
+    const G = boot(), at = G.PLACES().lake; G.Cam.inside = 1; expect(G.autoGo(at)).toBe(false); expect(G.Auto.why).toBe('inside'); expect(G.Auto.on).toBe(false);
+    G.Cam.inside = 0; expect(G.autoGo(at)).toBe(true);
+  });
   it('一碰方向就交还；开着面板不动；没油、没路说明原因', () => {
     const G = boot(), at = G.PLACES().lake, go = () => ({ th: 0, st: 0, brake: false, run: false }); G.autoGo(at);
     const idle = go(); G.Auto.tick(0.03, idle, false); expect(idle.th).toBe(0); expect(G.Auto.on).toBe(true);

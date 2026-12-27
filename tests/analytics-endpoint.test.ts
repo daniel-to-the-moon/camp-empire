@@ -54,6 +54,10 @@ describe('T1 匿名统计：接收端 /api/ev', () => {
     for (const ev of ['vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find', 'vl_guitar_start', 'vl_guitar_listeners_0', 'vl_guitar_listeners_1', 'vl_guitar_listeners_2', 'vl_guitar_listeners_3plus'])
       expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.10' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.10' });
     expect(parseEvent(JSON.stringify({ aid: UUID, ev: 'vl_return', v: 'vanlife-v0.10' }))).toBeNull();
+    // #312 七页旧路书：1～7 页和写完；没有第 8 页，也不收不带页数的
+    for (const ev of ['vl_story_1', 'vl_story_2', 'vl_story_3', 'vl_story_4', 'vl_story_5', 'vl_story_6', 'vl_story_7', 'vl_story_end'])
+      expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.13.0' }))).not.toBeNull();
+    for (const ev of ['vl_story', 'vl_story_0', 'vl_story_8']) expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.13.0' }))).toBeNull();
     // #219 生活区：开始坐、三档坐了多久、泡茶；不带分档的 vl_sit_end 不收
     for (const ev of ['vl_sit_start', 'vl_sit_lt1m', 'vl_sit_1to5m', 'vl_sit_gt5m', 'vl_sit_tea'])
       expect(parseEvent(JSON.stringify({ aid: UUID, ev, v: 'vanlife-v0.10' })), ev).toEqual({ aid: UUID, ev, v: 'vanlife-v0.10' });

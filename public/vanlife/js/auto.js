@@ -11,6 +11,7 @@
     start(t) {
       const mode = G.Me.mode, P = this.who(); this.why = '';
       if (!t || !G.playing || (mode !== 'drive' && mode !== 'walk') || G.Me.tr || (G.Gar && G.Gar.busy())) { this.why = 'busy'; return false; }
+      if (G.Cam.inside) { this.why = 'inside'; return false; }   // 人在车厢里：先出来，不然看着像在走、其实没动
       if (mode === 'drive' && G.S.fuel != null && G.S.fuel <= 0) { this.why = 'fuel'; return false; }
       const far = D(t.x - P.x, t.z - P.z), r = mode === 'drive' || far > 45 ? G.W.route(P.x, P.z, t.x, t.z) : [];
       if (!r) { this.why = 'noroad'; return false; }
