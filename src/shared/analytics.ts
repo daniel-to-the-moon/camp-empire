@@ -12,7 +12,7 @@ import type { StorageLike } from './devgate';
 /** 与 functions/api/ev.js 的 EVENTS 一致（tests/analytics-endpoint.test.ts 校验） */
 export const EVENTS = ['session_start', 'collect', 'buy_awning', 'card_export', 'dex_open', 'drive_out',
   // 体验版 vanlife（#208，public/vanlife/js/away.js 发送，同一个匿名 ID 键）；vl_return 的离开时长分档写在事件名里
-  'vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find',
+  'vl_return_lt30m', 'vl_return_30m_6h', 'vl_return_6h_24h', 'vl_return_gt24h', 'vl_trip_view', 'vl_souvenir_open', 'vl_go_find', 'vl_story_1', 'vl_story_2', 'vl_story_3', 'vl_story_4', 'vl_story_5', 'vl_story_6', 'vl_story_7', 'vl_story_end',
   // 篝火弹吉他（#154，public/vanlife/js/guitar.js）：开弹一次记一次；停下时按这一场来听的人数分档记一次
   'vl_guitar_start', 'vl_guitar_listeners_0', 'vl_guitar_listeners_1', 'vl_guitar_listeners_2', 'vl_guitar_listeners_3plus',
   // 体验版 vanlife 生活区「坐一会儿」（#219，public/vanlife/js/sit.js）；坐了多久的分档写在事件名里
