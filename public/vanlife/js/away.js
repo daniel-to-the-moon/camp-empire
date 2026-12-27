@@ -246,7 +246,7 @@
       return h;
     },
     // 一页旧路书；ends 为真时写上念想
-    page(ch, hook) { const s = st().story, k = hook ? G.Story.hook(ch) : ''; return '<div class="awold"><small>' + (ch === G.Story.LAST ? tt('明信片 · 寄给这辆车', 'Postcard · to the van') : tt('旧路书 · 第 ' + ch + ' 页', 'Old logbook · page ' + ch)) + '</small><p class="hand">' + esc(G.Story.text(s, ch)) + '</p>' + (k ? '<p class="awhook">' + esc(k) + '</p>' : '') + '</div>'; },
+    page(ch, hook) { const s = st().story, k = hook ? G.Story.hook(ch) : ''; return '<div class="awold" data-ch="' + ch + '"><small>' + (ch === G.Story.LAST ? tt('明信片 · 寄给这辆车', 'Postcard · to the van') : tt('旧路书 · 第 ' + ch + ' 页', 'Old logbook · page ' + ch)) + '</small><p class="hand">' + esc(G.Story.text(s, ch)) + '</p>' + (k ? '<p class="awhook">' + esc(k) + '</p>' : '') + '</div>'; },
     // 下一页往哪儿找：出发前都能改
     pickRow() { const s = st().story, P = G.Story.pick(s); if (!P) return ''; const v = G.Story.at(s, P.at); return '<div class="awrow awpick"><span class="hand">' + P.q() + '</span><div class="seg">' + P.o.map(o => '<button data-pick="' + o[0] + '" aria-pressed="' + (v === o[0]) + '" class="' + (v === o[0] ? 'on' : '') + '">' + o[1]() + '</button>').join('') + '</div></div>'; },
     bindPick() { const bs = [...document.querySelectorAll('.awpick [data-pick]')]; bs.forEach(b => b.onclick = () => { const s = st().story, P = G.Story.pick(s); if (!P) return; s.pick[P.at] = b.dataset.pick; bs.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); G.A.play('pop'); G.save(); }); },
@@ -320,12 +320,18 @@
       const a = st(); if (!this.boxOpened) { this.boxOpened = true; send('vl_souvenir_open'); }
       let h = tt('<div class="head"><h2>纪念盒</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><p>房车自己出门时带回来的小东西。没有金币价值，不能卖，也不改车和营地，只是留个念想。</p>', '<div class="head"><h2>Keepsake box</h2><button class="x" id="xClose" aria-label="Close">×</button></div><p>Little things the van brought back from trips on its own. No gold value, cannot be sold, and they change nothing about the van or the camp. Just keepsakes.</p>') + '<div class="list awbox">';
       if (!a.box.length) h += tt('<p class="note">还空着。房车自己出门时，会带点小东西回来。</p>', '<p class="note">Still empty. When the van goes out on its own, it brings little things back.</p>');
-      if (a.story.n) { h += '<h3>' + tt('旧路书', 'The old logbook') + '</h3><div class="awpages">'; for (let i = 1; i <= a.story.n; i++) { h += this.page(i); this.read(i); } if (a.story.end >= 0) h += '<div class="awold"><small>' + tt('最后一页 · 你写的', 'The last page · yours') + '</small><p class="hand">' + esc(G.Story.ENDS[a.story.end]()) + '</p></div>'; h += '</div>' + (a.box.length ? '<h3>' + tt('小东西', 'Little things') + '</h3>' : ''); }
+      if (a.story.n) { h += '<h3>' + tt('旧路书', 'The old logbook') + '</h3><div class="awpages">'; for (let i = 1; i <= a.story.n; i++) h += this.page(i); if (a.story.end >= 0) h += '<div class="awold"><small>' + tt('最后一页 · 你写的', 'The last page · yours') + '</small><p class="hand">' + esc(G.Story.ENDS[a.story.end]()) + '</p></div>'; h += '</div>' + (a.box.length ? '<h3>' + tt('小东西', 'Little things') + '</h3>' : ''); }
       for (const b of a.box) h += '<div class="item"><h4>' + esc(giftName(b)) + '</h4><p>' + esc(tt('第 ' + b.no + ' 次出门，' + dateOf(b.t) + PART[partOf(b.t)]() + '在' + nm(b.at) + '捡的。', 'From trip ' + b.no + ': picked up at ' + nm(b.at) + ' ' + PART[partOf(b.t)]() + ', ' + dateOf(b.t) + '.')) + '</p></div>';
       h += '</div>';
       if (a.cards.length) h += tt('<h3>明信片</h3>', '<h3>Postcards</h3>') + '<div class="awcards">' + a.cards.map(c => '<div class="polaroid"><span class="ph"><img src="' + c.u + '" alt=""></span><span>' + esc(nm(c.at) + tt(' · 第 ' + c.no + ' 次出门', ' · trip ' + c.no)) + '</span></div>').join('') + '</div>';
-      G.UI.open('box', h); $('xClose').onclick = () => G.UI.close();
+      G.UI.open('box', h); $('xClose').onclick = () => G.UI.close(); this.watchPages();
       return true;
+    },
+    // 纪念盒里的旧页：露出八成、停够 1 秒才算读过；没翻到的、打开就关掉的不算
+    watchPages() {
+      if (typeof IntersectionObserver !== 'function') return; const timer = new Map();
+      const io = new IntersectionObserver((es) => { for (const e of es) { const el = e.target; clearTimeout(timer.get(el)); if (e.isIntersecting && e.intersectionRatio >= 0.8) timer.set(el, setTimeout(() => { if (el.isConnected && G.UI.modal === 'box') { this.read(+el.dataset.ch); io.unobserve(el); } }, 1000)); } }, { threshold: [0, 0.8] });
+      document.querySelectorAll('.awpages [data-ch]').forEach(el => io.observe(el));
     },
     // 只写真的发生过的事
     line(e) {

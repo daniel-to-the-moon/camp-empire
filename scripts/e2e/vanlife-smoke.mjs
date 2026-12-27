@@ -1928,6 +1928,10 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
     await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(400); await p.screenshot({ path: join(out, '312-mail.png') });
     await p.click('.awends [data-end="1"]'); await p.click('#awBox3'); await p.waitForTimeout(300);
     const b = await p.evaluate(() => ({ pages: document.querySelectorAll('.awpages .awold').length, txt: document.querySelector('.awpages').textContent, end: G.S.away.story.end, sent: G.Away.sent.slice() })); expect(b.pages === 8 && b.txt.includes('我们不赶时间') && b.end === 1 && b.sent.includes('vl_story_7') && b.sent.includes('vl_story_end'), '小册子 ' + JSON.stringify(b)); await p.screenshot({ path: join(out, '312-booklet.png') });
+    // 纪念盒里补读：打开就关不算；看得见的停一会儿才算，没翻到的不算，翻到了再算
+    await p.evaluate(() => { G.UI.close(); G.S.away.story.rd = 0; G.Away.openBox(); G.UI.close(); }); await p.waitForTimeout(1500); const rd = () => p.evaluate(() => G.S.away.story.rd); expect(await rd() === 0, '打开就关也算读过 ' + await rd());
+    await p.evaluate(() => G.Away.openBox()); await p.waitForFunction(() => G.S.away.story.rd & 1, null, { timeout: 10000 }); expect(!(await rd() & 64), '没翻到的第 7 页也算读过 ' + await rd());
+    await p.evaluate(() => document.querySelector('.awpages [data-ch="7"]').scrollIntoView({ block: 'center' })); await p.waitForFunction(() => G.S.away.story.rd & 64, null, { timeout: 10000 });
   });
   await step('托管（#208）：B 组没油就不出门，画册写「油不多了，就在营地看了一天云」', async () => {
     await open(raw(180, { fuel: 5 }), ids.B); const r = await info();

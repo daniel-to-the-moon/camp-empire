@@ -40,9 +40,10 @@ describe('vanlife 七页旧路书', () => {
     expect(JSON.stringify(G.Away.plan(G.S, D0, 1))).toBe(JSON.stringify(G.Away.plan(G.S, D0, 1)));
     const t = G.Away.plan(G.S, D0, 1); expect((t.end - t.dep) / H).toBeLessThan(1.51);
   });
-  it('跳过第 1 页先读第 2 页：两页各记各的；在纪念盒里补读也记，再看不重复', () => {
+  it('跳过第 1 页先读第 2 页：两页各记各的；只是打开纪念盒不算读过，再看不重复', () => {
     const G = boot(), story = () => G.Away.sent.filter((e: string) => /^vl_story_\d$/.test(e)); back(G, D0 - 10 * H, D0); back(G, D0 + 14 * H, D0 + 24 * H);
-    G.Away.openTrip(); expect(story()).toEqual(['vl_story_2']); G.Away.openBox(); G.Away.openBox(); expect(story()).toEqual(['vl_story_2', 'vl_story_1']);
+    G.Away.openTrip(); expect(story()).toEqual(['vl_story_2']); G.Away.openBox(); expect(story()).toEqual(['vl_story_2']);
+    G.Away.read(1); G.Away.read(1); G.Away.read(2); expect(story()).toEqual(['vl_story_2', 'vl_story_1']);
   });
   it('读一页记一次，写下最后一句记一次；讲完以后纪念盒里七页都在', () => {
     const G = boot(); for (let d = 0; d < 7; d++) { back(G, D0 + d * 24 * H - 10 * H, D0 + d * 24 * H); G.Away.openTrip(); G.Away.openTrip(); }
