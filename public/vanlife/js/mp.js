@@ -206,6 +206,11 @@
       if (v) this.buildTags();
       if (v && !b) { b = document.createElement('button'); b.className = 'tb x2'; b.id = 'bFriends'; b.textContent = tt('好友', 'Friends'); b.onclick = () => this.open(); $('btns').insertBefore(b, $('bView')); }
       if (!v && b) b.remove();
+      // 「?」旁边单独的邀请入口（用户 2026-12-27）：平时就看得见，菜单展开时让开
+      let c = $('bInvite');
+      if (v && !c) { c = document.createElement('button'); c.id = 'bInvite'; c.innerHTML = '<span>' + tt('邀请好友', 'Invite') + '</span>'; c.title = tt('邀请好友', 'Invite a friend'); c.setAttribute('aria-label', c.title); c.onclick = () => { G.A.init(); this.open(); }; $('btns').after(c); }
+      if (!v && c) c.remove();
+      document.body.classList.toggle('mpOn', v);
       this.markUnread();
       if (!v && G.UI.modal === 'friends') G.UI.close();
       G.UI.dirty = true;
@@ -275,7 +280,7 @@
     markUnread() {
       const read = $('mpRead');
       if (read) read.hidden = !st.unread;
-      for (const id of ['bFriends', 'bMore']) {
+      for (const id of ['bFriends', 'bMore', 'bInvite']) {
         const b = $(id);
         if (b) b.classList.toggle('mpUnread', !!(this.on && st.unread));
       }
@@ -433,6 +438,9 @@
         '<button class="sub" id="mpRefresh">' + tt('刷新', 'Refresh') + '</button></div>' +
         '<div class="mpme">' + cardSvg(me, 78) + '<div><small>' + tt('我的营地', 'My camp') + '</small><b>' + esc(campName(me.name)) + '</b></div></div>' +
         this.permit();
+      h += tt('<h3 id="mpInvH">邀请链接</h3>', '<h3 id="mpInvH">Invite links</h3>') + tt('<p class="note">只能用一次，72 小时后过期，可以撤回。最多同时 3 条。</p>', '<p class="note">Single use, expires after 72 hours, can be withdrawn. At most 3 at a time.</p>');
+      for (const iv of d.invites || []) h += '<div class="mprow mplink"><input readonly value="' + esc(this.linkOf(iv.code)) + '" aria-label="' + tt('邀请链接', 'Invite link') + '"><button class="sub" data-copy="' + iv.code + '">' + tt('复制', 'Copy') + '</button><button class="sub" data-revoke="' + iv.code + '">' + tt('撤回', 'Withdraw') + '</button></div>';
+      h += '<p><button class="sub" id="mpInvite"' + ((d.invites || []).length >= 3 ? ' disabled' : '') + '>' + tt('生成邀请链接', 'Make an invite link') + '</button></p>';
       for (const v of d.visits) {
         const n = esc(campName(v.card.name)), host = v.role === 'host';
         const remaining = time => this.dur(Math.max(1, Math.ceil((time - d.now) / 60000)));
@@ -454,9 +462,7 @@
           tt('<span class="note">举报：</span>', '<span class="note">Report: </span>') + [['harass', tt('骚扰', 'Harassment')], ['cheat', tt('作弊', 'Cheating')], ['other', tt('其他', 'Other')]].map(([k, t]) => '<button class="sub" data-report="' + k + '" data-for="' + esc(f.pid) + '">' + t + '</button>').join('') + '</div>';
         h += '</div>';
       }
-      h += '</div>' + tt('<h3>邀请链接</h3>', '<h3>Invite links</h3>') + tt('<p class="note">只能用一次，72 小时后过期，可以撤回。最多同时 3 条。</p>', '<p class="note">Single use, expires after 72 hours, can be withdrawn. At most 3 at a time.</p>');
-      for (const iv of d.invites || []) h += '<div class="mprow mplink"><input readonly value="' + esc(this.linkOf(iv.code)) + '" aria-label="' + tt('邀请链接', 'Invite link') + '"><button class="sub" data-copy="' + iv.code + '">' + tt('复制', 'Copy') + '</button><button class="sub" data-revoke="' + iv.code + '">' + tt('撤回', 'Withdraw') + '</button></div>';
-      h += '<p><button class="sub" id="mpInvite"' + ((d.invites || []).length >= 3 ? ' disabled' : '') + '>' + tt('生成邀请链接', 'Make an invite link') + '</button></p>';
+      h += '</div>';
       h += tt('<h3>设置</h3>', '<h3>Settings</h3>') +
         '<p>' + tt('恢复码：', 'Recovery code: ') + '<b id="mpCode" class="num">' + (this.showCode ? esc(st.recovery || '—') : '••••••••••••') + '</b> <button class="sub" id="mpShow">' + (this.showCode ? tt('收起', 'Hide') : tt('查看', 'Show')) + '</button><br><span class="note">' + tt('换设备或清了缓存，用它找回好友和收据。抄下来，别发给别人。', 'Use it to get your friends and receipts back on a new device or after clearing data. Write it down; do not share it.') + '</span></p>' +
         '<p class="mprow"><input id="mpRecIn" maxlength="16" placeholder="' + tt('输入恢复码', 'Recovery code') + '" aria-label="' + tt('恢复码', 'Recovery code') + '"><button class="sub" id="mpRecover">' + tt('用恢复码找回', 'Recover') + '</button></p>' +

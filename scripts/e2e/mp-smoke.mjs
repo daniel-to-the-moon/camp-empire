@@ -80,7 +80,14 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(r.btn === '好友', '没有「好友」按钮'); nameA = r.name;
   });
   await step('好友（#236）：甲生成邀请链接（截图：好友面板 电脑 / 手机竖屏）', async () => {
-    await A.page.hover('#bMore'); await A.page.waitForTimeout(500); await A.page.click('#bFriends');   // 「好友」收在右上角「?」里，移上去才展开
+    // 「?」旁边单独的邀请入口（用户 2026-12-27）：平时就看得见，不压住「?」和状态栏；菜单展开时让开；点开就看得到邀请链接
+    const entry = p => p.evaluate(() => { const z = s => document.querySelector(s).getBoundingClientRect(), i = z('#bInvite'), q = z('#btns'), t = Math.max(...[...document.querySelectorAll('#stats .chip')].map(e => e.getBoundingClientRect().right)); return { gapQ: q.left - i.right, gapS: i.left - t, w: i.width, h: i.height, op: getComputedStyle(document.querySelector('#bInvite')).opacity }; });
+    await A.page.mouse.move(5, 400); await A.page.waitForTimeout(500);
+    const e1 = await entry(A.page); expect(e1.gapQ >= 0 && e1.gapS >= 0 && e1.h >= 40 && e1.op === '1', '电脑上邀请入口被压住 ' + JSON.stringify(e1)); await shot(A.page, '89-mp-invite-entry');
+    await A.page.hover('#bMore'); await A.page.waitForTimeout(500); expect((await entry(A.page)).op === '0', '菜单展开时邀请入口没让开'); await A.page.mouse.move(5, 400); await A.page.waitForTimeout(500);
+    for (const [w, h] of [[360, 640], [390, 844], [844, 390]]) { await A.page.setViewportSize({ width: w, height: h }); await A.page.waitForTimeout(300); const e = await entry(A.page); expect(e.gapQ >= 0 && e.gapS >= 0 && e.w >= 44 && e.h >= 44, w + '×' + h + ' 邀请入口被压住或太小 ' + JSON.stringify(e)); await shot(A.page, '89-mp-invite-entry-' + w); }
+    await A.page.setViewportSize({ width: 1280, height: 800 }); await A.page.waitForTimeout(300);
+    await A.page.click('#bInvite'); const seen = await A.page.evaluate(() => { const b = document.getElementById('mpInvite').getBoundingClientRect(); return b.bottom < innerHeight; }); expect(seen, '点开后要滚动才看得到「生成邀请链接」');
     await A.page.click('#mpInvite');
     await A.page.waitForFunction(() => !!document.querySelector('.mplink input'), null, { timeout: 10000 });
     link = await A.page.evaluate(() => document.querySelector('.mplink input').value);

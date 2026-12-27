@@ -2713,7 +2713,7 @@ await step('天空和湖面：四个时辰各一张，云有明有暗，湖面�
   } finally { await ev(() => { if (window.__sky) { delete G.R.flush; if (G.R.flush !== window.__sky) G.R.flush = window.__sky; delete window.__sky; } }); }
 });
 await step('好友（#236）：普通打开（不带 ?mp=1、没有邀请链接）不连好友接口，页面上没有「好友」入口，路书还是 7 页', async () => {
-  const r = await ev(() => { G.UI.openBook(0); const tabs = document.querySelectorAll('#sheet .tabs button').length; G.UI.close(); return { btn: !!document.getElementById('bFriends'), on: G.MP.on, tabs }; });
+  const r = await ev(() => { G.UI.openBook(0); const tabs = document.querySelectorAll('#sheet .tabs button').length; G.UI.close(); return { btn: !!(document.getElementById('bFriends') || document.getElementById('bInvite')), on: G.MP.on, tabs }; });
   expect(!mpCalls.length && !r.btn && !r.on && r.tabs === 7, '没开好友也连了接口或出了入口 ' + JSON.stringify({ calls: mpCalls.slice(0, 3), ...r }));
 });
 // #236 好友：两个浏览器上下文当甲、乙，拦截 /api/mp/* 交给 functions/_mp/core.js（scripts/e2e/mp-smoke.mjs）
