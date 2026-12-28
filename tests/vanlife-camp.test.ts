@@ -64,3 +64,12 @@ describe('布置营地', () => {
     for (const q of G.W.pitches) for (let x = -3.7; x <= 3.7; x += 0.5) for (let z = -1.75; z <= 1.75; z += 0.5) expect(clear(q.x + x, q.z + z, 1.1)).toBe(true);
   });
 });
+
+describe('挡在镜头和车之间的东西：整件淡出', () => {
+  it('路中间的树整棵算、后面和旁边的不算；来访车整件算；你的车永远不淡；没有东西挡就不淡', () => {
+    const G = foot(), t = G.W.PROPS.tree1.tree, van = { x: t.x, z: t.z + 7 }; const o = G.blockers([t.x, 4, t.z - 5], van); expect(o.c.some((q: Any) => q[0] === t.x && q[1] === t.z && q[2] > t.r)).toBe(true);
+    const back = G.blockers([t.x, 4, t.z + 19], van); expect(!back || !back.c.some((q: Any) => q[0] === t.x && q[1] === t.z)).toBe(true);
+    const keep = G.Guests.list; const e = { st: 'parked', x: 200, z: 5 }, f = { st: 'parked', x: 200, z: 20 }; G.Guests.list = [e, f, { st: 'empty', x: 200, z: 5 }]; const g = G.blockers([200, 4, 0], { x: 200, z: 12 }); G.Guests.list = keep; expect(g.g).toEqual([e]);
+    expect(G.R.cutAll({ g: [e] }, e)).toBe(1); expect(G.R.cutAll({ g: [e] }, f)).toBe(0); expect(G.R.cutAll({ g: [e] }, 'me')).toBe(-1);
+  });
+});

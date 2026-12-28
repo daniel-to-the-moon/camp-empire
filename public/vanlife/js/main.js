@@ -388,11 +388,21 @@
     if (window.BOOT && ++booted === 2) window.BOOT.done();   // 画过两帧（第一帧要编译着色器）才收起加载画面
   }
   let backN = 0, backT = 0, booted = 0;
+  /** 站在 p 看车 v：哪些东西挡在中间。c = 按圆柱圈的（树、圣诞摆设）[x, z, 半径, 离地高度]，g = 整件算的来访车；没有返回 null。一件东西要么整件进来，要么不进来 */
+  G.blockers = function (p, v) {
+    const W = G.W, dx = v.x - p[0], dz = v.z - p[2], D = Math.hypot(dx, dz) || 1, c = [], X = G.Xmas;
+    const hit = (x, z, r) => { const a = ((x - p[0]) * dx + (z - p[2]) * dz) / D, l = Math.abs((x - p[0]) * dz - (z - p[2]) * dx) / D; return a > -r && a < D - 1.2 && l < 3.6 * clamp(a / D, 0, 1) + r; };
+    const add = (x, z, r) => { if (!hit(x, z, r)) return; let y = W.h(x, z); for (let k = 0; k < 4; k++) y = Math.max(y, W.h(x + Math.sin(k * 1.5708) * r, z + Math.cos(k * 1.5708) * r)); c.push([x, z, r, y + 0.12]); };
+    for (const t of W.TREES) if (Math.abs(t.x - p[0]) < 24 && Math.abs(t.z - p[2]) < 24) add(t.x, t.z, t.r + 0.7);
+    if (X && X.on) { add(X.TREE.x, X.TREE.z, 2.4); for (const q of [X.deer, X.sl, ...X.HERD, X.SLEIGH]) add(q.x, q.z, 1.5); for (const q of X.MEN) add(q.x, q.z, 0.8); }
+    const g = G.Guests.list.filter(e => e.st !== 'empty' && hit(e.x, e.z, 3)), far = (q) => Math.hypot(q[0] - p[0], q[1] - p[2]);
+    return c.length || g.length ? { c: c.sort((a, b) => far(a) - far(b)).slice(0, 8), g } : null;
+  };
   function draw3d(dt, env, driving) {
     const C = G.Car, Me = G.Me;
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
-    drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); if (G.Pets) G.Pets.draw(env); if (G.Guitar) G.Guitar.draw(env); G.Birds.draw(dt, env); if (G.Xmas) G.Xmas.draw(env);
+    drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); G.R.grp = 'me'; C.draw(env, Me.mode === 'drive'); Me.draw(env); G.R.grp = null; G.Guests.draw(env); G.R.grp = null; if (G.Pets) G.Pets.draw(env); if (G.Guitar) G.Guitar.draw(env); G.Birds.draw(dt, env); if (G.Xmas) G.Xmas.draw(env);
     let cam = G.Cam.update(dt); if (G.Camp && G.Camp.on) cam = G.Camp.view(dt); if (G.Marks) G.Marks.draw(dt, cam);
     if (G.Xmas) G.Xmas.treeCut(cam, dt);   // 圣诞树挡在镜头前时淡出
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
@@ -410,8 +420,8 @@
       showT += dt * (1 - showSide); const a0 = C.yaw + 0.9 + Math.sin(showT * 0.25) * 0.5, a = a0 + G.angDiff(a0, C.yaw - Math.PI / 2) * showSide, r = lerp(tall ? 19 : 12, tall ? 13 : 8, showMount), px = cx + Math.sin(a) * r, pz = cz + Math.cos(a) * r;
       const rx = Math.cos(a), rz = -Math.sin(a), sh = wide ? lerp(-3.2, -2.1, showMount) : 0;
       cam = { pos: [px, Math.max(cy, G.W.h(px, pz)) + 4.2 - 2 * showSide - 1.4 * showMount, pz], target: [cx + rx * sh, cy + 1.3 - 0.2 * showSide - (tall ? lerp(3.6, 2.4, showMount) : 0), cz + rz * sh], fov: 0.8, near: 0.3, focus: [cx, cy, cz], shadowExt: 46 };
-      // 尺寸页：镜头和车之间的树、别人的车、雪橇、水电桩淡出，只留地面。d 是留给车自己的边（半宽加后视镜）
-      if (showSide > 0.01) cam.cut = { k: clamp(showSide * 1.4 - 0.4, 0, 1), y: C.rootY + 0.3, d: r * Math.cos(Math.atan2(2.2, r)) - 1.9 };
+      // 尺寸页：镜头和车之间的树、别人的车整件淡出，留着轮廓
+      if (showSide > 0.01) { const o = G.blockers(cam.pos, C); if (o) cam.cut = { k: clamp(showSide * 1.4 - 0.4, 0, 1), c: o.c, g: o.g }; }
     }
     if (G.Poke) G.Poke.tick(dt);
     G.R.flush(cam, env, G.P, time);

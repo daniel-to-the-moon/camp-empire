@@ -280,7 +280,7 @@
     draw(env) {
       const M = G.M, night = env.night;
       for (const e of this.list) {
-        if (e.st === 'empty') continue; const g = e.g, moving = e.st !== 'parked' && e.st !== 'sight', home = e.st === 'parked';
+        if (e.st === 'empty') continue; G.R.grp = e; const g = e.g, moving = e.st !== 'parked' && e.st !== 'sight', home = e.st === 'parked';
         const hy = G.W.h(e.x, e.z), k = e.pop < 1 ? 0.6 + 0.4 * e.pop : 1;
         const bob = moving ? Math.sin(e.tw * 9) * 0.012 : 0;
         const v = { x: e.x, y: hy, z: e.z, yaw: e.yaw, bodyY: bob + (k - 1) * 0.4, pitch: 0, roll: moving ? Math.sin(e.tw * 5) * 0.006 : 0, spin: e.spin, steer: 0, variant: g.variant, paint: G.paintOf(g.paint), up: g.up, awning: home ? 1 : 0, campSet: home, night,

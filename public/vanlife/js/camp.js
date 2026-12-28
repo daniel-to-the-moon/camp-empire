@@ -184,7 +184,7 @@
     const el = $('campBar'); if (!el || !C.on) return; const p = C.sel, K = p && KIND[p.kind];
     const f = document.activeElement && document.activeElement.id;
     el.innerHTML = '<p id="campTip" aria-live="polite"' + (tip ? ' class="bad"' : '') + '>' + (tip || (K ? '<b>' + K.name() + '</b> ' : '') + kb(tt('按住拖到想放的地方；拖空地看别处，滚轮缩放。', 'Drag it where you like. Drag empty ground to look around, scroll to zoom.'), tt('按住拖到想放的地方；拖空地看别处，双指缩放。', 'Drag it where you like. Drag empty ground to look around, pinch to zoom.'))) + '</p><div class="cb">' +
-      '<button class="sub" id="campTurn"' + (K && K.turn ? '' : ' disabled') + '>' + tt('转一下', 'Turn') + '</button><button class="sub" id="campReset">' + (sure > 0 ? tt('再点一次，全部放回', 'Tap again to put all back') : tt('恢复原样', 'Put all back')) + '</button><button class="go" id="campDone">' + tt('摆好了', 'Done') + '</button></div>';
+      '<button class="sub" id="campTurn"' + (K && K.turn ? '' : ' disabled') + '>' + tt('转一下', 'Turn') + '</button><button class="sub" id="campReset">' + (sure > 0 ? tt('确定放回？', 'Sure?') : tt('恢复原样', 'Put all back')) + '</button><button class="go" id="campDone">' + tt('摆好了', 'Done') + '</button></div>';
     $('campTurn').onclick = () => C.turn(); $('campReset').onclick = () => C.reset(); $('campDone').onclick = () => C.stop(); if (/^camp(Turn|Reset|Done)$/.test(f || '')) { const b = $(f); if (b && b.focus) b.focus(); }
   }
 })();

@@ -230,9 +230,14 @@ void main(){
   col = mix(col, uFogCol + uGlow*(pow(s0,18.0)*0.28 + pow(s0,3.0)*0.10), f*(1.0-e*0.6));
   o = vec4(col, uAlpha);
 }`;
-// 出发页「尺寸」：镜头和车之间、离地 uCutY 以上的东西按网点淡出，地面留着。只有 cam.cut 时才用这一份，平时的着色器一个字没多
-const FS_CUT = FS_MAIN.replace('uniform vec4 uFire;', 'uniform vec4 uFire; uniform vec4 uCut; uniform vec3 uCutC; uniform float uCutY;').replace('void main(){', `void main(){
-  if(vW.y > uCutY && (dot(vW - uCam, uCut.xyz) < uCut.w || distance(vW.xz, uCutC.xy) < uCutC.z)){ ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = (((q.x ^ q.y) & 1) << 3) | ((q.y & 1) << 2) | ((((q.x ^ q.y) >> 1) & 1) << 1) | ((q.y >> 1) & 1); if(float(b) + 0.5 < uCutK*16.0) discard; }`).replace('uniform float uCutY;', 'uniform float uCutY, uCutK;');
+// 挡在镜头和车之间的东西整件淡出（用户 2026-12-28：不要用平面切，整件处理、轮廓完整）。只有 cam.cut 时才用这一份，平时的着色器一个字没多。
+// 地图是一整张网格，树按圆柱圈出来：uCutC 每项 (x, z, 半径, 离地多高以上)；车、帐子、人单独画，按归属整件算：uCutAll 1 = 整件淡，-1 = 永远不淡（你自己的车），0 = 看圆柱
+const CUT_GLSL = `uniform vec4 uCutC[8]; uniform float uCutN, uCutAll;
+bool faded(vec3 w){ if(uCutAll > 0.5) return true; if(uCutAll < -0.5) return false; for(int i=0;i<8;i++){ if(float(i) >= uCutN) break; vec4 c = uCutC[i]; if(w.y > c.w && distance(w.xz, c.xy) < c.z) return true; } return false; }
+`;
+const FS_CUT = FS_MAIN.replace('void main(){', CUT_GLSL + `uniform float uCutK;
+void main(){
+  if(faded(vW)){ ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = (((q.x ^ q.y) & 1) << 3) | ((q.y & 1) << 2) | ((((q.x ^ q.y) >> 1) & 1) << 1) | ((q.y >> 1) & 1); if(float(b) + 0.5 < uCutK*16.0) discard; }`);
 const VS_DEPTH = `#version 300 es
 layout(location=0) in vec3 aPos; uniform mat4 uShadowVP, uModel;
 void main(){ gl_Position = uShadowVP*uModel*vec4(aPos,1.0); }`;
@@ -374,8 +379,8 @@ const VS_GHOST = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aCol; uniform mat4 uVP,uModel; out vec3 vW, vN, vC;
 void main(){ vec4 w = uModel*vec4(aPos,1.0); vW = w.xyz; vN = mat3(uModel)*aNrm; vC = aCol.rgb; gl_Position = uVP*w; }`;
 const FS_GHOST = `#version 300 es
-precision highp float; in vec3 vW, vN, vC; out vec4 o; uniform vec4 uCut; uniform vec3 uCam, uCutC, uTint, uL; uniform float uCutY;
-void main(){ if (!(vW.y > uCutY && (dot(vW-uCam,uCut.xyz) < uCut.w || distance(vW.xz,uCutC.xy) < uCutC.z))) discard; o = vec4(vC*uTint*(0.7+0.3*dot(normalize(vN+1e-5),uL)), 1.0); }`;
+precision highp float; in vec3 vW, vN, vC; out vec4 o; uniform vec3 uTint, uL;
+${CUT_GLSL}void main(){ if (!faded(vW)) discard; o = vec4(vC*uTint*(0.7+0.3*dot(normalize(vN+1e-5),uL)), 1.0); }`;
 const FS_GHOSTMIX = `#version 300 es
 precision highp float; in vec2 vP; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uK, uFill, uLine;
 void main(){ vec2 p = vP*0.5+0.5; vec4 c = texture(uTex,p); float m = 0.0;
@@ -496,9 +501,13 @@ G.R = {
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   },
   // o: {tint, alpha, emitMul, emitAdd, shadow, pass:'o'|'a'|'add', fog, snow:积雪 0..1（圣诞地图包）}
+  grp: null,   // 正在画的这些东西归谁：来访车画的时候是那位露营者，你的车是 'me'。整件淡出按它算
+  cutAll: (cut, g) => g === 'me' ? -1 : g && cut.g && cut.g.includes(g) ? 1 : 0,
+  cutU(U, cut) { const a = this.CUTC, L = cut.c || [], n = Math.min(8, L.length); a.fill(0); for (let i = 0; i < n; i++) a.set(L[i], i * 4); this.gl.uniform4fv(U['uCutC[0]'], a); this.gl.uniform1f(U.uCutN, n); this.gl.uniform1f(U.uCutAll, 0); },
+  CUTC: new Float32Array(32),
   draw(mesh, model, o) {
     if (!mesh) return;
-    const it = { mesh, model: model || G.M.ident(), o: o || {} };
+    const it = { mesh, model: model || G.M.ident(), o: o || {}, grp: this.grp };
     const pass = it.o.pass || 'o';
     (pass === 'o' ? this.opaque : pass === 'a' ? this.alpha : this.add).push(it);
   },
@@ -545,7 +554,7 @@ G.R = {
     // 不透明
     const cut = cam.cut && cam.cut.k > 0.01 ? cam.cut : null; if (cut && !this.pCut) this.pCut = this.prog(VS_MAIN, FS_CUT);
     P = cut ? this.pCut : this.pMain; gl.useProgram(P.p); const U = P.u;
-    if (cut) { gl.uniform4f(U.uCut, f[0], f[1], f[2], cut.d); const cc = cut.c || [0, 0, 0]; gl.uniform3f(U.uCutC, cc[0], cc[1], cc[2]); gl.uniform1f(U.uCutY, cut.y); gl.uniform1f(U.uCutK, cut.k); }
+    if (cut) { this.cutU(U, cut); gl.uniform1f(U.uCutK, cut.k); }
     gl.uniform1i(U.uNoise, 2); gl.uniform3fv(U.uSunT, env.sunDir); gl.uniform3fv(U.uGlow, env.sunGlow); gl.uniform3f(U.uShade, time * 0.0011, time * 0.00055, this.shadowOn ? 0.34 * Math.max(0, 1 - env.night * 1.6) : 0);
     gl.uniformMatrix4fv(U.uVP, false, VP); gl.uniformMatrix4fv(U.uShadowVP, false, SVP);
     gl.uniform3fv(U.uSunDir, env.lightDir); gl.uniform3fv(U.uSunCol, env.sun); gl.uniform3fv(U.uSkyCol, env.sky); gl.uniform3fv(U.uGndCol, env.gnd);
@@ -565,7 +574,7 @@ G.R = {
     const drawList = (list) => {
       for (const it of list) {
         if (it.o.water || !vis(it)) continue; n++;
-        const q = it.o;
+        const q = it.o; if (cut) gl.uniform1f(U.uCutAll, this.cutAll(cut, it.grp));
         gl.uniformMatrix4fv(U.uModel, false, it.model); gl.uniform3fv(U.uTint, q.tint || one);
         gl.uniform1f(U.uAlpha, q.alpha == null ? 1 : q.alpha); gl.uniform1f(U.uEmitMul, q.emitMul == null ? 0 : q.emitMul); gl.uniform1f(U.uEmitAdd, q.emitAdd || 0);
         gl.uniform1f(U.uFogMul, q.fog == null ? 1 : q.fog); gl.uniform1f(U.uSnow, q.snow || 0);
@@ -670,7 +679,7 @@ G.R = {
   },
   GHOST: { fill: 0.1, line: 0.6 },   // 淡出的东西：里面 10%，轮廓 60%
   drawGhost(VP, W, H, cam, f, env) {
-    const gl = this.gl, q = cam.cut, w = W >> 1, h = H >> 1, cc = q.c || [0, 0, 0]; let S = this.gst;
+    const gl = this.gl, q = cam.cut, w = W >> 1, h = H >> 1; let S = this.gst;
     if (!S) { S = this.gst = { p: this.prog(VS_GHOST, FS_GHOST), e: this.prog(VS_SKY, FS_GHOSTMIX), tex: gl.createTexture(), rb: gl.createRenderbuffer(), fb: gl.createFramebuffer(), w: 0, h: 0 }; }
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.tex);
     if (S.w !== w || S.h !== h) {
@@ -680,10 +689,11 @@ G.R = {
       gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, S.tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, S.rb);
     }
     gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const P = S.p, U = P.u, F = this.planes(VP, this.FG), cp = cam.pos; gl.useProgram(P.p); gl.uniformMatrix4fv(U.uVP, false, VP); gl.uniform4f(U.uCut, f[0], f[1], f[2], q.d); gl.uniform3f(U.uCutC, cc[0], cc[1], cc[2]); gl.uniform1f(U.uCutY, q.y); gl.uniform3fv(U.uCam, cp); gl.uniform3fv(U.uL, env.lightDir);
-    // 只重画碰得到淡出范围的：远平面换成切面；只有圆柱时换成它朝镜头这一侧和背面的边
-    const far = q.d > 0 ? q.d : (cc[0] - cp[0]) * f[0] + (cc[1] - cp[2]) * f[2] + cc[2] + 8; F[20] = -f[0]; F[21] = -f[1]; F[22] = -f[2]; F[23] = f[0] * cp[0] + f[1] * cp[1] + f[2] * cp[2] + Math.max(far, 0.5);
-    const one = [1, 1, 1]; for (const it of this.opaque) { if (it.o.water || !this.seen(F, it)) continue; gl.uniformMatrix4fv(U.uModel, false, it.model); gl.uniform3fv(U.uTint, it.o.tint || one); this.put(it, F); }
+    const P = S.p, U = P.u, F = this.planes(VP, this.FG), cp = cam.pos; gl.useProgram(P.p); gl.uniformMatrix4fv(U.uVP, false, VP); this.cutU(U, q); gl.uniform3fv(U.uL, env.lightDir);
+    // 只重画碰得到的：远平面收到最远那件东西的背后
+    let far = 1; for (const k of q.c || []) far = Math.max(far, (k[0] - cp[0]) * f[0] + (k[1] - cp[2]) * f[2] + k[2] + 8); for (const e of q.g || []) far = Math.max(far, (e.x - cp[0]) * f[0] + (e.z - cp[2]) * f[2] + 12);
+    F[20] = -f[0]; F[21] = -f[1]; F[22] = -f[2]; F[23] = f[0] * cp[0] + f[1] * cp[1] + f[2] * cp[2] + far;
+    const one = [1, 1, 1]; for (const it of this.opaque) { const all = this.cutAll(q, it.grp); if (it.o.water || all < 0 || !this.seen(F, it)) continue; gl.uniform1f(U.uCutAll, all); gl.uniformMatrix4fv(U.uModel, false, it.model); gl.uniform3fv(U.uTint, it.o.tint || one); this.put(it, F); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     const E = S.e, t = 2.2 * W / Math.max(1, this.canvas.clientWidth); gl.useProgram(E.p); gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.uniform1i(E.u.uTex, 1); gl.uniform2f(E.u.uPx, t / W, t / H); gl.uniform1f(E.u.uK, q.k); gl.uniform1f(E.u.uFill, this.GHOST.fill); gl.uniform1f(E.u.uLine, this.GHOST.line);
     gl.bindVertexArray(this.quadVao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);

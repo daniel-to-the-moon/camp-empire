@@ -24,7 +24,7 @@ describe('圣诞地图包', () => {
     for (const k of ['deer', 'sleigh']) {
       const G = loadVanlife(), X = G.Xmas; G.R.canvas = { clientWidth: 1280, clientHeight: 800 }; G.Me.mode = 'drive'; X.set(true); X.setMount(k); X.start();
       const look = (sec: number) => { let c = null as Any; for (let t = 0; t < sec; t += DT) { c = G.Cam.update(DT); X.treeCut(c, DT); } return c; };
-      const c = look(1.5), T = X.TREE, near = Math.hypot(c.pos[0] - T.x, c.pos[2] - T.z); expect(near).toBeLessThan(5); expect(c.cut.k).toBeGreaterThan(0.95); expect(c.cut.d).toBeLessThan(0); expect(c.cut.c.slice(0, 2)).toEqual([T.x, T.z]);
+      const c = look(1.5), T = X.TREE, near = Math.hypot(c.pos[0] - T.x, c.pos[2] - T.z); expect(near).toBeLessThan(5); expect(c.cut.k).toBeGreaterThan(0.95); expect(c.cut.c.length).toBe(1); expect(c.cut.c[0].slice(0, 2)).toEqual([T.x, T.z]); expect(c.cut.g).toBe(undefined);
       X.deer.x = 0.8; X.deer.z = -40; G.Me.x = 0.8; G.Me.z = -40; G.Cam.snap = true; expect(look(1.5).cut === undefined).toBe(true);
     }
     const G = loadVanlife(); G.R.canvas = { clientWidth: 1280, clientHeight: 800 }; const c = G.Cam.update(DT); G.Xmas.treeCut(c, DT); expect(c.cut === undefined).toBe(true);
