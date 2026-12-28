@@ -2757,6 +2757,14 @@ await step('布置营地：点野餐桌进来，拖到空地放下、拖到路�
   }
   expect(await ev(() => G.S.camp === null && G.W.PROPS.table.x === 15 && G.W.PROPS.pole2.x === 6.5), '恢复原样没有放回去');
 });
+await step('挡在车前的圣诞树：里面淡到 10%，轮廓还在，旁边的车和帐子不被切掉', async () => {
+  try {
+    await ev(() => { const T = G.Xmas.TREE, C = G.Car; G.UI.close(); G.Xmas.set(true); G.S.clock = 11; C.place(T.x - 6.4, T.z - 1, 0); G.Me.mode = 'drive'; G.Cam.mode = 0; G.Cam.reset(); G.Cam.yaw = Math.atan2(C.x - T.x, C.z - T.z); G.Cam.dist = 11; G.Cam.pitch = 0.3; G.Cam.snap = true; });
+    await page.waitForTimeout(1500); await shot('175-ghost-tree');
+    const r = await ev(() => new Promise(res => { const R = G.R, f0 = R.flush, own = Object.prototype.hasOwnProperty.call(R, 'flush'); R.flush = function (cam) { const o = f0.apply(this, arguments); if (own) R.flush = f0; else delete R.flush; const g = R.gl, S = R.gst; if (!S || !cam.cut) { res({ k: cam.cut ? cam.cut.k : 0, sil: -1 }); return o; } const b = new Uint8Array(S.w * S.h * 4); g.bindFramebuffer(g.FRAMEBUFFER, S.fb); g.readPixels(0, 0, S.w, S.h, g.RGBA, g.UNSIGNED_BYTE, b); g.bindFramebuffer(g.FRAMEBUFFER, null); let n = 0; for (let i = 3; i < b.length; i += 4) if (b[i]) n++; res({ k: cam.cut.k, d: cam.cut.d, sil: n / (S.w * S.h), err: g.getError(), fill: R.GHOST.fill }); return o; }; }));
+    expect(r.k > 0.9 && r.d < 0 && r.sil > 0.02 && r.sil < 0.9 && r.err === 0 && r.fill === 0.1, '挡住的树没有画成淡影和轮廓 ' + JSON.stringify(r));
+  } finally { await ev(() => { G.Xmas.set(false); G.Car.place(0, -10, 0); G.Me.mode = 'walk'; G.Me.x = 0; G.Me.z = 14; G.S.clock = 13; G.Cam.reset(); G.Cam.snap = true; }); }
+});
 await step('天空和湖面：四个时辰各一张，云有明有暗，湖面映着天，昼夜分明', async () => {
   // 镜头钉住、时辰钉住再截；读像素看画面真有内容，不是一片纯色
   const look = async (name, hour, pos, to) => {
