@@ -2,16 +2,22 @@
 'use strict';
 (function () {
   const M = G.M, clamp = G.clamp, lerp = G.lerp, damp = G.damp, VAN = G.VAN, rnd = Math.random;
-  const VMAX = G.VMAX = { road: 19, dirt: 14, grass: 10.5, sand: 9.5, wheat: 8.5, water: 4.2, asphalt: 20, gravel: 12 };   // asphalt 盘山沥青、gravel 临崖碎石（#204）
+  const VMAX = G.VMAX = { road: 19, dirt: 14, grass: 10.5, sand: 9.5, wheat: 8.5, water: 4.2, asphalt: 20, gravel: 12, ice: 12.5 };   // asphalt 盘山沥青、gravel 临崖碎石（#204）；ice 结冰的镜湖（v0.13.3，约 45 km/h）
   G.SUSP_GRASS = 13;   // 升高悬挂后的草地限速（m/s），补给站说明从这里换算
   const BOOST = 1.3;   // 加速挡：按住 Shift，最高速 ×1.3（路面约 89 km/h）
-  const BUMP = { road: 0.022, dirt: 0.034, grass: 0.075, sand: 0.05, wheat: 0.085, water: 0.05, asphalt: 0.01, gravel: 0.045 };
-  const DUST = { road: [0.86, 0.74, 0.58], dirt: [0.88, 0.77, 0.6], sand: [0.93, 0.86, 0.68], grass: [0.72, 0.78, 0.5], wheat: [0.95, 0.8, 0.42], water: [0.88, 0.97, 0.98], asphalt: [0.74, 0.73, 0.72], gravel: [0.8, 0.76, 0.7] };
+  const BUMP = { road: 0.022, dirt: 0.034, grass: 0.075, sand: 0.05, wheat: 0.085, water: 0.05, asphalt: 0.01, gravel: 0.045, ice: 0.008 };
+  const DUST = { road: [0.86, 0.74, 0.58], dirt: [0.88, 0.77, 0.6], sand: [0.93, 0.86, 0.68], grass: [0.72, 0.78, 0.5], wheat: [0.95, 0.8, 0.42], water: [0.88, 0.97, 0.98], asphalt: [0.74, 0.73, 0.72], gravel: [0.8, 0.76, 0.7], ice: [0.93, 0.96, 1] };
   const DUSTC = (t) => G.Xmas ? G.Xmas.dust(DUST[t], t) : DUST[t];   // 圣诞地图包激活时轮后扬的是雪
-  const DUSTK = { road: 1, dirt: 1.15, sand: 1.6, grass: 0.3, wheat: 0.7, water: 1.4, asphalt: 0.2, gravel: 1.35 };
+  const DUSTK = { road: 1, dirt: 1.15, sand: 1.6, grass: 0.3, wheat: 0.7, water: 1.4, asphalt: 0.2, gravel: 1.35, ice: 0.35 };
   // 不同路况（#204）：开进去时司机说一句（同一种 60 秒内不重复）；沙地方向发肉、车头会漂；碎石路搓板抖
-  const ZONE_LINE = { avenue: () => tt('林荫道。开窗吹吹风。', 'A tree-lined avenue. Roll the window down.'), mtn: () => tt('盘山路，慢点开。', 'Mountain switchbacks. Take it easy.'), cliff: () => tt('临崖了，别往下看。', 'Cliff edge. Don’t look down.'), dunes: () => tt('沙地，油门稳住，别急打方向。', 'Sand. Keep the throttle steady and don’t yank the wheel.') };
-  const GRIP = { sand: 0.68, gravel: 0.88 };
+  const ZONE_LINE = { avenue: () => tt('林荫道。开窗吹吹风。', 'A tree-lined avenue. Roll the window down.'), mtn: () => tt('盘山路，慢点开。', 'Mountain switchbacks. Take it easy.'), cliff: () => tt('临崖了，别往下看。', 'Cliff edge. Don’t look down.'), dunes: () => tt('沙地，油门稳住，别急打方向。', 'Sand. Keep the throttle steady and don’t yank the wheel.'), ice: () => tt('湖面冻住了。慢点开，早点刹车。', 'The lake is frozen. Take it slow and brake early.') };
+  const GRIP = { sand: 0.68, gravel: 0.88, ice: 0.62 };
+  // 冰面（v0.13.3）：抓地差一点、刹车距离长一倍多、车身会顺着原来的方向滑一小段。要的是「滑，但开得回来」：侧滑角封顶约 13°，松开方向自己收回来，不会打转
+  const ICE = { acc: 0.6, brake: 0.42, hand: 0.4, coast: 0.35, slide: 0.6, back: 1.7, max: 0.23 };
+  // 弯道前自己收油（v0.13.3，和车道保持同一个 K 开关）：过半径 r 的弯，方向只打到能转 r × 0.75 那么小的圈就够用的车速，最低 6 m/s；提前按 2.4 m/s² 减下来，减速度封顶 3.4（踩刹车是 9.5）
+  const BEND = { look: 70, dec: 2.4, max: 3.4, k: 0.75, min: 6, gain: 2.2 };
+  const bendV = (grip) => (r) => r > 60 ? 99 : Math.max(BEND.min, 22 * (0.62 - Math.atan(VAN.WB / (r * BEND.k)) / grip) / 0.49);
+  const BENDV = {}, bendFn = (type) => BENDV[type] || (BENDV[type] = bendV(GRIP[type] || 1)); G.bendSpeed = (r, type) => bendFn(type)(r); G.BEND = BEND;
   G.SLOPE_G = 0.8;   // 坡道重力系数：沿车头方向加速度 −9.8 × 坡度 × 0.8
 
   const Car = G.Car = {
@@ -21,7 +27,7 @@
     awning: 0, awningOpen: false, atHome: false, bumpCool: 0, dustAcc: 0, hornT: 0, headYaw: 0, blinkEye: 0, eyeT: 2, charm: { x: 0, vx: 0, z: 0, vz: 0 }, bob: { x: 0, vx: 0, z: 0, vz: 0 }, toastCool: 0, surf: 'dirt', moved: 0, wasAcross: false, sigHold: 0,
     door: [0, 0], doorTgt: [0, 0],   // 驾驶舱门开合 0..1：[驾驶侧(+x), 副驾侧(-x)]
     slide: 0, slideTgt: 0,           // 中门（右侧滑门）开合 0..1（#186）
-    place(x, z, yaw) { this.leftHome = false; this.homeT = 0; this.x = x; this.z = z; this.yaw = yaw; this.v = 0; this.steer = 0; this.s.init = false; this.wasAcross = !!G.W.across(x, z) && G.W.riverDist(x, z) > 8; /* v0.12.2：读档或被放到河对岸，不算开过浅滩 */ this.door = [0, 0]; this.doorTgt = [0, 0]; this.slide = this.slideTgt = 0; if (G.Cam && G.Cam.inside) G.rvLeave(); if (G.Me) { G.Me.tr = null; G.Me.hopPose = null; } },
+    place(x, z, yaw) { this.leftHome = false; this.homeT = 0; this.x = x; this.z = z; this.yaw = yaw; this.v = 0; this.steer = 0; this.slip = 0; this.s.init = false; this.wasAcross = !!G.W.across(x, z) && G.W.riverDist(x, z) > 8; /* v0.12.2：读档或被放到河对岸，不算开过浅滩 */ this.door = [0, 0]; this.doorTgt = [0, 0]; this.slide = this.slideTgt = 0; if (G.Cam && G.Cam.inside) G.rvLeave(); if (G.Me) { G.Me.tr = null; G.Me.hopPose = null; } },
     // 中门滑开约 0.45 s、关上约 0.4 s
     openSlide() { if (this.slideTgt !== 1) { this.slideTgt = 1; G.A.play('doorOpen'); } },
     closeSlide() { this.slideTgt = 0; },
@@ -49,16 +55,23 @@
       const th = active && !(S.fuel != null && S.fuel <= 0) ? inp.th : 0, st = active ? inp.st : 0, hb = active ? inp.brake : true;   // #191：没油踩油门也没用
       let vmax = VMAX[surf.type]; if (surf.type === 'grass' && S.up.susp) vmax = G.SUSP_GRASS;
       // 坡度（#204）：车头方向前后轴的高差 / 轴距。上坡最高速降（最多到 55%），下坡最高速升（最多 120%），重力沿坡拉车
-      { const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); this.grade = clamp((W.h(this.x + fx * 1.7, this.z + fz * 1.7) - W.h(this.x - fx * 1.7, this.z - fz * 1.7)) / VAN.WB, -0.4, 0.4); }
+      { const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); this.grade = clamp((W.gy(this.x + fx * 1.7, this.z + fz * 1.7) - W.gy(this.x - fx * 1.7, this.z - fz * 1.7)) / VAN.WB, -0.4, 0.4); }
       { const gd = this.grade * (this.v < -0.3 || (Math.abs(this.v) <= 0.3 && active && inp.th < -0.05) ? -1 : 1); vmax *= gd > 0 ? Math.max(0.55, 1 - gd * 1.8) : Math.min(1.2, 1 - gd * 1.2); }
       const boost = active && inp.run && th > 0.05 && surf.type !== 'water'; this.boost = damp(this.boost || 0, boost ? 1 : 0, boost ? 5 : 2.5, dt); if (boost) vmax *= BOOST; if (S.fuel != null && S.fuel <= 0) vmax = 0;   // #191：见底就走不动，只能叫道路救援
       const rb = active && inp.run && th < -0.05 && surf.type !== 'water', rmax = rb ? 8 : 4.4;   // 倒车按住加速：4.4 → 8 m/s；松开就慢回来
       let v = this.v, a = 0; const v0 = v; this.braking = false;
-      if (hb) { a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 12); this.braking = active && inp.brake; }
-      else if (th > 0.05) { if (v < -0.3) { a = 9 * th; this.braking = true; } else a = (boost ? 8.2 : 6.4) * th * (1 - Math.pow(clamp(v / vmax, 0, 1), 2) * 0.88); }
-      else if (th < -0.05) { if (v > 0.3) { a = 9.5 * th; this.braking = true; } else a = (rb ? 5.2 : 3.4) * th * (1 - clamp(-v / rmax, 0, 1)); }
-      else a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 1.5 + Math.abs(v) * 0.14);
+      const icy = surf.type === 'ice', kA = icy ? ICE.acc : 1, kB = icy ? ICE.brake : 1;   // 冰面：起步、刹车、滑行都打折；别的路面乘 1，一点不变
+      if (hb) { a = -Math.sign(v) * Math.min(Math.abs(v) / dt, 12 * (icy ? ICE.hand : 1)); this.braking = active && inp.brake; }
+      else if (th > 0.05) { if (v < -0.3) { a = 9 * th * kB; this.braking = true; } else a = (boost ? 8.2 : 6.4) * th * (1 - Math.pow(clamp(v / vmax, 0, 1), 2) * 0.88) * kA; }
+      else if (th < -0.05) { if (v > 0.3) { a = 9.5 * th * kB; this.braking = true; } else a = (rb ? 5.2 : 3.4) * th * (1 - clamp(-v / rmax, 0, 1)) * kA; }
+      else a = -Math.sign(v) * Math.min(Math.abs(v) / dt, (1.5 + Math.abs(v) * 0.14) * (icy ? ICE.coast : 1));
       if (!hb) a -= 9.8 * this.grade * G.SLOPE_G;
+      // 弯道前收油：车道保持开着、在路上往前开、没按加速挡时，前面的弯按现在的车速过不去就提前慢慢减下来（不算踩刹车，刹车灯亮一下提醒后车）
+      this.easing = false;
+      if (active && S.assist !== false && !hb && v > BEND.min && !(inp.run && th > 0.05) && surf.type !== 'ice' && surf.type !== 'water') {
+        const cap = W.bendAhead(this.x, this.z, this.yaw, BEND.look, BEND.dec, bendFn(surf.type));
+        if (cap < 90) { const lim = Math.max(-BEND.max, (cap - v) * BEND.gain); if (a > lim) { a = lim; this.easing = lim < -0.8; if (this.easing) this.braking = true; } }
+      }
       if (v > vmax + 0.2) a = Math.min(a, -2.2 - (v - vmax) * 1.5);
       if (v < -rmax * 1.2) a = Math.max(a, 2.2 + (-v - rmax * 1.2) * 1.5);   // 倒车限速：坡道重力也不能把倒车推过约 19 km/h（倒车最高 4.4 m/s，下坡 ×1.2；按住加速时按 8 m/s 算）
       v += a * dt; if (Math.abs(th) < 0.05 && Math.abs(v) < 0.04) v = 0;
@@ -87,7 +100,10 @@
       // 沙地：车头被车辙带着轻轻漂（#204）
       if (surf.type === 'sand' && Math.abs(v) > 1.5) yaw += (G.vnoise(this.t * 0.9 + 4.1, this.x * 0.05) - 0.5) * 0.55 * clamp(Math.abs(v) / 7, 0, 1) * dt;
       const sn = Math.sin(yaw), cs = Math.cos(yaw);
-      let nx = this.x + sn * v * dt, nz = this.z + cs * v * dt;
+      // 冰面侧滑：车头先转过去，车身还顺着原来的方向滑；离开冰面很快收回 0，之后和原来完全一样
+      if (icy) this.slip = clamp(damp(this.slip || 0, 0, ICE.back, dt) + this.yawRate * dt * ICE.slide, -ICE.max, ICE.max); else if (this.slip) { this.slip = damp(this.slip, 0, 6, dt); if (Math.abs(this.slip) < 0.003) this.slip = 0; }
+      const sl = this.slip || 0;
+      let nx = this.x + (sl ? Math.sin(yaw - sl) : sn) * v * dt, nz = this.z + (sl ? Math.cos(yaw - sl) : cs) * v * dt;
       // 碰撞：车身三个圆
       let px = 0, pz = 0, tq = 0;
       for (const o of [-1.75, 0, 1.75]) {
@@ -114,7 +130,7 @@
         }
       }
       // 涉水
-      const pr = v >= 0 ? 2.0 : -2.0, dp = W.WATER - W.h(nx + sn * pr, nz + cs * pr), wade = S.up.snorkel ? 0.64 : 0.24;
+      const pr = v >= 0 ? 2.0 : -2.0, dp = W.WATER - W.gy(nx + sn * pr, nz + cs * pr), wade = S.up.snorkel ? 0.64 : 0.24;   // W.gy：结冰的镜湖按冰面算，开得上去
       if (dp > wade) {
         nx = this.x; nz = this.z; v = -v * 0.25;
         if (this.toastCool <= 0) { this.toastCool = 5; const nearFord = Math.hypot(this.x - W.FORD.x, this.z - W.FORD.z) < 26; G.UI.toast(nearFord && !S.up.snorkel ? tt('水有点深。补给站有涉水喉，装上就能从路标这里过河。', 'The water is a bit deep. The supply stop has a snorkel; with it you can cross the river here at the signpost.') : tt('这里水太深了，换条路吧。', 'The water is too deep here. Try another way.')); }
@@ -129,7 +145,7 @@
       // —— 悬挂 ——
       const ww = this.wheelsWorld(), hs = []; const amp = BUMP[surf.type] * (S.up.susp ? 1.25 : 1);
       const sink = surf.type === 'sand' ? 0.07 : 0, wash = surf.type === 'gravel' ? 0.014 : 0;   // #204：沙里轮子陷一点；碎石搓板路高频抖
-      for (let i = 0; i < 4; i++) { const h = Math.max(W.h(ww[i][0], ww[i][1]), W.WATER - 0.75); hs.push(h - sink + Math.sin((ww[i][0] + ww[i][1]) * 4.3) * wash + (G.vnoise(ww[i][0] * 1.15, ww[i][1] * 1.15) - 0.5) * 2 * amp + (G.vnoise(ww[i][0] * 0.37 + 9, ww[i][1] * 0.37) - 0.5) * amp * 1.4); }
+      for (let i = 0; i < 4; i++) { const h = Math.max(W.gy(ww[i][0], ww[i][1]), W.WATER - 0.75); hs.push(h - sink + Math.sin((ww[i][0] + ww[i][1]) * 4.3) * wash + (G.vnoise(ww[i][0] * 1.15, ww[i][1] * 1.15) - 0.5) * 2 * amp + (G.vnoise(ww[i][0] * 0.37 + 9, ww[i][1] * 0.37) - 0.5) * amp * 1.4); }
       const rootY = (hs[0] + hs[1] + hs[2] + hs[3]) / 4;
       const pT = Math.atan2((hs[0] + hs[1]) / 2 - (hs[2] + hs[3]) / 2, VAN.WB), rT = Math.atan2((hs[0] + hs[2]) / 2 - (hs[1] + hs[3]) / 2, VAN.TRACK * 2);
       const s = this.s; if (!s.init) { s.init = true; s.abs = rootY; s.vy = 0; s.p = pT; s.r = rT; s.vp = s.vr = 0; this.rootY = rootY; }
@@ -173,7 +189,7 @@
           else G.P.spawn({ x: wpos[0] + (rnd() - 0.5) * 0.4, y: gy + 0.12, z: wpos[1] + (rnd() - 0.5) * 0.4, vx: -sn * v * 0.12 + (rnd() - 0.5) * 1.1, vy: 0.5 + rnd() * 0.9, vz: -cs * v * 0.12 + (rnd() - 0.5) * 1.1, life: 1.1 + rnd() * 1.1, s0: 0.3 + rnd() * 0.15, s1: 1.4 + rnd() * 0.9, col: G.mul3(col, 0.92 + rnd() * 0.12), a: 0.36, drag: 0.9 });
         }
       }
-      if (this.braking && sp > 4 && surf.type !== 'water' && rnd() < dt * 30) { const wi = rnd() * 4 | 0; G.P.spawn({ x: ww[wi][0], y: hs[wi] + 0.1, z: ww[wi][1], vx: sn * v * 0.25 + (rnd() - 0.5), vy: 0.4 + rnd() * 0.5, vz: cs * v * 0.25 + (rnd() - 0.5), life: 0.9, s0: 0.3, s1: 1.2, col: DUSTC(surf.type), a: 0.4, drag: 1.4 }); }
+      if (this.braking && !this.easing && sp > 4 && surf.type !== 'water' && rnd() < dt * 30) { const wi = rnd() * 4 | 0; G.P.spawn({ x: ww[wi][0], y: hs[wi] + 0.1, z: ww[wi][1], vx: sn * v * 0.25 + (rnd() - 0.5), vy: 0.4 + rnd() * 0.5, vz: cs * v * 0.25 + (rnd() - 0.5), life: 0.9, s0: 0.3, s1: 1.2, col: DUSTC(surf.type), a: 0.4, drag: 1.4 }); }
       // 排气小白烟（刚起步时）
       if (active && th > 0.3 && sp < 2.2 && rnd() < dt * 14) { const ex = this.x - sn * 2.9 - cs * 0.6, ez = this.z - cs * 2.9 + sn * 0.6; G.P.spawn({ x: ex, y: rootY + 0.45, z: ez, vx: -sn * 0.8, vy: 0.5, vz: -cs * 0.8, life: 0.8, s0: 0.12, s1: 0.5, col: [0.95, 0.95, 0.95], a: 0.35, drag: 1 }); }
       // 司机小动作
@@ -260,7 +276,7 @@
     groundY(x, z) {
       const W = G.W, P = W.PIER, dx = x - P.x, dz = z - P.z, c = Math.cos(P.rot), s = Math.sin(P.rot), lx = dx * c - dz * s, lz = dx * s + dz * c;
       if (Math.abs(lx) < P.hw && Math.abs(lz) < P.hd) return P.y;
-      return W.h(x, z);
+      return W.gy(x, z);   // 结冰的镜湖站在冰面上（v0.13.3）；没有雪时就是 W.h
     },
     /* 上下车：开驾驶舱门 → 人进出 → 关门。整段压在半秒上下：
        下车 = 坐着等门开 0.14 s → 跨出到门和车身之间 0.14 s → 往后走开 0.16 s（这一段一推摇杆就交还操作）→ 门自己关上；
@@ -273,7 +289,7 @@
       if (this.tr) return;
       for (const side of [1, -1]) {
         const o = this.vl(side * 1.85, 0.3), p = G.W.push(o[0], o[1], 0.4);
-        if (Math.hypot(p[0], p[1]) < 0.3 && G.W.WATER - G.W.h(o[0], o[1]) < 0.2) {
+        if (Math.hypot(p[0], p[1]) < 0.3 && G.W.WATER - G.W.gy(o[0], o[1]) < 0.2) {
           const st = this.seatW(), out = [o[0] + p[0], o[1] + p[1]];
           this.mode = 'walk'; this.sitAt = null; this.emo = null; C.v = 0; this.vel = 0; this.hop = 0; this.x = st[0]; this.z = st[2]; this.yaw = C.yaw;
           this.tr = { k: 'out', s: side, i: side > 0 ? 0 : 1, t: 0, gap: this.vl(side * 1.5, 1.0), out };

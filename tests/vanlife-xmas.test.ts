@@ -75,7 +75,10 @@ describe('圣诞地图包', () => {
     const G = mounted(), D = G.Xmas.deer, W = G.W, C = G.Car;
     D.x = C.x; D.z = C.z - 5; D.yaw = 0; ride(G, 2, { th: 1, run: true });
     for (const o of [-1.75, 0, 1.75]) expect(Math.hypot(C.x + Math.sin(C.yaw) * o - D.x, C.z + Math.cos(C.yaw) * o - D.z)).toBeGreaterThan(1.5);
-    D.x = W.LAKE.x + 32; D.z = W.LAKE.z; D.yaw = -Math.PI / 2; ride(G, 6, { th: 1, run: true }); expect(W.WATER - W.h(D.x, D.z) > 0.8).toBe(false);
+    // v0.13.3：雪谷里镜湖结了冰，驯鹿能跑上去、站在冰面的高度（不沉到湖底）；河不冻，深水照旧不进
+    D.x = W.LAKE.x + 32; D.z = W.LAKE.z; D.yaw = -Math.PI / 2; ride(G, 3, { th: 1, run: true }); expect(W.onIce(D.x, D.z)).toBe(true);   // 3 秒跑到湖中间（6 秒就从对岸上去了）
+    expect(W.WATER - W.h(D.x, D.z) > 0.8).toBe(true); expect(Math.abs(D.y - W.ICE)).toBeLessThan(0.02);
+    D.x = 30; D.z = 62; D.yaw = Math.PI / 2; D.y = W.h(D.x, D.z); ride(G, 6, { th: 1, run: true }); expect(W.riverDist(D.x, D.z)).toBeLessThan(12); expect(W.WATER - W.h(D.x, D.z) > 0.8).toBe(false); expect(W.across(D.x, D.z)).toBe(false);
     D.x = 100; D.z = -100; D.yaw = Math.PI / 2; ride(G, 6, { th: 1, run: true }); expect(Math.abs(D.x) > W.LIMIT).toBe(false);
   });
   it('下来站在旁边的空地上；浅水里不让下；回家位和收起地图包时不会卡在骑乘状态', () => {

@@ -298,6 +298,9 @@
     const glow = G.smooth(0.2, 0.7, night);
     R.draw(W.mesh, null, { emitMul: glow, snow: G.Xmas ? G.Xmas.snowK() : 0 });
     R.draw(W.waterMesh, M.trans(0, Math.sin(time * 0.8) * 0.025, 0), { pass: 'a', water: true, shadow: false, order: -1e9 });
+    // 镜湖：平时是水（和河同一个起伏）；圣诞雪谷里冻成冰，不透明、不起浪，河照旧流（v0.13.3）
+    const iced = W.iced();
+    if (iced) R.draw(W.iceMesh, null, { shadow: false, snow: G.Xmas.snowK() }); else R.draw(W.lakeMesh, M.trans(0, Math.sin(time * 0.8) * 0.025, 0), { pass: 'a', water: true, shadow: false, order: -1e9 });
     // 风车：转子在塔身外、挂在帽子伸出来的风轴上；轴口朝 −z 并往上仰一点，叶片下端离塔身有余量；面对转子看是逆时针转，帆布在桨杆的后缘
     const WM = W.WINDMILL; R.draw(D.blades, M.chain(M.trans(WM.hub[0], WM.hub[1], WM.hub[2]), M.rotY(Math.PI), M.rotX(-WM.tilt), M.rotZ(time * 0.55 + Math.sin(time * 0.13) * 0.6)));
     W.updateTrees(dt); W.drawTrees();
@@ -340,11 +343,11 @@
     if (S.love >= 720) R.draw(D.planters, M.trans(0, W.h(5, -18) - 0.25, 0));
     if (S.love >= 2160) { R.draw(D.flagPole, M.trans(0, W.h(-5.6, -24), 0)); R.draw(D.flag, M.chain(M.trans(-5.6, W.h(-5.6, -24) + 5.6, -24), M.rotY(Math.sin(time * 1.4) * 0.25))); }
     // 鸭子
-    W.DUCKS.forEach((d, i) => { const a = time * 0.18 + i * 2.1, x = d[0] + Math.cos(a) * 3, z = d[1] + Math.sin(a) * 3; R.draw(D.duck, M.chain(M.trans(x, W.WATER - 0.05 + Math.sin(time * 2 + i) * 0.02, z), M.rotY(Math.atan2(-Math.sin(a), Math.cos(a))))); });
+    W.DUCKS.forEach((d, i) => { const a = time * 0.18 + i * 2.1, x = d[0] + Math.cos(a) * 3, z = d[1] + Math.sin(a) * 3; R.draw(D.duck, iced ? M.chain(M.trans(x, W.ICE, z), M.rotY(Math.atan2(-Math.sin(a), Math.cos(a))), M.rotZ(Math.sin(time * 5 + i) * 0.1)) : M.chain(M.trans(x, W.WATER - 0.05 + Math.sin(time * 2 + i) * 0.02, z), M.rotY(Math.atan2(-Math.sin(a), Math.cos(a))))); });   // 结冰时鸭子站在冰上，一摇一摆地走
     // 氛围粒子：夜里的萤火虫、白天的飞絮、湖面的碎光
     if (night > 0.5 && rnd() < dt * 9 * night) { const a = rnd() * 6.28, r = 4 + rnd() * 24, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; if (W.surface(x, z).type === 'grass') G.P.spawn({ x, y: W.h(x, z) + 0.4 + rnd() * 1.8, z, vy: 0.08, life: 3.5 + rnd() * 2.5, s0: 0.08, s1: 0.06, col: [0.85, 1, 0.45], a: 1, add: true, wob: 0.9 }); }
     if (night < 0.4 && rnd() < dt * 2.2) { const a = rnd() * 6.28, r = 5 + rnd() * 22; G.P.spawn({ x: P.x + Math.cos(a) * r, y: W.h(P.x, P.z) + 1 + rnd() * 4, z: P.z + Math.sin(a) * r, vx: 0.5, vy: 0.05, vz: 0.25, life: 6, s0: 0.05, s1: 0.05, col: [1, 1, 0.94], a: 0.75, wob: 0.6 }); }
-    if (night < 0.6 && rnd() < dt * 7) { const x = P.x + (rnd() - 0.5) * 70, z = P.z + (rnd() - 0.5) * 70; if (W.WATER - W.h(x, z) > 0.2) G.P.spawn({ x, y: W.WATER + 0.06, z, life: 0.9, s0: 0.05, s1: 0.22, col: [1, 0.97, 0.85], a: 0.8, add: true }); }
+    if (night < 0.6 && rnd() < dt * 7) { const x = P.x + (rnd() - 0.5) * 70, z = P.z + (rnd() - 0.5) * 70; if (W.WATER - W.h(x, z) > 0.2 && !W.onIce(x, z)) G.P.spawn({ x, y: W.WATER + 0.06, z, life: 0.9, s0: 0.05, s1: 0.22, col: [1, 0.97, 0.85], a: 0.8, add: true }); }
     // 太阳能营地：串灯下多几粒暖光
     if (S.up.solar && night > 0.5 && rnd() < dt * 3) { const b = W.bulbs[rnd() * W.bulbs.length | 0]; G.P.spawn({ x: b[0], y: b[1], z: b[2], life: 1.2, s0: 0.3, s1: 0.5, col: [1, 0.85, 0.5], a: 0.35, add: true }); }
   }
