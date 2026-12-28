@@ -2,16 +2,17 @@
 'use strict';
 const G = window.G = {};
 
-/* ---------- 语言：中文 / English ----------
-   地址栏 ?lang=en|zh 优先，其次是上次选的，最后看浏览器语言。切换语言会重新载入页面。
-   tt('中文', 'English') 按当前语言取一句。ttb() 把两句都留下（名字对照用），G.pk() 再按当前语言取。 */
-G.LANG = (() => {
-  let l = ''; try { l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('vanilo.lang') || ''; } catch (e) { /* 取不到就看浏览器 */ }
-  if (l !== 'en' && l !== 'zh') l = /^zh\b/i.test(navigator.language || '') ? 'zh' : 'en';
-  return l;
-})();
-G.EN = G.LANG === 'en';
-const tt = (zh, en) => G.EN ? en : zh;
+/* ---------- 语言 ----------
+   选哪种语言、词表怎么查在 js/lang.js（VL）。tt('中文', 'English') 按当前语言取一句：中文、英文就写在代码里，别的语言拿这两句去查词表，查不到用英文。
+   tf 同 tt，{0} {1} 换成后面的参数（各语言里先后可以不同）。ttb() 把两句都留下（名字对照用），G.pk() 再按当前语言取。
+   G.EN：不是中文（排版按字母文字走）；G.LAT：用拉丁字母的语言。 */
+const VLX = window.VL;
+G.LANG = VLX ? VLX.lang : /^zh\b/i.test(navigator.language || '') ? 'zh' : 'en';
+G.EN = G.LANG !== 'zh' && G.LANG !== 'zh-Hant';
+G.LAT = !['zh', 'zh-Hant', 'ja', 'ko'].includes(G.LANG);
+G.LTAG = G.LANG === 'zh' ? 'zh-CN' : VLX ? VLX.tag(G.LANG) : 'en';   // 日期等用的语言标签
+const tt = G.LANG === 'zh' ? (zh) => zh : G.LANG === 'en' ? (zh, en) => en : (zh, en) => VLX.tr(zh, en);
+const tf = (zh, en, ...a) => tt(zh, en).replace(/\{(\d)\}/g, (m, i) => a[i]);
 // v0.9（#203）：触屏上不教键盘。判定和 index.html 里显示触屏按钮（#touch）的媒体查询是同一条；kb(键盘说法, 触屏说法)
 G.touchUI = () => !!(window.matchMedia && matchMedia('(pointer:coarse),(max-width:760px)').matches);
 // 按键：按下就生效，每根手指各算各的。不用 click——手机上第二根手指按下去时浏览器不发 click。键盘和读屏的「点击」（detail 为 0）照样走一遍
@@ -26,17 +27,19 @@ G.press = (el, dn, up) => {
 };
 const kb = (desk, touch) => G.touchUI() ? touch : desk;
 const ttb = (zh, en) => zh + '\u001f' + en;
-G.pk = (s) => { s = String(s); const i = s.indexOf('\u001f'); return i < 0 ? s : G.EN ? s.slice(i + 1) : s.slice(0, i); };
+G.pk = (s) => { s = String(s); const i = s.indexOf('\u001f'); return i < 0 ? s : tt(s.slice(0, i), s.slice(i + 1)); };
 G.setLang = (l) => {
   try { localStorage.setItem('vanilo.lang', l); } catch (e) { /* 记不住也能切 */ }
   if (G.save && G.playing) G.save();
   const u = new URL(location.href); u.searchParams.delete('lang'); if (u.href === location.href) location.reload(); else location.replace(u.href);
 };
-document.documentElement.lang = G.EN ? 'en' : 'zh-CN';
-if (G.EN) {   // 页面里写死的字：data-en 换正文，data-en-title / data-en-aria-label 换属性
-  document.title = 'campEmpire · Camper Valley';
-  document.querySelectorAll('[data-en]').forEach(el => { el.textContent = el.getAttribute('data-en'); });
-  for (const a of ['title', 'aria-label']) document.querySelectorAll('[data-en-' + a + ']').forEach(el => el.setAttribute(a, el.getAttribute('data-en-' + a)));
+G.langName = () => VLX ? VLX.name(G.LANG) : G.EN ? 'English' : '简体中文';
+G.langMenu = (btn) => { G.A.init(); G.A.play('tick'); VLX.menu(btn, G.LANG, G.setLang); };
+document.documentElement.lang = G.LTAG; if (G.LAT) document.documentElement.classList.add('lat');
+if (G.LANG !== 'zh') {   // 页面里写死的字：data-en 换正文，data-en-title / data-en-aria-label 换属性
+  document.title = tt(document.title, 'campEmpire · Camper Valley');
+  document.querySelectorAll('[data-en]').forEach(el => { el.textContent = tt(el.textContent, el.getAttribute('data-en')); });
+  for (const a of ['title', 'aria-label']) document.querySelectorAll('[data-en-' + a + ']').forEach(el => el.setAttribute(a, tt(el.getAttribute(a), el.getAttribute('data-en-' + a))));
 }
 
 /* ---------- 数学 ---------- */

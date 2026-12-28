@@ -4,7 +4,7 @@
 (function () {
   const M = G.M, clamp = G.clamp, damp = G.damp;
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-  const FONT = '"PingFang SC","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",sans-serif';
+  const FONT = ({ 'zh-Hant': '"PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",', ja: '"Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP","Noto Sans CJK JP",', ko: '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",' }[G.LANG] || '"PingFang SC","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",') + 'sans-serif';
   const D = G.Dash = {
     t: 0, beepT: 0, radar: 99,
     init() {

@@ -28,15 +28,15 @@
     ['坳', 'Saddle'], ['塘', 'Pond'], ['峪', 'Glen'], ['原', 'Plain'], ['屿', 'Islet'], ['汀', 'Sandbar'], ['崖', 'Bluff'], ['林', 'Wood'], ['甸', 'Meadow'], ['口', 'Mouth']];
   const NC = [['营地', 'Camp'], ['小站', 'Stop'], ['草场', 'Pasture'], ['驿站', 'Post'], ['歇脚处', 'Rest'], ['营盘', 'Lodge'], ['小院', 'Yard'], ['露营地', 'Campground'], ['车坪', 'Pitch'], ['野营点', 'Outpost'],
     ['山居', 'Hut'], ['小栈', 'Inn'], ['火塘', 'Hearth'], ['帐篷地', 'Tentfield'], ['停车场', 'Park'], ['小屋', 'Cabin'], ['渡口', 'Ferry'], ['牧场', 'Ranch'], ['角落', 'Corner'], ['后院', 'Backyard']];
-  const pick = (L, i) => G.EN ? L[i][1] : L[i][0];
+  const pick = (L, i) => tt(L[i][0], L[i][1]);
   /** 0–9999 → 营地名：25 × 20 × 20 = 10000 种，一一对应 */
   function campName(n) {
     n = Math.max(0, Math.min(9999, n | 0));
     const a = n % 25, b = Math.floor(n / 25) % 20, c = Math.floor(n / 500) % 20;
-    return G.EN ? pick(NA, a) + ' ' + pick(NB, b) + ' ' + pick(NC, c) : pick(NA, a) + pick(NB, b) + pick(NC, c);
+    const p = [pick(NA, a), pick(NB, b), pick(NC, c)]; return tt('{0}{1}{2}', '{0} {1} {2}').replace(/\{(\d)\}/g, (m, i) => p[i]);   // 先后和要不要空格由各语言的词表定
   }
   /** 三角旗上的字：营地名首字（英文取首字母） */
-  const flagChar = (n) => campName(n).charAt(0);
+  const flagChar = (n) => pick(NA, Math.max(0, Math.min(9999, n | 0)) % 25).replace(/^(?:de la |de l’|des |del |du |d[aeo] )/, '').charAt(0).toUpperCase();   // 「de la Niebla」取 N
 
   /* ---------- 名片 ↔ 本地车型 / 车漆 ---------- */
   const variantOf = (model) => { const i = G.VAN.VARIANTS.findIndex(v => v.id === model); return i < 0 ? 1 : i; };
@@ -302,7 +302,7 @@
       this.said.push(text); if (this.said.length > 20) this.said.shift();
       G.UI.toast(text, kind); if (G.A) G.A.play('chime');
     },
-    dur(m) { if (!m) return tt('不到 1 分钟', 'under 1 min'); const h = Math.floor(m / 60), mm = m % 60; return G.EN ? (h ? h + ' h ' : '') + (mm || !h ? mm + ' min' : '') : (h ? h + ' 小时' : '') + (mm || !h ? mm + ' 分钟' : ''); },
+    dur(m) { if (!m) return tt('不到 1 分钟', 'under 1 min'); const h = Math.floor(m / 60), mm = m % 60; return ((h ? tt(h + ' 小时', h + ' h ') : '') + (mm || !h ? tt(mm + ' 分钟', mm + ' min') : '')).trim(); },
 
     /* —— 营主这边的好友位（game.js 调用） —— */
     hostVisit(slot) { const d = this.on && this.data; if (!d) return null; return (d.visits || []).find(v => v.role === 'host' && (v.slot || 'g3') === slot) || null; },
@@ -317,7 +317,7 @@
     friendFor(slot) { const v = this.hostVisit(slot); return v && v.state === 'parked' ? v : null; },
     guestOf(v) {
       const c = v.card, n = campName(c.name);
-      return { name: n, variant: variantOf(c.model), paint: paintOf(c.paint), ch: chOf(c), cards: [], up: { awning: 1 }, stay: 1e5, friend: v.vid };
+      return { name: n, flag: flagChar(c.name), variant: variantOf(c.model), paint: paintOf(c.paint), ch: chOf(c), cards: [], up: { awning: 1 }, stay: 1e5, friend: v.vid };
     },
 
     /* —— 动作 —— */
@@ -529,7 +529,7 @@
       h += tt('<p>好友的车来坐过、你的车去坐过，双方各留一张收据，来访号相同。不收钱，也不排名。</p><div class="list" id="mpReceipts">', '<p>When a friend’s van stays at yours or yours at theirs, both of you get a receipt with the same visit number. No fees, no rankings.</p><div class="list" id="mpReceipts">');
       if (!st.receipts.length) h += tt('<p class="note">还没有好友来访。点上面「请朋友来坐坐」，发一条邀请链接。</p>', '<p class="note">No friend visits yet. Tap “Invite a friend over” above to send an invite link.</p>');
       for (const r of st.receipts) {
-        const host = r.role === 'host', card = host ? r.guestCard : r.hostCard, who = whoHtml(card), other = esc(campName(card.name)), when = new Date(r.end).toLocaleString(G.EN ? 'en' : 'zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const host = r.role === 'host', card = host ? r.guestCard : r.hostCard, who = whoHtml(card), other = esc(campName(card.name)), when = new Date(r.end).toLocaleString(G.LTAG, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
         if (turnedBack(r)) {
           h += '<div class="item mprc" data-vid="' + esc(r.vid) + '"><h4>' + other + tt(' · 途中折返，未到达', ' · Turned back before arrival') +
             '</h4>' + who + '<p>' + esc(when) + (TURN[r.reason] ? ' · ' + TURN[r.reason]() : '') + '<br>' + tt('来访号 ', 'Visit no. ') + esc(String(r.vid).slice(0, 8)) + '</p></div>';
@@ -564,7 +564,7 @@
     },
     label(e) {
       if (this.flagFor === e.g) return; this.flagFor = e.g;
-      this.flag.el.firstChild.textContent = e.g.name.charAt(0); this.flag.w = 0;
+      this.flag.el.firstChild.textContent = e.g.flag || e.g.name.charAt(0); this.flag.w = 0;
       this.plate.el.textContent = e.g.name + tt(' · 托管中', ' · in our care'); this.plate.w = 0;
     }
   };

@@ -71,7 +71,7 @@ function build() {
       { name: 'time', example: '/vanlife/?auto=1&time=6', sandbox: true, zh: '山谷时间，0–24 的小时数。', en: 'Valley time as an hour, 0–24.' },
       { name: 'view', example: '/vanlife/?auto=1&view=first', sandbox: true, zh: '镜头：first 座舱 / far 远眺 / 其他值为跟随。', en: 'Camera: first (cockpit) / far / anything else = follow.' },
       { name: 'carpool', example: '/vanlife/?auto=1&carpool=1', sandbox: true, zh: 'carpool=1：沙盒里露营者也会自己来问搭车。', en: 'carpool=1: campers ask for lifts on their own in the sandbox too.' },
-      { name: 'lang', example: '/vanlife/?lang=en', sandbox: false, zh: '界面语言：zh 或 en。', en: 'Interface language: zh or en.' },
+      { name: 'lang', example: '/vanlife/?lang=en', sandbox: false, zh: '界面语言：zh、zh-Hant、en、ja、ko、es、pt、fr、de。', en: 'Interface language: zh, zh-Hant, en, ja, ko, es, pt, fr or de.' },
       { name: 'mirror', example: '/vanlife/?mirror=0', sandbox: false, zh: 'mirror=0：关掉后视镜画面（省性能）。', en: 'mirror=0: turn off the rear-view mirror render (saves performance).' }
     ],
     actions: {

@@ -247,7 +247,7 @@ await step('首次加载：慢网有动画和真实进度，画面出来才收�
   const c = await browser.newContext({ locale: 'zh-CN' }), v = await c.newPage(); try { await v.route('**/js/world.js', (r) => r.abort()); v.goto(url).catch(() => {}); await v.waitForSelector('#bootR', { timeout: 15000 }); expect(/再试/.test(await v.textContent('#bootR')), '缺脚本没给重试'); } finally { await c.close(); }
 });
 await page.goto(url); await page.waitForTimeout(1500);
-await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.13.4')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
+await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.13.5')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
 await step('定稿 logo 和标签图标能加载，出发页字标按新图比例显示', async () => {
   const r = await ev(async () => {
     const img = document.querySelector('.sheet.garage .lg img');
@@ -597,7 +597,7 @@ await step('路书通知并成一条；顶栏罐子写明是铁皮罐；「怎�
   expect(/罐里/.test(jar.text) && /1300 金/.test(jar.text) && /停车费/.test(jar.title), '顶栏罐子没有写明是什么 ' + JSON.stringify(jar));
   await ev(() => { G.Me.mode = 'drive'; G.UI.openHelp(); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700);
   const h = await ev(() => ({ clock: G.S.clock, ver: (document.getElementById('verLine') || {}).textContent || '' })); await ev(() => G.UI.close());
-  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.13.4'), '「怎么玩」末尾没有版本号 ' + h.ver);
+  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.13.5'), '「怎么玩」末尾没有版本号 ' + h.ver);
   expect(await ev(() => { G.UI.openHelp(); const t = (document.getElementById('privLine') || {}).textContent || ''; G.UI.close(); return /隐私与统计/.test(t); }), '「怎么玩」没有写统计跟主游戏的开关（#208）');
   const b = await ev(() => { const S = G.S; S.photos.push({ d: S.day, m: 'phFirst', p: {}, u: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }); for (let i = 0; i < 12; i++) G.note('moment', 'moment', { id: 'sitfire' });
     G.UI.openBook(0); const btn = document.querySelector('.phhint'), body = document.getElementById('bookBody'); if (!btn) return { btn: false };
@@ -1325,7 +1325,7 @@ await step('英文版：开场、驾驶、路书各页、补给站、说明、�
   const e = await ctx.newPage(); e.on('pageerror', (x) => errors.push(`pageerror(en): ${x.message}`)); await e.route('**/fonts.googleapis.com/**', (r) => r.abort());
   await e.goto(url); await e.waitForTimeout(1500);
   const cjk = /[㐀-鿿　-〿＀-￯]/, bad = [];
-  const scan = async (where) => { const t = await e.evaluate(() => { const b = document.getElementById('bLang'), g = document.getElementById('goLang'), a = [document.title, document.body.innerText]; document.querySelectorAll('[title],[aria-label],[alt]').forEach(x => { if (x !== b && x !== g) a.push(x.getAttribute('title') || '', x.getAttribute('aria-label') || '', x.getAttribute('alt') || ''); }); return a.join('\n'); }); for (const l of t.split('\n')) if (cjk.test(l) && l.trim() !== '中文') bad.push(where + '：' + l.slice(0, 60)); };
+  const scan = async (where) => { const t = await e.evaluate(() => { const b = document.getElementById('bLang'), g = document.getElementById('goLang'), a = [document.title, document.body.innerText]; document.querySelectorAll('[title],[aria-label],[alt]').forEach(x => { if (x !== b && x !== g) a.push(x.getAttribute('title') || '', x.getAttribute('aria-label') || '', x.getAttribute('alt') || ''); }); return a.join('\n'); }); for (const l of t.split('\n')) if (cjk.test(l) && !/^🌐? ?简体中文$/.test(l.trim())) bad.push(where + '：' + l.slice(0, 60)); };
   expect(await e.evaluate(() => G.EN && document.documentElement.lang === 'en'), '没有按浏览器语言进英文'); await scan('开场'); await e.screenshot({ path: join(out, '26-en-start.png') });
   await e.click('#goStart'); await e.waitForTimeout(700);
   await e.evaluate(() => { const o = G.UI.toast.bind(G.UI); window.__t = []; G.UI.toast = (t, k) => { window.__t.push(t); o(t, k); };
@@ -1346,9 +1346,22 @@ await step('英文版：开场、驾驶、路书各页、补给站、说明、�
   await e.evaluate(() => { G.UI.close(); G.UI.openReturn(G.catchUp(3600 * 9), { day: 3, gold: 60 }); }); await e.waitForTimeout(300); await scan('回访'); await e.screenshot({ path: join(out, '29-en-return.png') });
   for (const t of await e.evaluate(() => window.__t)) if (cjk.test(t)) bad.push('通知：' + t.slice(0, 60));
   const sw = await e.evaluate(() => { localStorage.setItem('vanilo.lang', 'zh'); return true; }); await e.reload(); await e.waitForTimeout(1200);
-  const back = await e.evaluate(() => ({ en: G.EN, lang: document.documentElement.lang, btn: document.getElementById('bLang').textContent })); await ctx.close();
+  const back = await e.evaluate(() => ({ en: G.EN, lang: document.documentElement.lang, btn: document.getElementById('bLang').textContent }));
+  // 语言菜单（v0.13.5）：九种语言，方向键能走，Esc 关掉，选一种就换过去并记住
+  await e.click('#goLang'); const menu = await e.evaluate(() => ({ n: document.querySelectorAll('#langs [role=menuitemradio]').length, on: document.activeElement.dataset.lang })); await e.keyboard.press('ArrowDown'); const down = await e.evaluate(() => document.activeElement.dataset.lang); await e.keyboard.press('Escape'); const shut = await e.evaluate(() => !document.getElementById('langs'));
+  await e.click('#goLang'); await e.click('#langs [data-lang=ja]'); await e.waitForFunction(() => document.documentElement.lang === 'ja' && typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 });
+  const ja = await e.evaluate(() => ({ kept: localStorage.getItem('vanilo.lang'), go: document.getElementById('goStart').textContent, btn: document.getElementById('goLang').textContent })); await ctx.close();
+  expect(menu.n === 9 && menu.on === 'zh' && down === 'zh-Hant' && shut, '语言菜单不对 ' + JSON.stringify({ menu, down, shut })); expect(ja.kept === 'ja' && /出発/.test(ja.go) && /日本語/.test(ja.btn), '换到日语没成 ' + JSON.stringify(ja));
   expect(!bad.length, '漏翻 ' + bad.length + ' 处：' + bad.slice(0, 6).join(' ｜ '));
-  expect(sw && back.en === false && back.lang === 'zh-CN' && back.btn === 'EN', '选过的语言没记住 ' + JSON.stringify(back));
+  expect(sw && back.en === false && back.lang === 'zh-CN' && back.btn === '简体中文', '选过的语言没记住 ' + JSON.stringify(back));
+});
+await step('第一次来按 IP 所在国家选语言；/cdn-cgi/trace 不回话也照常开始，按浏览器语言', async () => {
+  const go = async (locale, trace) => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale }), e = await ctx.newPage(); e.on('pageerror', (x) => errors.push(`pageerror(lang): ${x.message}`)); let asked = 0;
+    await e.route('**/fonts.googleapis.com/**', (r) => r.abort()); await e.route('**/cdn-cgi/trace', (r) => { asked++; return trace ? r.fulfill({ contentType: 'text/plain', body: trace }) : undefined; });   // 不给 trace 就一直不回话
+    await e.goto(url); await e.waitForFunction(() => localStorage.getItem('vanilo.langAuto'), null, { timeout: 15000 }); await e.waitForFunction(() => typeof G !== 'undefined' && VL.lang === localStorage.getItem('vanilo.langAuto') && G.UI && G.UI.modal === 'start', null, { timeout: 30000 });
+    const r = await e.evaluate(() => ({ lang: G.LANG, html: document.documentElement.lang, hand: localStorage.getItem('vanilo.lang') })); await ctx.close(); return { ...r, asked }; };
+  const de = await go('en-US', 'h=x\nloc=DE\ntls=x\n'), my = await go('fr-FR', 'loc=MY\n'), none = await go('ko-KR', '');
+  expect(de.lang === 'de' && de.html === 'de' && !de.hand && de.asked === 1, '德国没进德语 ' + JSON.stringify(de)); expect(my.lang === 'fr', '没列的国家没按浏览器语言 ' + JSON.stringify(my)); expect(none.lang === 'ko', '等不到国家时不对 ' + JSON.stringify(none));
 });
 
 // —— #178 PR-B：搭车（a）、拼车（b）、R 搭便车、存档 ——
@@ -1577,7 +1590,7 @@ await step('搭车与拼车：英文版的提示、气泡、通知、路书、�
     return out;
   });
   await e.waitForTimeout(900); await e.screenshot({ path: join(out, '52-ride-en.png') }); await ctx.close();
-  const cjk = /[㐀-鿿　-〿＀-￯]/, bad = []; for (const x of t) for (const l of String(x).split('\n')) if (cjk.test(l) && l.trim() !== '中文') bad.push(l.slice(0, 70));
+  const cjk = /[㐀-鿿　-〿＀-￯]/, bad = []; for (const x of t) for (const l of String(x).split('\n')) if (cjk.test(l) && !/^🌐? ?简体中文$/.test(l.trim())) bad.push(l.slice(0, 70));
   expect(t.length > 60, '英文扫描没跑到多少文字：' + t.length);
   expect(!bad.length, '漏翻 ' + bad.length + ' 处：' + bad.slice(0, 6).join(' ｜ '));
 });
@@ -1771,7 +1784,7 @@ await step('v0.9-6/11/12 通知同时最多 2 条、接连到的车并成一条�
   });
   expect(r.cap === 2 && r.last === '丙', '同时显示的通知不是最多 2 条 ' + JSON.stringify(r)); expect(r.arr === 1 && r.both && !r.story, '接连到的两辆车没有并成一条 ' + JSON.stringify(r));
   expect(!r.dt.includes('表情与找车') && /开车时按 K/.test(r.lane) && /下车后按 K/.test(r.fob), '「怎么玩」里 K 的两种用法没有分开写 ' + JSON.stringify(r.dt));
-  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.13.4'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
+  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.13.5'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
   expect(r.noHorn === 2 && r.horn >= 3, '按过喇叭的引导没有直接算 ' + JSON.stringify(r));
 });
 

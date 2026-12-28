@@ -14,6 +14,8 @@
 
 **不记**：IP、User-Agent、Referer、屏幕、语言、存档内容、金币数、任何玩家输入（玩家自己在「反馈」里发的另存一张表，见文末）。接收端（`functions/api/ev.js`）不读取任何请求头（除了用 `Origin` 拒绝跨站请求），测试里断言写入的行不含 IP 与 UA。Cloudflare 平台自身的访问日志不在本仓库控制范围内，以 Cloudflare 隐私政策为准（**待核实**）。
 
+**选语言用的国家（房车小游戏 v0.13.5）**：第一次打开 `/vanlife/` 时，页面向同一个网址的 `/cdn-cgi/trace`（Cloudflare 自带）问一次国家，只在浏览器里用来选语言。不进埋点、不发给我们的接口；本机只存选出的语言（`vanilo.langAuto`），不存国家。
+
 | 事件 | 触发 | 对应 KPI（BUSINESS_PLAN 4.4） |
 |---|---|---|
 | `session_start` | 每次打开页面 | DAU、MAU、D1/D7/D30 留存 |

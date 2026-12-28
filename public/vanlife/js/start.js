@@ -65,7 +65,7 @@
         '<section role="tabpanel" id="gp-map" aria-labelledby="gt-map"' + (g.tab === 'map' ? '' : ' hidden') + '>' + map + '</section>' +
         '</div>' +
         '<div class="gfoot"><button class="go" id="goStart">' + (hasSave ? tt('翻开画册', 'Open the album') : tt('出发', 'Set off')) + '</button>' +
-        '<div class="gsub">' + (hasSave ? tt('<button class="txt" id="goNew">重新开始</button>', '<button class="txt" id="goNew">Start over</button>') : '') + '<button class="txt" id="goLang">' + tt('English', '中文') + '</button></div>' + this.verLine() + '</div>';
+        '<div class="gsub">' + (hasSave ? tt('<button class="txt" id="goNew">重新开始</button>', '<button class="txt" id="goNew">Start over</button>') : '') + '<button class="txt" id="goLang" title="' + tt('换语言', 'Change language') + '" aria-haspopup="menu" aria-expanded="false">🌐 ' + G.langName() + '</button></div>' + this.verLine() + '</div>';
       this.open('start', html, true); G.Shelf.mount($('sheet'));
       const sh = $('sheet'); sh.classList.add('garage'); sh.classList.toggle('fold', g.fold); sh.style.setProperty('--tab', TABS.findIndex(t => t.id === g.tab));
       this.bindStart(hasSave);
@@ -100,7 +100,7 @@
       sh.onkeydown = (e) => { if (e.key === ' ' && e.target.tagName === 'BUTTON' && sh.contains(e.target)) { e.preventDefault(); e.target.click(); } };
       $('gReset').onclick = () => { g.d = D.defaults(G.S.variant); g.act = ''; G.A.play('pop'); this.drawDims(); };
       $('gFold').onclick = () => { g.fold = !g.fold; sh.classList.toggle('fold', g.fold); $('gFold').setAttribute('aria-expanded', String(!g.fold)); };
-      $('goLang').onclick = () => G.setLang(G.EN ? 'zh' : 'en');
+      $('goLang').onclick = () => G.langMenu($('goLang'));
       $('goStart').onclick = () => G.begin(); this.bindWipe();
     },
     startTab(t, sound) {

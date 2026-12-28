@@ -59,7 +59,7 @@
   const partOf = (ms) => { const h = new Date(ms).getHours(); return h < 5 ? 'night' : h < 9 ? 'dawn' : h < 11 ? 'am' : h < 14 ? 'noon' : h < 17 ? 'pm' : h < 20 ? 'dusk' : 'night'; };
   const PART = { night: () => tt('夜里', 'at night'), dawn: () => tt('清晨', 'early in the morning'), am: () => tt('上午', 'in the morning'), noon: () => tt('中午', 'around noon'), pm: () => tt('下午', 'in the afternoon'), dusk: () => tt('傍晚', 'towards evening') };
   const hourOf = (ms) => { const d = new Date(ms); return d.getHours() + d.getMinutes() / 60; };
-  const dateOf = (ms) => { const d = new Date(ms); return tt((d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日', d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })); };
+  const dateOf = (ms) => { const d = new Date(ms); return G.LANG === 'zh' ? (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日' : d.toLocaleDateString(G.LANG === 'en' ? 'en-GB' : G.LTAG, { day: 'numeric', month: 'short' }); };
 
   /* ---------- 纪念品：每处两样，都是那儿真有的东西 ---------- */
   const GIFTS = {
@@ -161,7 +161,7 @@
     // v0.10 打磨（#218）：房车这会儿在外面（家位空着）。空车位上方挂「你的家位 · 房车出门了」，合上画册后说一声，步行时 R 是「去找它」
     out() { const a = G.S && G.S.away, t = a && a.trip; return !!(t && t.st === 'out'); },
     pitchPos() { const hp = G.W.pitches[0]; return [hp.x, G.W.h(hp.x, hp.z) + 1.7, hp.z]; },
-    backText() { const t = st().trip, today = new Date(t.end).toDateString() === new Date().toDateString(); return tt('房车出门了，大概' + (today ? '' : '明天') + PART[partOf(t.end)]() + '回来。', 'The van has gone out and should be back ' + (today ? '' : 'tomorrow ') + PART[partOf(t.end)]() + '.'); },
+    backText() { const t = st().trip, today = new Date(t.end).toDateString() === new Date().toDateString(); return tt('房车出门了，大概' + (today ? '' : '明天') + PART[partOf(t.end)]() + '回来。', 'The van has gone out and should be back ' + (today ? '' : tt('明天', 'tomorrow ')) + PART[partOf(t.end)]() + '.'); },
     walkPrompt(list) { const C = G.Car, Me = G.Me; if (Me.tr || Math.hypot(C.x - Me.x, C.z - Me.z) < 30) return; list.push({ k: 'R', t: tt('去找它（房车出门了）', 'Go find it (the van is out)'), s: tt('去找它', 'Find it'), fn: () => this.goFind() }); },
     sync() {
       const o = this.out(), T = G.UI && G.UI.homeTag;
@@ -321,7 +321,7 @@
       let h = tt('<div class="head"><h2>纪念盒</h2><button class="x" id="xClose" aria-label="关闭">×</button></div><p>房车自己出门时带回来的小东西。没有金币价值，不能卖，也不改车和营地，只是留个念想。</p>', '<div class="head"><h2>Keepsake box</h2><button class="x" id="xClose" aria-label="Close">×</button></div><p>Little things the van brought back from trips on its own. No gold value, cannot be sold, and they change nothing about the van or the camp. Just keepsakes.</p>') + '<div class="list awbox">';
       if (!a.box.length) h += tt('<p class="note">还空着。房车自己出门时，会带点小东西回来。</p>', '<p class="note">Still empty. When the van goes out on its own, it brings little things back.</p>');
       if (a.story.n) { h += '<h3>' + tt('旧路书', 'The old logbook') + '</h3><div class="awpages">'; for (let i = 1; i <= a.story.n; i++) h += this.page(i); if (a.story.end >= 0) h += '<div class="awold"><small>' + tt('最后一页 · 你写的', 'The last page · yours') + '</small><p class="hand">' + esc(G.Story.ENDS[a.story.end]()) + '</p></div>'; h += '</div>' + (a.box.length ? '<h3>' + tt('小东西', 'Little things') + '</h3>' : ''); }
-      for (const b of a.box) h += '<div class="item"><h4>' + esc(giftName(b)) + '</h4><p>' + esc(tt('第 ' + b.no + ' 次出门，' + dateOf(b.t) + PART[partOf(b.t)]() + '在' + nm(b.at) + '捡的。', 'From trip ' + b.no + ': picked up at ' + nm(b.at) + ' ' + PART[partOf(b.t)]() + ', ' + dateOf(b.t) + '.')) + '</p></div>';
+      for (const b of a.box) h += '<div class="item"><h4>' + esc(giftName(b)) + '</h4><p>' + esc(tf('第 {0} 次出门，{3}{2}在{1}捡的。', 'From trip {0}: picked up at {1} {2}, {3}.', b.no, nm(b.at), PART[partOf(b.t)](), dateOf(b.t))) + '</p></div>';
       h += '</div>';
       if (a.cards.length) h += tt('<h3>明信片</h3>', '<h3>Postcards</h3>') + '<div class="awcards">' + a.cards.map(c => '<div class="polaroid"><span class="ph"><img src="' + c.u + '" alt=""></span><span>' + esc(nm(c.at) + tt(' · 第 ' + c.no + ' 次出门', ' · trip ' + c.no)) + '</span></div>').join('') + '</div>';
       G.UI.open('box', h); $('xClose').onclick = () => G.UI.close(); this.watchPages();

@@ -62,7 +62,7 @@
     svg(id, off) {
       const a = ART[id] || ART.day1, s = a[0], d = SH[s][0], stamp = s === 'stamp', head = '<svg viewBox="-3 -3 106 107" aria-hidden="true">';
       if (off) return head + '<path d="' + d + '" fill="rgba(125,90,50,.12)" stroke="rgba(110,80,48,.75)" stroke-width="1.800" stroke-dasharray="5 4.500"/></svg>';
-      this.defs(); const t = tt(a[2], a[3]), n = t.length, zh = /[^\x00-\x7f]/.test(t), fs = zh ? (n > 3 ? 11.500 : 13.500) : Math.min(11, 88 / n), w = Math.min(76, zh ? n * (fs + 1.500) + 14 : n * fs * 0.720 + 12), y = a[5], h = 16;
+      this.defs(); const t = tt(a[2], a[3]), n = t.length, zh = /[^\x00-\u024f]/.test(t), fs = zh ? (n > 3 ? 11.500 : 13.500) : Math.min(11, 88 / n), w = Math.min(76, zh ? n * (fs + 1.500) + 14 : n * fs * 0.720 + 12), y = a[5], h = 16;
       const edge = stamp ? ' stroke="' + C + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 8.300"' : '';
       return head + '<path d="' + d + '" transform="translate(1 2.500)" fill="rgba(52,34,16,.3)"/><path d="' + d + '" fill="' + C + '"' + edge + '/><g clip-path="url(#skc-' + s + ')">' + a[1] + '<path d="' + wear + '" fill="' + C + '" opacity=".6" transform="rotate(' + keys.indexOf(id) * 47 + ' 50 50)"/></g>'
         + '<path d="' + d + '" transform="' + inn(s) + '" fill="none" stroke="' + I + '" stroke-width="1.700"/>'

@@ -189,6 +189,8 @@ body.afoot #dash{display:none}#dash{animation:dashin .28s ease-out}@keyframes da
 #tbtns{position:absolute;right:12px;bottom:88px;display:grid;grid-template-columns:repeat(2,58px);gap:8px}
 #tbtns button{height:58px;border-radius:50%;background:var(--enamel);color:var(--cream);font-size:13px;font-weight:600;box-shadow:var(--drop);touch-action:none;transition:transform .16s cubic-bezier(.2,.9,.3,1.4),background .12s}
 #tbtns button.big{background:var(--glaze);color:#fff;font-family:var(--body);font-weight:700;font-size:15px}
+html:not([lang^=zh]):not([lang=en]) .seg button{white-space:normal;padding-left:4px;padding-right:4px;line-height:1.25}
+html:not([lang^=zh]):not([lang=en]) #tbtns button:not(.big){font-size:11.5px;letter-spacing:-.02em;padding:0 1px}
 #tbtns button.dn{transform:scale(.9);background:#e6d9bd}#tbtns button.big.dn{background:#d9561f}#tbtns button.lk{background:#2f5a49;color:#fff}
 #touch,#touch *,.pr{-webkit-touch-callout:none;touch-action:none}
 /* 面板 */
@@ -232,8 +234,8 @@ body.afoot #dash{display:none}#dash{animation:dashin .28s ease-out}@keyframes da
   #dash{left:124px;transform:none}
   #note.min{top:92px}
   body.notemin #toasts{top:140px}
-  html[lang=en] #note h2{font-size:17px;padding-right:22px}
-  html[lang=en] .seg button{padding:0 7px;font-size:12px}
+  html.lat #note h2{font-size:17px;padding-right:22px}
+  html.lat .seg button{padding:0 7px;font-size:12px}
   #prompt{right:10px;bottom:226px;max-width:60%}
 }
 
@@ -280,9 +282,9 @@ body.afoot #dash{display:none}#dash{animation:dashin .28s ease-out}@keyframes da
 .tabs button.away{opacity:0;transition:none}.tabs button.back{animation:noteup .2s ease-out}
 /* 便签伸在书外面，书让出这一截高度；#modal 前缀盖住下面通用的定高 */
 .sheet.pinned{--note:32px;--rim:11px}#modal #sheet.pinned{position:relative;overflow:visible;margin-top:var(--note);height:min(680px,calc(100vh - 32px - var(--note)))}.sheet.pinned>.scroll{border-radius:0 0 5px 5px}
-@media (max-width:760px),(pointer:coarse) and (max-height:520px){.sheet.pinned .tabs{left:4px;right:4px;gap:3px}.sheet.pinned .tabs button{flex:1 1 auto;font-size:14px;padding-left:3px;padding-right:3px}html[lang=en] .sheet.pinned .tabs button{font-size:12.5px}#modal #sheet.pinned{height:min(720px,calc(100vh - 32px - var(--note)));height:min(720px,calc(100dvh - 32px - var(--note)))}}
+@media (max-width:760px),(pointer:coarse) and (max-height:520px){.sheet.pinned .tabs{left:4px;right:4px;gap:3px}.sheet.pinned .tabs button{flex:1 1 auto;font-size:14px;padding-left:3px;padding-right:3px}html.lat .sheet.pinned .tabs button{font-size:12.5px}#modal #sheet.pinned{height:min(720px,calc(100vh - 32px - var(--note)));height:min(720px,calc(100dvh - 32px - var(--note)))}}
 @media (max-width:760px){.sheet.pinned{--rim:7px}}
-@media (max-width:350px){.sheet.pinned .tabs{gap:2px}.sheet.pinned .tabs button{font-size:12.5px;padding-left:1px;padding-right:1px}html[lang=en] .sheet.pinned .tabs button{font-size:10.5px}}
+@media (max-width:350px){.sheet.pinned .tabs{gap:2px}.sheet.pinned .tabs button{font-size:12.5px;padding-left:1px;padding-right:1px}html.lat .sheet.pinned .tabs button{font-size:10.5px}}
 @keyframes noteup{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 .list{display:grid;gap:10px}
 .item{display:grid;grid-template-columns:1fr auto;gap:3px 14px;align-items:center;padding:13px 15px;border-radius:10px;background:#fff;box-shadow:var(--card)}
@@ -486,7 +488,7 @@ body.pre #stats{background:none;box-shadow:none}
 .gopts{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px}.gopts[hidden]{display:none}
 .gopts label{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;cursor:pointer}.gmount{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;flex-basis:100%;font-size:14px}.gopts input{width:20px;height:20px;margin:0;accent-color:var(--pine)}
 /* 车漆：钉子上挂着的油漆刷，刷毛上就是那一色；停上去会晃两下，在后面的板上刷出一道 */
-.gpaints{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px}
+.gpaints{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px;overflow-wrap:anywhere}
 .gpaint{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;padding:6px 0 5px;border-radius:12px;transition:background .15s}
 .brushy{position:relative;display:block;width:52px;height:84px}
 .brushy::before{content:"";position:absolute;left:50%;top:1px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#fff3cf,#c9a468 55%,#7d5c2a);box-shadow:0 2px 2px rgba(50,30,12,.4);z-index:1}
@@ -559,15 +561,24 @@ button.txt.sure{color:#b6461c;font-weight:700}
 @font-face{font-family:"Camp Hand";src:url(fonts/hand-zh.woff2) format("woff2");font-display:swap}   /* 手写体：小赖 + Patrick Hand，都是 SIL OFL 1.1，只裁了游戏用到的字（scripts/fonts/subset.py） */
 @font-face{font-family:"Camp Hand EN";src:url(fonts/hand-en.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"Latin Marks";src:local("Georgia"),local("Times New Roman"),local("Noto Serif"),local("Liberation Serif"),local("DejaVu Serif");unicode-range:U+2018-201F,U+2026,U+2013-2014}
-html[lang=en]{--display:"Latin Marks","Noto Serif SC","Noto Serif CJK SC","Iowan Old Style",Georgia,serif;
+html.lat{--display:"Latin Marks","Noto Serif SC","Noto Serif CJK SC","Iowan Old Style",Georgia,serif;
   --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","Liberation Sans",sans-serif;
   --hand:"Camp Hand EN","Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua","Crimson Text",Georgia,serif}
-html[lang=en] #note h2,html[lang=en] .album .pg.r h2,html[lang=en] .diary .dnum,html[lang=en] .album .daytag{font-style:normal;font-family:var(--display);font-weight:700}
-html[lang=en] .go{letter-spacing:.5px}
-html[lang=en] .sheet h1{letter-spacing:.5px}
+/* 其他语言（v0.13.5）：不下载新字体。Camp Hand 只裁了游戏里的简体字和英文字母，带重音的字母、日文、韩文、繁體改用各系统自带的手写或楷体，免得一句话里两种字混着 */
+html.lat:not([lang=en]){--hand:"Noteworthy","Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif}
+html[lang=ja]{--display:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP","MS PMincho",serif;--body:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo","Noto Sans JP","Noto Sans CJK JP",system-ui,sans-serif;--hand:"Klee One","Klee","YuKyokasho Yoko","UD Digi Kyokasho NK-R","Hiragino Maru Gothic ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif}
+html[lang=ko]{--display:"AppleMyungjo","Nanum Myeongjo","Batang","Noto Serif KR","Noto Serif CJK KR",serif;--body:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif;--hand:"Nanum Pen Script","NanumPen","Gungsuh","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",sans-serif;word-break:keep-all}
+html[lang=zh-TW]{--display:"Noto Serif TC","Noto Serif CJK TC","Songti TC","PMingLiU",serif;--body:"PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif;--hand:"Kaiti TC","BiauKai","DFKai-SB","Noto Serif TC","Noto Serif CJK TC","Songti TC",serif}
+/* 语言菜单 */
+#langs{position:fixed;z-index:80;display:grid;grid-template-columns:1fr 1fr;gap:4px;width:min(280px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:8px;border-radius:14px;background:#fffaf0;box-shadow:0 10px 30px rgba(22,18,14,.3)}
+#langs button{height:44px;padding:0 12px;border-radius:10px;color:var(--ink);font:500 15px/1 system-ui,-apple-system,"PingFang TC","Hiragino Sans","Malgun Gothic","Noto Sans CJK SC",sans-serif;text-align:left;white-space:nowrap}
+#langs button:hover{background:rgba(44,69,55,.09)}#langs button[aria-checked=true]{background:rgba(229,113,58,.16);color:#a5431a;font-weight:700}#langs button:focus-visible{outline:2px solid var(--persimmon);outline-offset:-2px}
+html.lat #note h2,html.lat .album .pg.r h2,html.lat .diary .dnum,html.lat .album .daytag{font-style:normal;font-family:var(--display);font-weight:700}
+html.lat .go{letter-spacing:.5px}
+html.lat .sheet h1{letter-spacing:.5px}
 
-html[lang=en] #keys .kl{letter-spacing:0}
-html[lang=en] #tbtns button{font-size:12.5px}
+html.lat #keys .kl{letter-spacing:0}
+html.lat #tbtns button{font-size:12.5px}
 
 /* 好友（#236，多人在线 M1）：面板、收据、明信片、好友车的三角旗（占位，正式造型另开 gpt-design） */
 .tag.pennant{background:none;padding:0;border-radius:0;height:30px;border-left:2px solid #3a3440;transform:translate(-1px,-100%)}
@@ -649,7 +660,7 @@ body.camping #campBar{display:block}body.camping #hud>*:not(#campBar):not(#toast
 .shopx .bench h2{color:#3b210c;margin:0 0 4px}.shopx .bench h2 .tagline{margin-left:10px;padding:2px 8px;border-radius:6px;background:#2f6b4c;color:#fff;font:600 12px/1.5 var(--body);vertical-align:4px}
 .shopx .bench p{color:#40260f;max-width:none}.shopx .bench p:not(.note),.shopx .bench h2{margin-right:170px}.shopx .bench h3{color:#3b210c;margin-top:14px}
 .shopx .bvan{position:absolute;right:20px;top:10px}.shopx .bench .gpaints{grid-template-columns:repeat(8,1fr);padding:12px 8px 6px;border-radius:10px;background:radial-gradient(circle,rgba(66,42,18,.55) 0 1.9px,transparent 2.5px) 0 0/20px 20px,linear-gradient(180deg,#f0dcb2,#e2c48e);box-shadow:inset 0 0 0 2px #8a5a34,inset 0 4px 10px rgba(90,52,16,.35)}.shopx .bench .gpaint span:last-child{padding:1px 7px;border-radius:5px;background:#fdf5e2;box-shadow:0 1px 2px rgba(60,32,8,.35)}.shopx .bench .seg{background:#7d4f28}.shopx .bench .seg button:not(.on){color:#fdeecb}.shopx .bench .gpaint{color:#2f1a08;font-weight:600}
-@media (max-width:760px){.shopx .bench .gpaints{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:760px){.shopx .bench .gpaints{grid-template-columns:repeat(4,minmax(0,1fr))}.shopx .bench h2{overflow-wrap:break-word;hyphens:auto}}
 @media (min-width:641px){.shelves .item:last-child:nth-child(3n+1){grid-column:1/4}.shelves .item:last-child:nth-child(3n+1) .card{width:min(420px,70%);margin-left:auto;margin-right:auto;text-align:center}}   /* 「下一批货」单独一排时占满，当预告位（用户 2026-12-24：留着，吸引用户） */
 @media (max-width:640px){.sheet.shopx{padding:0;border-width:8px}.shelves{grid-template-columns:1fr 1fr;padding:0 5px}.shelves .item:last-child:nth-child(odd){grid-column:1/3}.shopx .stage{height:116px}.shopx .stage .m3{width:134px;height:105px}.shopx .card{margin:21px 5px 12px;padding:12px 10px 10px}.shopx .item h4{font-size:15.5px}.shopx .head h2{font-size:20px;letter-spacing:1px}.shopx .bench{padding:14px 14px 16px}.shopx .bvan{right:8px;top:8px;transform:scale(.78);transform-origin:100% 0}.shopx .bench p:not(.note),.shopx .bench h2{margin-right:112px}}
 @media (max-width:760px) and (orientation:portrait){.garage .brushy,.garage .brushy .m3{width:42px;height:68px}.garage .brushy .stroke{left:-14px;width:70px;bottom:3px}.garage .gpaints{gap:3px 4px}.garage .gpaint{padding:4px 0 3px}}
@@ -660,7 +671,7 @@ body.camping #campBar{display:block}body.camping #hud>*:not(#campBar):not(#toast
   .sheet{padding:17px 17px 18px}
   .sheet.pinned{border-width:7px;outline-offset:-4.5px;padding:12px 14px 16px}.sheet.pinned>.scroll{margin:0 -14px -16px;padding:2px 14px 16px}
   .item{padding:12px 13px}
-  html[lang=en] #vPart{display:none}html[lang=en] #vClock{display:inline;font-size:14.5px;font-weight:700;opacity:1}   /* 英文的时段词太长，手机上改写钟点 */
+  html.lat #vPart{display:none}html.lat #vClock{display:inline;font-size:14.5px;font-weight:700;opacity:1}   /* 英文的时段词太长，手机上改写钟点 */
   .sub{padding:0 13px}.gcar svg{width:100%;height:auto}
   .diary .dpage{padding-left:40px}.diary .dpage::before{left:28px}
 }
@@ -671,7 +682,7 @@ body.camping #campBar{display:block}body.camping #hud>*:not(#campBar):not(#toast
   #btns:not(.open) .tb:not(#bMore){display:none}
   #btns.open{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:min(268px,calc(100vw - 30px));padding:8px;background:#fbf5e7;transform-origin:100% 0;animation:menuin .16s ease-out}@keyframes menuin{from{opacity:0;transform:scale(.9)}}
   #btns.open .tb:not(#bMore){max-width:none;height:48px;justify-content:flex-start;padding:0 12px;font-size:15px;font-weight:600;background:rgba(44,69,55,.09);transition:background .15s}
-  html[lang=en] #btns.open .tb:not(#bMore){font-size:13.5px;padding:0 9px}   /* 英文词长，360 宽的手机上也要放得下 */
+  html.lat #btns.open .tb:not(#bMore){font-size:13.5px;padding:0 9px}   /* 英文词长，360 宽的手机上也要放得下 */
   #btns.open>#bMore{order:-1;grid-column:1/3;justify-self:end;height:40px;font-size:24px;background:none}
 }
 }
@@ -686,7 +697,7 @@ body.camping #campBar{display:block}body.camping #hud>*:not(#campBar):not(#toast
   .go{height:44px;padding:0 22px;font-size:15px;letter-spacing:.5px}.item h4{font-size:14.5px}.shopx .head h2{font-size:18px}.shopx .item h4{font-size:14.5px}
   .hand{font-size:14px}.diary .dnum{font-size:17px;line-height:26px}.diary p.hand{font-size:14px;line-height:26px}
   .diary .dpage{background:var(--grain),repeating-linear-gradient(#fffcf4 0 25px,rgba(82,134,140,.26) 25px 26px)}.diary .photos .polaroid{width:138px}
-  .chip b{font-size:15px}#note h2,html[lang=en] #note h2{font-size:15.5px}#note .wish{font-size:14.5px}.pr{font-size:13.5px}#tbtns button.big{font-size:14px}
+  .chip b{font-size:15px}#note h2,html.lat #note h2{font-size:15.5px}#note .wish{font-size:14.5px}.pr{font-size:13.5px}#tbtns button.big{font-size:14px}
   #btns.open .tb:not(#bMore){font-size:14px;height:44px}#fbAsk p{font-size:13.5px}#fbAsk .go{font-size:14px}
   .stk{width:50px;height:50px}.stkgrid{grid-template-columns:repeat(4,1fr);gap:12px 4px}.stkgrid .stk{width:64px;height:64px}.stkgrid small{font-size:11px}
   /* 消息：一枚居中的小纸条，教操作的长句最多三行 */
@@ -783,15 +794,15 @@ body.camping #campBar{display:block}body.camping #hud>*:not(#campBar):not(#toast
   </div>
   <div class="bcap"><p><span id="bootT"></span><b id="bootN">0%</b></p><div class="bbar" id="bootB"><i></i></div></div>
 </div>
+<script src="js/lang.js"></script>
 <script>
 /* 加载进度：26 个脚本真的到一个走一格（占 80%），营地建好 90%，第一帧画出来 100% 就收起。不设最短时长。main.js 的 boot 和 loop 会来报到 */
 (function () {
-  var el = document.getElementById('boot'), l = ''; try { l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('vanilo.lang') || ''; } catch (e) { /* 看浏览器 */ }
-  var zh = l === 'zh' || (l !== 'en' && /^zh\b/i.test(navigator.language || '')), $ = function (i) { return document.getElementById(i); }, n = 0, all = 0, now = 0, over = false;
+  var el = document.getElementById('boot'), L = window.VL ? VL.lang : 'en', w = function (z, e) { return L === 'zh' || !window.VL ? z : L === 'en' ? e : VL.tr(z, e); }, $ = function (i) { return document.getElementById(i); }, n = 0, all = 0, now = 0, over = false;
   var T = [[0, '正在上路', 'On the road'], [35, '翻过山头', 'Over the hill'], [80, '搭营地、点营火', 'Setting up camp'], [90, '到了，停车', 'Here we are, parking']];
-  function set(p) { if (over || p < now) return; now = p; var t = T[0]; for (var i = 0; i < T.length; i++) if (p >= T[i][0]) t = T[i]; $('bootT').textContent = zh ? t[1] : t[2]; $('bootN').textContent = Math.round(p) + '%'; $('bootB').firstChild.style.transform = 'translateX(' + (p - 100) + '%)'; el.setAttribute('aria-valuenow', Math.round(p)); }
-  function onload(e) { var s = e.target; if (s && s.tagName === 'SCRIPT' && s.src) { all = Math.max(all, 34); set(Math.min(80, ++n / all * 80)); } }
-  function stuck(slow) { if (over || $('bootR')) return; var b = document.createElement('button'); b.id = 'bootR'; b.textContent = slow ? (zh ? '网有点慢，再等等，或点这里重来' : 'Slow connection. Wait, or tap to retry') : (zh ? '没加载成，点这里再试一次' : 'Could not load. Tap to try again'); b.onclick = function () { location.reload(); }; el.querySelector('.bcap').appendChild(b); }
+  function set(p) { if (over || p < now) return; now = p; var t = T[0]; for (var i = 0; i < T.length; i++) if (p >= T[i][0]) t = T[i]; $('bootT').textContent = w(t[1], t[2]); $('bootN').textContent = Math.round(p) + '%'; $('bootB').firstChild.style.transform = 'translateX(' + (p - 100) + '%)'; el.setAttribute('aria-valuenow', Math.round(p)); }
+  function onload(e) { var s = e.target; if (s && s.tagName === 'SCRIPT' && s.src) { all = Math.max(all, 35); set(Math.min(80, ++n / all * 80)); } }
+  function stuck(slow) { if (over || $('bootR')) return; var b = document.createElement('button'); b.id = 'bootR'; b.textContent = slow ? w('网有点慢，再等等，或点这里重来', 'Slow connection. Wait, or tap to retry') : w('没加载成，点这里再试一次', 'Could not load. Tap to try again'); b.onclick = function () { location.reload(); }; el.querySelector('.bcap').appendChild(b); }
   function onerr(e) { if (!e.target || e.target === window || e.target.tagName === 'SCRIPT') stuck(false); }
   document.addEventListener('load', onload, true); window.addEventListener('error', onerr, true); var tm = setTimeout(function () { stuck(true); }, 20000);
   window.BOOT = { set: set, done: function () { if (over) return; set(100); over = true; clearTimeout(tm); document.removeEventListener('load', onload, true); window.removeEventListener('error', onerr, true); el.className = 'out'; setTimeout(function () { el.remove(); }, 450); } };
@@ -814,7 +825,7 @@ body.camping #campBar{display:block}body.camping #hud>*:not(#campBar):not(#toast
       <button class="tb x2" id="bView"><span data-en="View">视角</span><kbd>V</kbd></button>
       <button class="tb x2" id="bHome" title="把车送回营地家位" data-en-title="Send the van back to the home pitch" data-en="Camp">回营地</button>
       <button class="tb x2" id="bMute" title="声音开关" data-en-title="Sound on / off"><span data-en="Sound">声音</span><kbd>M</kbd></button>
-      <button class="tb x2" id="bLang" title="Switch to English" data-en-title="切换到中文" data-en="中文">EN</button>
+      <button class="tb x2" id="bLang" title="换语言 / Language" aria-haspopup="menu" aria-expanded="false">简体中文</button>
       <button class="tb x2" id="bFb" title="说说你的感受" data-en-title="Tell us what you think"><span data-en="Feedback">反馈</span></button>
       <button class="tb x2" id="bHelp" title="操作说明" data-en-title="How to play" data-en="Help">帮助</button>
     </div>
@@ -838,8 +849,8 @@ body.camping #campBar{display:block}body.camping #hud>*:not(#campBar):not(#toast
   <div id="touch">
     <div id="stick"><i></i></div>
     <div id="tbtns">
-      <button id="tE" class="big">E</button><button id="tF" aria-label="喇叭">喇叭</button>
-      <button id="tT" data-en="Awning">帐子</button><button id="tB">加速</button>
+      <button id="tE" class="big">E</button><button id="tF" data-en="Horn" aria-label="喇叭">喇叭</button>
+      <button id="tT" data-en="Awning">帐子</button><button id="tB" data-en="Boost">加速</button>
     </div>
   </div>
 </div>
