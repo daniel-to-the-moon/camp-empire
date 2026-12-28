@@ -7,7 +7,7 @@
 (function () {
   const W = () => G.W;
   G.GAME_HOUR = 20;
-  G.VERSION = 'v0.13.4';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
+  G.VERSION = 'v0.13.5';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
   /* 带 goto / time / skip / auto / view / sandbox 参数打开的是沙盒（#159 三方意见一致的部分）：
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
@@ -306,12 +306,12 @@
     }
   };
   G.dynCircles = [];
-  G.vanName = (g) => { const p = (G.PAINTS.find(p => p.id === g.paint) || G.PAINTS[0]).name, v = G.VAN.VARIANTS[g.variant].name; return tt(p + v + '房车', p + ' ' + v.toLowerCase() + ' camper'); };
+  G.vanName = (g) => { const p = (G.PAINTS.find(p => p.id === g.paint) || G.PAINTS[0]).name, v = G.VAN.VARIANTS[g.variant].name; const low = G.LAT && G.LANG !== 'de'; return tf('{0}{1}房车', '{0} {1} camper', low && G.LANG !== 'en' ? p.toLowerCase() : p, low ? v.toLowerCase() : v); };
   G.pitchName = (id) => ({ home: tt('家位', 'the home pitch'), g1: tt('1 号位', 'pitch 1'), g2: tt('2 号位', 'pitch 2'), g3: tt('3 号位', 'pitch 3'), love: tt('爱心车位', 'the kindness pitch') })[id];
   G.atPitch = (id) => tt('在' + (/^\d/.test(G.pitchName(id)) ? ' ' : '') + G.pitchName(id), 'at ' + G.pitchName(id));
 
   /* ---------- 技能卡相遇：规则对照组（事由可归因，不改收益） ---------- */
-  const pos = (s) => s === 'you' ? 'your' : s + '’s';   // 英文里的「谁的」
+  const pos = (s) => s === tt('你', 'you') ? tt('你的', 'your') : tt(s + '的', s + '’s');   // 英文里的「谁的」
   const RULES = [
     { id: 'A1', two: ['coffee', 'sunrise'], when: () => G.isDawn(), text: (a, b) => tt(`清晨，${a}煮了一壶咖啡，${b}带路去坡上看了日出。`, `at dawn, ${a} brewed a pot of coffee and ${b} led the way up the hill to watch the sunrise.`) },
     { id: 'A2', two: ['sunrise', 'stars'], when: () => G.isDawn() || G.isNight(), text: (a, b) => tt(`${a}知道哪里视野最好，${b}在那儿认出了几颗星。`, `${a} knew where the view was best, and ${b} picked out a few stars from there.`) },

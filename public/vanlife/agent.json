@@ -70,8 +70,8 @@
       "name": "lang",
       "example": "/vanlife/?lang=en",
       "sandbox": false,
-      "zh": "界面语言：zh 或 en。",
-      "en": "Interface language: zh or en."
+      "zh": "界面语言：zh、zh-Hant、en、ja、ko、es、pt、fr、de。",
+      "en": "Interface language: zh, zh-Hant, en, ja, ko, es, pt, fr or de."
     },
     {
       "name": "mirror",
