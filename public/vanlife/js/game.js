@@ -7,7 +7,7 @@
 (function () {
   const W = () => G.W;
   G.GAME_HOUR = 20;
-  G.VERSION = 'v0.13.3';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
+  G.VERSION = 'v0.13.4';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
   /* 带 goto / time / skip / auto / view / sandbox 参数打开的是沙盒（#159 三方意见一致的部分）：
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
@@ -280,7 +280,7 @@
     draw(env) {
       const M = G.M, night = env.night;
       for (const e of this.list) {
-        if (e.st === 'empty') continue; const g = e.g, moving = e.st !== 'parked' && e.st !== 'sight', home = e.st === 'parked';
+        if (e.st === 'empty') continue; G.R.grp = e; const g = e.g, moving = e.st !== 'parked' && e.st !== 'sight', home = e.st === 'parked';
         const hy = G.W.h(e.x, e.z), k = e.pop < 1 ? 0.6 + 0.4 * e.pop : 1;
         const bob = moving ? Math.sin(e.tw * 9) * 0.012 : 0;
         const v = { x: e.x, y: hy, z: e.z, yaw: e.yaw, bodyY: bob + (k - 1) * 0.4, pitch: 0, roll: moving ? Math.sin(e.tw * 5) * 0.006 : 0, spin: e.spin, steer: 0, variant: g.variant, paint: G.paintOf(g.paint), up: g.up, awning: home ? 1 : 0, campSet: home, night,
