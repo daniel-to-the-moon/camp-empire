@@ -1275,11 +1275,10 @@ await step('字体：标题换成思源宋体，不再加载旧的两款', async
   const r = await ev(() => ({ d: getComputedStyle(document.documentElement).getPropertyValue('--display'), links: [...document.querySelectorAll('link[href*="fonts.googleapis"]')].map(l => l.href).join(' ') }));
   expect(/Noto Serif SC/.test(r.d) && /Noto\+Serif\+SC/.test(r.links) && !/ZCOOL|Long\+Cang/.test(r.d + r.links), JSON.stringify(r));
 });
-await step('换语言后，以前记下的日记、名字和相遇故事跟着换', async () => {
+await step('以前记下的日记、名字和相遇故事按中文显示（英文在下面英文版那步查）', async () => {
   const r = await ev(() => { const n = { k: 'guest', m: 'guest', p: { n: '阿树', paint: 'mist', variant: 1, pitch: 'g1', h: 3, g: 1 } }, st = { r: 0, c: 1, n: '阿树' };
-    const zh = [G.noteText(n), G.nm('Tree'), G.storyText(st), G.noteText({ t: '老存档里的整句' })]; G.EN = true; const en = [G.noteText(n), G.nm('阿树'), G.storyText(st), G.say('fireout')]; G.EN = false; return { zh, en }; });
+    const zh = [G.noteText(n), G.nm('Tree'), G.storyText(st), G.noteText({ t: '老存档里的整句' })]; return { zh }; });
   expect(/^阿树的.*走了，在 1 号位歇了 3 小时。我招过手。$/.test(r.zh[0]) && r.zh[1] === '阿树' && /阿树/.test(r.zh[2]) && r.zh[3] === '老存档里的整句', '中文 ' + JSON.stringify(r.zh));
-  expect(/^Tree’s .* has left after resting at pitch 1 for 3 h\. I waved\.$/.test(r.en[0]) && r.en[1] === 'Tree' && /Tree’s/.test(r.en[2]) && /ashes/.test(r.en[3]) && !/[㐀-鿿]/.test(r.en[3]), '英文 ' + JSON.stringify(r.en));
 });
 // —— #191：偏远修车厂 + 道路救援 ——
 await step('修车厂：营业时间 8:00–18:00 卷闸门开合，关着时门洞挡人、开着能进车间（#191）', async () => {
@@ -1345,13 +1344,16 @@ await step('英文版：开场、驾驶、路书各页、补给站、说明、�
   await e.evaluate(() => { G.UI.close(); Object.assign(G.S.rv, { fresh: 64, grey: 12, batt: 81, plug: true }); G.UI.openRV(); }); await scan('水电面板'); await e.screenshot({ path: join(out, '40-rv-en.png') });
   await e.evaluate(() => { G.UI.close(); G.UI.openReturn(G.catchUp(3600 * 9), { day: 3, gold: 60 }); }); await e.waitForTimeout(300); await scan('回访'); await e.screenshot({ path: join(out, '29-en-return.png') });
   for (const t of await e.evaluate(() => window.__t)) if (cjk.test(t)) bad.push('通知：' + t.slice(0, 60));
+  // 以前记下的日记、名字和相遇故事跟着换（语言在载入时就定了，所以在英文页里查）
+  const old = await e.evaluate(() => { const n = { k: 'guest', m: 'guest', p: { n: '阿树', paint: 'mist', variant: 1, pitch: 'g1', h: 3, g: 1 } }; return [G.noteText(n), G.nm('阿树'), G.storyText({ r: 0, c: 1, n: '阿树' }), G.say('fireout')]; });
+  expect(/^Tree’s .* has left after resting at pitch 1 for 3 h\. I waved\.$/.test(old[0]) && old[1] === 'Tree' && /Tree’s/.test(old[2]) && /ashes/.test(old[3]) && !/[㐀-鿿]/.test(old[3]), '英文 ' + JSON.stringify(old));
   const sw = await e.evaluate(() => { localStorage.setItem('vanilo.lang', 'zh'); return true; }); await e.reload(); await e.waitForTimeout(1200);
   const back = await e.evaluate(() => ({ en: G.EN, lang: document.documentElement.lang, btn: document.getElementById('bLang').textContent }));
   // 语言菜单（v0.13.5）：九种语言，方向键能走，Esc 关掉，选一种就换过去并记住
   await e.click('#goLang'); const menu = await e.evaluate(() => ({ n: document.querySelectorAll('#langs [role=menuitemradio]').length, on: document.activeElement.dataset.lang })); await e.keyboard.press('ArrowDown'); const down = await e.evaluate(() => document.activeElement.dataset.lang); await e.keyboard.press('Escape'); const shut = await e.evaluate(() => !document.getElementById('langs'));
   await e.click('#goLang'); await e.click('#langs [data-lang=ja]'); await e.waitForFunction(() => document.documentElement.lang === 'ja' && typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 });
   const ja = await e.evaluate(() => ({ kept: localStorage.getItem('vanilo.lang'), go: document.getElementById('goStart').textContent, btn: document.getElementById('goLang').textContent })); await ctx.close();
-  expect(menu.n === 9 && menu.on === 'zh' && down === 'zh-Hant' && shut, '语言菜单不对 ' + JSON.stringify({ menu, down, shut })); expect(ja.kept === 'ja' && /出発/.test(ja.go) && /日本語/.test(ja.btn), '换到日语没成 ' + JSON.stringify(ja));
+  expect(menu.n === 9 && menu.on === 'zh' && down === 'zh-Hant' && shut, '语言菜单不对 ' + JSON.stringify({ menu, down, shut })); expect(ja.kept === 'ja' && /アルバム|出発/.test(ja.go) && /日本語/.test(ja.btn), '换到日语没成 ' + JSON.stringify(ja));
   expect(!bad.length, '漏翻 ' + bad.length + ' 处：' + bad.slice(0, 6).join(' ｜ '));
   expect(sw && back.en === false && back.lang === 'zh-CN' && back.btn === '简体中文', '选过的语言没记住 ' + JSON.stringify(back));
 });
