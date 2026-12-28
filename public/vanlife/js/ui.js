@@ -304,7 +304,7 @@
         if (this.dirty && !(this.modal === 'book' && G.Book && G.Book.now)) { this.dirty = false;   /* 路书正翻着页就等它落定再重画，不然纸停在半空 */ this.renderNote(); if (this.modal === 'book') this.openBook(this.bookTab); if (this.modal === 'shop') this.openShop(); if (this.modal === 'rv') this.openRV(); }
         const q = G.quest(), qp = $('qProg'); if (q && qp && q.prog) qp.textContent = tt('　', '  ') + q.prog(S.qp).join(' / ');
         // 导航条：方向和距离
-        const au = G.Auto && G.Auto.on ? G.Auto : null, t = au ? au.to : G.navTarget(), way = $('way'), ba = $('bAuto');
+        const au = G.Auto && G.Auto.on ? G.Auto : null, t = au && !au.to.name && G.Outing && G.Outing.on() ? null : au ? au.to : G.navTarget(), way = $('way'), ba = $('bAuto');
         // 「自己开」：选了要去的地方、离得还远才出现；路上变成「停下」
         const can = !!au || !!(G.Auto && G.navTo && !G.quest() && (G.Me.mode === 'drive' || G.Me.mode === 'walk') && Math.hypot(G.navTo.x - P.x, G.navTo.z - P.z) > (G.Me.mode === 'drive' ? 15 : 6));
         if (ba.hidden === can) { ba.hidden = !can; way.classList.toggle('go', can); }
