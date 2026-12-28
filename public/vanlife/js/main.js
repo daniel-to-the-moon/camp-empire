@@ -15,6 +15,7 @@
     G.W.build(); G.W.buildDynamic(); G.buildModels(); G.Gar.build();
     const had = G.load() && G.S.started;
     if (!G.SANDBOX && G.Away) G.Away.send('vl_session_start');   // #252：每次打开页面一次
+    if (G.Camp) G.Camp.boot();   // 挪过的桌子、树、灯杆先摆好，再放露营者和小动物
     G.Guests.init(); G.Birds.init();
     const S = G.S, hp = G.W.pitches[0];
     if (had && S.pos) G.Car.place(S.pos.x, S.pos.z, S.pos.yaw); else G.Car.place(hp.x, hp.z, hp.yaw);
@@ -152,6 +153,7 @@
       // #213：出发页焦点在页签、色块、滑杆上时，回车是按那个按钮，不是出发
       if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start' && !(document.activeElement && document.activeElement.closest('#sheet') && document.activeElement.closest('button:not(#goStart),input'))) G.begin(); else if (k === 'Enter' && UI.modal === 'return') { const f = document.activeElement; if (!(f && f.closest('#sheet') && f.closest('button:not(#goBack)'))) UI.close(); } else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
       if (!G.playing) return;
+      if (G.Camp && G.Camp.on) { G.Camp.key(k); return; }
       const driving = G.Me.mode === 'drive';
       if (k === ' ' && !driving) G.Me.jump();
       else if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
@@ -187,6 +189,7 @@
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => { e.preventDefault(); G.Cam.zoom(e.deltaY > 0 ? 1.1 : 0.91); }, { passive: false });
     cv.addEventListener('dblclick', () => { G.Cam.reset(); });
+    if (G.Camp) G.Camp.bind(cv);   // 布置营地：拿起、拖动、放下
     if (G.Poke) G.Poke.bind(cv);   // 点小动物、点东西
     // 触屏摇杆
     const st = $('stick'), knob = st.firstElementChild;
@@ -221,7 +224,7 @@
     window.addEventListener('pagehide', () => G.save());
   }
   function readInput() {
-    if (G.UI.modal || !G.playing || G.Cam.inside) { inp.th = inp.st = 0; inp.brake = false; inp.run = false; return; }
+    if (G.UI.modal || !G.playing || G.Cam.inside || (G.Camp && G.Camp.on)) { inp.th = inp.st = 0; inp.brake = false; inp.run = false; return; }
     let th = (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0), st = (keys.a || keys.ArrowLeft ? 1 : 0) - (keys.d || keys.ArrowRight ? 1 : 0);
     if (stick.on) { const dz = (v) => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82; th = -dz(stick.y); st = -dz(stick.x); }
     const pk = G.Poke && G.Poke.steer(1 / 60, th, st); if (pk) { th = pk.th; st = pk.st; }   // 点了远处的东西：自己走过去
@@ -280,7 +283,7 @@
       const dj = Math.hypot(W.JAR.x - Me.x, W.JAR.z - Me.z); if (dj < 2.8) cand.push([dj - 1, { k: 'E', t: S.pending > 0 ? tt('收取 ', 'Collect ') + S.pending + tt(' 金', ' gold') : tt('看看铁皮罐', 'Check the tin jar'), s: S.pending > 0 ? tt('收取', 'Collect') : tt('罐子', 'Jar'), fn: () => G.collect() }]);
       const dp = Math.hypot(W.PIER_END.x - Me.x, W.PIER_END.z - Me.z); if (dp < 2.2) cand.push([dp, { k: 'E', t: tt('在栈桥边朝西坐下', 'Sit on the pier facing west'), s: tt('坐下', 'Sit'), fn: () => Me.sit(PIER_SEAT || (PIER_SEAT = { x: W.PIER_END.x, z: W.PIER_END.z, yaw: W.PIER.rot, h: -0.28, pier: 1 })) }]);
       const dh = Math.hypot(W.HILL.x - 3.5 - Me.x, W.HILL.z - 1.5 - Me.z); if (dh < 2.6) cand.push([dh, { k: 'E', t: tt('在长椅上朝东坐下', 'Sit on the bench facing east'), s: tt('坐下', 'Sit'), fn: () => Me.sit({ x: W.HILL.x - 3.5, z: W.HILL.z - 1.5, yaw: 2.2, h: 0.47, hill: 1 }) }]);
-      G.actPrompts(cand); if (G.Guitar) G.Guitar.prompts(cand); if (G.Pets) G.Pets.prompts(cand); if (G.Xmas) G.Xmas.prompts(cand);   // #162 小动物：摸猫、扔树枝、松果
+      G.actPrompts(cand); if (G.Guitar) G.Guitar.prompts(cand); if (G.Pets) G.Pets.prompts(cand); if (G.Xmas) G.Xmas.prompts(cand); if (G.Camp) G.Camp.prompts(cand);   // #162 小动物：摸猫、扔树枝、松果
       G.Gar.prompts(list, cand); G.Ride.walkPrompts(cand, list);
       if (dv > 14) list.push({ k: 'K', t: tt('钥匙找车', 'Find van'), fn: () => C.fob() });
       cand.sort((a, b) => a[0] - b[0]); if (cand.length) list.unshift(cand[0][1]);
@@ -356,7 +359,7 @@
     requestAnimationFrame(loop);
     if (!last) last = ts; const raw = (ts - last) / 1000; last = ts; const dt = clamp(raw, 0.001, 0.05); time += dt;
     const S = G.S, C = G.Car, Me = G.Me;
-    const live = G.playing && !G.UI.modal;   // 打开路书、补给站、画册时，山谷的时间停住
+    const live = G.playing && !G.UI.modal && !(G.Camp && G.Camp.on);   // 打开路书、补给站、画册时，山谷的时间停住
     if (live) { S.clock += dt / G.GAME_HOUR; if (S.clock >= 24) { S.clock -= 24; S.day++; } }
     if (G.playing && document.hidden) hiddenSim += dt;
     const env = G.env = G.Env.compute(S.clock); if (G.Xmas) G.Xmas.env(env);
@@ -390,7 +393,7 @@
     G.Dash.update(dt, driving && G.playing);
     G.P.update(dt);
     drawWorld(env, dt); C.doorTick(dt); G.Gar.draw(env); C.draw(env, Me.mode === 'drive'); Me.draw(env); G.Guests.draw(env); if (G.Pets) G.Pets.draw(env); if (G.Guitar) G.Guitar.draw(env); G.Birds.draw(dt, env); if (G.Xmas) G.Xmas.draw(env);
-    let cam = G.Cam.update(dt); if (G.Marks) G.Marks.draw(dt, cam);
+    let cam = G.Cam.update(dt); if (G.Camp && G.Camp.on) cam = G.Camp.view(dt); if (G.Marks) G.Marks.draw(dt, cam);
     if (G.Xmas) G.Xmas.treeCut(cam, dt);   // 圣诞树挡在镜头前时淡出
     G.Dash.rearPlan(driving && G.playing && !G.snapReq);
     if (G.snapReq) cam = G.photoCam();   // 拍卡片 / 画册照片：车 + 营地，机位做遮挡检测（drive.js G.photoCam，#167）

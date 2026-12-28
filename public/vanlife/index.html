@@ -583,6 +583,9 @@ body.mpOn #stats{max-width:calc(100% - 190px)}
 .tb.mpUnread:after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--amber);margin-left:5px;vertical-align:middle}
 #mpBody{overflow-wrap:anywhere}
 #mpBody[aria-busy]{cursor:progress;opacity:.72}
+#campBar{display:none;position:absolute;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100% - 24px));box-sizing:border-box;padding:12px 14px;border-radius:16px;background:#fbf7ee;color:var(--ink);pointer-events:auto;text-align:center;box-shadow:0 3px 12px rgba(30,22,14,.22)}
+body.camping #campBar{display:block}body.camping #hud>*:not(#campBar):not(#toasts){display:none!important}
+#campBar p{margin:0 0 10px;font-size:14px;line-height:1.5}#campBar p.bad{color:#b23a22;font-weight:650}#campBar .cb{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}#campBar .sub,#campBar .go{height:44px;padding:0 16px;font-size:14.5px;border-radius:12px;width:auto;margin:0}#campBar .sub[disabled]{opacity:.45}
 #mpBody .sub{height:auto;min-height:42px;max-width:100%;padding:6px 14px;border-radius:22px}
 .mpme{display:flex;gap:14px;align-items:center;margin:8px 0 10px}
 .mpme svg,.mpchk input{flex:none}
@@ -818,6 +821,7 @@ body.mpOn #stats{max-width:calc(100% - 190px)}
   </div>
   <section id="note" aria-live="polite"></section>
   <section id="fbAsk" role="status" hidden><p data-en="You have been here a while. How is it going?">玩了一会儿了，感觉怎么样？</p><div><button class="go" id="fbYes" data-en="Tell us">说两句</button><button class="sub" id="fbNo" data-en="No thanks">不用了</button></div></section>
+  <div id="campBar" role="group" aria-label="布置营地" data-en-aria-label="Arrange the camp"></div>
   <div id="toasts" aria-live="polite"><div class="plist" id="plist"></div></div>
   <div id="pokeTag" aria-hidden="true"></div><div id="bubbles"></div>
   <div id="prompt"></div>
@@ -871,6 +875,7 @@ body.mpOn #stats{max-width:calc(100% - 190px)}
 <script src="js/animals.js"></script>
 <script src="js/xmas.js"></script>
 <script src="js/fb.js"></script>
+<script src="js/camp.js"></script>
 <script src="js/poke.js"></script>
 <script src="js/auto.js"></script>
 <script src="js/mp.js"></script>

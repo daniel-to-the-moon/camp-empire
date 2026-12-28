@@ -486,11 +486,12 @@
       G.UI.toast(this.mode ? (foot ? kb(tt('视角：第一人称（A / D 转身，拖动画面左右看；再按 V 回到跟随）', 'View: first person (A / D to turn, drag to look around; press V again for follow)'), tt('视角：第一人称（左右推摇杆转身，拖动画面左右看；再点一次「视角」回到跟随）', 'View: first person (push the stick sideways to turn, drag to look around; tap “View” again for follow)')) : kb(tt('视角：驾驶位第一人称（再按 V 回到跟随）', 'View: first person from the driver’s seat (press V again for follow)'), tt('视角：驾驶位第一人称（再点一次「视角」回到跟随）', 'View: first person from the driver’s seat (tap “View” again for follow)'))) : (foot ? tt('视角：跟随（拖动画面可以绕着人看）', 'View: follow (drag to look around)') : tt('视角：跟随（拖动画面可以绕着车看）', 'View: follow (drag to look around the van)')));
     },
     drag(dx, dy) {
+      if (G.Camp && G.Camp.on) { G.Camp.pan(dx, dy); return; }   // 布置营地时：拖空地是平移
       if (this.inside) { this.look = clamp((this.look || 0) - dx * 0.004, -0.5, 0.5); this.lookP = clamp((this.lookP || 0) - dy * 0.003, -0.3, 0.3); return; }
       if (this.mode === 1) { if (Me.mode === 'drive') return; if (Me.mode === 'walk') Me.yaw += dx * 0.005; else this.look = clamp((this.look || 0) + dx * 0.005, -1.4, 1.4); this.lookP = clamp((this.lookP || 0) - dy * 0.004, -0.6, 0.5); return; }
       this.off += dx * 0.006; this.yaw += dx * 0.006; this.pitch = clamp(this.pitch + dy * 0.004, 0.16, 1.3);
     },
-    zoom(k) { this.dist = clamp(this.dist * k, 6.5, 30); },
+    zoom(k) { if (G.Camp && G.Camp.on) { G.Camp.zoom(k); return; } this.dist = clamp(this.dist * k, 6.5, 30); },
     reset() { this.off = 0; this.pitch = 0.6; this.dist = 12.5; },
     update(dt) {
       const C = G.Car, W = G.W; this.t += dt; this.shake = Math.max(0, this.shake - dt * 1.6);

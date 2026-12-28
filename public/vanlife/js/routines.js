@@ -80,7 +80,7 @@
   /* ---------- 地点 ---------- */
   const SPOT = {
     hook: () => ({ x: G.W.HOOK.x - 0.8, z: G.W.HOOK.z - 0.75, yaw: Math.atan2(0.8, 0.75) }),
-    wood: () => ({ x: -6.2, z: 25.6, yaw: Math.atan2(-1.3, 1.4) }),
+    wood: () => (G.Camp && G.Camp.woodSpot()) || { x: -6.2, z: 25.6, yaw: Math.atan2(-1.3, 1.4) },   // 柴堆挪了就跟着换地方
     feed: () => ({ x: F().x + 1.7, z: F().z - 1.6, yaw: Math.atan2(-1.7, 1.6) }),
     seats: () => [{ id: 'east', x: F().x + 2.75, z: F().z + 0.6, yaw: -Math.PI / 2, h: 0.27 }, { id: 'north', x: F().x, z: F().z + 2.95, yaw: Math.PI, h: 0.27 }],
     gate: (s) => ({ x: s * SH, z: ZMIN - 1, yaw: Math.PI })

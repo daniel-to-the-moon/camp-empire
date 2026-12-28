@@ -314,7 +314,12 @@
   /* ---------- 碰撞体 ---------- */
   const CG = new Map(), boxes = W.boxes = [], TG = new Map(); W.TREES = [];
   const ckey = (x, z) => (Math.floor(x / 10) + 50) * 100 + Math.floor(z / 10) + 50;
-  W.addCircle = (x, z, r) => { const k = ckey(x, z); if (!CG.has(k)) CG.set(k, []); CG.get(k).push({ x, z, r }); };
+  W.addCircle = (x, z, r) => { const k = ckey(x, z); if (!CG.has(k)) CG.set(k, []); const o = { x, z, r }; CG.get(k).push(o); return o; };
+  // 碰撞圆、树表换个地方（挪营地里的东西，js/camp.js）
+  const rekey = (map, o, x, z) => { const a = map.get(ckey(o.x, o.z)), i = a ? a.indexOf(o) : -1; if (i >= 0) a.splice(i, 1); const k = ckey(x, z); if (!map.has(k)) map.set(k, []); map.get(k).push(o); };
+  W.moveCircle = (o, x, z) => { rekey(CG, o, x, z); o.x = x; o.z = z; };
+  W.moveTree = (t, x, z, y) => { rekey(TG, t, x, z); t.x = x; t.z = z; t.y = y; };
+  W.dropCircle = (o) => { const a = CG.get(ckey(o.x, o.z)), i = a ? a.indexOf(o) : -1; if (i >= 0) a.splice(i, 1); }; W.keepCircle = (o) => rekey(CG, o, o.x, o.z);
   W.addBox = (x, z, hw, hd, rot) => boxes.push({ x, z, hw, hd, rot: rot || 0 });
   // 圆对静态碰撞体的推出；返回 [dx, dz] 推出量
   W.push = (px, pz, pr) => {
@@ -543,17 +548,21 @@
     g.cyl(0, 0.05, 0, 0.85, 0.85, 0.1, 9, hex('#5a4a44')); end(); W.addCircle(FIRE.x, FIRE.z, 1.25);
     logSeat(FIRE.x - 2.9, FIRE.z + 0.6, 1.45); logSeat(FIRE.x + 2.9, FIRE.z + 0.6, -1.45); logSeat(FIRE.x, FIRE.z + 3.1, 0);
     W.SEAT = { x: FIRE.x - 2.75, z: FIRE.z + 0.6, yaw: Math.PI / 2, h: 0.27 };
+    // 能挪的东西（js/camp.js）：记下各自在静态网格里的顶点区间和碰撞圆，挪的时候直接改写那一段。摆放和随机数都照旧
+    W.PROPS = {};
+    const prop = (id, kind, x, z, fn) => { const v0 = g.d.length / 10, add = W.addCircle, cs = [], n = W.TREES.length; W.addCircle = (...q) => { const o = add(...q); cs.push(o); return o; }; fn(); W.addCircle = add; W.PROPS[id] = { id, kind, x, z, rot: 0, x0: x, z0: z, v0, v1: g.d.length / 10, circles: cs, tree: W.TREES[n] || null }; };
     // 串灯
     const poles = [[-6, 19], [6, 19], [6.5, 31], [-6.5, 31]];
-    for (const p of poles) { at(p[0], p[1], 0); post(0, 0, 0, 3.4, C.woodD, 0.16); end(); W.addCircle(p[0], p[1], 0.25); }
+    poles.forEach((p, i) => prop('pole' + i, 'pole', p[0], p[1], () => { at(p[0], p[1], 0); post(0, 0, 0, 3.4, C.woodD, 0.16); end(); W.addCircle(p[0], p[1], 0.25); }));
     const bulbs = ['#ffd98a', '#ffb37a', '#ffe9b0', '#f7a6a0'].map(hex);
-    W.bulbs = [];
+    W.bulbs = []; const bulb0 = g.d.length / 10;
     for (let k = 0; k < 4; k++) { const a = poles[k], b = poles[(k + 1) % 4]; for (let i = 1; i < 8; i++) { const t = i / 8, x = lerp(a[0], b[0], t), z = lerp(a[1], b[1], t), y = lerp(W.h(a[0], a[1]), W.h(b[0], b[1]), t) + 3.3 - Math.sin(t * 3.14) * 0.6; g.box(x, y, z, 0.2, 0.22, 0.2, bulbs[(i + k) % 4], { e: 1 }); g.box(x, y + 0.16, z, 0.06, 0.12, 0.06, C.dark); W.bulbs.push([x, y, z]); } }
+    W.BULBV = [bulb0, g.d.length / 10];
     // 收款罐、野餐桌、柴堆
     const JAR = W.JAR = { x: 4.6, z: 15 }; at(JAR.x, JAR.z, 0); post(0, 0, 0, 1.1, C.wood, 0.2); g.box(0, 1.14, 0, 0.6, 0.08, 0.6, C.woodL); g.cyl(0, 1.42, 0, 0.24, 0.24, 0.5, 8, hex('#9fb6b8'), { cap: hex('#c9d6d6') }); g.box(0, 1.5, 0.25, 0.3, 0.2, 0.02, C.orange); end(); W.addCircle(JAR.x, JAR.z, 0.4);
-    at(15, 15, 0.3); g.box(0, 0.78, 0, 2.2, 0.1, 1.0, C.woodL); for (const s of [-1, 1]) { g.box(0, 0.45, s * 0.85, 2.2, 0.08, 0.35, C.woodL); g.box(s * 0.8, 0.4, 0, 0.1, 0.8, 1.9, C.woodD); } g.box(0.4, 0.92, 0.1, 0.22, 0.2, 0.22, C.red); g.box(-0.3, 0.88, -0.1, 0.4, 0.08, 0.3, C.cream); end(); W.addCircle(15, 15, 1.3);
-    at(-7.5, 27, 0.6); for (let k = 0; k < 5; k++) g.cyl((k % 3) * 0.36 - 0.36, 0.18 + (k > 2 ? 0.32 : 0), 0, 0.17, 0.17, 1.1, 6, jc(C.wood, 0.08), { axis: 'z', cap: C.woodL }); end(); W.addCircle(-7.5, 27, 0.8);
-    tree(-18, 30, 1.25, 4); W.addCircle(-18, 30, 0.6); tree(19, 27, 1.1, 1); W.addCircle(19, 27, 0.6); pine(21, -18, 1.2); W.addCircle(21, -18, 0.6); pine(-21, -16, 1.3); W.addCircle(-21, -16, 0.6); tree(22, 4, 1.0, 5); W.addCircle(22, 4, 0.6);
+    prop('table', 'table', 15, 15, () => { at(15, 15, 0.3); g.box(0, 0.78, 0, 2.2, 0.1, 1.0, C.woodL); for (const s of [-1, 1]) { g.box(0, 0.45, s * 0.85, 2.2, 0.08, 0.35, C.woodL); g.box(s * 0.8, 0.4, 0, 0.1, 0.8, 1.9, C.woodD); } g.box(0.4, 0.92, 0.1, 0.22, 0.2, 0.22, C.red); g.box(-0.3, 0.88, -0.1, 0.4, 0.08, 0.3, C.cream); end(); W.addCircle(15, 15, 1.3); });
+    prop('logs', 'logs', -7.5, 27, () => { at(-7.5, 27, 0.6); for (let k = 0; k < 5; k++) g.cyl((k % 3) * 0.36 - 0.36, 0.18 + (k > 2 ? 0.32 : 0), 0, 0.17, 0.17, 1.1, 6, jc(C.wood, 0.08), { axis: 'z', cap: C.woodL }); end(); W.addCircle(-7.5, 27, 0.8); });
+    prop('tree0', 'tree', -18, 30, () => { tree(-18, 30, 1.25, 4); W.addCircle(-18, 30, 0.6); }); prop('tree1', 'tree', 19, 27, () => { tree(19, 27, 1.1, 1); W.addCircle(19, 27, 0.6); }); prop('tree2', 'tree', 21, -18, () => { pine(21, -18, 1.2); W.addCircle(21, -18, 0.6); }); prop('tree3', 'tree', -21, -16, () => { pine(-21, -16, 1.3); W.addCircle(-21, -16, 0.6); }); prop('tree4', 'tree', 22, 4, () => { tree(22, 4, 1.0, 5); W.addCircle(22, 4, 0.6); });
 
     /* —— 旧镇补给站 —— */
     const SHOP = W.SHOP = { x: 78, z: -71.2 };
@@ -642,7 +651,7 @@
     W.roadDist = rdFull;
     G.Roads.build(g, { at, end, post, pine, rock, bench, tuft, flowers, tagTree, addStamp, jc, rr, rng, C });
 
-    { const data = new Float32Array(g.d); W.mesh = G.R.mesh(data); for (const t of W.TREES) t.data = data.slice(t.v0 * 10, t.v1 * 10); }
+    { const data = new Float32Array(g.d); W.mesh = G.R.mesh(data); for (const t of W.TREES) t.data = data.slice(t.v0 * 10, t.v1 * 10); for (const k in W.PROPS) { const p = W.PROPS[k]; p.data = data.slice(p.v0 * 10, p.v1 * 10); } W.BULBV.push(data.slice(W.BULBV[0] * 10, W.BULBV[1] * 10)); }
     W.waterMesh = gw.build(); W.lakeMesh = gl.build(); W.tris = g.d.length / 30;
     /* 冰面（v0.13.3）：镜湖上一层不透明的浅蓝冰，走普通地面的着色（有车和树的影子、不起浪）。颜色只用位置噪声算，不碰随机数；
        一格一格的深浅是冰色，大片发白的是积雪，几道细长的浅色条是冰裂 */

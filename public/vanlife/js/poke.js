@@ -29,6 +29,7 @@
     for (const e of G.Guests.list) if (e.st === 'parked' && e.cx != null && !e.friend) on({ id: 'guest', key: e, x: e.cx, z: e.cz, y0: e.cyy || 0, y: 0.85, rw: 0.45, rh: 0.9, r: 0.8, top: 2, label: tt('打招呼', 'Say hi'), hi: () => { e.wave = 1.6; }, reach: 6, run: () => { Me.yaw = Math.atan2(e.cx - Me.x, e.cz - Me.z); Me.doWave(); } });
     const F = W.FIRE, lit = G.fireLit(); on({ id: 'fire', x: F.x, z: F.z, y: 0.4, rw: 0.9, rh: 0.6, r: 1.15, top: 1.1, label: lit ? tt('坐到火边', 'Sit by the fire') : tt('生火（要 3 捆柴）', 'Light a fire (3 bundles)'), hi: () => puff(F.x, h(F.x, F.z) + 0.4, F.z, 8, [1, 0.7, 0.3], 0.4), reach: 3.6, run: () => lit ? Me.sit(W.SEAT) : G.lightFire() });
     const J = W.JAR; on({ id: 'jar', x: J.x, z: J.z, y: 1.1, rw: 0.55, rh: 0.8, r: 0.6, top: 2.5, label: S.pending > 0 ? tt('收取 ', 'Collect ') + S.pending + tt(' 金', ' gold') : tt('铁皮罐', 'Tin jar'), hi: () => G.A.play('pop'), reach: 2.4, run: () => G.collect() });
+    if (G.Camp) for (const q of G.Camp.entries()) on(q);
     const H = W.HOOK; on({ id: 'hook', x: H.x, z: H.z, y: 0.7, rw: 0.4, rh: 0.8, r: 0.6, top: 1.8, label: G.hookPrompt().t, hi: () => G.A.play('step'), reach: 1.9, run: () => G.hookPrompt().fn() });
     const C = G.Car; on({ id: 'van', x: C.x, z: C.z, y: 1.3, rw: 1.7, rh: 1.3, r: 3.7, top: 4, label: tt('上车', 'Get in'), hi: () => G.A.play('pop'), reach: 3.3, run: () => { G.Cam.off = 0; return Me.enterVan(); } });
     return L;
@@ -36,7 +37,7 @@
   const P = G.Poke = {
     at: null, hot: null, go: null, k: 0, flash: 0, FAR, targets,
     // 只在自己走着、坐着的时候：开车、骑鹿、开着面板、上下车途中都不描
-    can() { const Me = G.Me; return G.playing && !G.UI.modal && !G.Cam.inside && !G.Act && !G.snapReq && !Me.tr && (Me.mode === 'walk' || (Me.mode === 'sit' && !Me.sitAt.guitar && !Me.sitAt.act)); },
+    can() { const Me = G.Me; return G.playing && !(G.Camp && G.Camp.on) && !G.UI.modal && !G.Cam.inside && !G.Act && !G.snapReq && !Me.tr && (Me.mode === 'walk' || (Me.mode === 'sit' && !Me.sitAt.guitar && !Me.sitAt.act)); },
     // 屏幕上这一点指着谁：离镜头最近的优先
     pick(sx, sy) {
       if (!this.can()) return null; let best = null, bd = 1e9;
