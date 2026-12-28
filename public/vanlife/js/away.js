@@ -1,7 +1,8 @@
 /* Vanilo · 你不在的时候：房车自己出门（#208 第 0 阶段，v0.10 第 1 项，主设计师定稿）
    规则版托管，纯前端、可复现。不调模型、不花钱、不催、不推送。
    - 时钟：行程按现实时间走（#208 设计首评选项 A）。营地追帧（G.catchUp，游戏内最多 48 小时）照旧，停车收入、铁皮罐一概不动。
-   - 离开满 30 分钟才可能出门；一趟 1.5～6 小时，去 1～2 个现有地点。去哪儿按一个小规则打分：想看的、还没盖章的、出发时段、油量、水电。
+   - 离开满 30 分钟就出门。v0.13.6（#320）起按办的事算时间：路上来回 30 分钟，每办一件 45 分钟，两件共约 2 小时（第一章只办一件，约 1 小时 15 分）；去 1～2 个现有地点。
+     以前存下的行程（v: 1）照它自己的时间走完。开着不动、中途打开看到 TA 在外面，见 outing.js。去哪儿按一个小规则打分：想看的、还没盖章的、出发时段、油量、水电。
      云岭垭口、沙湾（#207）运行时有那两枚印章才算进来。麦田风车要过浅滩，装了涉水喉才去。
    - 油 < 15% 不出门，画册写「油不多了，就在营地看了一天云」。出门不耗油、不耗水电（不让托管间接花钱）。
    - 每趟 1～3 件事，只取游戏里真有的东西：一样纪念品（必有）、到点的景（日出坡的日出、镜湖的日落、松林的夜）、
@@ -12,11 +13,11 @@
      v0.13（#312，用户 2026-12-27 定）：取消 A/B 分组，所有人的车都出门；沙盒里 ?away=0 可以关掉。
    - 前七章（story.js）：找回七页旧路书。一天最多一章，按「回来那天」算，所以隔天回来一定有下一章；断几天也从下一章接着来。第 7 章车不出门，收到一张明信片。
      引导没做完也能出门，只是不会让人碰上「车还在外面」（引导要用车）。
-   - 切到后台再回来不算「回来」：不出门、不发 vl_return（首评：否则分母虚高）。 */
+   - v0.13.6（#320，用户 2026-12-28）：切到后台满 30 分钟和关掉页面一样会出门，但仍不发 vl_return（首评：否则分母虚高）。 */
 'use strict';
 (function () {
   const MIN = 60e3, HOUR = 3600e3;
-  const GO_AFTER = 30 * MIN, FUEL_MIN = 15, BOX_MAX = 60, CARDS_MAX = 8, SALT = 'vl208';
+  const GO_AFTER = 30 * MIN, ROAD = 30 * MIN, JOB = 45 * MIN, FUEL_MIN = 15, BOX_MAX = 60, CARDS_MAX = 8, SALT = 'vl208';
   const AID_KEY = 'ce.analytics.aid', OPT_OUT_KEY = 'ce.analytics.optout', ENDPOINT = '../api/ev';   // 与 src/shared/analytics.ts 同一套键和接口
   const AID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   const $ = (id) => document.getElementById(id);
@@ -78,8 +79,8 @@
   /* ---------- 规则版行程：纯函数，同一份存档 + 同一个 lastSeen（+ 第几章）→ 同一趟 ---------- */
   function plan(S, from, ch) {
     const a = st(), r = G.rng(h32(SALT + ':' + from + ':' + a.seed));
-    const dep = from + GO_AFTER + Math.floor(r() * 21) * MIN, fuel = S.fuel == null ? 100 : S.fuel;
-    if (fuel < FUEL_MIN) return { v: 1, from, dep, stay: 'fuel' };
+    const dep = from + GO_AFTER, fuel = S.fuel == null ? 100 : S.fuel;
+    if (fuel < FUEL_MIN) return { v: 2, from, dep, stay: 'fuel' };
     const part = partOf(dep), pk = part === 'dawn' || part === 'dusk' || part === 'night' ? part : 'day', rv = S.rv || {}, low = rv.fresh < 15 || rv.batt < 20, cand = [];
     for (const d of DEST) {
       if (d.need && !d.need()) continue; if (!spot(d.id)) continue;
@@ -91,22 +92,26 @@
     }
     cand.sort((x, y) => y.s - x.s || (x.id < y.id ? -1 : 1));
     const two = r() < 0.55, n = ch || fuel < 35 || low || cand.length < 2 || !two ? 1 : 2;   // 油少、水电低：只去一处，早点回来
-    const stops = ch ? [G.Story.at(a.story, ch)] : cand.slice(0, n).map(c => c.id), hours = ch === 1 ? 1 + r() * 0.5 : n === 1 ? 1.5 + r() * 2 : 3 + r() * 3;   // 第一章短一点，早点带回来
-    const end = dep + Math.round(hours * 60) * MIN, seg = (end - dep) / n, ev = [];
-    const at = (i, k) => Math.round(dep + (i + k) * seg);
-    // 1）纪念品：每趟一样
-    const gi = r() * n | 0; ev.push({ k: 'gift', at: stops[gi], i: gi, g: r() * 2 | 0, t: at(gi, 0.35 + r() * 0.45) });
-    // 2）到点的景：在那儿的时段对上了才有
-    for (let i = 0; i < n; i++) { const p = MOMENT[stops[i]], tm = at(i, 0.5); if (p && partOf(tm) === p) ev.push({ k: 'scene', at: stops[i], i, t: tm }); }
-    // 3）碰见来营地停过的露营者（收据里有的人）
+    const stops = ch ? [G.Story.at(a.story, ch)] : cand.slice(0, n).map(c => c.id), m = stops.length, leg = ROAD / (m + 1), ev = [];
     const names = []; for (const x of S.receipts || []) if (x && x.name && !names.some(y => y.name === x.name)) names.push(x);
-    if (!ch && names.length && r() < 0.6) { const x = names[r() * names.length | 0], i = r() * n | 0; ev.push({ k: 'meet', at: stops[i], i, n: x.name, car: x.car || '', t: at(i, 0.2 + r() * 0.6) }); }
-    // 4）小意外：去那儿的路上爆胎，老秦（营业时间 8–18 点）来帮忙，不收钱
-    if (!ch && r() < 0.25) { const i = r() * n | 0, tm = at(i, 0.05); if (hourOf(tm) >= 8 && hourOf(tm) < 18) ev.push({ k: 'flat', at: stops[i], i, t: tm }); }
-    const keep = [ev[0]].concat(ev.slice(1).sort((x, y) => x.t - y.t).slice(0, 2)).sort((x, y) => x.t - y.t);   // 1～3 件，纪念品一定在
-    const t = { v: 1, from, dep, end, stops, ev: keep, st: 'out', want: a.want }; if (ch) t.ch = ch; return t;
+    // 两件事：一样纪念品（必有），另一件按这个先后挑真做得成的：到点的景 → 碰见来过营地的露营者 → 找印章亭（修车厂没有亭子，白天和老秦聊两句）。第一章只办一件，早点带回来
+    const gi = m > 1 ? r() * 2 | 0 : 0, g = r() * 2 | 0, chat = r(), who = r(), bad = r(), oi = m > 1 ? 1 - gi : 0;
+    const t0 = dep + leg * (oi + 1) + (oi ? JOB : 0), id = stops[oi], p = MOMENT[id]; let two2 = null;
+    if (ch !== 1) {
+      if (p && partOf(t0 + JOB / 2) === p) two2 = { k: 'scene' };
+      else if (!ch && names.length && chat < 0.6) { const x = names[who * names.length | 0]; two2 = { k: 'meet', n: x.name, car: x.car || '' }; }
+      else two2 = other(S, id, t0);
+    }
+    const slots = [{ k: 'gift', i: gi, g }]; if (two2) slots.push(Object.assign(two2, { i: oi })); slots.sort((x, y) => x.i - y.i || (x.k === 'gift' ? -1 : 1));
+    const arr = []; let t = dep; for (let i = 0; i < m; i++) { t += leg; arr.push(t); for (const e of slots) if (e.i === i) { t += JOB; ev.push(Object.assign({ k: e.k, at: stops[i] }, e, { t })); } }
+    // 小意外：去那儿的路上爆胎，老秦（营业时间 8–18 点）来帮忙，不收钱
+    if (!ch && bad < 0.25) { const i = m - 1, tm = arr[i] - 3 * MIN; if (hourOf(tm) >= 8 && hourOf(tm) < 18) { ev.push({ k: 'flat', at: stops[i], i, t: tm }); ev.sort((x, y) => x.t - y.t); } }
+    const out = { v: 2, from, dep, end: t + leg, arr, stops, ev, st: 'out', want: a.want }; if (ch) out.ch = ch; return out;
   }
-  const stopAt = (t, now) => Math.max(0, Math.min(t.stops.length - 1, Math.floor((now - t.dep) / ((t.end - t.dep) / t.stops.length))));
+  // 印章亭只是找到它：路书上的章留给玩家自己盖（s：盖过没有，决定那一句怎么写）
+  const hutOf = (id) => (G.W.STAMPS || []).find(s => s.id === (id === 'shop' ? 'town' : id)) || null;
+  const other = (S, id, t) => hutOf(id) ? { k: 'hut', s: S.stamps[id === 'shop' ? 'town' : id] ? 1 : 0 } : id === 'garage' && hourOf(t) >= 8 && hourOf(t + JOB) < 18 && hourOf(t + JOB) >= 8 ? { k: 'qin' } : null;
+  const stopAt = (t, now) => t.arr ? Math.max(0, t.arr.filter(x => now >= x).length - 1) : Math.max(0, Math.min(t.stops.length - 1, Math.floor((now - t.dep) / ((t.end - t.dep) / t.stops.length))));
 
   /* ---------- 摆车和人 ---------- */
   function placeVan(id) { const s = spot(id); if (!s) return; G.Car.place(s.x, s.z, s.yaw); G.Car.awningOpen = false; }
@@ -128,7 +133,7 @@
     if (!t.ch && how === 'home' && c && c < G.Story.LAST) { t.ch = c; t.stops.push(G.Story.at(s, c)); }
     if (t.ch) { s.n = t.ch; s.day = dayKey(now); } t.back = Math.min(at, t.end); t.how = how; t.ev = t.ev.filter(e => e.t <= t.back);
     t.seen = 0; t.no = a.n = a.n + 1; t.pcAt = how === 'home' ? t.stops[t.stops.length - 1] : t.stops[stopAt(t, t.back)];
-    t.pcT = how === 'home' ? Math.round(t.dep + (t.stops.length - 0.5) * (t.end - t.dep) / t.stops.length) : t.back; t.pcH = Math.round(hourOf(t.pcT) * 100) / 100;   // 明信片：它在那儿的时段
+    t.pcT = how === 'home' ? t.arr ? (t.arr[t.arr.length - 1] + t.end - ROAD / (t.arr.length + 1)) / 2 : Math.round(t.dep + (t.stops.length - 0.5) * (t.end - t.dep) / t.stops.length) : t.back; t.pcH = Math.round(hourOf(t.pcT) * 100) / 100;   // 明信片：它在那儿的时段
     for (const e of t.ev) if (e.k === 'gift') a.box.unshift({ g: e.g, at: e.at, t: e.t, no: t.no });
     if (a.box.length > BOX_MAX) a.box.length = BOX_MAX;
     a.last = t; a.trip = null; G.UI.dirty = true; return t;
@@ -160,23 +165,25 @@
     on() { return this.group() === 'B'; },
     // v0.10 打磨（#218）：房车这会儿在外面（家位空着）。空车位上方挂「你的家位 · 房车出门了」，合上画册后说一声，步行时 R 是「去找它」
     out() { const a = G.S && G.S.away, t = a && a.trip; return !!(t && t.st === 'out'); },
+    k: { nm, partOf, PART, stopAt, finish, homeVan, placeVan, driveAt, nextCh, hutOf, other, esc, GO_AFTER, MIN },   // outing.js 用
     pitchPos() { const hp = G.W.pitches[0]; return [hp.x, G.W.h(hp.x, hp.z) + 1.7, hp.z]; },
     backText() { const t = st().trip, today = new Date(t.end).toDateString() === new Date().toDateString(); return tt('房车出门了，大概' + (today ? '' : '明天') + PART[partOf(t.end)]() + '回来。', 'The van has gone out and should be back ' + (today ? '' : tt('明天', 'tomorrow ')) + PART[partOf(t.end)]() + '.'); },
-    walkPrompt(list) { const C = G.Car, Me = G.Me; if (Me.tr || Math.hypot(C.x - Me.x, C.z - Me.z) < 30) return; list.push({ k: 'R', t: tt('去找它（房车出门了）', 'Go find it (the van is out)'), s: tt('去找它', 'Find it'), fn: () => this.goFind() }); },
+    walkPrompt(list) { if (G.Outing.on()) return; const C = G.Car, Me = G.Me; if (Me.tr || Math.hypot(C.x - Me.x, C.z - Me.z) < 30) return; list.push({ k: 'R', t: tt('去找它（房车出门了）', 'Go find it (the van is out)'), s: tt('去找它', 'Find it'), fn: () => this.goFind() }); },
     sync() {
       const o = this.out(), T = G.UI && G.UI.homeTag;
       if (T && T.out !== o) { T.out = o; T.w = 0; T.el.textContent = o ? tt('你的家位 · 房车出门了', 'Your home pitch · the van is out') : tt('你的家位', 'Your home pitch'); T.el.classList.toggle('spot', o); }
       if (!o) { this.told = false; return; }
-      if (!this.told && G.playing && !G.UI.modal) { this.told = true; G.UI.toast(this.backText() + kb(tt('不去也行，它会自己回来；想去就按 R「去找它」。', ' No need to go: it will come back by itself. Press R to go find it if you like.'), tt('不去也行，它会自己回来；想去就点「去找它」。', ' No need to go: it will come back by itself. Tap “Find it” if you like.')), 'story'); }
+      if (!this.told && G.playing && !G.UI.modal && !G.Outing.on()) { this.told = true; G.UI.toast(this.backText() + kb(tt('不去也行，它会自己回来；想去就按 R「去找它」。', ' No need to go: it will come back by itself. Press R to go find it if you like.'), tt('不去也行，它会自己回来；想去就点「去找它」。', ' No need to go: it will come back by itself. Tap “Find it” if you like.')), 'story'); }
     },
     // 回来（开页面读到存档时，G.comeBack 调用；在追帧之前，输入只有存档本身）
-    onReturn(from, now) {
+    // quiet：切到后台再回来，不算一次「回来」，只是不发统计
+    onReturn(from, now, quiet) {
       const S = G.S; this.ret = null; if (!S.started) return null;
-      const a = st(); if (!G.SANDBOX) send('vl_return_' + bucket(now - from));
+      const a = st(); if (!G.SANDBOX && !quiet) send('vl_return_' + bucket(now - from));
       let t = a.trip;
       if (t && t.st === 'out') {   // 上回出门还没回来（中途来过一次、没去找它）
         if (now >= t.end) { finish(t, t.end, 'home', now); homeVan(); this.ret = { k: 'back', t }; }
-        else { placeVan(t.stops[stopAt(t, now)]); t.cur = stopAt(t, now); walkAtHome(); this.ret = { k: 'out', t }; }
+        else { if (t.v >= 2) G.Outing.view(t, now); else { placeVan(t.stops[stopAt(t, now)]); t.cur = stopAt(t, now); walkAtHome(); } this.ret = { k: 'out', t }; }
         return this.ret;
       }
       if (!this.on() || now - from < GO_AFTER) return null;   // 离开不到 30 分钟：照旧
@@ -192,25 +199,27 @@
       if (now >= t.end) { finish(t, t.end, 'home', now); homeVan(); this.ret = { k: 'back', t }; }
       else {
         const r = S.rv; if (r && r.plug) { r.batt = 100; r.plug = false; }   // 出门前一直接着岸电：电是满的；车开走了，线收好
-        placeVan(t.stops[stopAt(t, now)]); t.cur = stopAt(t, now); walkAtHome(); this.ret = { k: 'out', t };
+        G.Outing.view(t, now); this.ret = { k: 'out', t };
       }
       return this.ret;
     },
     // v0.12.2：停在开始页时切走又回来：只把已经在外面的那一趟推进到现在，不算一次新的「离开」
     resume(now) {
       const t = st().trip; if (!t || t.st !== 'out') return;
-      if (now >= t.end) { finish(t, t.end, 'home', now); homeVan(); this.ret = { k: 'back', t }; }
+      if (now >= t.end) { finish(t, t.end, 'home', now); G.Outing.end(); homeVan(); this.ret = { k: 'back', t }; }
+      else if (t.v >= 2) G.Outing.view(t, now);
       else { const i = stopAt(t, now); if (i !== t.cur) { placeVan(t.stops[i]); t.cur = i; } }
     },
     // 去找它：车出现在它这会儿在的地方，人坐进驾驶位，行程提前结束，已经发生的照样带回来
     goFind() {
+      if (G.Outing.on()) { G.UI.close(); return G.Outing.take(); }
       const a = st(), t = a.trip; if (!t || t.st !== 'out') return false; const now = Date.now(), id = t.stops[stopAt(t, now)];
       send('vl_go_find'); placeVan(id); driveAt(); finish(t, now, 'found'); this.found = t; G.UI.close();
       G.UI.toast(tt('在', 'Found it at ') + nm(id) + tt('找到了它。这趟出门记在路书「画册」页最上面。', '. This trip is at the top of the logbook’s Album page.'), 'story'); G.A.play('chime'); G.save(); return true;
     },
     // 在线时：行程到点自己回家位；走过去上了车也算找到它；人不在跟前时，换到下一处
     tick() {
-      const a = G.S.away, t = a && a.trip; if (!t || t.st !== 'out' || !G.playing || this.shooting) return;
+      const a = G.S.away, t = a && a.trip; if (!t || t.st !== 'out' || !G.playing || this.shooting || G.Outing.on()) return;
       const now = Date.now(), C = G.Car, Me = G.Me, near = Math.hypot(Me.x - C.x, Me.z - C.z) < 30;
       if (Me.mode === 'drive' && !Me.tr) { finish(t, now, 'found'); this.found = t; G.UI.toast(tt('找到它了。这趟出门记在路书「画册」页最上面。', 'Found it. This trip is at the top of the logbook’s Album page.'), 'story'); G.save(); return; }
       if (now >= t.end) {
@@ -241,7 +250,7 @@
       const s = a.story, tale = on && s.n < G.Story.LAST;   // 故事没讲完时，去哪儿由故事定，不摆没用的选项
       if (s.n && tale) h += '<div class="awrow"><span class="hand">' + tt('旧路书找回了 ' + s.n + ' 页，还差 ' + (G.Story.LAST - s.n) + ' 页。', s.n + ' of ' + G.Story.LAST + ' old pages found.') + '</span></div>' + (t ? '' : this.pickRow());
       if (on && !tale) h += '<div class="awrow"><span class="hand">' + tt('这趟想看什么：', 'Next time, it would like to: ') + '</span><div class="seg" id="awWant">' + Object.keys(WANTS).map(k => '<button data-w="' + k + '" class="' + (a.want === k ? 'on' : '') + '">' + WANTS[k]() + '</button>').join('') + '</div></div>';
-      if (t && t.st === 'out') h += '<div class="awrow"><span class="hand">' + tt('房车出门了，大概' + PART[partOf(t.end)]() + '回来。', 'The van is out and should be back ' + PART[partOf(t.end)]() + '.') + '</span>' + tt('<button class="sub" id="awFind2">去找它</button>', '<button class="sub" id="awFind2">Go find it</button>') + '</div>';
+      if (t && t.st === 'out') h += '<div class="awrow"><span class="hand">' + tt('房车出门了，大概' + PART[partOf(t.end)]() + '回来。', 'The van is out and should be back ' + PART[partOf(t.end)]() + '.') + '</span>' + '<button class="sub" id="awFind2">' + (t.v >= 2 ? tt('我来开', 'I’ll drive') : tt('去找它', 'Go find it')) + '</button></div>';
       h += '<div class="awrow">' + (L && L.stay === 'mail' ? tt('<button class="sub" id="awTrip2">那张明信片</button>', '<button class="sub" id="awTrip2">The postcard</button>') : L && !L.stay ? tt('<button class="sub" id="awTrip2">这趟出门</button>', '<button class="sub" id="awTrip2">This trip</button>') : '') + tt('<button class="sub" id="awBox">纪念盒（', '<button class="sub" id="awBox">Keepsake box (') + a.box.length + tt('）</button>', ')</button>') + '</div></div>';
       return h;
     },
@@ -341,6 +350,9 @@
         : e.at === 'lake' ? tt('傍晚停在镜湖边，太阳落进了山后面。', 'Parked by Mirror Lake towards evening while the sun dropped behind the hills.') : tt('夜里停在' + p + '，四周很静。', 'Stopped at ' + p + ' for the night. Everything was quiet.');
       if (e.k === 'meet') { const c = String(e.car || '').split('-'), van = c.length > 1 && G.VAN.VARIANTS[+c[0]] ? G.vanName({ variant: +c[0], paint: c.slice(1).join('-') }) : tt('房车', 'camper');
         return tt('在' + p + '碰见了来营地停过的' + G.nm(e.n) + '，还开着那辆' + van + '，停下来打了个招呼。', 'At ' + p + ' it ran into ' + G.nm(e.n) + ', who once parked at the camp, still in that ' + van + '. They stopped to say hello.'); }
+      if (e.k === 'hut') return e.s ? tf('在{0}的印章亭歇了歇脚，亭子里那枚章还是老样子。', 'Took a rest at the stamp hut at {0}. The stamp in there is just as it was.', p) : tf('在{0}找到了印章亭。章没动，留着等你自己来盖。', 'Found the stamp hut at {0}, and left the stamp for you to press yourself.', p);
+      if (e.k === 'look') return tf('在{0}四处转了转。', 'Had a look around {0}.', p);
+      if (e.k === 'qin') return tt('在山口修车厂和老秦聊了几句。', 'Had a chat with Old Qin at the Hillfoot Garage.');
       if (e.k === 'flat') return tt('去' + p + '的路上爆了个胎。老秦开着拖车过来，帮忙换上了备胎，没收钱。', 'On the way to ' + p + ' a tyre blew. Old Qin came out with the tow truck and fitted the spare, free of charge.');
       return '';
     },
@@ -363,8 +375,8 @@
     ff(h) {
       if (!G.SANDBOX || !G.playing || !(h >= 0)) return false; const S = G.S, a = st(), now = Date.now(), d = Math.round(h * HOUR);
       if (!S.guideDone) G.endGuide(true); a.story.day = '';   // 每快进一次算过了一天，好往下看故事
-      const t = a.trip; if (t && t.st === 'out') { t.dep -= d; t.end -= d; for (const e of t.ev) e.t -= d; }
-      S.lastSeen = now - d; G.UI.close(); this.onReturn(now - d, now); const sum = G.catchUp(d / 1000); G.UI.openReturn(sum, null);
+      const t = a.trip; if (t && t.st === 'out') { t.dep -= d; t.end -= d; if (t.arr) t.arr = t.arr.map(x => x - d); for (const e of t.ev) e.t -= d; }
+      S.lastSeen = now - d; G.UI.close(); this.onReturn(now - d, now); const sum = G.catchUp(d / 1000); if (!G.Outing.on()) G.UI.openReturn(sum, null);
       return this.info();
     },
     info() { const a = st(); return { group: this.group(), ret: this.ret && this.ret.k, trip: a.trip, last: a.last, story: a.story, box: a.box.length, cards: a.cards.length, sent: this.sent.slice() }; },

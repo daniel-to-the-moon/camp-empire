@@ -7,7 +7,7 @@
 (function () {
   const W = () => G.W;
   G.GAME_HOUR = 20;
-  G.VERSION = 'v0.13.5';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
+  G.VERSION = 'v0.13.6';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
   /* 带 goto / time / skip / auto / view / sandbox 参数打开的是沙盒（#159 三方意见一致的部分）：
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
@@ -196,7 +196,9 @@
     nextStep(o) { const t = o.path && o.path[o.pi + 1]; if (!t) return null; const dx = t[0] - o.x, dz = t[1] - o.z, d = Math.hypot(dx, dz) || 1; return [o.x + dx / d * 0.5, o.z + dz / d * 0.5]; },
     blocked(e, nx, nz) {
       const C = G.Car, M = G.Me;
-      if (Math.hypot(C.x - nx, C.z - nz) < 4.6 && Math.hypot(C.x - e.x, C.z - e.z) > Math.hypot(C.x - nx, C.z - nz) - 0.01) return true;
+      // #320：TA 自己开的时候，和别的来访车一样各走各道：只让正前方的，不会两边对着等
+      if (G.Outing && G.Outing.on() && M.mode === 'drive') { if (this.ahead(e, nx, nz, C)) return true; }
+      else if (Math.hypot(C.x - nx, C.z - nz) < 4.6 && Math.hypot(C.x - e.x, C.z - e.z) > Math.hypot(C.x - nx, C.z - nz) - 0.01) return true;
       // 坐在副驾上的你不会拦住载你的车（#178）。v0.9（#203）：按车身三个圆判断，车头不再顶着人往前拱；「我先走啦」之后（goT）慢慢开走，不再被站在旁边的人一直拦着
       if (M.mode !== 'drive' && M.mode !== 'ride' && !(e.goT > 0) && !(G.Xmas && G.Xmas.flying())) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw); for (const o of [-1.7, 0, 1.7]) if (Math.hypot(M.x - nx - s * o, M.z - nz - c * o) < 1.75) { e.meBlk = true; return true; } }
       // #200：走路的露营者在车头前：停车等人过去；等了 12 秒还没让开（人站在路上做事），就像对你一样说一声慢慢开过去
@@ -223,12 +225,12 @@
       return false;
     },
     update(dt) {
-      const S = G.S, dm = dt / G.GAME_HOUR * 60;
+      const S = G.S, dm = dt / G.GAME_HOUR * 60, held = !!(G.Outing && G.Outing.claims());   // #320：TA 正在进出营地，别的车晚点再动身
       G.dynCircles.length = 0;
       for (const e of this.list) {
         e.tw += dt; e.wave = Math.max(0, e.wave - dt); e.pop = Math.min(1, e.pop + dt * 2.5);
         if (e.st === 'empty' && G.MP && G.MP.slotHold(e.p.id)) { const fv = G.MP.friendFor(e.p.id); if (fv) this.friendArrive(e, fv); else e.t = Math.max(e.t, 2); }   // #236：好友位这阵子留给好友，不生成本地 NPC 车
-        else if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving' || TOURING[o.st]) && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toastMerge('arr', '', (isNew ? tt('新车型！', 'New model! ') : '') + e.g.name + tt(' 的', '’s ') + G.vanName(e.g) + tt('到了，往' + (/^\d/.test(G.pitchName(e.p.id)) ? ' ' : ''), ' has arrived, heading to ') + G.pitchName(e.p.id) + tt('去', '.'), tt('；', ' '), isNew ? 'good' : '');   /* v0.9（#203）：接连到的几辆并成一条 */ if (isNew) G.ev('dex'); } }
+        else if (e.st === 'empty') { e.t -= dm; if (e.t <= 0 && held) e.t = 2; if (e.t <= 0 && this.list.some(o => o !== e && (o.st === 'arriving' || o.st === 'leaving' || TOURING[o.st]) && Math.hypot(o.x, o.z + 47) < 16)) e.t = 2; if (e.t <= 0) { const isNew = this.arrive(e); e.st = 'arriving'; e.path = arcPath(e.p, false); e.pi = 0; e.x = -LANE; e.z = -47; e.yaw = 0; e.pop = 0; G.UI.toastMerge('arr', '', (isNew ? tt('新车型！', 'New model! ') : '') + e.g.name + tt(' 的', '’s ') + G.vanName(e.g) + tt('到了，往' + (/^\d/.test(G.pitchName(e.p.id)) ? ' ' : ''), ' has arrived, heading to ') + G.pitchName(e.p.id) + tt('去', '.'), tt('；', ' '), isNew ? 'good' : '');   /* v0.9（#203）：接连到的几辆并成一条 */ if (isNew) G.ev('dex'); } }
         else if (e.st === 'arriving' || e.st === 'leaving' || e.st === 'touring' || e.st === 'returning') {
           if (TOURING[e.st]) e.t -= dm;   // 观光时车位照样留着、照样计时；到点了回到车位再结算
           const tgt = e.path[e.pi + 1]; if (!tgt) { if (e.st === 'arriving' || e.st === 'returning') { e.st = 'parked'; e.v = 0; e.x = e.p.x; e.z = e.p.z; e.yaw = e.p.yaw; G.A.play('pop'); } else if (e.st === 'touring') { e.st = 'sight'; e.v = 0; e.tourT = 25 + rnd() * 15; } else { e.st = 'empty'; e.g = null; e.friend = null; e.t = expRand(waitMean()); } continue; }
@@ -257,8 +259,8 @@
           G.Routines.tick(e, dt); const away = G.Routines.away(e);
           // #187：邀请还挂着、你就在旁边时，先不开走也不去观光，最多多等 120 秒；停车费按原定时长算，不变
           e.nearT = Math.max(0, (e.nearT || 0) - dt); const wait = !e.act && !!e.invite && e.nearT > 0 && (e.heldT || 0) < 120; if (wait) e.heldT = (e.heldT || 0) + dt;
-          if (!e.toured && !e.act && !e.rb && !wait && !away && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
-          if (!e.act && !wait) e.t -= dm; e.v = 0;   // 一起做事的时候不会开走
+          if (!e.toured && !held && !e.act && !e.rb && !wait && !away && e.t <= e.tourAt) { e.toured = true; if (rnd() < 0.35 && e.t >= 300 && !G.isNight()) this.startTour(e); }
+          if (!e.act && !wait) e.t -= dm; if (held && !e.friend) e.t = Math.max(e.t, 0.5); e.v = 0;   // 一起做事的时候不会开走
           if (e.t <= 0 && e.friend && !away) { e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; G.UI.toast(tt('「' + e.g.name + '」的车开走了。', e.g.name + ' has driven off.'), '', true); G.UI.dirty = true; }
           else if (e.t <= 0 && !e.act && !wait && !away && !G.Ride.busy(e)) { this.settle(e); e.st = 'leaving'; e.path = arcPath(e.p, true); e.pi = 0; if (e.p.id === 'love') G.UI.toast(e.g.name + tt(' 离开了爱心车位，公益停靠 +', ' left the kindness pitch. Goodwill parking +') + Math.round(Math.min(e.g.stay, 720) / 6) / 10 + tt(' 小时', ' h'), '', true); else G.UI.toastMerge('dep', '', e.g.name + tt(' 出发了，停车费进了铁皮罐', ' has set off; the parking fee is in the tin jar'), tt('；', '; '), ''); G.UI.dirty = true; }
         }
@@ -423,6 +425,7 @@
   // 首访统计（#252）：每份存档各发一次，发完马上存档，刷新不重发。走 away.js 的 send（关了统计、本机、沙盒都不发）
   G.firstTime = function (k) { const f = G.S.first || (G.S.first = {}); if (f[k]) return; f[k] = 1; try { if (G.Away) G.Away.send('vl_first_' + k); } catch (e) { /* 统计失败不影响游戏 */ } G.save(); };
   G.ev = function (type, n) {
+    if (G.Outing && G.Outing.on()) return;   // TA 自己出门时按的喇叭、开的路，不替玩家做今天的事
     const q = G.S.qp, d = G.S.today || (G.S.today = {});
     if (type === 'dist') { q.d = (q.d || 0) + n; d.d = (d.d || 0) + n; }
     else if (type === 'wood') { q.w = (q.w || 0) + 1; d.w = (d.w || 0) + 1; }
