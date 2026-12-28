@@ -33,7 +33,8 @@ describe('点一点', () => {
   });
   it('开车、开着面板时点不动', () => {
     const G = at(0, 20); G.Me.mode = 'drive'; expect(G.Poke.can()).toBe(false); expect(G.Poke.act(find(G, 'jar'))).toBe(false);
-    G.Me.mode = 'walk'; G.UI.modal = 'book'; expect(G.Poke.can()).toBe(false);
+    G.Me.mode = 'walk'; expect(G.Poke.can()).toBe(true); G.Outing.go = { out: true }; expect(G.Poke.can()).toBe(false); expect(G.Poke.act(find(G, 'jar'))).toBe(false); G.Outing.go = null;   // TA 自己在外面办事：点画面不替 TA 做事（#324 审查）
+    G.UI.modal = 'book'; expect(G.Poke.can()).toBe(false);
   });
   it('屏幕上点哪个就是哪个；空地不算', () => {
     const G = at(0, 16); G.R.canvas = { clientWidth: 1000, clientHeight: 700 }; G.R.VP = G.M.mul(G.M.persp(0.82, 1000 / 700, 0.3, 520), G.M.lookAt([0, 9, 6], [0, 1, 20], [0, 1, 0]));

@@ -38,7 +38,7 @@
   const P = G.Poke = {
     at: null, hot: null, go: null, k: 0, flash: 0, FAR, targets,
     // 只在自己走着、坐着的时候：开车、骑鹿、开着面板、上下车途中都不描
-    can() { const Me = G.Me; return G.playing && !(G.Camp && G.Camp.on) && !G.UI.modal && !G.Cam.inside && !G.Act && !G.snapReq && !Me.tr && (Me.mode === 'walk' || (Me.mode === 'sit' && !Me.sitAt.guitar && !Me.sitAt.act)); },
+    can() { const Me = G.Me; return G.playing && !(G.Outing && G.Outing.on()) && !(G.Camp && G.Camp.on) && !G.UI.modal && !G.Cam.inside && !G.Act && !G.snapReq && !Me.tr && (Me.mode === 'walk' || (Me.mode === 'sit' && !Me.sitAt.guitar && !Me.sitAt.act)); },
     // 屏幕上这一点指着谁：离镜头最近的优先
     pick(sx, sy) {
       if (!this.can()) return null; let best = null, bd = 1e9;
