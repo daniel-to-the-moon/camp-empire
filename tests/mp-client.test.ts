@@ -17,6 +17,9 @@ function load(en = false) {
     VAN: { VARIANTS: [{ id: 'low' }, { id: 'high' }, { id: 'brow' }] },
     PAINTS: [{ id: 'mist', c: '#6a98b8' }, { id: 'sage', c: '#8fb08a' }, { id: 'persimmon', c: '#e58a4e' }],
     S: { variant: 2, paint: 'sage' },
+    UI: { vanSvg: () => '<svg class="vstk"></svg>' },
+    vanName: (g: Any) => g.paint + '-' + g.variant,
+    charPic: (i: number) => 'pic' + i,
   };
   const ctx = vm.createContext({ G, tt: (zh: string, e: string) => (en ? e : zh), crypto: globalThis.crypto, document: {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, location: { search: '' } });
   vm.runInContext(SRC, ctx);
@@ -251,6 +254,9 @@ describe('好友内测：断网和页面生命周期', () => {
     const rc = { vid: 'abcd', role: 'host', guestCard: { name: 2 }, hostCard: { name: 1 }, treat: 'tea', end: 10, arrive: null as number | null, reason: 'guest_back', stayMin: 0 };
     mp.local().receipts.push(rc);
     expect(mp.bookPage()).toContain('未到达');
+    // 好友的样子和车（用户 2026-12-28）：人物和来营地时是同一个，折返的收据也有
+    expect(mp.bookPage()).toContain('src="pic' + mp.guestOf({ card: { name: 2 } }).ch + '"');
+    expect(mp.bookPage()).toContain('vstk');
     expect(mp.bookPage()).not.toContain('来坐了坐');
     // 没到过营地，不能说「提前回家」（#251 线上实测发现）
     for (const why of ['guest_back', 'not_allowed', 'unfriend', 'block', 'gone']) {

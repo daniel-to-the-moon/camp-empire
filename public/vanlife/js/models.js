@@ -251,9 +251,9 @@
         q.box(0, 0.06, 0.25, 0.46, 0.16, 0.12, fur, { bx: 0.7 }); q.box(0, -0.04, 0.24, 0.3, 0.12, 0.1, fur, { bx: 0.6 }); for (const s of [-1, 1]) { q.box(s * 0.25, 0.12, 0.17, 0.08, 0.2, 0.2, fur); q.box(s * 0.075, 0.165, 0.29, 0.14, 0.055, 0.05, fur, { m: M.rotZ(s * -0.2) }); }
       }
       else { q.box(0, 0.56, -0.01, 0.6, 0.16, 0.56, cap, { tx: 0.9, tz: 0.9 }); q.box(0, 0.5, 0.36, 0.46, 0.045, 0.26, G.mul3(cap, 0.9)); q.box(0, 0.655, 0, 0.08, 0.04, 0.08, G.mul3(cap, 0.85)); }
-      c.head = q.build();
-      q = new Geo(); q.box(0, 0.22, 0, 0.46, 0.44, 0.3, top); q.box(0, 0.03, 0, 0.48, 0.07, 0.32, G.mul3(top, 0.9)); q.box(0, 0.42, 0, 0.26, 0.05, 0.24, G.mul3(top, 0.9)); if (p.santa) { const fur = [0.97, 0.97, 0.95]; q.box(0, 0.02, 0, 0.51, 0.09, 0.35, fur); q.box(0, 0.25, 0.155, 0.09, 0.38, 0.02, fur); q.box(0, 0.15, 0, 0.48, 0.07, 0.32, hex('#33272a')); q.box(0, 0.15, 0.17, 0.12, 0.1, 0.02, hex('#f6c945')); } c.torso = q.build();
-      q = new Geo(); q.box(0, -0.08, 0, 0.21, 0.18, 0.25, bot); q.box(0, -0.15, 0, 0.215, 0.03, 0.255, [1, 1, 1]); q.box(0, -0.2, 0, 0.14, 0.08, 0.16, skin); q.box(0, -0.25, 0, 0.15, 0.05, 0.17, [1, 1, 1]); q.box(0, -0.3, 0.04, 0.18, 0.09, 0.3, shoe); c.leg = q.build();
+      const D = { head: q.d }; c.head = q.build();
+      q = new Geo(); q.box(0, 0.22, 0, 0.46, 0.44, 0.3, top); q.box(0, 0.03, 0, 0.48, 0.07, 0.32, G.mul3(top, 0.9)); q.box(0, 0.42, 0, 0.26, 0.05, 0.24, G.mul3(top, 0.9)); if (p.santa) { const fur = [0.97, 0.97, 0.95]; q.box(0, 0.02, 0, 0.51, 0.09, 0.35, fur); q.box(0, 0.25, 0.155, 0.09, 0.38, 0.02, fur); q.box(0, 0.15, 0, 0.48, 0.07, 0.32, hex('#33272a')); q.box(0, 0.15, 0.17, 0.12, 0.1, 0.02, hex('#f6c945')); } D.torso = q.d; c.torso = q.build();
+      q = new Geo(); q.box(0, -0.08, 0, 0.21, 0.18, 0.25, bot); q.box(0, -0.15, 0, 0.215, 0.03, 0.255, [1, 1, 1]); q.box(0, -0.2, 0, 0.14, 0.08, 0.16, skin); q.box(0, -0.25, 0, 0.15, 0.05, 0.17, [1, 1, 1]); q.box(0, -0.3, 0.04, 0.18, 0.09, 0.3, shoe); D.leg = q.d; c.leg = q.build(); c.d = D;
       c.top = top; c.skin = skin; return c;
     };
     G.CHARS = [
@@ -264,6 +264,30 @@
       { skin: '#c98a60', hair: '#4a3628', cap: '#9a8fc0', top: '#ecc866', bot: '#4a6a7a', hat: 'beanie' }
     ];
     MD.chars = G.CHARS.map(G.buildChar);
+  };
+
+  /* 方块人的小图（好友记录用）：拿游戏里的同一份模型，在 CPU 上画成透明底的 PNG，站着招手。每个人物只画一次 */
+  const pics = {};
+  G.charPic = function (i) {
+    if (pics[i]) return pics[i];
+    try {
+      const ch = G.MD.chars[i], W = 180, H = 234, K = 142, cv = document.createElement('canvas'), x = cv.getContext('2d'); cv.width = W; cv.height = H;
+      const im = x.createImageData(W, H), px = im.data, zb = new Float32Array(W * H).fill(-1e9), view = M.chain(M.rotX(0.12), M.rotY(0.42)), hip = 0.34;
+      const draw = (d, m) => { const t = M.chain(view, m), P = [];
+        for (let v = 0; v < d.length; v += 30) {
+          for (let k = 0; k < 3; k++) { const q = M.tp(t, d[v + k * 10], d[v + k * 10 + 1], d[v + k * 10 + 2]); P[k] = [W / 2 + q[0] * K, H - 14 - q[1] * K, q[2]]; }
+          const n = M.td(t, d[v + 3], d[v + 4], d[v + 5]), l = Math.hypot(n[0], n[1], n[2]) || 1, sh = 0.74 + 0.3 * Math.max(0, (n[0] * -0.35 + n[1] * 0.6 + n[2] * 0.72) / l), [a, b, c] = P, ar = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(ar) < 1e-6) continue;
+          const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0]))), y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+          for (let Y = y0; Y <= y1; Y++) for (let X = x0; X <= x1; X++) {
+            const u = ((b[0] - X) * (c[1] - Y) - (b[1] - Y) * (c[0] - X)) / ar, w = ((c[0] - X) * (a[1] - Y) - (c[1] - Y) * (a[0] - X)) / ar, r = 1 - u - w; if (u < 0 || w < 0 || r < 0) continue;
+            const z = u * a[2] + w * b[2] + r * c[2], o = Y * W + X; if (z <= zb[o]) continue; zb[o] = z;
+            for (let k = 0; k < 3; k++) px[o * 4 + k] = Math.min(255, d[v + 6 + k] * sh * 255); px[o * 4 + 3] = 255;
+          } } };
+      const box = (m, col) => { const g = new Geo(); g.box(0, 0, 0, 1, 1, 1, col); draw(g.d, m); };
+      draw(ch.d.torso, M.trans(0, hip, 0)); draw(ch.d.head, M.trans(0, hip + 0.44, 0));
+      for (const s of [-1, 1]) { const hd = s < 0 ? [-0.52, 1.02, 0.12] : [0.33, 0.36, 0.03]; draw(ch.d.leg, M.trans(s * 0.115, hip, 0)); box(M.seg([s * 0.27, hip + 0.36, 0], hd, 0.13, 0.13), ch.top); box(M.chain(M.trans(hd[0], hd[1], hd[2]), M.scale(0.12, 0.12, 0.12)), ch.skin); }
+      x.putImageData(im, 0, 0); return pics[i] = cv.toDataURL('image/png');
+    } catch (e) { return ''; }   // 画不出来就不放图，文字照常
   };
 
   /* ---------- 画一个方块人 ----------
