@@ -424,6 +424,7 @@
       if (showSide > 0.01) { const o = G.blockers(cam.pos, C); if (o) cam.cut = { k: clamp(showSide * 1.4 - 0.4, 0, 1), c: o.c, g: o.g }; }
     }
     if (G.Poke) G.Poke.tick(dt);
+    if (G.Camp && G.Camp.on) G.Camp.mark();
     G.R.flush(cam, env, G.P, time);
     if (G.snapReq) { const cb = G.snapReq; G.snapReq = null; try { cb(G.R.canvas); } catch (e) { console.error(e); } }
   }

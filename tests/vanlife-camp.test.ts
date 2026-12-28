@@ -53,6 +53,7 @@ describe('布置营地', () => {
   });
   it('屏幕和地面对得上：地上一点投到屏幕，再点回去还是它；手机竖屏也一样', () => {
     for (const [w, h] of [[1280, 800], [390, 844]]) { const G = foot(); G.R.canvas = { clientWidth: w, clientHeight: h }; G.Camp.start('table'); const c = G.Camp.view(0.016); G.R.VP = G.M.mul(G.M.persp(c.fov, w / h, c.near, 520), G.M.lookAt(c.pos, c.target, [0, 1, 0]));
+      for (const id of w < h ? ['table'] : ['table', 'logs', 'pole0', 'pole1', 'pole2', 'pole3']) { const p = P(G, id), q = G.R.project(p.x, G.W.h(p.x, p.z) + G.Camp.KIND[p.kind].y, p.z); expect([w, id, q[0] > 12 && q[0] < w - 12 && q[1] > 12 && q[1] < h - 150]).toEqual([w, id, true]); }
       for (const [x, z] of [[2, 12], [-4, 20], [5, 8]]) { const q = G.R.project(x, G.W.h(x, z), z), g = G.Camp.ground(q[0], q[1]); expect(Math.hypot(g[0] - x, g[1] - z)).toBeLessThan(0.05); } }
   });
   it('满营地乱挪一通，露营者照样走得到车边、火塘、水电桩，猫狗的路也通', () => {

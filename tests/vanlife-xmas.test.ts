@@ -28,6 +28,8 @@ describe('圣诞地图包', () => {
       X.deer.x = 0.8; X.deer.z = -40; G.Me.x = 0.8; G.Me.z = -40; G.Cam.snap = true; expect(look(1.5).cut === undefined).toBe(true);
     }
     const G = loadVanlife(); G.R.canvas = { clientWidth: 1280, clientHeight: 800 }; const c = G.Cam.update(DT); G.Xmas.treeCut(c, DT); expect(c.cut === undefined).toBe(true);
+    // 冒烟里拍照用的摆法：车头背着树，跟随镜头隔着树看车
+    const T = G.Xmas.TREE; G.Xmas.set(true); G.playing = true; G.Car.place(T.x - 6.4, T.z - 1, Math.atan2(-6.4, -1)); G.Me.mode = 'drive'; G.Cam.mode = 0; G.Cam.reset(); G.Cam.dist = 11; G.Cam.pitch = 0.3; G.Cam.snap = true; let v = null as Any; for (let i = 0; i < 40; i++) { v = G.Cam.update(DT); G.Xmas.treeCut(v, DT); } expect(v.cut.k).toBeGreaterThan(0.9);
   });
   it('红鼻子大灯：骑着时天黑自己亮、朝前照；L 换常亮和关；白天、没骑、关掉都不亮；飞高了往下照', () => {
     for (const k of ['deer', 'sleigh']) {

@@ -139,7 +139,8 @@
     prompts(cand) { const p = P().table, Me = G.Me; if (!p || !this.can()) return; const d = Math.hypot(p.x - Me.x, p.z - Me.z); if (d < 3) cand.push([d + 1, { k: 'E', t: tt('挪营地里的东西', 'Move things around camp'), s: tt('布置', 'Arrange'), fn: () => this.start('table') }]); },
     start(id) {
       if (!this.can()) return false; const p = P()[id] || P().table;
-      this.on = true; this.sel = p; this.cx = clamp(p.x * 0.5, -12, 12); this.cz = 14; this.dist = 34; cam = null; hold = null; sure = 0; treeMoved = false; tip = ''; if (G.Poke) G.Poke.go = null;
+      this.on = true; this.sel = p; { const v = G.R.canvas; this.cx = v && v.clientWidth < v.clientHeight ? p.x * 0.7 : 0; } this.cz = 20; this.dist = 43;   // 桌子、柴堆、四根灯杆一眼都看得到；手机竖屏放不下，从点的那件看起
+      cam = null; hold = null; sure = 0; treeMoved = false; tip = ''; if (G.Poke) G.Poke.go = null;
       for (const t of G.W.shaking) if (t.sh) t.sh.t = 99;   // 正在晃的树先停稳
       document.body.classList.add('camping'); bar(); send('vl_camp_open'); return true;
     },
@@ -149,13 +150,17 @@
       G.UI.dirty = true;
     },
     pan(dx, dy) { if (hold || !cam) return; const b = basis(), k = 2 * this.dist * Math.tan(FOV / 2) / Math.max(1, H2), fl = Math.hypot(b.f[0], b.f[2]); this.cx = clamp(this.cx - b.s[0] * dx * k + b.f[0] / fl * dy * k, -24, 24); this.cz = clamp(this.cz - b.s[2] * dx * k + b.f[2] / fl * dy * k, -20, 34); },
-    zoom(k) { this.dist = clamp(this.dist * k, 16, 52); },
+    zoom(k) { this.dist = clamp(this.dist * k, 16, 60); },
     view(dt) {
       const cv = G.R.canvas; W2 = cv.clientWidth; H2 = Math.max(1, cv.clientHeight); const ak = clamp(1.15 / (W2 / H2), 1, 1.9), d = this.dist * ak, y = G.W.h(this.cx, this.cz), want = { pos: [this.cx, y + Math.sin(PITCH) * d, this.cz - Math.cos(PITCH) * d], target: [this.cx, y, this.cz] };
       if (!cam) cam = { pos: want.pos.slice(), target: want.target.slice() }; else for (let i = 0; i < 3; i++) { cam.pos[i] = damp(cam.pos[i], want.pos[i], 14, dt); cam.target[i] = damp(cam.target[i], want.target[i], 14, dt); }
-      const p = hold ? hold.p : this.hover || this.sel; if (p) { const K = KIND[p.kind], gy = G.W.h(p.x, p.z); G.R.outline = { x: p.x, z: p.z, r: p.kind === 'tree' ? 3 : K.r + 0.25, y0: gy + 0.07, y1: gy + K.top, a: p === this.sel || hold ? 0.85 : 0.5, w: hold ? 1.6 : 1 }; } else G.R.outline = null;
       if (sure > 0 && (sure -= dt) <= 0) bar();
       return { pos: cam.pos.slice(), target: cam.target.slice(), fov: FOV, near: 0.5, focus: [this.cx, y, this.cz], shadowExt: 60 };
+    },
+    // 描边：点一点（poke.js）每帧会清掉描边和光标，这个在它之后跑
+    mark() {
+      const p = hold ? hold.p : this.hover || this.sel; if (p) { const K = KIND[p.kind], gy = G.W.h(p.x, p.z); G.R.outline = { x: p.x, z: p.z, r: p.kind === 'tree' ? 3 : K.r + 0.25, y0: gy + 0.07, y1: gy + K.top, a: p === this.sel || hold ? 0.85 : 0.5, w: hold ? 1.6 : 1 }; } else G.R.outline = null;
+      const cv = G.Poke && G.Poke.cv, w = hold ? 'grabbing' : this.hover ? 'grab' : ''; if (cv && cv.style.cursor !== w) cv.style.cursor = w;
     },
     grab(p, at) { this.sel = p; hold = { p, x: p.x, z: p.z, dx: at ? p.x - at[0] : 0, dz: at ? p.z - at[1] : 0, bad: '', moved: false }; sure = 0; tip = ''; G.A.play('pop'); bar(); },
     drag(x, z) { if (!hold) return ''; const p = hold.p, nx = x + hold.dx, nz = z + hold.dz; if (!hold.moved && Math.hypot(nx - p.x, nz - p.z) < 0.15) return hold.bad; hold.moved = true; p.x = nx; p.z = nz; const b = why(p); write(p, !!b); if (b !== hold.bad) { hold.bad = b; tip = b; bar(); } return b; },
@@ -175,7 +180,7 @@
     bind(cv) {
       let id = null; const xy = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       cv.addEventListener('pointerdown', (e) => { if (!this.on || id !== null) return; const q = xy(e), p = pickAt(q[0], q[1], e.pointerType !== 'mouse'); if (p) { id = e.pointerId; this.grab(p, ground(q[0], q[1])); } });
-      cv.addEventListener('pointermove', (e) => { if (!this.on) return; const q = xy(e); if (hold && e.pointerId === id) { const g = ground(q[0], q[1]); if (g) this.drag(g[0], g[1]); } else if (e.pointerType === 'mouse' && !e.buttons) { this.hover = pickAt(q[0], q[1], false); cv.style.cursor = this.hover ? 'grab' : ''; } });
+      cv.addEventListener('pointermove', (e) => { if (!this.on) return; const q = xy(e); if (hold && e.pointerId === id) { const g = ground(q[0], q[1]); if (g) this.drag(g[0], g[1]); } else if (e.pointerType === 'mouse' && !e.buttons) { this.hover = pickAt(q[0], q[1], false); } });
       const up = (e) => { if (e.pointerId !== id) return; id = null; if (this.on && hold) this.drop(); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     },
     info() { const o = {}; for (const p of list()) o[p.id] = [p.x, p.z, p.rot]; return { on: this.on, sel: this.sel && this.sel.id, at: o, tip }; }
