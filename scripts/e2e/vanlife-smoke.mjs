@@ -247,7 +247,7 @@ await step('首次加载：慢网有动画和真实进度，画面出来才收�
   const c = await browser.newContext({ locale: 'zh-CN' }), v = await c.newPage(); try { await v.route('**/js/world.js', (r) => r.abort()); v.goto(url).catch(() => {}); await v.waitForSelector('#bootR', { timeout: 15000 }); expect(/再试/.test(await v.textContent('#bootR')), '缺脚本没给重试'); } finally { await c.close(); }
 });
 await page.goto(url); await page.waitForTimeout(1500);
-await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.13.2')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
+await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.13.3')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
 await step('定稿 logo 和标签图标能加载，出发页字标按新图比例显示', async () => {
   const r = await ev(async () => {
     const img = document.querySelector('.sheet.garage .lg img');
@@ -597,7 +597,7 @@ await step('路书通知并成一条；顶栏罐子写明是铁皮罐；「怎�
   expect(/罐里/.test(jar.text) && /1300 金/.test(jar.text) && /停车费/.test(jar.title), '顶栏罐子没有写明是什么 ' + JSON.stringify(jar));
   await ev(() => { G.Me.mode = 'drive'; G.UI.openHelp(); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700);
   const h = await ev(() => ({ clock: G.S.clock, ver: (document.getElementById('verLine') || {}).textContent || '' })); await ev(() => G.UI.close());
-  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.13.2'), '「怎么玩」末尾没有版本号 ' + h.ver);
+  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.13.3'), '「怎么玩」末尾没有版本号 ' + h.ver);
   expect(await ev(() => { G.UI.openHelp(); const t = (document.getElementById('privLine') || {}).textContent || ''; G.UI.close(); return /隐私与统计/.test(t); }), '「怎么玩」没有写统计跟主游戏的开关（#208）');
   const b = await ev(() => { const S = G.S; S.photos.push({ d: S.day, m: 'phFirst', p: {}, u: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }); for (let i = 0; i < 12; i++) G.note('moment', 'moment', { id: 'sitfire' });
     G.UI.openBook(0); const btn = document.querySelector('.phhint'), body = document.getElementById('bookBody'); if (!btn) return { btn: false };
@@ -1771,7 +1771,7 @@ await step('v0.9-6/11/12 通知同时最多 2 条、接连到的车并成一条�
   });
   expect(r.cap === 2 && r.last === '丙', '同时显示的通知不是最多 2 条 ' + JSON.stringify(r)); expect(r.arr === 1 && r.both && !r.story, '接连到的两辆车没有并成一条 ' + JSON.stringify(r));
   expect(!r.dt.includes('表情与找车') && /开车时按 K/.test(r.lane) && /下车后按 K/.test(r.fob), '「怎么玩」里 K 的两种用法没有分开写 ' + JSON.stringify(r.dt));
-  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.13.2'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
+  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.13.3'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
   expect(r.noHorn === 2 && r.horn >= 3, '按过喇叭的引导没有直接算 ' + JSON.stringify(r));
 });
 
@@ -2049,10 +2049,13 @@ await step('路况：上坡比平路慢、下坡比平路快；沙地同样打�
 await step('路况：云岭山坡太陡开不上去，护栏挡住不掉下崖；人从崖下也爬不上去（#204）', async () => {
   const r = await ev(() => {
     const W = G.W, C = G.Car; G.Me.mode = 'drive'; G.S.fuel = 100; G.UI.toastCool = 0;
-    const leg = W.roads[W.NR1], p = leg[30], q = leg[31], ty = Math.atan2(q[0] - p[0], q[1] - p[1]), y0 = W.h(p[0], p[1]);
-    const nrm = [-(q[1] - p[1]), q[0] - p[0]], l = Math.hypot(nrm[0], nrm[1]); nrm[0] /= l; nrm[1] /= l;
-    const upSide = W.h(p[0] + nrm[0] * 7, p[1] + nrm[1] * 7) > y0 ? 1 : -1, out = {};
-    for (const sd of [1, -1]) { C.place(p[0], p[1], Math.atan2(nrm[0] * sd * upSide, nrm[1] * sd * upSide)); C.toastCool = 0; for (let k = 0; k < 120; k++) C.update(0.033, { th: 1, st: 0, brake: false }, true); out[sd > 0 ? 'up' : 'down'] = +(W.h(C.x, C.z) - y0).toFixed(2); out[sd > 0 ? 'upD' : 'downD'] = +Math.hypot(C.x - p[0], C.z - p[1]).toFixed(2); }
+    // v0.13.3：回头弯放大后取样点跟着换。往上开：东弯南侧，路是从山里削出来的，路边是 4 m 多的石壁；往下开：东弯北侧，路在填方上、外侧有护栏。
+    // 注意：三段之字现在隔开 10 m 以上，中间露出几处原来的草坡（坡度约 0.28，不到 0.55 的挡坡线），那几处车开得上去，见 PLAYTEST v0.13.3
+    const leg = W.roads[W.NR1], out = {}; let ty = 0;
+    for (const [sd, i] of [[1, 124], [-1, 102]]) {
+      const p = leg[i], q = leg[i + 1], y0 = W.h(p[0], p[1]), nrm = [-(q[1] - p[1]), q[0] - p[0]], l = Math.hypot(nrm[0], nrm[1]); nrm[0] /= l; nrm[1] /= l; ty = Math.atan2(q[0] - p[0], q[1] - p[1]);
+      const upSide = W.h(p[0] + nrm[0] * 7, p[1] + nrm[1] * 7) > y0 ? 1 : -1; out[sd > 0 ? 'wall' : 'fill'] = +(W.h(p[0] + nrm[0] * 7 * sd * upSide, p[1] + nrm[1] * 7 * sd * upSide) - y0).toFixed(2);
+      C.place(p[0], p[1], Math.atan2(nrm[0] * sd * upSide, nrm[1] * sd * upSide)); C.toastCool = 0; for (let k = 0; k < 120; k++) C.update(0.033, { th: 1, st: 0, brake: false }, true); out[sd > 0 ? 'up' : 'down'] = +(W.h(C.x, C.z) - y0).toFixed(2); out[sd > 0 ? 'upD' : 'downD'] = +Math.hypot(C.x - p[0], C.z - p[1]).toFixed(2); }
     const cl = W.roads[W.NR1 + 1], c = cl[22], c1 = cl[23], cn = [-(c1[1] - c[1]), c1[0] - c[0]], cL = Math.hypot(cn[0], cn[1]), cy = W.h(c[0], c[1]), drop = W.h(c[0] + cn[0] / cL * 7, c[1] + cn[1] / cL * 7) < cy ? 1 : -1;
     C.place(c[0], c[1], Math.atan2(cn[0] / cL * drop, cn[1] / cL * drop)); for (let k = 0; k < 120; k++) C.update(0.033, { th: 1, st: 0, brake: false }, true); out.cliff = +(W.h(C.x, C.z) - cy).toFixed(2); out.cliffDrop = +(cy - W.h(c[0] + cn[0] / cL * 7 * drop, c[1] + cn[1] / cL * 7 * drop)).toFixed(2);
     const Me = G.Me; C.place(c[0], c[1], ty); Me.mode = 'walk'; Me.x = c[0] + cn[0] / cL * drop * 8; Me.z = c[1] + cn[1] / cL * drop * 8; const my0 = Me.groundY(Me.x, Me.z);
@@ -2060,7 +2063,7 @@ await step('路况：云岭山坡太陡开不上去，护栏挡住不掉下崖�
     for (let k = 0; k < 90; k++) Me.update(0.033, { th: 1, st: 0, run: true }); out.walk = +(Me.groundY(Me.x, Me.z) - my0).toFixed(2); G.Cam.mode = cm;
     Me.mode = 'drive'; return out;
   });
-  expect(r.up < 1.5, '开上了陡坡 ' + JSON.stringify(r)); expect(r.down > -1.5, '冲下了陡坡 ' + JSON.stringify(r));
+  expect(r.wall > 2 && r.fill < -1.1, '取样点不是石壁 / 填方 ' + JSON.stringify(r)); expect(r.up < 1.5, '开上了陡坡 ' + JSON.stringify(r)); expect(r.down > -1.5 && r.downD < 6, '冲下了陡坡 ' + JSON.stringify(r));
   expect(r.cliffDrop > 3, '临崖路边不够陡 ' + JSON.stringify(r)); expect(r.cliff > -1, '从临崖路掉下去了 ' + JSON.stringify(r)); expect(r.walk < 2.5, '人从崖下爬上了崖壁 ' + JSON.stringify(r));
   await page.waitForTimeout(300); await shot('60-road-steep');
 });
@@ -2078,9 +2081,31 @@ await step('路况：营地能沿路网开到云岭垭口和沙湾，两枚新�
 });
 await step('路况截图：林荫道、回头弯、临崖、垭口、沙湾、小地图（#204）', async () => {
   await ev(() => { G.UI.close && G.UI.close(); });
-  const N = await ev(() => G.W.NR1), av = await ev(() => G.W.roads[1].findIndex(p => p[0] > 14));
-  await roadShot('61-road-avenue', 1, av); await roadShot('62-road-hairpin', N, 42, 2); await roadShot('63-road-cliff', N + 1, 20); await roadShot('64-road-pass', N, 118); await roadShot('65-road-dunes', N + 2, 40);
+  const N = await ev(() => G.W.NR1), av = await ev(() => G.W.roads[1].findIndex(p => p[0] > 14)), mn = await ev(() => G.W.roads[G.W.NR1].length);   // v0.13.3：盘山路采样点变多了，回头弯和垭口的取样跟着换
+  await roadShot('61-road-avenue', 1, av); await roadShot('62-road-hairpin', N, 44, 2); await roadShot('63-road-cliff', N + 1, 20); await roadShot('64-road-pass', N, mn - 7); await roadShot('65-road-dunes', N + 2, 40);
   const ok = await ev(() => { const c = document.getElementById('mini'); return !!c && c.width > 0; }); expect(ok, '小地图没画');
+});
+
+// —— v0.13.3：结冰的镜湖、放大的弯道（用户 2026-12-28 试玩反馈「雪天结冰湖面车开不上」「S 弯太小，反应不过来」）——
+await step('冰湖与弯道：雪谷里车开得上镜湖、停在冰面上，河不冻；关掉地图包车回到岸上；所有弯半径 ≥ 10 m，回头弯外侧有诱导标（v0.13.3）', async () => {
+  const r = await ev(() => {
+    const W = G.W, C = G.Car, X = G.Xmas, out = {}; G.UI.close && G.UI.close(); G.Me.mode = 'drive'; G.S.fuel = 100; G.S.clock = 11; out.off = W.surface(W.LAKE.x, W.LAKE.z).type; out.pack0 = G.S.pack || '';
+    X.set(true); out.on = W.surface(W.LAKE.x, W.LAKE.z).type; out.river = W.surface(W.FORD.x, W.FORD.z).type; out.mesh = !!(W.iceMesh && W.lakeMesh);
+    C.zoneT = {}; C.place(W.LAKE.x + 14, W.LAKE.z + 5, -1.9); for (let k = 0; k < 60; k++) C.update(0.033, { th: 1, st: k > 30 ? 0.6 : 0, brake: false }, true);
+    out.surf = C.surf; out.y = +(C.rootY - W.ICE).toFixed(3); out.v = +C.v.toFixed(1); out.slip = +Math.abs(C.slip || 0).toFixed(3); G.Cam.mode = 0; G.Cam.dist = 11; G.Cam.pitch = 0.5; G.Cam.snap = true; return out;
+  });
+  expect(r.off === 'water' && r.on === 'ice' && r.river === 'water' && r.mesh, '镜湖没结冰，或者河也冻了 ' + JSON.stringify(r));
+  expect(r.surf === 'ice' && Math.abs(r.y) < 0.05 && r.v > 3 && r.slip > 0.02 && r.slip <= 0.2301, '车没开上冰面，或侧滑不对 ' + JSON.stringify(r));
+  await page.waitForTimeout(900); await shot('66-ice-lake');
+  const t = await ev(() => { const W = G.W, C = G.Car; C.v = 0; G.Xmas.set(false); G.Cam.snap = true; return { pack: G.S.pack, dry: [-2, 0, 2].every(o => W.WATER - W.h(C.x + Math.sin(C.yaw) * o, C.z + Math.cos(C.yaw) * o) < 0), type: W.surface(W.LAKE.x, W.LAKE.z).type, d: +Math.hypot(C.x - W.LAKE.x, C.z - W.LAKE.z).toFixed(1) }; });
+  expect(t.pack === '' && t.dry && t.type === 'water' && t.d < 48, '关掉地图包后车还在湖里 ' + JSON.stringify(t)); expect(r.pack0 === '', '这一步开始前地图包不是关着的 ' + JSON.stringify(r));
+  await page.waitForTimeout(600); await shot('67-ice-thaw-shore');
+  const b = await ev(() => { const W = G.W, B = W.BENDS[0], MR = W.roads[W.NR1]; return { min: +Math.min(...W.roads.map((r, k) => Math.min(...W.roadRadius(k)))).toFixed(1), chev: G.Roads.chevrons.length, i: MR.findIndex(p => Math.hypot(p[0] - B[0], p[1] - B[1]) < B[2] + 0.4), n: MR.length }; });
+  expect(b.min >= 10 && b.chev === 8 && b.i > 20, '弯道半径或诱导标不对 ' + JSON.stringify(b));
+  await roadShot('68-bend-switchback-entry', await ev(() => G.W.NR1), b.i - 8); await roadShot('69-bend-switchback-top', await ev(() => G.W.NR1), b.i + 10, 2);
+  // 收油：回头弯前 25 m、18 m/s、油门踩着，一帧里车速往下走但不到踩刹车的减速度
+  const e = await ev((i) => { const W = G.W, C = G.Car, MR = W.roads[W.NR1], a = MR[i - 18], q = MR[i - 17], go = (run) => { C.place(a[0], a[1], Math.atan2(q[0] - a[0], q[1] - a[1])); C.v = 18; C.update(0.033, { th: 1, st: 0, brake: false, run }, true); return { ease: !!C.easing, dv: +((C.v - 18) / 0.033).toFixed(2) }; }; const on = go(false), sh = go(true), keep = G.S.assist; G.S.assist = false; const off = go(false); G.S.assist = keep; C.v = 0; return { on, sh, off, assist: keep }; }, b.i);
+  expect(e.assist !== false && e.on.ease && e.on.dv < -1 && e.on.dv > -4.5 && !e.sh.ease && !e.off.ease, '弯道前收油不对 ' + JSON.stringify(e));
 });
 
 // —— #219 第 1 步：坐进房车生活区（副驾转椅 + 单腿小圆桌 + 第三人称坐姿机位）——

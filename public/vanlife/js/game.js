@@ -7,7 +7,7 @@
 (function () {
   const W = () => G.W;
   G.GAME_HOUR = 20;
-  G.VERSION = 'v0.13.2';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
+  G.VERSION = 'v0.13.3';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
   /* 带 goto / time / skip / auto / view / sandbox 参数打开的是沙盒（#159 三方意见一致的部分）：
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
@@ -116,7 +116,7 @@
     const go = w.route(0, p.z + 1.5, at.x, at.z), back = go && w.route(go[go.length - 1][0], go[go.length - 1][1], 0, p.z - 5); if (!go || !back || go.length < 4) return null;
     // 停车点：路边朝景点一侧挪出去，不进水、不撞房子
     const L = go[go.length - 1], vx = at.x - L[0], vz = at.z - L[1], vl = Math.hypot(vx, vz) || 1; let park = [L[0], L[1]];
-    for (const k of [3.6, 2.4]) { const x = L[0] + vx / vl * k, z = L[1] + vz / vl * k, q = w.push(x, z, 1.3); if (!q[0] && !q[1] && w.surface(x, z).type !== 'water') { park = [x, z]; break; } }
+    for (const k of [3.6, 2.4]) { const x = L[0] + vx / vl * k, z = L[1] + vz / vl * k, q = w.push(x, z, 1.3); if (!q[0] && !q[1] && w.surface0(x, z).type !== 'water') { park = [x, z]; break; } }
     const out = arcPath(p, true).slice(0, -1).concat(laneOf(go).slice(1, -1), [[park[0], park[1], 0]]);
     const ret = [[park[0], park[1], 0]].concat(laneOf(back).slice(1), arcPath(p, false).slice(1));
     return { out, ret, len: go.reduce((s, q, i) => i ? s + Math.hypot(q[0] - go[i - 1][0], q[1] - go[i - 1][1]) : 0, 0) };

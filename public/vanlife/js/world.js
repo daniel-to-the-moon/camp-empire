@@ -123,13 +123,19 @@
     out.push(P[P.length - 1].slice());
     return out;
   }
-  // 盘山公路（沥青）：从东线 (46,-58) 路口上山，三段之字、两个回头弯（中心线半径约 6 m），到垭口约 11 m 高
-  const MROAD = W.MROAD = catmull3([[46, -58, null], [38, -65.5, 0.9], [24, -69.5, 1.9], [8, -71, 2.9], [-2, -71.2, 3.5], [-7.5, -73, 3.9], [-9.5, -77, 4.3], [-7.5, -81, 4.7], [-2, -83, 5.1],
-    [12, -84, 6.0], [26, -84.5, 6.9], [31.5, -86.5, 7.3], [33.5, -90, 7.7], [31.5, -93.8, 8.1], [26, -95.8, 8.6], [12, -96.5, 9.6], [0, -97, 10.4], [-10, -97.5, 11]], 1.4);
+  // 弯道按圆弧取控制点（v0.13.3）：圆心 (cx, cz)、半径 r，角度从 a0 转到 a1（度，atan2(z, x) 的方向），分 n 段；带 y0、y1 时高度匀着变（给 catmull3 用），不带就是平面点。
+  // 每段不超过 20°，catmull 穿过去量出来的中心线半径约为 r × 0.96
+  const bend = (cx, cz, r, a0, a1, y0, y1, n) => { if (n == null) { n = y0; y0 = null; } return Array.from({ length: n + 1 }, (_, k) => { const a = (a0 + (a1 - a0) * k / n) * Math.PI / 180, p = [cx + r * Math.cos(a), cz + r * Math.sin(a)]; if (y0 != null) p.push(lerp(y0, y1, k / n)); return p; }); };
+  // 盘山公路（沥青）：从东线 (46,-58) 路口上山，三段之字、两个回头弯，到垭口约 11 m 高。
+  // v0.13.3（用户 2026-12-28「S 弯太小，反应不过来」）：回头弯从半径 4～5 m 放大到 11 m 的圆弧（量出来 ≥ 10.5 m）。三段之字原来只隔 12 m，放不下直径 22 m 的弯，
+  // 所以两个弯各往外鼓：西弯圆心 (2,-75)，东弯圆心 (35,-89)，中间一段斜着接两条公切线；相邻两段中心线至少隔 10 m。垭口前最后三个控制点不动
+  const MROAD = W.MROAD = catmull3([[46, -58, null], ...bend(34.2, -55.9, 11.99, -10, -97, 0, 0.8, 5).slice(1), [25.4, -66.9, 1.1], [18, -65.9, 1.5], [10.7, -65, 1.8], ...bend(2, -75, 11, 83, 285, 2.1, 4.7, 11),
+    [11.7, -83.8, 5.2], [18.5, -82, 5.6], [25.3, -80.2, 6.1], ...bend(35, -89, 11, 105, -99, 6.6, 9.1, 11), [26.2, -98.7, 9.3], [19.1, -97.6, 9.4], [12, -96.5, 9.6], [0, -97, 10.4], [-10, -97.5, 11]], 1.4);
+  W.BENDS = [[2, -75, 11], [35, -89, 11]];   // 两个回头弯的圆心和半径：roads.js 在外侧立诱导标
   // 临崖公路（碎石）：从垭口沿山脊北缘往西，一侧石壁一侧悬崖，下到日出坡接回南线 (-77,-64)
   const CROAD = W.CROAD = catmull3([[-10, -97.5, 11], [-24, -96.5, 10.9], [-38, -93.5, 10.3], [-50, -89, 9.2], [-60, -83, 7.6], [-68, -75, 6.2], [-74, -68.5, 5.6], [-77, -64, null]], 1.4);
-  // 沙地车辙路：湖东路 (-32,62) 往西北进沙湾，绕一圈从松林边回到 (-12,84)；贴着沙丘起伏，不削路基
-  const SROAD = W.SROAD = catmull([[-32, 62], [-46, 70], [-64, 75], [-82, 80], [-92, 90], [-84, 100], [-66, 100], [-48, 95], [-30, 92], [-12, 84]], 1.4);
+  // 沙地车辙路：湖东路 (-32,62) 往西北进沙湾，绕一圈从松林边回到 (-12,84)；贴着沙丘起伏，不削路基。v0.13.3：最西头的急弯（半径约 5 m）换成半径 11.5 m 的半圆
+  const SROAD = W.SROAD = catmull([[-32, 62], [-46, 70], [-64, 75], [-72, 75.7], [-80, 76.4], ...bend(-87, 88.5, 11.5, -95, -270, 9), [-80, 100], [-73, 100], [-66, 100], [-48, 95], [-30, 92], [-12, 84]], 1.4);
   const pw = (T, v) => { if (v <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (v <= T[i][0]) { const a = T[i - 1], b = T[i]; return lerp(a[1], b[1], (v - a[0]) / (b[0] - a[0])); } return T[T.length - 1][1]; };
   const CZ = CROAD.map(p => [p[0], p[1]]).reverse(), CY = CROAD.map(p => [p[0], p[2]]).reverse();   // 临崖路按 x 查 z、y（x 单调）
   const FACE = [[57, 0], [63, 0.4], [69, 2.4], [76, 4.2], [83, 6], [90, 8], [96, 10.2], [101, 14.5], [108, 18]];   // 云岭北坡：键是 −z，越往南越高
@@ -177,11 +183,13 @@
     [[0, 18], [0, 0], [0, -26], [0, -44]],
     [[-66, -50], [-46, -57], [-22, -51], [0, -44], [22, -51], [46, -58], [70, -58]],
     [[-66, -50], [-72, -56], [-77, -64], [-80, -70]],
-    [[70, -58], [80, -36], [78, -6], [60, 24], [68, 37], [77, 51], [82, 72]],
+    [[70, -58], [80, -36], [78, -6], [70.2, 4.7], [62.44, 15.46], [60.97, 18.09], [60.14, 20.99], [60, 24], [60.51, 26.82], [61.64, 29.46], [63.31, 31.8], [68, 37], [77, 51], [82, 72]],   // v0.13.3：(60,24) 路口的急弯（半径约 7 m）改成过路口的一段半径 13 m 的圆弧，路口和浅滩两个点不动
     [[-66, -50], [-74, -24], [-60, 0], [-44, 16], [-41, 40], [-32, 62], [-12, 84]],
     [[-12, 84], [10, 72], [26, 46], [40, 29], [60, 24]],
     [[0, -26], [-20, -21], [-36, -4], [-44, 16]]
   ].map(r => catmull(r, 1.4));
+  // 东线改弯以前的中心线：只给建场景时的摆放和随机数用（路面缎带的抖色、路边草、W.roadDist0/1），保证山谷里别的东西一样不变（同 #191、#204 的做法）
+  const R3OLD = catmull([[70, -58], [80, -36], [78, -6], [60, 24], [68, 37], [77, 51], [82, 72]], 1.4), SCAT = ROADS.map((r, i) => i === 3 ? R3OLD : r);
   // 修车厂支路（#191）：从西线 (-74,-24) 的路口往西进院子。放在最后，路面缎带由 garage.js 画；原来的几条路照旧
   const NR0 = W.NR0 = ROADS.length; ROADS.push(catmull([[-74, -24], [-80, -24], [-86.5, -24]], 1.4));
   // #204：盘山、临崖、沙地三条新路接在最后；路口坐标和原路控制点完全一样，寻路图会自动连上
@@ -204,8 +212,8 @@
     };
   };
   W.roadDist = distField(ROADS);
-  W.roadDist0 = distField(ROADS.slice(0, NR0));   // 没有支路时的路距：同 W.h0，只给散布植被用
-  W.roadDist1 = distField(ROADS.slice(0, NR1));   // #204 以前的全部路（含修车厂支路）：建场景时用，保证原来的摆放不变
+  W.roadDist0 = distField(SCAT.slice(0, NR0));   // 没有支路时的路距：同 W.h0，只给散布植被用
+  W.roadDist1 = distField(SCAT.slice(0, NR0).concat(ROADS.slice(NR0, NR1)));   // #204 以前的全部路（含修车厂支路）：建场景时用，保证原来的摆放不变
   const DK = { mtn: distField([ROADS[NR1]]), cliff: distField([ROADS[NR1 + 1]]), sand: distField([ROADS[NR1 + 2]]) };
   W.newRoadDist = distField(ROADS.slice(NR1));
   // 这一点是哪种路：dirt（原来的土路）、mtn（沥青盘山）、cliff（碎石临崖）、sand（沙地车辙）
@@ -226,7 +234,7 @@
   function roadGraph() {
     const pts = [], adj = [], key = new Map();
     const id = (p) => { const k = Math.round(p[0] * 100) + ',' + Math.round(p[1] * 100); if (key.has(k)) return key.get(k); key.set(k, pts.length); pts.push(p); adj.push([]); return pts.length - 1; };
-    for (const r of ROADS) { let prev = -1; for (const p of r) { const i = id(p); if (W.surface(p[0], p[1]).type === 'water') { prev = -1; continue; } if (prev >= 0 && prev !== i) { const d = Math.hypot(p[0] - pts[prev][0], p[1] - pts[prev][1]); adj[prev].push([i, d]); adj[i].push([prev, d]); } prev = i; } }
+    for (const r of ROADS) { let prev = -1; for (const p of r) { const i = id(p); if (W.surface0(p[0], p[1]).type === 'water') { prev = -1; continue; } if (prev >= 0 && prev !== i) { const d = Math.hypot(p[0] - pts[prev][0], p[1] - pts[prev][1]); adj[prev].push([i, d]); adj[i].push([prev, d]); } prev = i; } }
     return { pts, adj };
   }
   // 从离 a 最近的路点走到离 b 最近的路点，返回中心线点列 [[x,z]...]；走不通返回 null
@@ -240,8 +248,8 @@
   W.inWheat = (x, z) => W.across(x, z) && W.riverDist(x, z) > 8 && Math.max(Math.abs(x), Math.abs(z)) < 112 && Math.hypot(x - MILL.x, z - MILL.z) > 13;
   W.inCamp = (x, z) => Math.hypot(x - CAMP.x, z - CAMP.z - 6) < 27;
   W.inTown = (x, z) => Math.hypot(x - TOWN.x - 4, z - TOWN.z + 6) < 21;
-  // 路面类型：决定扬尘、颠簸与速度
-  W.surface = (x, z) => {
+  // 路面类型：决定扬尘、颠簸与速度。surface0 不看结冰（NPC、小动物、寻路用：有没有雪它们走的都一样）
+  W.surface0 = (x, z) => {
     const depth = W.WATER - W.h(x, z);
     if (depth > 0.04) return { type: 'water', depth };
     if (W.roadDist(x, z) < W.ROADHW) {
@@ -256,6 +264,51 @@
     if (depth > -0.4) return { type: 'sand', depth };
     if (W.inWheat(x, z)) return { type: 'wheat', depth };
     return { type: 'grass', depth };
+  };
+  /* ---------- 结冰的镜湖（v0.13.3，用户 2026-12-28「雪天结冰湖面车开不上」）----------
+     圣诞雪谷开着时只有镜湖冻上，河不冻（浅滩和涉水喉照旧有用）。冰面比水面高 3 cm，岸边和地面接平：车、人、驯鹿都站在冰上，不沉到湖底。
+     判断只在这里：W.onIce 是不是冰面、W.gy 站立高度、W.surface 的 'ice'。地图包关着时 W.gy 就是 W.h、W.surface 就是 W.surface0，别处一点不变 */
+  W.ICE = W.WATER + 0.03;
+  W.iced = () => !!(G.Xmas && G.Xmas.on);
+  W.inLake = (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) < 44;   // 镜湖的水全在这一圈里（最远约 27 m），河在 x > 0 那边
+  W.onIce = (x, z) => W.iced() && W.inLake(x, z) && W.WATER - W.h(x, z) > 0.04;
+  W.gy = (x, z) => { const h = W.h(x, z); return h < W.ICE && W.iced() && W.inLake(x, z) ? W.ICE : h; };
+  W.surface = (x, z) => { const s = W.surface0(x, z); return s.type === 'water' && W.iced() && W.inLake(x, z) ? { type: 'ice', depth: 0, zone: 'ice' } : s; };
+  // 解冻（关掉地图包，或读到的档停在冰面上而雪已经关了）：从原地一圈一圈往外找最近的一处干岸，r 米内没有障碍、没有水、不压着路；找不到返回 null
+  W.shore = (x, z, r) => {
+    for (let d = 0; d < 70; d += 1) for (let k = 0, n = d ? 16 : 1; k < n; k++) {
+      const a = k / n * 6.2832 + d * 0.37, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, q = W.push(px, pz, r); if (Math.abs(q[0]) + Math.abs(q[1]) > 0.01 || W.roadDist(px, pz) < W.ROADHW + r || Math.max(Math.abs(px), Math.abs(pz)) > W.LIMIT - 4) continue;
+      let dry = W.WATER - W.h(px, pz) < -0.1; for (let i = 0; i < 8 && dry; i++) dry = W.WATER - W.h(px + Math.cos(i * 0.785) * r, pz + Math.sin(i * 0.785) * r) < -0.05;
+      if (dry && !(G.dynCircles || []).some(c => Math.hypot(c.x - px, c.z - pz) < c.r + r)) return [px, pz];
+    }
+    return null;
+  };
+  /* ---------- 前面的弯（v0.13.3，「开车反应不过来」）----------
+     每条路的每个采样点先算好中心线半径（前后各 3 个点的外接圆）。W.bendAhead 从车的位置顺着行驶方向往前看 dist 米，
+     对每个点用 safe(半径) 算出过弯车速 vs，再按「以 dec 匀减速刚好来得及」折回成现在最多能开多快：sqrt(vs² + 2·dec·距离)。返回其中最小的；不在路上返回 Infinity */
+  let BR = null;
+  const bendR = () => BR || (BR = ROADS.map(r => r.map((p, i) => {
+    const a = r[Math.max(0, i - 3)], b = r[Math.min(r.length - 1, i + 3)], A = (p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0]);
+    return Math.abs(A) < 1e-4 ? 999 : Math.min(999, Math.hypot(p[0] - a[0], p[1] - a[1]) * Math.hypot(b[0] - p[0], b[1] - p[1]) * Math.hypot(b[0] - a[0], b[1] - a[1]) / (2 * Math.abs(A)));
+  })));
+  W.roadRadius = (ri) => bendR()[ri];
+  W.bendAhead = (x, z, yaw, dist, dec, safe) => {
+    if (W.roadDist(x, z) > W.ROADHW) return Infinity;
+    const RR = bendR(); let best = 1e9, bi = -1, bj = 0, bt = 0;
+    for (let ri = 0; ri < ROADS.length; ri++) { const r = ROADS[ri]; for (let i = 1; i < r.length; i++) {
+      const a = r[i - 1], b = r[i]; if (Math.abs(x - a[0]) > 6 || Math.abs(z - a[1]) > 6) continue;
+      const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+      if (d < best) { best = d; bi = ri; bj = i; bt = t; }
+    } }
+    if (bi < 0 || best > W.ROADHW) return Infinity;
+    const r = ROADS[bi], rr = RR[bi], a = r[bj - 1], b = r[bj], fwd = Math.sin(yaw) * (b[0] - a[0]) + Math.cos(yaw) * (b[1] - a[1]) > 0, st = fwd ? 1 : -1;
+    if (Math.abs(G.angDiff(yaw, Math.atan2((b[0] - a[0]) * st, (b[1] - a[1]) * st))) > 1) return Infinity;   // 横在路上、正在掉头：不管
+    let s = Math.hypot(b[0] - a[0], b[1] - a[1]) * (fwd ? 1 - bt : bt), cap = Infinity;
+    for (let i = fwd ? bj : bj - 1; i >= 0 && i < r.length && s < dist; i += st) {
+      const vs = safe(rr[i]), c = Math.sqrt(vs * vs + 2 * dec * s); if (c < cap) cap = c;
+      const n = r[i + st]; if (n) s += Math.hypot(n[0] - r[i][0], n[1] - r[i][1]);
+    }
+    return cap;
   };
 
   /* ---------- 碰撞体 ---------- */
@@ -336,7 +389,7 @@
   const jc = (c, a) => { const k = 1 + (rng() - 0.5) * 2 * a; return [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)]; };
 
   W.build = function () {
-    const g = new Geo(), gw = new Geo();
+    const g = new Geo(), gw = new Geo(), gl = new Geo(), gi = new Geo();
     const rdFull = W.roadDist; W.roadDist = W.roadDist1;   // #204：原来的东西按原来的路网摆，新路的东西最后单独摆
     const at = (x, z, rot, yOff) => { g.m = M.chain(M.trans(x, W.h(x, z) + (yOff || 0), z), M.rotY(rot || 0)); };
     const end = () => { g.m = null; };
@@ -373,14 +426,16 @@
     }
     /* 路面缎带 */
     ROADS.slice(0, NR0).forEach((r, ri) => {
-      const off = 0.07 + ri * 0.012, hw = W.ROADHW;
-      for (let i = 0; i < r.length - 1; i++) {
+      const off = 0.07 + ri * 0.012, hw = W.ROADHW, n0 = SCAT[ri].length - 1; let cols;   // 抖色的随机数按改弯以前的段数取（东线多出来的几段沿用上一段的颜色），后面的随机数序列不变
+      for (let i = 0; i < Math.max(r.length - 1, n0); i++) {
+        if (i < n0 || !cols) cols = [jc(C.roadE, 0.03), jc(C.road, 0.03), jc(C.road, 0.03), jc(C.roadE, 0.03)];
+        if (i >= r.length - 1) continue;
         const a = r[i], b = r[i + 1], pa = r[Math.max(0, i - 1)], nb = r[Math.min(r.length - 1, i + 2)];
         const ta = [b[0] - pa[0], b[1] - pa[1]], tb = [nb[0] - a[0], nb[1] - a[1]];
         const la = Math.hypot(ta[0], ta[1]) || 1, lb = Math.hypot(tb[0], tb[1]) || 1;
         const na = [-ta[1] / la, ta[0] / la], nbn = [-tb[1] / lb, tb[0] / lb];
         const P = (p, n, s) => { const x = p[0] + n[0] * s, z = p[1] + n[1] * s; return [x, Math.max(W.h(x, z), W.WATER - 0.5) + off, z]; };
-        const cols = [jc(C.roadE, 0.03), jc(C.road, 0.03), jc(C.road, 0.03), jc(C.roadE, 0.03)], cuts = [-hw, -hw * 0.5, 0, hw * 0.5, hw];
+        const cuts = [-hw, -hw * 0.5, 0, hw * 0.5, hw];
         for (let k = 0; k < 4; k++) g.quad(P(a, na, cuts[k]), P(a, na, cuts[k + 1]), P(b, nbn, cuts[k + 1]), P(b, nbn, cuts[k]), cols[k], -0.02);   // e −0.02：发光按 0 算，只用来告诉着色器「这是路面」（积雪薄一点）
       }
     });
@@ -389,7 +444,7 @@
     for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) {
       const x0 = -SIZE + i * 22, z0 = -SIZE + j * 22; let wet = false;
       for (let a = 0; a <= 4 && !wet; a++) for (let b = 0; b <= 4; b++) if (W.h(x0 + a * 5.5, z0 + b * 5.5) < W.WATER) { wet = true; break; }
-      if (wet) gw.quad([x0, W.WATER, z0], [x0, W.WATER, z0 + 22], [x0 + 22, W.WATER, z0 + 22], [x0 + 22, W.WATER, z0], wc);
+      if (wet) (x0 + 11 < -26 ? gl : gw).quad([x0, W.WATER, z0], [x0, W.WATER, z0 + 22], [x0 + 22, W.WATER, z0 + 22], [x0 + 22, W.WATER, z0], wc);   // 镜湖的水面单独一张（gl）：结冰时不画它，画冰
     }
 
     /* 道具 */
@@ -422,7 +477,8 @@
     // 修车厂（#191）：判断全用没整平、没支路时的地形和路距，随机数一个不多一个不少；落在修车厂一圈里的只把几何删掉
     const hNew = W.h, rdNew = W.roadDist; W.h = W.h0; W.roadDist = W.roadDist0;
     // #204：云岭（山叠上去或削过路基的地方）、沙湾、新路两边也一样只删几何
-    const cleared = (x, z) => W.inGarage(x, z, 2) || Math.abs(hNew(x, z) - W.h0(x, z)) > 0.12 || W.newRoadDist(x, z) < 5.5 || W.duneK(x, z) < 1.05;
+    // v0.13.3：东线 (60,24) 改弯后中心线最多挪了 1.8 m，新路面上和紧贴路边的也只删几何
+    const cleared = (x, z) => W.inGarage(x, z, 2) || Math.abs(hNew(x, z) - W.h0(x, z)) > 0.12 || W.newRoadDist(x, z) < 5.5 || W.duneK(x, z) < 1.05 || (Math.hypot(x - 64, z - 16) < 26 && rdFull(x, z) < W.ROADHW + 0.7 && W.roadDist0(x, z) > W.ROADHW + 0.3);
     const gz = (x, z, f) => { const n = g.d.length; f(); if (cleared(x, z)) g.d.length = n; };
     const clearOf = (x, z, r) => Math.hypot(x - CAMP.x, z - CAMP.z - 6) > 29 + r && Math.hypot(x - TOWN.x - 4, z - TOWN.z + 6) > 23 + r && Math.hypot(x - MILL.x, z - MILL.z) > 15 + r && Math.hypot(x - WOODS.x, z - WOODS.z) > 9 && Math.hypot(x - HILL.x, z - HILL.z) > 9;
     let placed = 0;
@@ -440,7 +496,7 @@
     }
     for (let k = 0; k < 260; k++) { const x = rr(-112, 112), z = rr(-112, 112); if (W.roadDist(x, z) < 4.6 || W.WATER - W.h(x, z) > -0.3 || !clearOf(x, z, -3) || W.inWheat(x, z)) continue; gz(x, z, () => { if (rng() < 0.35) { const s = rr(0.6, 1.3); rock(x, z, s); W.addCircle(x, z, 0.6 * s); } else bush(x, z, rr(0.7, 1.2)); }); }
     for (let k = 0; k < 520; k++) { const x = rr(-110, 110), z = rr(-110, 110); if (W.roadDist(x, z) < 3.2 || W.WATER - W.h(x, z) > -0.45 || W.inWheat(x, z) || W.inTown(x, z)) continue; gz(x, z, () => { if (rng() < 0.45) flowers(x, z); else tuft(x, z); }); }
-    for (const r of ROADS.slice(0, NR0)) for (let i = 4; i < r.length; i += 5) { const p = r[i], s = rng() < 0.5 ? 1 : -1, q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1; const x = p[0] - tz / l * s * rr(3.3, 4.3), z = p[1] + tx / l * s * rr(3.3, 4.3); if (W.WATER - W.h(x, z) > -0.3 || W.inCamp(x, z)) continue; gz(x, z, () => { if (rng() < 0.5) tuft(x, z); else if (rng() < 0.3) flowers(x, z); }); }
+    for (const r of SCAT) for (let i = 4; i < r.length; i += 5) { const p = r[i], s = rng() < 0.5 ? 1 : -1, q = r[i - 1], tx = p[0] - q[0], tz = p[1] - q[1], l = Math.hypot(tx, tz) || 1; const x = p[0] - tz / l * s * rr(3.3, 4.3), z = p[1] + tx / l * s * rr(3.3, 4.3); if (W.WATER - W.h(x, z) > -0.3 || W.inCamp(x, z)) continue; gz(x, z, () => { if (rng() < 0.5) tuft(x, z); else if (rng() < 0.3) flowers(x, z); }); }
     /* 麦田 */
     const wheatCols = ['#e4b656', '#eec466', '#d9a648', '#e9bd5c'].map(hex);
     for (let x = 34; x < 114; x += 2.6) for (let z = 26; z < 114; z += 1.3) {
@@ -587,7 +643,22 @@
     G.Roads.build(g, { at, end, post, pine, rock, bench, tuft, flowers, tagTree, addStamp, jc, rr, rng, C });
 
     { const data = new Float32Array(g.d); W.mesh = G.R.mesh(data); for (const t of W.TREES) t.data = data.slice(t.v0 * 10, t.v1 * 10); }
-    W.waterMesh = gw.build(); W.tris = g.d.length / 30;
+    W.waterMesh = gw.build(); W.lakeMesh = gl.build(); W.tris = g.d.length / 30;
+    /* 冰面（v0.13.3）：镜湖上一层不透明的浅蓝冰，走普通地面的着色（有车和树的影子、不起浪）。颜色只用位置噪声算，不碰随机数；
+       一格一格的深浅是冰色，大片发白的是积雪，几道细长的浅色条是冰裂 */
+    { const iceA = hex('#bfe0ee'), iceB = hex('#a4cfe4'), iceS = hex('#eef5fa'), iceC = hex('#e4f3fa'), Y = W.ICE, c0 = 2.2;
+      const icol = (x, z) => { const sn = G.vnoise(x * 0.07 + 31, z * 0.07 - 12), c = G.mix3(iceA, iceB, G.vnoise(x * 0.23 + 5, z * 0.23 + 8)); return G.mix3(c, iceS, smooth(0.52, 0.68, sn) * 0.9); };
+      for (let x = LAKE.x - 44; x < LAKE.x + 44; x += c0) for (let z = LAKE.z - 44; z < LAKE.z + 44; z += c0) {
+        if (Math.min(W.h(x, z), W.h(x + c0, z), W.h(x, z + c0), W.h(x + c0, z + c0)) > Y) continue;
+        const p00 = [x, Y, z], p10 = [x + c0, Y, z], p01 = [x, Y, z + c0], p11 = [x + c0, Y, z + c0];
+        gi.tri(p00, p01, p11, icol(x + c0 / 3, z + c0 * 2 / 3)); gi.tri(p00, p11, p10, icol(x + c0 * 2 / 3, z + c0 / 3));
+      }
+      const cr = G.rng(1228);   // 冰裂用自己的随机数，不动场景那一串
+      for (let k = 0; k < 9; k++) { let a = cr() * 6.283, x = LAKE.x + (cr() - 0.5) * 34, z = LAKE.z + (cr() - 0.5) * 34;
+        for (let i = 0, n = 4 + (cr() * 5 | 0); i < n; i++) { const l = 2.5 + cr() * 3.5, x1 = x + Math.sin(a) * l, z1 = z + Math.cos(a) * l, w = 0.035 + cr() * 0.03, nx = Math.cos(a) * w, nz = -Math.sin(a) * w;
+          if (W.h(x, z) < W.WATER - 0.3 && W.h(x1, z1) < W.WATER - 0.3) gi.quad([x - nx, Y + 0.006, z - nz], [x1 - nx, Y + 0.006, z1 - nz], [x1 + nx, Y + 0.006, z1 + nz], [x + nx, Y + 0.006, z + nz], iceC);
+          x = x1; z = z1; a += (cr() - 0.5) * 1.3; } }
+      W.iceMesh = gi.build(); }
 
     /* 柴火点：沿路均匀撒在路肩内侧 */
     W.woodSpots = [];

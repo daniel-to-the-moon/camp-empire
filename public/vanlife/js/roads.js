@@ -1,5 +1,5 @@
 /* Vanilo · 不同路况（#204）：盘山公路、临崖公路、林荫道、沙湾
-   地形和路网在 world.js（云岭、沙丘、削路基、W.roadKind / W.surface）；这里只摆东西：路面缎带、护栏、路牌、行道树、山上的松树和石头、垭口和沙湾两枚印章。
+   地形和路网在 world.js（云岭、沙丘、削路基、W.roadKind / W.surface）；这里只摆东西：路面缎带、护栏、路牌、回头弯的诱导标、行道树、山上的松树和石头、垭口和沙湾两枚印章。
    W.build 最后才调这里，前面所有摆放用的随机数一个不动。 */
 'use strict';
 (function () {
@@ -7,6 +7,7 @@
 
   G.Roads = {
     avenue: [],   // 林荫道的行道树（W.TREES 里的同一批对象），开过去时从这里落叶
+    chevrons: [],   // 回头弯外侧的诱导标（v0.13.3）：位置和箭头朝向，测试用
     build(g, H) {
       const W = G.W, C = H.C, hw = W.ROADHW, rr = H.rr, rng = H.rng;
       const R = W.roads, MR = R[W.NR1], CR = R[W.NR1 + 1], SR = R[W.NR1 + 2];
@@ -61,6 +62,21 @@
       sign(CR, 5, -1, () => { g.box(0.05, 2.2, 0.04, 0.07, 0.5, 0.03, D); g.box(-0.13, 2.43, 0.04, 0.36, 0.07, 0.03, D); g.box(0.2, 1.98, 0.04, 0.3, 0.07, 0.03, D); });
       // 沙地：三道波纹
       sign(SR, 6, 1, () => { for (let k = 0; k < 3; k++) g.box(0, 2.08 + k * 0.17, 0.04, 0.44, 0.06, 0.03, D, { m: M.rotZ(k % 2 ? 0.15 : -0.15) }); });
+
+      /* —— 回头弯外侧的线形诱导标（v0.13.3，「开车反应不过来」）：黄底黑箭头，朝着开过来的车、指向弯里，上山下山各两块，老远就看得出前面要拐。
+         立在护栏外沿；碰撞圆和路牌一样大，比护栏的圆靠外，车先碰到的还是护栏 —— */
+      const chevron = (r, i, sd, back) => {   // back：给反方向（采样序号递减）来的车看
+        const p = r[i], n = norm(r, i), x = p[0] + n[0] * sd * (hw + 0.75), z = p[1] + n[1] * sd * (hw + 0.75), q = r[Math.max(0, Math.min(r.length - 1, i + (back ? 9 : -9)))], dir = back ? sd : -sd;
+        g.m = M.chain(M.trans(x, Math.max(W.h(p[0], p[1]), W.h(x, z)), z), M.rotY(Math.atan2(q[0] - x, q[1] - z)));   // 靠山一侧地面比路面高，牌子立在土坎上
+        g.box(0, 0.35, 0, 0.1, 2.3, 0.1, C.stone); g.box(0, 1.62, 0, 1.3, 0.62, 0.06, C.yellow); g.box(0, 1.62, -0.01, 1.42, 0.74, 0.05, D);
+        for (const cx of [-0.3, 0.2]) for (const s of [1, -1]) g.box(cx, 1.62 + s * 0.125, 0.04, 0.38, 0.09, 0.03, D, { m: M.rotZ(-s * dir * 0.72) });   // 两个 ">"：上一笔往下斜、下一笔往上斜，尖朝 dir
+        g.m = null; W.addCircle(x, z, 0.22); this.chevrons.push({ x, z, dir });
+      };
+      for (const c of W.BENDS) {
+        const idx = []; MR.forEach((p, i) => { if (Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - c[2]) < 0.5) idx.push(i); });
+        const at = (f) => idx[Math.round((idx.length - 1) * f)], i0 = at(0.5), n0 = norm(MR, i0), sd = n0[0] * (MR[i0][0] - c[0]) + n0[1] * (MR[i0][1] - c[1]) > 0 ? 1 : -1;
+        chevron(MR, at(0.2), sd, false); chevron(MR, at(0.42), sd, false); chevron(MR, at(0.58), sd, true); chevron(MR, at(0.8), sd, true);
+      }
 
       /* —— 林荫道：东线 x 6–41，两排行道树，树冠往路中间探，阴影落在路面 —— */
       const av = R[1], leafs = [C.leafs[0], C.leafs[2], C.leafs[1]];

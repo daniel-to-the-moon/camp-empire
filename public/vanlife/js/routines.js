@@ -49,7 +49,7 @@
     const W = G.W, at = G.SIGHTS.lake.at(), r = W.route(0, ZMIN, at.x, at.z); LAKE = { ok: false };
     if (!r || r.length < 4) return null;
     const off = (k) => r.map((p, i) => { const a = r[Math.max(0, i - 1)], b = r[Math.min(r.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, x = p[0] - dz / l * SH * k, z = p[1] + dx / l * SH * k, q = W.push(x, z, 0.4);
-      return W.surface(x, z).type !== 'water' && Math.hypot(q[0], q[1]) < 0.05 ? [x, z] : [p[0], p[1]]; });
+      return W.surface0(x, z).type !== 'water' && Math.hypot(q[0], q[1]) < 0.05 ? [x, z] : [p[0], p[1]]; });
     const A = off(1), B = off(-1), way = Math.hypot(A[1][0] + SH, A[1][1] - ZMIN) < Math.hypot(B[1][0] + SH, B[1][1] - ZMIN) ? A : B;
     way[0] = [-SH, ZMIN];
     const E = r[r.length - 1], dry = (x, z) => W.WATER - W.h(x, z) < -0.05;

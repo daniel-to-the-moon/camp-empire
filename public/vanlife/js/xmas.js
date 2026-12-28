@@ -40,7 +40,18 @@
       const C = G.MD.chars; if (!this.plain) this.plain = C[0];
       C[0] = on && o.suit ? ms.santa : this.plain;
       if (!on) this.drops.length = 0; if (!on && this.riding()) this.dismount(true);
+      if (!on) this.thaw();
+      if (G.UI.miniBase && this.mini !== on) G.UI.buildMini(); this.mini = on;   // 小地图底图：镜湖画成冰 / 画回水
       G.UI.dirty = true;
+    },
+    // 解冻（v0.13.3）：雪一关镜湖就化了。还在湖里的车、走着的人、驯鹿和雪橇挪到最近的岸上，不留在深水里；读档时雪是关着的也走这里（main.js 开局先摆车再调 apply）
+    thaw() {
+      const W = G.W, C = G.Car, Me = G.Me, D = this.deer, wet = (x, z, d) => W.inLake(x, z) && W.WATER - W.h(x, z) > d;
+      if (!W.pitches) return;
+      const s = Math.sin(C.yaw), c = Math.cos(C.yaw);
+      if ([-2, 0, 2].some(o => wet(C.x + s * o, C.z + c * o, 0.2))) { const hp = W.pitches[0], p = W.shore(C.x, C.z, 3.2), drive = Me.mode === 'drive'; if (p) C.place(p[0], p[1], C.yaw); else C.place(hp.x, hp.z, hp.yaw); if (drive) G.Cam.snap = true; }
+      if (Me.mode !== 'drive' && Me.mode !== 'ride' && wet(Me.x, Me.z, 0.2)) { const p = W.shore(Me.x, Me.z, 0.6) || [C.x + c * 2.2, C.z - s * 2.2]; Me.sitAt = null; if (Me.mode === 'sit') Me.mode = 'walk'; Me.x = p[0]; Me.z = p[1]; Me.y = Me.groundY(p[0], p[1]); Me.vel = 0; G.Cam.snap = true; }
+      if (wet(D.x, D.z, 0.1) || wet(this.sl.x, this.sl.z, 0.1)) this.home();
     },
     // 天色：白天冷一点、雪雾重一点；夜里雪地反光，亮一点
     env(e) {
@@ -267,7 +278,7 @@
       if (!D.fly) for (const q of circ) { const dx = x + ox - q.x, dz = z + oz - q.z, dd = Math.hypot(dx, dz), m = 0.7 + q.r; if (dd < m && dd > 1e-4) { ox += dx / dd * (m - dd); oz += dz / dd * (m - dd); } }
       if (Math.hypot(ox, oz) > 0.5) { D.v *= Math.exp(-6 * dt); }
       S.x = x + ox; S.z = z + oz; S.yaw += G.angDiff(S.yaw, Math.atan2(D.x - S.x, D.z - S.z)) * (1 - Math.exp(-30 * dt));
-      const g = G.Me.groundY(S.x, S.z), f = W.h(S.x + Math.sin(S.yaw) * 0.9, S.z + Math.cos(S.yaw) * 0.9), b = W.h(S.x - Math.sin(S.yaw) * 0.9, S.z - Math.cos(S.yaw) * 0.9);
+      const g = G.Me.groundY(S.x, S.z), f = W.gy(S.x + Math.sin(S.yaw) * 0.9, S.z + Math.cos(S.yaw) * 0.9), b = W.gy(S.x - Math.sin(S.yaw) * 0.9, S.z - Math.cos(S.yaw) * 0.9);
       S.y = Math.abs(S.y - g) > 1.2 ? g : damp(S.y, Math.max(g, W.WATER - 0.12), 20, dt); if (D.fly) { S.fy = damp(S.fy, D.fy, 5, dt); S.j = Math.max(0, S.fy - S.y); S.tilt = damp(S.tilt, -clamp(D.vy * 0.045, -0.28, 0.32), 5, dt); return; }
       const j0 = S.j; S.j = damp(S.j, D.j, 11, dt); S.tilt = damp(S.tilt, clamp(Math.atan2(b - f, 1.8), -0.5, 0.5) - clamp((S.j - j0) / Math.max(dt, 1e-3) * 0.05, -0.25, 0.25), 9, dt);
       const sp = Math.abs(D.v); if (sp > 3 && S.j < 0.05 && rnd() < dt * sp * 4) { const s = rnd() < 0.5 ? -1 : 1, c = Math.cos(S.yaw), n = Math.sin(S.yaw); G.P.spawn({ x: S.x + c * s * 0.45 - n * 1.1, y: S.y + 0.08, z: S.z - n * s * 0.45 - c * 1.1, vx: (rnd() - 0.5) + c * s * 0.8, vy: 0.5 + rnd() * sp * 0.1, vz: (rnd() - 0.5) - n * s * 0.8, grav: 3, life: 0.7, s0: 0.1, s1: 0.34, col: SNOWDUST, a: 0.8, drag: 0.8 }); }
@@ -295,7 +306,7 @@
       if (wasRide && !this.riding()) { wasRide = false; D.v = 0; this.land0(); }   // 从别处被带走（回家位等）：驯鹿留在原地
       if (this.riding()) { D.away = 0; if (live && !D.fly) this.gifts(); if (live) this.falling(dt); return; }
       if (live) this.falling(dt);
-      const g = G.W.h(D.x, D.z); D.y = Math.abs(D.y - g) > 0.6 ? Me.groundY(D.x, D.z) : damp(D.y, Me.groundY(D.x, D.z), 10, dt); D.run = damp(D.run, 0, 5, dt); D.gs = damp(D.gs, 0, 8, dt); D.w = 0; D.cam = 1; D.lean = damp(D.lean, 0, 5, dt); if (this.sleigh()) { const S = this.sl; S.y = Me.groundY(S.x, S.z); S.j = damp(S.j, 0, 10, dt); S.tilt = damp(S.tilt, 0, 5, dt); }
+      const g = G.W.gy(D.x, D.z); D.y = Math.abs(D.y - g) > 0.6 ? Me.groundY(D.x, D.z) : damp(D.y, Me.groundY(D.x, D.z), 10, dt); D.run = damp(D.run, 0, 5, dt); D.gs = damp(D.gs, 0, 8, dt); D.w = 0; D.cam = 1; D.lean = damp(D.lean, 0, 5, dt); if (this.sleigh()) { const S = this.sl; S.y = Me.groundY(S.x, S.z); S.j = damp(S.j, 0, 10, dt); S.tilt = damp(S.tilt, 0, 5, dt); }
       // 自己走回家：离开驯鹿很远，过一会儿它就回到营地等你
       const P = Me.mode === 'drive' ? G.Car : Me; D.away = Math.hypot(P.x - D.x, P.z - D.z) > 55 && Math.hypot(HOME.x - D.x, HOME.z - D.z) > 3 ? D.away + dt : 0;
       if (D.away > 6) this.home();

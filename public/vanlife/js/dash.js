@@ -38,7 +38,7 @@
       const C = G.Car, W = G.W, s = Math.sin(C.yaw), c = Math.cos(C.yaw); let best = 99;
       for (const lat of [-0.85, 0, 0.85]) for (let d = 0.2; d <= 4.2 && d < best; d += 0.2) {
         const x = C.x - s * (2.85 + d) + c * lat, z = C.z - c * (2.85 + d) - s * lat;
-        let hit = W.WATER - W.h(x, z) > 0.3;
+        let hit = W.WATER - W.gy(x, z) > 0.3;
         if (!hit) { const p = W.push(x, z, 0.45); hit = Math.hypot(p[0], p[1]) > 0.001; }
         if (!hit) for (const o of G.dynCircles) if (Math.hypot(x - o.x, z - o.z) < o.r) { hit = true; break; }
         if (hit) best = d;

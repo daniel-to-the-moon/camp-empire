@@ -266,7 +266,7 @@
     LIST.length = 0; LIST.push(A.cat, A.dog, A.squirrel);
     ready = true;
   }
-  function clear0(x, z) { const p = G.W.push(x, z, 0.2); return Math.hypot(p[0], p[1]) < 0.05 && G.W.surface(x, z).type !== 'water' && !lane(x, z) && !G.W.inMtn(x, z); }
+  function clear0(x, z) { const p = G.W.push(x, z, 0.2); return Math.hypot(p[0], p[1]) < 0.05 && G.W.surface0(x, z).type !== 'water' && !lane(x, z) && !G.W.inMtn(x, z); }
 
   /* ---------- 猫 ---------- */
   const CAT_DAY = () => { const L = ['h1', 'h2']; const love = G.Guests.list.find(e => e.p.id === 'love' && e.st === 'parked'); if (love) L.push('vs'); return L; };
@@ -364,7 +364,7 @@
     vans(); let L = null, LY = 0; const yaw0 = Me.yaw;   // 方向都按扔之前的朝向算；找到第一个能落的点就停（正前方能落就扔正前方）
     search: for (const r of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6]) for (const d of [K.stickMax - rnd() * (K.stickMax - K.stickMin), K.stickMin]) {
       const yaw = yaw0 + r, x = Me.x + Math.sin(yaw) * d, z = Me.z + Math.cos(yaw) * d;
-      if (G.W.inCamp(x, z) && clear(x, z, 0.3, 1.2) && G.W.surface(x, z).type !== 'water') { L = [x, z]; LY = yaw; break search; } }
+      if (G.W.inCamp(x, z) && clear(x, z, 0.3, 1.2) && G.W.surface0(x, z).type !== 'water') { L = [x, z]; LY = yaw; break search; } }
     if (!L) { G.UI.toast(tt('前面没地方扔，换个方向。', 'No room to throw that way; turn around.')); return false; }
     Me.yaw = LY;
     const y0 = Me.y + 1.3;

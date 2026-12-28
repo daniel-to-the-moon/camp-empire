@@ -196,7 +196,7 @@
     /* —— 小地图底图 —— */
     buildMini() {
       const W = G.W, c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'), S = 300 / 264; this.miniS = S;
-      const col = { road: '#c9a071', dirt: '#e4cb98', grass: '#b9c77e', sand: '#eddfb6', wheat: '#e0bb66', water: '#79b3b8', asphalt: '#9a958f', gravel: '#c9bca6' };
+      const col = { road: '#c9a071', dirt: '#e4cb98', grass: '#b9c77e', sand: '#eddfb6', wheat: '#e0bb66', water: '#79b3b8', asphalt: '#9a958f', gravel: '#c9bca6', ice: '#d5eaf2' };   // ice：圣诞雪谷里结冰的镜湖（v0.13.3），开关地图包时 xmas.js 重画底图
       const lo = document.createElement('canvas'); lo.width = lo.height = 100; const lx = lo.getContext('2d');   // 先画 100×100 的小图，再平滑放大：岸线、田界是圆润的，不是一格一格的
       for (let j = 0; j < 100; j++) for (let i = 0; i < 100; i++) { const wx = (150 - (i * 3 + 1.5)) / S, wz = (150 - (j * 3 + 1.5)) / S; lx.fillStyle = col[W.surface(wx, wz).type]; lx.fillRect(i, j, 1, 1); }
       x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(lo, 0, 0, 300, 300);

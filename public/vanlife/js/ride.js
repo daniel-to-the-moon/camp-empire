@@ -84,7 +84,7 @@
       const W = G.W, P = e.path, h = { ph: 'wait', t: sec, pi: e.pi, yaw: e.yaw, stuck: 0 };
       let rem = 4.5, x = e.x, z = e.z, i = e.pi + 1, ux = 0, uz = 0;
       if (!(P[e.pi] && P[e.pi][2] === 1)) for (; i < P.length; i++) { const q = P[i]; if (q[2] === 1) break; const dx = q[0] - x, dz = q[1] - z, d = Math.hypot(dx, dz); if (d < 1e-3) continue; ux = dx / d; uz = dz / d; if (d >= rem) { x += ux * rem; z += uz * rem; rem = 0; break; } rem -= d; x = q[0]; z = q[1]; }
-      if (rem === 0) for (const k of [1.3, 0.7, 0]) { const tx = x - uz * k, tz = z + ux * k, p = W.push(tx, tz, 1.3); if (!p[0] && !p[1] && W.surface(tx, tz).type !== 'water') { Object.assign(h, { ph: 'pull', tx, tz, pi: i - 1, yaw: Math.atan2(ux, uz) }); break; } }
+      if (rem === 0) for (const k of [1.3, 0.7, 0]) { const tx = x - uz * k, tz = z + ux * k, p = W.push(tx, tz, 1.3); if (!p[0] && !p[1] && W.surface0(tx, tz).type !== 'water') { Object.assign(h, { ph: 'pull', tx, tz, pi: i - 1, yaw: Math.atan2(ux, uz) }); break; } }
       e.hold = h;
     },
     // Guests.update 里每帧调用：返回 true 表示这辆车这一帧由「靠边等人」接管
