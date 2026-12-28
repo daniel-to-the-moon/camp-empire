@@ -42,6 +42,9 @@
   const variantOf = (model) => { const i = G.VAN.VARIANTS.findIndex(v => v.id === model); return i < 0 ? 1 : i; };
   const paintOf = (k) => (G.PAINTS[k] || G.PAINTS[0]).id;
   const myCard = () => { const S = G.S; return { name: st.name, model: G.VAN.VARIANTS[S.variant] ? G.VAN.VARIANTS[S.variant].id : 'high', paint: Math.max(0, G.PAINTS.findIndex(p => p.id === S.paint)) }; };
+  const chOf = (c) => 1 + (c.name % 4);   // 好友的样子由营地名编号定，和 TA 来营地时站在车边的是同一个人
+  // 好友的样子和车：人物、车贴、车型和车漆的名字
+  const whoHtml = (c) => { const pic = G.charPic ? G.charPic(chOf(c)) : ''; return '<div class="mpwho">' + (pic ? '<img src="' + pic + '" alt="" width="60" height="78">' : '') + cardSvg(c, 92) + '<small>' + esc(G.vanName({ variant: variantOf(c.model), paint: paintOf(c.paint) })) + '</small></div>'; };
   const cardSvg = (c, w) => G.UI.vanSvg((G.PAINTS[c.paint] || G.PAINTS[0]).c, variantOf(c.model), w);
 
   const TREATS = ['tea', 'chairs', 'fire', 'none'];
@@ -314,7 +317,7 @@
     friendFor(slot) { const v = this.hostVisit(slot); return v && v.state === 'parked' ? v : null; },
     guestOf(v) {
       const c = v.card, n = campName(c.name);
-      return { name: n, variant: variantOf(c.model), paint: paintOf(c.paint), ch: 1 + (c.name % 4), cards: [], up: { awning: 1 }, stay: 1e5, friend: v.vid };
+      return { name: n, variant: variantOf(c.model), paint: paintOf(c.paint), ch: chOf(c), cards: [], up: { awning: 1 }, stay: 1e5, friend: v.vid };
     },
 
     /* —— 动作 —— */
@@ -455,7 +458,7 @@
       if (!d.friends.length) h += tt('<p class="note">还没有好友。生成一条邀请链接发给朋友。</p>', '<p class="note">No friends yet. Make an invite link and send it to a friend.</p>');
       for (const f of d.friends) {
         const why = this.hostVisit('g3') ? tt('3 号位已预留', 'Pitch 3 reserved') : !f.allowVisit ? tt('已经是好友了。等 TA 在「好友」里打开「允许我的车去好友营地」，就能请来坐坐。', 'You are friends now. Once they turn on “Let my van visit friends’ camps” under Friends, you can invite them over.') : '';
-        h += '<div class="item mpf" data-pid="' + esc(f.pid) + '"><h4>' + esc(campName(f.card.name)) + '</h4><p>' + cardSvg(f.card, 72) + esc(why) + '</p><div class="act">' +
+        h += '<div class="item mpf" data-pid="' + esc(f.pid) + '"><h4>' + esc(campName(f.card.name)) + '</h4>' + whoHtml(f.card) + (why ? '<p>' + esc(why) + '</p>' : '') + '<div class="act">' +
           '<button class="sub" data-visit="' + esc(f.pid) + '"' + (why ? ' disabled' : '') + '>' + tt('请来坐坐', 'Invite over') + '</button> <button class="sub" data-more="' + esc(f.pid) + '" aria-label="' + tt('更多', 'More') + '">⋯</button></div>';
         if (!why && this.treatFor === f.pid) h += '<div class="mprow">' + tt('准备点什么？', 'What will you prepare?') + TREATS.map(t => '<button class="sub" data-treat="' + t + '" data-for="' + esc(f.pid) + '">' + TREAT_HOST[t]() + '</button>').join('') + '</div>';
         if (this.menuFor === f.pid) h += '<div class="mprow"><button class="sub" data-unfriend="' + esc(f.pid) + '">' + tt('删好友', 'Unfriend') + '</button><button class="sub" data-block="' + esc(f.pid) + '">' + tt('拉黑', 'Block') + '</button>' +
@@ -526,13 +529,13 @@
       h += tt('<p>好友的车来坐过、你的车去坐过，双方各留一张收据，来访号相同。不收钱，也不排名。</p><div class="list" id="mpReceipts">', '<p>When a friend’s van stays at yours or yours at theirs, both of you get a receipt with the same visit number. No fees, no rankings.</p><div class="list" id="mpReceipts">');
       if (!st.receipts.length) h += tt('<p class="note">还没有好友来访。点上面「请朋友来坐坐」，发一条邀请链接。</p>', '<p class="note">No friend visits yet. Tap “Invite a friend over” above to send an invite link.</p>');
       for (const r of st.receipts) {
-        const host = r.role === 'host', other = esc(campName((host ? r.guestCard : r.hostCard).name)), when = new Date(r.end).toLocaleString(G.EN ? 'en' : 'zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const host = r.role === 'host', card = host ? r.guestCard : r.hostCard, who = whoHtml(card), other = esc(campName(card.name)), when = new Date(r.end).toLocaleString(G.EN ? 'en' : 'zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
         if (turnedBack(r)) {
           h += '<div class="item mprc" data-vid="' + esc(r.vid) + '"><h4>' + other + tt(' · 途中折返，未到达', ' · Turned back before arrival') +
-            '</h4><p>' + esc(when) + (TURN[r.reason] ? ' · ' + TURN[r.reason]() : '') + '<br>' + tt('来访号 ', 'Visit no. ') + esc(String(r.vid).slice(0, 8)) + '</p></div>';
+            '</h4>' + who + '<p>' + esc(when) + (TURN[r.reason] ? ' · ' + TURN[r.reason]() : '') + '<br>' + tt('来访号 ', 'Visit no. ') + esc(String(r.vid).slice(0, 8)) + '</p></div>';
           continue;
         }
-        h += '<div class="item mprc" data-vid="' + esc(r.vid) + '"><h4>' + (host ? tt('「' + other + '」来坐了坐', other + ' came over') : tt('你的车去了「' + other + '」', 'Your van visited ' + other)) + '<span class="tagline">' + G.pitchName(r.slot || 'g3') + ' · ' + esc(when) + '</span></h4><p>' +
+        h += '<div class="item mprc" data-vid="' + esc(r.vid) + '"><h4>' + (host ? tt('「' + other + '」来坐了坐', other + ' came over') : tt('你的车去了「' + other + '」', 'Your van visited ' + other)) + '<span class="tagline">' + G.pitchName(r.slot || 'g3') + ' · ' + esc(when) + '</span></h4>' + who + '<p>' +
           tt('停了 ', 'Stayed ') + this.dur(r.stayMin || 0) + tt('，', ', ') + (REASON[r.reason] ? REASON[r.reason]() : '') + tt('。', '. ') +
           (host ? tt('你准备了：', 'You prepared: ') + TREAT_HOST[r.treat]() : tt('「' + other + '」', other + ' ') + TREAT_GUEST[r.treat]()) + tt('。', '.') +
           '<br><span class="note">' + tt('来访号 ', 'Visit no. ') + esc(String(r.vid).slice(0, 8)) + '</span></p>' + (r.postcard ? '<div class="act"><div class="mppc" title="' + tt('明信片', 'Postcard') + '"><span>' + esc(postcardText(r.postcard)) + '</span><i>' + esc(flagChar((host ? r.guestCard : r.hostCard).name)) + '</i></div></div>' : '') + '</div>';

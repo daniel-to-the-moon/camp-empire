@@ -196,6 +196,8 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(!(await A.page.evaluate(() => G.MP.local().unread)), '读后未清除提示');
     const t = await A.page.evaluate(() => document.getElementById('mpReceipts').textContent);
     expect(t.includes('「' + nameB + '」来坐了坐') && t.includes('停了 4 小时') && t.includes('你准备了：留一壶茶') && t.includes(vid1.slice(0, 8)), '甲的「好友来访」页不对 ' + t);
+    // 用户 2026-12-28：收据上有好友的样子和车型
+    const who = await A.page.evaluate(() => { const w = document.querySelector('#mpReceipts .mpwho'), im = w && w.querySelector('img'); return { img: im ? im.naturalWidth : 0, van: !!(w && w.querySelector('svg.vstk')), name: w ? w.querySelector('small').textContent : '' }; }); expect(who.img > 0 && who.van && /房车$/.test(who.name), '收据上没有好友的样子和车型 ' + JSON.stringify(who));
     const seen = await A.page.evaluate(() => { G.UI.openBook(7); return { n: G.Away.sent.filter(e => e === 'vl_mp_receipt_view').length, kept: JSON.parse(localStorage.getItem('vanilo.mp')).receipts.every(r => r.viewed) }; });
     expect(seen.n === 1 && seen.kept, '一张收据翻两次应只记一次 vl_mp_receipt_view（#252） ' + JSON.stringify(seen));
     // 路书这一页也能开关「允许我的车去好友营地」，并能去好友面板（用户 2026-12-27 找不到勾选）
@@ -286,12 +288,12 @@ export async function mpSmoke({ browser, url, step, expect, errors, steps, out }
     expect(!d.pid && !d.btn, '删除在线数据后本机还留着玩家 ID 或入口 ' + JSON.stringify(d));
     await C.ctx.close();
   });
-  await step('好友（#236）：接口 404（MP_ENABLED 没开）时带 ?mp=1 / 邀请链接打开也找不到任何「好友」入口；路书还是 7 页', async () => {
+  await step('好友（#236）：接口 404（MP_ENABLED 没开）时带 ?mp=1 / 邀请链接打开也找不到任何「好友」入口；路书还是 5 页', async () => {
     const O = await mkCtx('关', 'off');
     for (const q of ['?mp=1', '?invite=ABCDEFGHJK&c=1.high.0']) {
       await start(O.page, q); await O.page.waitForTimeout(600);
       const r = await O.page.evaluate(() => { G.UI.openBook(0); const tabs = document.querySelectorAll('#sheet .tabs button').length; G.UI.close(); return { on: G.MP.on, btn: !!document.getElementById('bFriends'), tabs, modal: G.UI.modal, txt: [...document.querySelectorAll('#btns button')].map(b => b.textContent).join(',') }; });
-      expect(!r.on && !r.btn && r.tabs === 7 && !/好友/.test(r.txt) && r.modal !== 'friends', '接口 404 时还有好友入口 ' + q + ' ' + JSON.stringify(r));
+      expect(!r.on && !r.btn && r.tabs === 5 && !/好友/.test(r.txt) && r.modal !== 'friends', '接口 404 时还有好友入口 ' + q + ' ' + JSON.stringify(r));
     }
     expect(sent.some(s => s.who === '关'), '404 场景根本没去问接口');
     await O.ctx.close();

@@ -7,7 +7,7 @@
 (function () {
   const W = () => G.W;
   G.GAME_HOUR = 20;
-  G.VERSION = 'v0.13.1';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
+  G.VERSION = 'v0.13.2';   // 开始页、「怎么玩」、路书「说明」末尾都印这一行（#187）
   /* 带 goto / time / skip / auto / view / sandbox 参数打开的是沙盒（#159 三方意见一致的部分）：
      每次从新档开始，只写沙盒键，不读也不写正式存档 */
   G.SANDBOX = (() => { try { const q = new URLSearchParams(location.search); return ['sandbox', 'goto', 'time', 'skip', 'auto', 'view', 'scene'].some(k => q.has(k)); } catch (e) { return false; } })();
@@ -31,7 +31,7 @@
     sunrise: { name: tt('早起看日出', 'Sunrise chaser'), about: tt('总比别人早醒，知道哪个坡看日出最好，爱叫人一起去。', 'Always up before everyone else, knows which hill has the best sunrise, and loves bringing people along.'), how: tt('清晨 5 点到 8 点半之间上日出坡', 'Reach Sunrise Hill between 5:00 and 8:30 in the morning') },
     stars: { name: tt('夜里看星', 'Stargazer'), about: tt('认得几个星座，夜里会把椅子搬到空地。', 'Knows a few constellations and carries a chair out to the clearing at night.'), how: tt('夜里在点着的火塘边坐下', 'Sit by the lit fire pit at night') },
     fixer: { name: tt('修车手', 'Tinkerer'), about: tt('手痒，看见别人的车就想看看轮胎和挂点。', 'Itchy hands: sees someone’s van and wants to check the tires and mounting points.'), how: tt('装上第一件升级件', 'Fit your first upgrade') },
-    carfan: { name: tt('老车迷', 'Old-van buff'), about: tt('能认出各种车的来历，爱听车主讲改装的故事。', 'Can tell where any van came from, and loves hearing owners talk about their builds.'), how: tt('图鉴点亮 5 款', 'Spot 5 models in the van guide') },
+    carfan: { name: tt('老车迷', 'Old-van buff'), about: tt('能认出各种车的来历，爱听车主讲改装的故事。', 'Can tell where any van came from, and loves hearing owners talk about their builds.'), how: tt('有 5 款不同的车来过营地', 'Have 5 different van models visit the camp') },
     rain: { name: tt('雨天搭帐', 'Rain shelter'), about: tt('会用侧帐在雨里搭出能坐两个人的干地方。', 'Can rig the side awning in the rain into a dry spot for two.'), how: tt('下一版随天气系统开放', 'Coming with the weather system in the next version'), locked: true }
   };
   /* 露营者的名字：两种语言对照着存，换语言后老存档里的名字也能对上 */

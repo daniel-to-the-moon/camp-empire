@@ -247,7 +247,7 @@ await step('首次加载：慢网有动画和真实进度，画面出来才收�
   const c = await browser.newContext({ locale: 'zh-CN' }), v = await c.newPage(); try { await v.route('**/js/world.js', (r) => r.abort()); v.goto(url).catch(() => {}); await v.waitForSelector('#bootR', { timeout: 15000 }); expect(/再试/.test(await v.textContent('#bootR')), '缺脚本没给重试'); } finally { await c.close(); }
 });
 await page.goto(url); await page.waitForTimeout(1500);
-await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.13.1')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
+await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.13.2')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
 await step('定稿 logo 和标签图标能加载，出发页字标按新图比例显示', async () => {
   const r = await ev(async () => {
     const img = document.querySelector('.sheet.garage .lg img');
@@ -597,7 +597,7 @@ await step('路书通知并成一条；顶栏罐子写明是铁皮罐；「怎�
   expect(/罐里/.test(jar.text) && /1300 金/.test(jar.text) && /停车费/.test(jar.title), '顶栏罐子没有写明是什么 ' + JSON.stringify(jar));
   await ev(() => { G.Me.mode = 'drive'; G.UI.openHelp(); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700);
   const h = await ev(() => ({ clock: G.S.clock, ver: (document.getElementById('verLine') || {}).textContent || '' })); await ev(() => G.UI.close());
-  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.13.1'), '「怎么玩」末尾没有版本号 ' + h.ver);
+  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.13.2'), '「怎么玩」末尾没有版本号 ' + h.ver);
   expect(await ev(() => { G.UI.openHelp(); const t = (document.getElementById('privLine') || {}).textContent || ''; G.UI.close(); return /隐私与统计/.test(t); }), '「怎么玩」没有写统计跟主游戏的开关（#208）');
   const b = await ev(() => { const S = G.S; S.photos.push({ d: S.day, m: 'phFirst', p: {}, u: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }); for (let i = 0; i < 12; i++) G.note('moment', 'moment', { id: 'sitfire' });
     G.UI.openBook(0); const btn = document.querySelector('.phhint'), body = document.getElementById('bookBody'); if (!btn) return { btn: false };
@@ -605,7 +605,9 @@ await step('路书通知并成一条；顶栏罐子写明是铁皮罐；「怎�
     btn.click(); const after = ph.getBoundingClientRect(); return { btn: true, text: btn.textContent, inView: br.top >= bo.top && br.bottom <= bo.bottom, before, seen: after.top < bo.bottom - 60, scroll: body.scrollTop }; });
   expect(b.btn && /照片 \d+ 张/.test(b.text) && b.inView, '画册页眉没有照片提示 ' + JSON.stringify(b)); expect(b.seen && (!b.before || b.scroll > 0), '点了提示没有翻到照片 ' + JSON.stringify(b));
   await page.waitForTimeout(300); await shot('38-album-photo-hint');
-  await ev(() => { const S = G.S; S.photos.pop(); S.diary.splice(-12); G.UI.openBook(6); }); expect(await ev(() => (document.querySelector('#sheet #verLine') || {}).textContent || '').then(x => x.includes('v0.13.1')), '路书「说明」末尾没有版本号'); await ev(() => G.UI.close());
+  await ev(() => { const S = G.S; S.photos.pop(); S.diary.splice(-12); });
+  // 用户 2026-12-28：路书去掉「车型」「说明」；旧编号打开也落回画册
+  const bk = await ev(() => { G.UI.openBook(6); const o = { tab: G.UI.bookTab, names: [...document.querySelectorAll('#sheet .tabs button')].map(b => b.textContent).join() }; G.UI.close(); return o; }); expect(bk.tab === 0 && bk.names === '画册,来访,贴纸,技能卡,卡片', '路书页签不对 ' + JSON.stringify(bk));
 });
 await step('导航轮换从补给站开始，罐子在营地外点会指回家位', async () => {
   const r = await ev(() => { G.setNav(null); G.cycleNav(); const a = G.navTo && G.navTo.k; G.cycleNav(); const b = G.navTo && G.navTo.k; G.setNav(null); return { a, b }; });
@@ -627,7 +629,7 @@ await step('翻书：画册翻开、合上，路书前后翻页，纸有弯度�
   expect(w.h > 0.95 && w.over && w.head && w.lost === 2 && w.back === 0, '路书没有整页翻过去 ' + JSON.stringify(w));
   await page.waitForFunction(() => document.querySelector('#sheet .tabs').getAnimations({ subtree: true }).every(a => a.playState === 'finished'), null, { timeout: 8000 });   // 收到背后的便签要冒出来 0.2 秒，落定了再量
   const nt = await ev(() => { const s = document.getElementById('sheet').getBoundingClientRect(); return [...document.querySelectorAll('#sheet .tabs button')].map(b => { const r = b.getBoundingClientRect(); return { up: s.top - r.top, top: r.top, cut: b.scrollWidth > b.clientWidth, hit: document.elementFromPoint((r.left + r.right) / 2, r.top + 8) === b }; }); });
-  expect(nt.length === 7 && nt.every(n => n.up > 20 && n.top >= 0 && !n.cut && n.hit), '便签没有夹在书的顶部外面 ' + JSON.stringify(nt)); await ev(() => G.UI.openBook(0));
+  expect(nt.length === 5 && nt.every(n => n.up > 20 && n.top >= 0 && !n.cut && n.hit), '便签没有夹在书的顶部外面 ' + JSON.stringify(nt)); await ev(() => G.UI.openBook(0));
   await ev(() => G.UI.openBook(2)); await page.waitForFunction(() => !document.querySelector('.bookfx'), null, { timeout: 8000 }); await ev(() => G.UI.close()); expect((await left()).fx === 0, '关掉路书还留着翻页');
 });
 await step('打开面板时山谷时间停住', async () => { await ev(() => { G.Me.mode = 'drive'; G.UI.openBook(0); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700); const b = await ev(() => G.S.clock); await shot('10-book-album'); await ev(() => G.UI.close()); expect(a === b, '时间还在走'); });
@@ -1318,7 +1320,7 @@ await step('找老秦师傅：钱不够也先加到 30%，加上油车就能开�
   expect(r.f >= 30 && r.v < -0.5, '加油后还是走不动 ' + JSON.stringify(r));
   await ev(() => G.goHome());
 });
-await step('英文版：开场、驾驶、路书七页、补给站、说明、回访里没有漏翻的中文', async () => {
+await step('英文版：开场、驾驶、路书各页、补给站、说明、回访里没有漏翻的中文', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
   const e = await ctx.newPage(); e.on('pageerror', (x) => errors.push(`pageerror(en): ${x.message}`)); await e.route('**/fonts.googleapis.com/**', (r) => r.abort());
   await e.goto(url); await e.waitForTimeout(1500);
@@ -1332,7 +1334,7 @@ await step('英文版：开场、驾驶、路书七页、补给站、说明、�
     for (const g of G.Guests.list) if (g.st === 'empty') g.t = 0; for (let i = 0; i < 300; i++) G.Guests.update(0.5); G.encounters(10); for (const g of G.Guests.list) if (g.invite) G.meetNote(g, g.invite); { const tg = G.Guests.list.find(g => g.g); if (tg) G.note('tea', 'tea', { n: tg.g.name, tea: 2, from: 1 }); } for (const g of G.Guests.list) if (g.st === 'parked') g.t = 0; for (let i = 0; i < 200; i++) G.Guests.update(0.5); G.rollWishes(); G.UI.dirty = true;
     Object.assign(S.rv, { fresh: 1, grey: 79, batt: 1, lampDay: 0 }); G.rvAct('shower'); G.rvAct('cook'); G.rvAct('coffee'); G.rvAct('lamp'); G.rvAct('lamp'); G.rvEnter(); G.rvLeave(); G.rvPlug(); G.rvFill(); G.rvDrain(); G.rvUnplug(); G.hookPrompt().fn(); });
   await e.waitForTimeout(500); await scan('画面'); await e.screenshot({ path: join(out, '27-en-hud.png') });
-  for (let i = 0; i < 7; i++) { await e.evaluate((i) => G.UI.openBook(i), i); await e.waitForTimeout(120); await scan('路书第 ' + (i + 1) + ' 页'); if (i === 0) await e.screenshot({ path: join(out, '28-en-album.png') }); }
+  for (const i of [0, 1, 2, 3, 5]) { await e.evaluate((i) => G.UI.openBook(i), i); await e.waitForTimeout(120); await scan('路书第 ' + (i + 1) + ' 页'); if (i === 0) await e.screenshot({ path: join(out, '28-en-album.png') }); }
   await e.evaluate(() => { G.UI.close(); G.UI.openShop(); }); await scan('补给站');
   await e.evaluate(() => { G.UI.close(); G.UI.openHelp(); }); await scan('说明');
   await e.evaluate(() => { G.UI.close(); G.Fb.ask(); }); await scan('反馈卡片'); await e.evaluate(() => { G.Fb.open('menu'); }); await scan('反馈表单'); await e.screenshot({ path: join(out, '110-fb-en.png') });
@@ -1569,7 +1571,7 @@ await step('搭车与拼车：英文版的提示、气泡、通知、路书、�
       // a 方向的三句：直接走一趟观光
       Vanilo.goto('fire'); Vanilo.tour('g2', card === 'stars' ? 'town' : 'lake'); e.offered = true; T.tick(120, () => !W.inCamp(e.x, e.z)); T.tick(2); R.pull(e, 15); T.tick(8, () => e.hold && e.hold.ph === 'wait'); p = T.loc(e, -2.5, 0.6); Me.x = p[0]; Me.z = p[1]; R.board(e); T.tick(400, () => e.st === 'parked', 0.1); T.tick(0.5); R.exit(); }
     for (const p2 of [{ d: 'a', w: 0 }, { d: 'a', w: 1 }, { d: 'a', w: 2 }, { d: 'b', w: 1, f: 21 }, { d: 'b', w: 2, f: 22 }]) for (const s of ['lake', 'town']) out.push(G.say('ride', Object.assign({ n: '阿树', s }, p2)));
-    for (let i = 0; i < 7; i++) { G.UI.openBook(i); out.push(document.body.innerText); G.UI.close(); } G.UI.openHelp(); out.push(document.body.innerText); G.UI.close();
+    for (const i of [0, 1, 2, 3, 5]) { G.UI.openBook(i); out.push(document.body.innerText); G.UI.close(); } G.UI.openHelp(); out.push(document.body.innerText); G.UI.close();
     // 截图：英文版的举手请求
     T.reset(); Vanilo.carpool('g2', 'lake'); b = R.b; T.tick(20, () => b.hand === 1); T.tick(0.5); C.place(-1.4, e.hz - 8.5, 0); Me.mode = 'drive'; G.Cam.mode = 0; G.Cam.dist = 10; G.Cam.pitch = 0.42; G.Cam.off = 0; G.Cam.snap = true;
     return out;
@@ -1769,7 +1771,7 @@ await step('v0.9-6/11/12 通知同时最多 2 条、接连到的车并成一条�
   });
   expect(r.cap === 2 && r.last === '丙', '同时显示的通知不是最多 2 条 ' + JSON.stringify(r)); expect(r.arr === 1 && r.both && !r.story, '接连到的两辆车没有并成一条 ' + JSON.stringify(r));
   expect(!r.dt.includes('表情与找车') && /开车时按 K/.test(r.lane) && /下车后按 K/.test(r.fob), '「怎么玩」里 K 的两种用法没有分开写 ' + JSON.stringify(r.dt));
-  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.13.1'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
+  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.13.2'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
   expect(r.noHorn === 2 && r.horn >= 3, '按过喇叭的引导没有直接算 ' + JSON.stringify(r));
 });
 
@@ -1962,7 +1964,7 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
   await step('v0.12.2：面板重画时留在原来的位置；空格按得动面板里的按钮，方向键归输入框；步行时点触屏「帐子」不动帐子', async () => {
     await p.setViewportSize({ width: 390, height: 844 });
     const sc = await p.evaluate(() => { const sh = document.getElementById('sheet'), o = {}; G.UI.openShop(); sh.scrollTop = 1e6; o.a = sh.scrollTop; const b = [...document.querySelectorAll('#rowPaint button')].find(b => !b.classList.contains('on')); b.click(); o.b = sh.scrollTop; G.UI.close(); G.UI.openShop(); o.fresh = sh.scrollTop; G.UI.close();
-      const body = () => document.getElementById('bookBody'); G.UI.openBook(6); body().scrollTop = 200; o.c = body().scrollTop; G.UI.openBook(6); o.d = body().scrollTop; G.UI.openBook(2); o.e = body().scrollTop; G.UI.close(); return o; });
+      const body = () => document.getElementById('bookBody'); G.UI.openBook(2); body().scrollTop = 200; o.c = body().scrollTop; G.UI.openBook(2); o.d = body().scrollTop; G.UI.openBook(3); o.e = body().scrollTop; G.UI.close(); return o; });
     expect(sc.a > 100 && Math.abs(sc.a - sc.b) < 3 && sc.fresh === 0, '换车漆后面板跳了 ' + JSON.stringify(sc)); expect(sc.c > 100 && Math.abs(sc.c - sc.d) < 3 && sc.e === 0, '路书同一页重画后跳了，或换页没回到顶上 ' + JSON.stringify(sc));
     await p.evaluate(() => { G.UI.openShop(); document.getElementById('sheet').scrollTop = 1e6; document.querySelectorAll('#rowPaint button')[1].click(); }); await p.waitForTimeout(400); await p.screenshot({ path: join(out, '88-shop-scroll-mobile.png') });
     await p.setViewportSize({ width: 1280, height: 800 });
@@ -2241,10 +2243,6 @@ await step('v0.10 打磨：同一处接连两句气泡不叠在一起；普通�
     const bs = U.bubbles.slice(-2).map(b => box(b.el)), o = { two: hit(bs[0], bs[1]), tag: T.el.style.display !== 'none', newLow: bs[1][3] >= bs[0][3], third: U.bubbles[U.bubbles.length - 3].el.style.display === 'none' };
     for (const b of U.bubbles) b.el.remove(); U.bubbles = []; U.update(0.001, G.env); o.tagBack = T.el.style.display !== 'none'; return o; });
   expect(!r.two && r.newLow && r.third, '两句气泡叠在一起了，新的一句没留在原位，或第三句没收起来 ' + JSON.stringify(r)); expect(!r.tag && r.tagBack, '标签没给气泡让开，或气泡走了标签没回来 ' + JSON.stringify(r));
-});
-await step('v0.10 打磨：路书「还没做的」不再写托管出门没做，改成已经有了第一步（#218）', async () => {
-  const t = await ev(() => { G.UI.openBook(6); const s = document.getElementById('sheet').textContent; G.UI.close(); return s; });
-  expect(t.includes('还没做的') && !t.includes('托管中的自己继续旅行并带回见闻') && t.includes('房车自己出门已经有了第一步'), '「还没做的」没更新');
 });
 
 
@@ -2732,9 +2730,9 @@ await step('天空和湖面：四个时辰各一张，云有明有暗，湖面�
     expect(noon.top[1] > 25 && dusk.top[1] > 18, '天上看不出云 ' + JSON.stringify({ noon, dusk })); expect(noon.top[0] > night.top[0] + 60, '昼夜没差别 ' + JSON.stringify({ noon, night }));
   } finally { await ev(() => { if (window.__sky) { delete G.R.flush; if (G.R.flush !== window.__sky) G.R.flush = window.__sky; delete window.__sky; } }); }
 });
-await step('好友（#236）：普通打开（不带 ?mp=1、没有邀请链接）不连好友接口，页面上没有「好友」入口，路书还是 7 页', async () => {
+await step('好友（#236）：普通打开（不带 ?mp=1、没有邀请链接）不连好友接口，页面上没有「好友」入口，路书还是 5 页', async () => {
   const r = await ev(() => { G.UI.openBook(0); const tabs = document.querySelectorAll('#sheet .tabs button').length; G.UI.close(); return { btn: !!(document.getElementById('bFriends') || document.getElementById('bInvite')), on: G.MP.on, tabs }; });
-  expect(!mpCalls.length && !r.btn && !r.on && r.tabs === 7, '没开好友也连了接口或出了入口 ' + JSON.stringify({ calls: mpCalls.slice(0, 3), ...r }));
+  expect(!mpCalls.length && !r.btn && !r.on && r.tabs === 5, '没开好友也连了接口或出了入口 ' + JSON.stringify({ calls: mpCalls.slice(0, 3), ...r }));
 });
 // #236 好友：两个浏览器上下文当甲、乙，拦截 /api/mp/* 交给 functions/_mp/core.js（scripts/e2e/mp-smoke.mjs）
 await mpSmoke({ browser, url, step, expect, errors, steps, out });
