@@ -246,11 +246,11 @@
       return h;
     },
     // 一页旧路书；ends 为真时写上念想
-    page(ch, hook) { const s = st().story, k = hook ? G.Story.hook(ch) : ''; return '<div class="awold"><small>' + (ch === G.Story.LAST ? tt('明信片 · 寄给这辆车', 'Postcard · to the van') : tt('旧路书 · 第 ' + ch + ' 页', 'Old logbook · page ' + ch)) + '</small><p class="hand">' + esc(G.Story.text(s, ch)) + '</p>' + (k ? '<p class="awhook">' + esc(k) + '</p>' : '') + '</div>'; },
+    page(ch, hook) { const s = st().story, k = hook ? G.Story.hook(ch) : ''; return '<div class="awold" data-ch="' + ch + '"><small>' + (ch === G.Story.LAST ? tt('明信片 · 寄给这辆车', 'Postcard · to the van') : tt('旧路书 · 第 ' + ch + ' 页', 'Old logbook · page ' + ch)) + '</small><p class="hand">' + esc(G.Story.text(s, ch)) + '</p>' + (k ? '<p class="awhook">' + esc(k) + '</p>' : '') + '</div>'; },
     // 下一页往哪儿找：出发前都能改
     pickRow() { const s = st().story, P = G.Story.pick(s); if (!P) return ''; const v = G.Story.at(s, P.at); return '<div class="awrow awpick"><span class="hand">' + P.q() + '</span><div class="seg">' + P.o.map(o => '<button data-pick="' + o[0] + '" aria-pressed="' + (v === o[0]) + '" class="' + (v === o[0] ? 'on' : '') + '">' + o[1]() + '</button>').join('') + '</div></div>'; },
     bindPick() { const bs = [...document.querySelectorAll('.awpick [data-pick]')]; bs.forEach(b => b.onclick = () => { const s = st().story, P = G.Story.pick(s); if (!P) return; s.pick[P.at] = b.dataset.pick; bs.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); G.A.play('pop'); G.save(); }); },
-    read(ch) { const s = st().story; if (ch > s.seen) { s.seen = ch; send('vl_story_' + ch); G.save(); } },
+    read(ch) { const s = st().story; const bit = 1 << (ch - 1); if (!(s.rd & bit)) { s.rd |= bit; s.seen = Math.max(s.seen, ch); send('vl_story_' + ch); G.save(); } },
     // 第 7 章：左边是寄来的明信片，右边是留给你写的最后一页
     openMail() {
       const s = st().story; this.read(G.Story.LAST);
@@ -324,8 +324,14 @@
       for (const b of a.box) h += '<div class="item"><h4>' + esc(giftName(b)) + '</h4><p>' + esc(tt('第 ' + b.no + ' 次出门，' + dateOf(b.t) + PART[partOf(b.t)]() + '在' + nm(b.at) + '捡的。', 'From trip ' + b.no + ': picked up at ' + nm(b.at) + ' ' + PART[partOf(b.t)]() + ', ' + dateOf(b.t) + '.')) + '</p></div>';
       h += '</div>';
       if (a.cards.length) h += tt('<h3>明信片</h3>', '<h3>Postcards</h3>') + '<div class="awcards">' + a.cards.map(c => '<div class="polaroid"><span class="ph"><img src="' + c.u + '" alt=""></span><span>' + esc(nm(c.at) + tt(' · 第 ' + c.no + ' 次出门', ' · trip ' + c.no)) + '</span></div>').join('') + '</div>';
-      G.UI.open('box', h); $('xClose').onclick = () => G.UI.close();
+      G.UI.open('box', h); $('xClose').onclick = () => G.UI.close(); this.watchPages();
       return true;
+    },
+    // 纪念盒里的旧页：露出八成、停够 1 秒才算读过；没翻到的、打开就关掉的不算
+    watchPages() {
+      if (typeof IntersectionObserver !== 'function') return; const timer = new Map();
+      const io = new IntersectionObserver((es) => { for (const e of es) { const el = e.target; clearTimeout(timer.get(el)); if (e.isIntersecting && e.intersectionRatio >= 0.8) timer.set(el, setTimeout(() => { if (el.isConnected && G.UI.modal === 'box') { this.read(+el.dataset.ch); io.unobserve(el); } }, 1000)); } }, { threshold: [0, 0.8] });
+      document.querySelectorAll('.awpages [data-ch]').forEach(el => io.observe(el));
     },
     // 只写真的发生过的事
     line(e) {
