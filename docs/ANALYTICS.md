@@ -27,7 +27,7 @@
 | `vl_return_lt30m` / `vl_return_30m_6h` / `vl_return_6h_24h` / `vl_return_gt24h` | 体验版 vanlife：打开页面读到已开始的存档（回来了）。离开时长分档写在事件名里，因为请求体只有三项；切到后台再回来不算 | #208：次日回访（v0.13.0 前按分组比，之后没有对照组） |
 | `vl_trip_view` | vanlife：翻开「这趟出门」页（同一趟只记一次） | #208：回来就看 |
 | `vl_souvenir_open` | vanlife：打开纪念盒（每次打开页面只记一次） | #208 |
-| `vl_go_find` | vanlife：行程中点「去找它」 | #208：中途来找（只观察） |
+| `vl_go_find` | vanlife：行程中点「去找它」或「我来开」 | #208：中途来找（只观察） |
 | `vl_story_1`～`vl_story_7` | vanlife：第一次读到第几页旧路书，每份存档每页一次 | #312：在哪一章走掉 |
 | `vl_story_end` | vanlife：在最后一页写下一句，每份存档一次 | #312：读完的人 |
 | `vl_guitar_start` | vanlife：在火塘边抱起吉他开弹（每次坐下弹记一次） | #154：篝火弹吉他有没有人玩 |

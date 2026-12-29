@@ -28,6 +28,8 @@
     if (window.BOOT) window.BOOT.set(90);
     requestAnimationFrame(loop);
   }
+  const awayToast = (sum) => { if (sum.arrivals > 0 || sum.gold > 0) G.UI.toast(tt('你离开的这 ', 'In the ') + Math.max(1, sum.realMin) + tt(' 分钟：来了 ', ' min you were away, ') + sum.arrivals + tt(' 位露营者，铁皮罐多了 ', ' campers came and the tin jar gained ') + sum.gold + tt(' 金。', ' gold.'), 'good'); };
+  const takeOver = () => { if (G.Outing && G.Outing.on()) { G.Outing.touch(); G.Outing.take(); } };   // 玩家自己要去别处：TA 先停手
   G.begin = function () {
     G.A.init(); const S = G.S, first = !S.started; S.started = true; G.playing = true; document.body.classList.remove('pre'); G.UI.close(); G.Cam.snap = true; G.Cam.reset(); if (G.R.free && G.UI.pvan) { for (const k of ['paint', 'fixed', 'glass', 'tl', 'tr']) G.R.free(G.UI.pvan[k]); G.UI.pvan = null; }
     const scene = !!(G.Scene && G.Scene.status === 'loading');   // v0.10：场景链接正在摆（scene.js apply 调的 begin，或场景还没读完就点了「出发」）：金币由场景定，不发见面礼、不弹那条通知
@@ -39,6 +41,9 @@
       // v0.10（#211）：触屏开场只留第一句；「视角」那句等第一次开出去再停下时说（viewTip）。键盘版不变
       (S.ui = S.ui || {}).viewTip = 1;
       if (!scene && !rides) setTimeout(() => G.UI.toast(kb(tt('按住 W 出发。拖动画面可以绕着车看，V 换到座舱视角。', 'Hold W to set off. Drag to look around the van; V switches to the cockpit view.'), tt('往上推左下角的摇杆出发。', 'Push the stick at the bottom left upward to set off.'))), 2600);   // v0.9（#203）：触屏上不教键盘
+    } else if (G.Outing && G.Outing.on()) {   // #320：TA 还在外面，画面直接到 TA 那边，不翻画册、不让人选
+      const sum = comeBackSum; comeBackSum = null; if (sum) awayToast(sum);
+      if (gift) G.UI.toast(tf('今天的见面礼：{0} 金。', 'Today’s gift: {0} gold.', gift.gold), 'good');
     } else if (gift || (comeBackSum && comeBackSum.minutes > 3)) {
       // 回访：先拍一张“回来时的营地”，再翻开日历
       const sum = comeBackSum; comeBackSum = null; G.UI.openReturn(sum, gift, null);
@@ -55,7 +60,7 @@
     if (G.touchUI()) G.UI.toast(tt('拖动画面可以绕着车看；点右上角的「?」，用「视角」换到座舱视角。', 'Drag to look around the van; tap “?” at the top right and use “View” to switch to the cockpit view.'));
   };
   G.goHome = function () {
-    if (!G.playing) return;
+    if (!G.playing) return; takeOver();
     // v0.12.2：拖车在路上时不能回家位（以前车先回家，十几秒后又被拽回路边拖走）
     if (G.Gar.busy()) { G.UI.toast(tt('拖车已经在路上了，等它把车送到修车厂。', 'The tow truck is on its way. Let it take the van to the garage first.')); return; }
     if (G.Me.sitAt) G.Me.stand();   // v0.12.2：正坐着喝茶 / 一起做事时先起身收尾，否则那一场演完会把你从驾驶座上拽下来
@@ -86,14 +91,14 @@
   G.goto = function (id) {
     const p = G.PLACES()[id]; if (!p || !G.playing) return false; const C = G.Car, Me = G.Me;
     if (!G.SANDBOX) { G.setNav(p, p.name, 'p_' + id); return 'nav'; }
-    Me.tr = null; Me.hopPose = null;
+    takeOver(); Me.tr = null; Me.hopPose = null;
     if (p.foot) { if (Me.mode === 'drive') { const hp = G.W.pitches[0]; C.place(hp.x, hp.z, hp.yaw); } Me.mode = 'walk'; Me.sitAt = null; Me.x = p.x; Me.z = p.z; Me.yaw = p.yaw; Me.vel = 0; G.Cam.mode = 0; G.Cam.yaw = p.yaw; }
     else { Me.mode = 'drive'; Me.sitAt = null; C.place(p.x, p.z, p.yaw); C.tele = 8; C.awningOpen = false; G.Cam.off = 0; }
     G.Cam.snap = true; G.UI.dirty = true; return true;
   };
   /** 自己开过去 / 走过去（#299）：没给目的地就去导航指着的地方；正在走就停下 */
   G.autoGo = function (t) {
-    const A = G.Auto; if (A.on && !t) { A.stop('stop'); return false; }
+    takeOver(); const A = G.Auto; if (A.on && !t) { A.stop('stop'); return false; }
     t = t || G.navTo; if (A.on) A.stop('stop'); if (A.start(t)) return true;
     if (A.why === 'noroad') G.UI.toast(tt('没有路通到那儿。河对岸要先装涉水喉，自己从浅滩过去。', 'No road goes there. To cross the river, fit a snorkel and drive through the ford yourself.'));
     else if (A.why === 'fuel') G.UI.toast(tt('没油了，先叫道路救援。', 'Out of fuel. Call roadside help first.'));
@@ -154,6 +159,7 @@
       if (UI.modal) { if (k === 'Escape' && UI.modal !== 'start' && UI.modal !== 'return') UI.close(); else if (k === 'j' && UI.modal === 'book') UI.close(); else if (k === 'b' && UI.modal === 'shop') UI.close(); else if (k === 'Enter' && UI.modal === 'start' && !(document.activeElement && document.activeElement.closest('#sheet') && document.activeElement.closest('button:not(#goStart),input'))) G.begin(); else if (k === 'Enter' && UI.modal === 'return') { const f = document.activeElement; if (!(f && f.closest('#sheet') && f.closest('button:not(#goBack)'))) UI.close(); } else if (k === 'r' && UI.modal === 'stranded') { const b = document.getElementById('garHitch'); if (b) b.click(); } return; }
       if (!G.playing) return;
       if (G.Camp && G.Camp.on) { G.Camp.key(k); return; }
+      if (G.Outing && G.Outing.key(k)) return;
       const driving = G.Me.mode === 'drive';
       if (k === ' ' && !driving) G.Me.jump();
       else if (k === 'e') { const p = UI.prompts.find(x => x.k === 'E'); if (p) p.fn(); }
@@ -217,8 +223,8 @@
         b.events = (a.events || []).concat(b.events || []); b.recent = (b.recent || []).concat((a.recent || []).filter(v => !(b.recent || []).some(w => w.pitch === v.pitch)));
         b.prevDay = a.prevDay; b.fireOut = a.fireOut || b.fireOut; comeBackSum = b; G.UI.dirty = true; G.save(); return;
       }
-      const sec = (Date.now() - hiddenAt) / 1000 - hiddenSim; hiddenAt = 0;
-      const sum = G.catchUp(sec); if (sum.arrivals > 0 || sum.gold > 0) G.UI.toast(tt('你离开的这 ', 'In the ') + Math.max(1, sum.realMin) + tt(' 分钟：来了 ', ' min you were away, ') + sum.arrivals + tt(' 位露营者，铁皮罐多了 ', ' campers came and the tin jar gained ') + sum.gold + tt(' 金。', ' gold.'), 'good');
+      const sec = (Date.now() - hiddenAt) / 1000 - hiddenSim, trip = G.Outing ? G.Outing.wake(hiddenAt, Date.now()) : null; hiddenAt = 0;   // #320：切走满 30 分钟和关掉页面一样，TA 会出门
+      const sum = G.catchUp(sec); if (trip && (trip.k === 'back' || trip.k === 'mail') && !G.UI.modal) G.UI.openReturn(sum, null); else awayToast(sum);
       G.UI.dirty = true; G.save();
     });
     window.addEventListener('pagehide', () => G.save());
@@ -330,6 +336,7 @@
         if (rnd() < dt * 4) sp({ x: F.x, y: F.y + 1.5, z: F.z, vx: 0.25, vy: 1.0, vz: 0.1, life: 3.4, s0: 0.3, s1: 1.5, col: [0.78, 0.76, 0.8], a: 0.12, wob: 0.35 });
       }
     }
+    if (G.Outing) G.Outing.draw();   // #320：家位木牌上的便条
     // 柴火、印章亭光柱、任务光柱
     for (const w of W.woodSpots) { if (w.gone) continue; const d = Math.hypot(w.x - P.x, w.z - P.z); if (d > 70) continue; R.draw(D.wood, M.chain(M.trans(w.x, W.h(w.x, w.z) + 0.35 + Math.sin(time * 2.4 + w.x) * 0.1, w.z), M.rotY(time * 0.9 + w.z)), { emitAdd: 0.15 }); if (d < 40 && rnd() < dt * 1.5) G.P.spawn({ x: w.x + (rnd() - 0.5) * 0.6, y: W.h(w.x, w.z) + 0.6, z: w.z + (rnd() - 0.5) * 0.6, vy: 0.7, life: 1, s0: 0.07, s1: 0.02, col: [1, 0.9, 0.5], a: 0.9, add: true }); }
     const shot = !!G.snapReq;   // v0.10 打磨（#218）：拍照的这一帧不画光柱（明信片里有一道导航光柱竖在车前）
@@ -363,7 +370,7 @@
     if (live) { S.clock += dt / G.GAME_HOUR; if (S.clock >= 24) { S.clock -= 24; S.day++; } }
     if (G.playing && document.hidden) hiddenSim += dt;
     const env = G.env = G.Env.compute(S.clock); if (G.Xmas) G.Xmas.env(env);
-    readInput(); if (G.Auto) G.Auto.tick(dt, inp, live && !G.Cam.inside);
+    readInput(); if (G.Outing) G.Outing.step(dt, inp, live); if (G.Auto) G.Auto.tick(dt, inp, live && !G.Cam.inside);
     const driving = Me.mode === 'drive';
     // 高速时拆成小步，防止穿过细柱子
     { const act = driving && G.playing && !G.UI.modal && !G.Gar.busy(), n = Math.max(1, Math.ceil(Math.abs(C.v) * dt / 0.45)); for (let i = 0; i < n; i++) C.update(dt / n, inp, act); }
@@ -374,11 +381,12 @@
         G.P.spawn({ x, y: C.rootY + 0.3 + up, z, vx: -f * C.v * 1.6, vy: 0, vz: -g * C.v * 1.6, life: 0.45, s0: 0.05, s1: 0.03, col: [1, 1, 0.96], a: 0.5 * Math.min(1, k), add: true }); } }
     if (G.playing) G.Gar.tick(dt, live);   // #191：拖车、师傅、淡出淡入
     if (!driving) Me.update(dt, inp);
+    if (G.Outing) G.Outing.settle();
     // 水电（#177）：只有充电随时间走；接着电时车一动就自动拔线，不罚
     if (live) { G.rvTick(dt / G.GAME_HOUR); G.rvAutoLamp(); }
     if (G.playing) G.rvInsideTick(dt);   // 车厢里（#186）：开门后打开面板、洗澡做饭的几秒演出
     if (G.playing && S.rv.plug && !(G.Away && G.Away.shooting) && (Math.abs(C.v) > 0.5 || !C.atHome)) G.rvUnplug();
-    if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); if (G.Xmas) G.Xmas.collide(); G.encounters(dt); G.actTick(dt); if (G.Guitar) G.Guitar.tick(dt); if (G.Pets) G.Pets.tick(dt); G.questTick(dt); G.viewTipTick(); interactions(dt); } else G.UI.setPrompts([]);
+    if (live) { G.Guests.update(dt); G.Ride.tick(dt); G.Gar.collide(); if (G.Xmas) G.Xmas.collide(); if (!(G.Outing && G.Outing.on())) G.encounters(dt); G.actTick(dt); if (G.Guitar) G.Guitar.tick(dt); if (G.Pets) G.Pets.tick(dt); G.questTick(dt); G.viewTipTick(); if (G.Outing && G.Outing.on()) G.UI.setPrompts([]); else interactions(dt); } else G.UI.setPrompts([]);
     if (G.Xmas) G.Xmas.tick(dt, live);
     // 开着补给站、路书、说明时，山谷停住、压暗在后面：背景四帧重画一次，把时间留给面板（拍照那一帧照常画）
     const back = G.playing && !G.snapReq && !G.Cam.snap && (G.UI.modal === 'shop' || G.UI.modal === 'book' || G.UI.modal === 'help');

@@ -247,7 +247,7 @@ await step('首次加载：慢网有动画和真实进度，画面出来才收�
   const c = await browser.newContext({ locale: 'zh-CN' }), v = await c.newPage(); try { await v.route('**/js/world.js', (r) => r.abort()); v.goto(url).catch(() => {}); await v.waitForSelector('#bootR', { timeout: 15000 }); expect(/再试/.test(await v.textContent('#bootR')), '缺脚本没给重试'); } finally { await c.close(); }
 });
 await page.goto(url); await page.waitForTimeout(1500);
-await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.13.5')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
+await step('开场面板与 WebGL2', async () => { expect(await page.locator('#goStart').isVisible(), '没有开场按钮'); expect(await ev(() => !!G.R.gl), 'WebGL2 未初始化'); expect(await ev(() => (document.getElementById('verLine') || {}).textContent || '').then(t => t.includes('v0.13.6')), '开始页末尾没有版本号（#187）'); await shot('01-start'); });
 await step('定稿 logo 和标签图标能加载，出发页字标按新图比例显示', async () => {
   const r = await ev(async () => {
     const img = document.querySelector('.sheet.garage .lg img');
@@ -597,7 +597,7 @@ await step('路书通知并成一条；顶栏罐子写明是铁皮罐；「怎�
   expect(/罐里/.test(jar.text) && /1300 金/.test(jar.text) && /停车费/.test(jar.title), '顶栏罐子没有写明是什么 ' + JSON.stringify(jar));
   await ev(() => { G.Me.mode = 'drive'; G.UI.openHelp(); }); const a = await ev(() => G.S.clock); await page.waitForTimeout(700);
   const h = await ev(() => ({ clock: G.S.clock, ver: (document.getElementById('verLine') || {}).textContent || '' })); await ev(() => G.UI.close());
-  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.13.5'), '「怎么玩」末尾没有版本号 ' + h.ver);
+  expect(h.clock === a, '打开「怎么玩」时山谷时间没有停住'); expect(h.ver.includes('v0.13.6'), '「怎么玩」末尾没有版本号 ' + h.ver);
   expect(await ev(() => { G.UI.openHelp(); const t = (document.getElementById('privLine') || {}).textContent || ''; G.UI.close(); return /隐私与统计/.test(t); }), '「怎么玩」没有写统计跟主游戏的开关（#208）');
   const b = await ev(() => { const S = G.S; S.photos.push({ d: S.day, m: 'phFirst', p: {}, u: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }); for (let i = 0; i < 12; i++) G.note('moment', 'moment', { id: 'sitfire' });
     G.UI.openBook(0); const btn = document.querySelector('.phhint'), body = document.getElementById('bookBody'); if (!btn) return { btn: false };
@@ -1786,7 +1786,7 @@ await step('v0.9-6/11/12 通知同时最多 2 条、接连到的车并成一条�
   });
   expect(r.cap === 2 && r.last === '丙', '同时显示的通知不是最多 2 条 ' + JSON.stringify(r)); expect(r.arr === 1 && r.both && !r.story, '接连到的两辆车没有并成一条 ' + JSON.stringify(r));
   expect(!r.dt.includes('表情与找车') && /开车时按 K/.test(r.lane) && /下车后按 K/.test(r.fob), '「怎么玩」里 K 的两种用法没有分开写 ' + JSON.stringify(r.dt));
-  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.13.5'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
+  expect(/招手/.test(r.ride) && /副驾/.test(r.ride) && /按 R/.test(r.ride) && /停稳就算答应/.test(r.pool) && r.ver.includes('v0.13.6'), '「怎么玩」没补搭车 / 拼车 ' + JSON.stringify(r));
   expect(r.noHorn === 2 && r.horn >= 3, '按过喇叭的引导没有直接算 ' + JSON.stringify(r));
 });
 
@@ -1906,8 +1906,10 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
     expect(JSON.stringify(r.last) === JSON.stringify(first.last), '两次不一样：' + JSON.stringify(first.last) + ' ≠ ' + JSON.stringify(r.last));
     const same = await p.evaluate(() => { const f = Date.now() - 5 * 3600e3; return JSON.stringify(G.Away.plan(G.S, f)) === JSON.stringify(G.Away.plan(G.S, f)); }); expect(same, 'plan 两次结果不同');
   });
-  await step('托管（#208）：B 组离开 1 小时，还在路上：家位空着、人站在家位旁边，画册只写大概什么时候回来；「去找它」把车摆到它所在的地方、已经发生的事照样带回来', async () => {
-    await open(raw(60), ids.B); const r = await info();
+  // v0.13.6（#320）之前存下、还在路上的行程：照旧，人在家位边，「去找它」
+  const old = () => { const n = Date.now(); return { away: { seed: 7, trip: { v: 1, from: n - 60 * 60e3, dep: n - 25 * 60e3, end: n + 80 * 60e3, stops: ['lake'], ev: [{ k: 'gift', at: 'lake', i: 0, g: 0, t: n - 5 * 60e3 }], st: 'out', want: 'any' } } }; };
+  await step('托管（#208）：以前存下的行程还在路上：家位空着、人站在家位旁边，画册只写大概什么时候回来；「去找它」把车摆到它所在的地方、已经发生的事照样带回来', async () => {
+    await open(raw(60, old()), ids.B); const r = await info();
     expect(r.ret === 'out' && r.trip && r.trip.st === 'out' && r.home > 15 && r.mode === 'walk' && r.meHome < 8, '中途回来不对 ' + JSON.stringify(r));
     await start(); const t = await albumText();
     expect(/房车出门了，大概.+回来/.test(t) && !/快回来|\d+\s*分钟后|\d+\s*小时后|倒计时/.test(t) && await p.locator('#awFind').isVisible(), '画册 ' + t);
@@ -1927,13 +1929,37 @@ await step('首访统计（#252）：打开页面、第一次停好车、第一�
     expect(!viaR.trip && viaR.how === 'found' && viaR.mode === 'drive', '按 R 没有去找它 ' + JSON.stringify(viaR));
     await p.waitForFunction(() => G.UI.homeTag.el.textContent === '你的家位' && !G.UI.homeTag.el.classList.contains('spot'), null, { timeout: 5000 });
     // 重新来一遍，走路书里的「去找它」
-    await open(raw(60), ids.B); await start(); await p.click('#goBack'); await p.waitForTimeout(300);
+    await open(raw(60, old()), ids.B); await start(); await p.click('#goBack'); await p.waitForTimeout(300);
     const before = await p.evaluate(() => JSON.stringify(G.S.away.trip.ev));
     await p.evaluate(() => G.UI.openBook(0)); expect(await p.locator('#awFind2').isVisible(), '路书里没有「去找它」');
     await p.click('#awFind2'); await p.waitForTimeout(300);
     const f = await p.evaluate(() => { const a = G.S.away, L = a.last, s = G.Away.spot(L.pcAt); return { trip: a.trip, how: L.how, back: L.back, ev: L.ev, d: Math.hypot(G.Car.x - s.x, G.Car.z - s.z), mode: G.Me.mode, modal: G.UI.modal, sent: G.Away.sent.slice() }; });
     const kept = JSON.parse(before).filter(e => e.t <= f.back);
     expect(!f.trip && f.how === 'found' && f.d < 1 && f.mode === 'drive' && !f.modal && JSON.stringify(f.ev) === JSON.stringify(kept) && f.sent.includes('vl_go_find'), '去找它 ' + JSON.stringify(f));
+  });
+  await step('TA 自己出门（#320）：29 分钟不走、30 分钟走；走到车边开出营地；便条和「我来开」；中途打开直接看到 TA 在办事；手机上九种语言都放得下', async () => {
+    // 逻辑按主循环的先后快进 sec 秒，免得在慢机器上等
+    const fast = (sec, until) => p.evaluate(([sec, until]) => { const O = G.Outing, C = G.Car, Me = G.Me, i = G.inp; for (let t = 0; t < sec && !(until === 'out' ? O.out() : until === 'walk' ? Me.mode === 'walk' && !Me.tr : false); t += 1 / 30) { O.step(1 / 30, i, true); G.Auto.tick(1 / 30, i, true); const d = Me.mode === 'drive'; C.update(1 / 30, i, d); if (!d) Me.update(1 / 30, i); O.settle(); G.Guests.update(1 / 30); C.doorTick(1 / 30); }
+      return { on: O.on(), out: O.out(), mode: Me.mode, trip: !!G.S.away.trip, camp: G.W.inCamp(C.x, C.z), fuel: G.S.fuel }; }, [sec, until]);
+    const later = (min) => p.evaluate((min) => { const n = Date.now; Date.now = () => n() + min * 60e3; }, min);
+    await open(raw(2), ids.B); await start(); await p.evaluate(() => { G.UI.close(); G.S.rv.plug = true; G.Me.mode = 'walk'; G.Me.x = 5; G.Me.z = 1.5; G.Cam.snap = true; G.Outing.touch(); });
+    await later(29); await p.waitForTimeout(2500); expect(!(await p.evaluate(() => G.Outing.on())), '29 分钟就走了');
+    await later(1); await p.waitForFunction(() => G.Outing.on(), null, { timeout: 8000 }); await p.waitForTimeout(500); await p.screenshot({ path: join(out, '205-outing-walk.png') });
+    const a = await fast(240, 'out'); expect(a.out && a.trip && !a.camp && a.mode === 'drive' && a.fuel === 80, '没开出营地 ' + JSON.stringify(a)); await p.evaluate(() => { G.Cam.snap = true; }); await p.waitForTimeout(600); await p.screenshot({ path: join(out, '206-outing-road.png') });
+    const b = await p.evaluate(() => { const q = document.getElementById('awTake').getBoundingClientRect(); return { h: q.height, txt: document.getElementById('awTaT').textContent, note: G.Outing.noteText() }; }); expect(b.h >= 44 && /在去.+的路上/.test(b.txt) && /^去.+回来。$/.test(b.note), '路上的字 ' + JSON.stringify(b));
+    await p.click('#awTaN'); await p.waitForTimeout(400); expect((await p.locator('.awnote p').textContent()) === b.note, '便条放大后不一样'); { const m = await p.evaluate(() => { const q = document.querySelector('.awnote').getBoundingClientRect(); return (q.top + q.bottom) / 2 / innerHeight; }); expect(m > 0.4 && m < 0.6, '便条没有居中 ' + m); } await p.screenshot({ path: join(out, '207-outing-note.png') }); await p.keyboard.press('Escape');
+    await p.click('#awTake'); const c = await p.evaluate(() => ({ on: G.Outing.on(), trip: G.S.away.trip, how: G.S.away.last.how, bar: document.getElementById('awTa').hidden })); expect(!c.on && !c.trip && c.how === 'found' && c.bar, '我来开 ' + JSON.stringify(c));
+    // 中途打开：不弹画册，画面在 TA 那边
+    const mid = raw(60); await open(mid, ids.B); await start(); const d = await p.evaluate(() => ({ modal: G.UI.modal, out: G.Outing.out(), txt: G.Outing.status(), camp: G.W.inCamp(G.Car.x, G.Car.z) })); expect(!d.modal && d.out && !d.camp && /^在.+：/.test(d.txt), '中途打开 ' + JSON.stringify(d));
+    const w = await fast(30, 'walk'); expect(w.mode === 'walk', 'TA 没下车办事 ' + JSON.stringify(w)); await p.evaluate(() => { G.Cam.snap = true; }); await p.waitForTimeout(600); await p.screenshot({ path: join(out, '208-outing-errand.png') });
+    await p.setViewportSize({ width: 390, height: 844 });
+    try {
+      for (const l of ['zh', 'zh-Hant', 'en', 'ja', 'ko', 'es', 'pt', 'fr', 'de']) {
+        await p.evaluate(([K, raw]) => { G.save = () => {}; localStorage.setItem(K, raw); }, [KEY, mid]); await p.goto(url + '?lang=' + l); await p.waitForFunction(() => typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 }); await p.evaluate(() => G.begin());
+        const f = await p.evaluate(() => { const g = G.Outing, bar = document.getElementById('awTa').getBoundingClientRect(); g.openNote(); const n = document.querySelector('.awnote'), q = n.getBoundingClientRect(), pp = n.querySelector('p'); return { bar: [bar.left, bar.right, bar.height], note: [q.left, q.right, q.top, q.bottom], over: pp.scrollWidth - pp.clientWidth, wide: document.documentElement.scrollWidth, t: pp.textContent, s: g.status() }; });
+        expect(f.bar[0] >= 0 && f.bar[1] <= 391 && f.note[0] >= 0 && f.note[1] <= 391 && f.note[2] >= 0 && f.note[3] <= 844 && f.over <= 0 && f.wide <= 391, l + ' 放不下 ' + JSON.stringify(f)); if (l === 'de') await p.screenshot({ path: join(out, '209-outing-phone-de.png') });
+      }
+    } finally { await p.setViewportSize({ width: 1280, height: 800 }); await p.evaluate(() => { G.save = () => {}; localStorage.removeItem('vanilo.lang'); }); await p.goto(url + '?lang=zh'); await p.waitForFunction(() => typeof G !== 'undefined' && G.UI && G.UI.modal === 'start', null, { timeout: 30000 }); }
   });
   await step('七页旧路书（#312）：选了「往林子里找」，下一章就去松林；最后一章车不出门，收到明信片，写一句收进纪念盒；手机上不出横向滚动', async () => {
     const story = (n, pick) => ({ away: { seed: 7, story: { n, day: '2026-1-1', pick: pick || {}, seen: n, end: -1 } } });
