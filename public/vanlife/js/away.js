@@ -96,7 +96,7 @@
     const names = []; for (const x of S.receipts || []) if (x && x.name && !names.some(y => y.name === x.name)) names.push(x);
     // 两件事：一样纪念品（必有），另一件按这个先后挑真做得成的：到点的景 → 碰见来过营地的露营者 → 找印章亭（修车厂没有亭子，白天和老秦聊两句）。第一章只办一件，早点带回来
     const gi = m > 1 ? r() * 2 | 0 : 0, g = r() * 2 | 0, chat = r(), who = r(), bad = r(), oi = m > 1 ? 1 - gi : 0;
-    const t0 = dep + leg * (oi + 1) + (oi ? JOB : 0), id = stops[oi], p = MOMENT[id]; let two2 = null;
+    const t0 = dep + leg * (oi + 1) + (oi || m === 1 ? JOB : 0), id = stops[oi], p = MOMENT[id]; let two2 = null;
     if (ch !== 1) {
       if (p && partOf(t0 + JOB / 2) === p) two2 = { k: 'scene' };
       else if (!ch && names.length && chat < 0.6) { const x = names[who * names.length | 0]; two2 = { k: 'meet', n: x.name, car: x.car || '' }; }

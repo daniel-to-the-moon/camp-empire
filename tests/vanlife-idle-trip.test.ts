@@ -64,6 +64,15 @@ describe('一趟多久', () => {
     }
     expect(kinds.has('hut')).toBe(true); const one = G.Away.plan(G.S, D0, 1); expect((one.end - one.dep) / MIN).toBe(75); expect(one.ev.length).toBe(1);
   });
+  it('看日出、看日落、听林子：按真正办那件事的时段算，只去一处时也要先算上找小东西的 45 分钟（#324 审查）', () => {
+    fresh(); const part: Any = { hill: 'dawn', lake: 'dusk', woods: 'night' }; let one = 0;
+    for (let i = 0; i < 400; i++) {
+      const t = G.Away.plan(G.S, D0 + i * 47 * MIN, 0), e = t.ev.find((x: Any) => x.k !== 'flat' && x.k !== 'gift'), g = t.ev.find((x: Any) => x.k === 'gift'); const i2 = e ? e.i : t.stops.length > 1 ? 1 - g.i : 0;
+      const end = e ? e.t : t.arr[i2] + (t.stops.length > 1 ? 45 : 90) * MIN, hit = part[t.stops[i2]] === G.Away.k.partOf(end - 22.5 * MIN);
+      expect([i, t.stops[i2], !!e && e.k === 'scene']).toEqual([i, t.stops[i2], hit]); if (hit && t.stops.length === 1) one++;
+    }
+    expect(one).toBeGreaterThan(3);
+  });
   it('以前存下、还在路上的行程：照自己的时间走，人在家位边上，时间到了回来', () => {
     fresh(); const t = { v: 1, from: D0 - H, dep: D0 - 0.5 * H, end: D0 + 3 * H, stops: ['lake', 'hill'], ev: [{ k: 'gift', at: 'lake', i: 0, g: 0, t: D0 }], st: 'out', want: 'any' };
     away().trip = JSON.parse(JSON.stringify(t)); at(D0 + MIN); expect(G.Away.onReturn(D0, now).k).toBe('out'); expect(G.Outing.on()).toBe(false); expect(G.Me.mode).toBe('walk'); expect(away().trip.end).toBe(t.end);
